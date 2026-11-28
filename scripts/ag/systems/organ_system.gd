@@ -57,21 +57,21 @@ func heart_uid() -> int:
 func can_place(def_id: String, at: Vector2i) -> Dictionary:
 	var d := Reg.get_def(def_id)
 	if d.is_empty() or Reg.kind_of(def_id) != "organ":
-		return {"ok": false, "reason": "Unknown organ."}
+		return {"ok": false, "reason": "Unknown structure."}
 	if def_id == "organ.heart" and heart_uid() >= 0:
-		return {"ok": false, "reason": "A sprout has only one Heart."}
+		return {"ok": false, "reason": "A sprout has only one Core."}
 	var g = s.grid
 	for c in footprint_cells(def_id, at):
 		if not g.in_bounds(c):
 			return {"ok": false, "reason": "Out of bounds."}
 		if not g.is_floor(c):
-			return {"ok": false, "reason": "Solid rock. Organs grow only in halls and corridors."}
+			return {"ok": false, "reason": "Solid rock. Structures stand only in halls and corridors."}
 		if g.organ_at(c) >= 0:
-			return {"ok": false, "reason": "Another organ already grows here."}
+			return {"ok": false, "reason": "Another structure already stands here."}
 		if g.tissue_at(c) == Grid.T_WATER:
-			return {"ok": false, "reason": "Organs cannot take root in water."}
+			return {"ok": false, "reason": "Structures cannot stand in water."}
 		if g.is_entrance(c):
-			return {"ok": false, "reason": "Entrances cannot be sealed by organs."}
+			return {"ok": false, "reason": "Entrances cannot be blocked by structures."}
 	return _afford(d.get("cost", {}))
 
 
@@ -86,13 +86,13 @@ func _afford(cost: Dictionary) -> Dictionary:
 func can_lay_channel(c: Vector2i) -> Dictionary:
 	var g = s.grid
 	if not g.is_floor(c):
-		return {"ok": false, "reason": "Channels grow only along floor."}
+		return {"ok": false, "reason": "Rune channels run only along the floor."}
 	if g.organ_at(c) >= 0:
-		return {"ok": false, "reason": "An organ is already here."}
+		return {"ok": false, "reason": "A structure is already here."}
 	if g.has_channel(c):
 		return {"ok": false, "reason": "There is already a channel here."}
 	if g.is_entrance(c):
-		return {"ok": false, "reason": "Entrances cannot be sealed by organs."}
+		return {"ok": false, "reason": "Entrances cannot be blocked by structures."}
 	return _afford(Defs.ECONOMY["channel_cost"])
 
 
@@ -221,7 +221,7 @@ func reabsorb(uid: int) -> bool:
 		var keys: Array = cost.keys()
 		keys.sort()
 		for r in keys:
-			economy.apply(str(r), float(cost[r]) * float(Defs.ECONOMY["reabsorb_refund"]), "Reabsorbed organs")
+			economy.apply(str(r), float(cost[r]) * float(Defs.ECONOMY["reabsorb_refund"]), "Dismantled structures")
 	_bus("organ_state_changed", [uid, "destroyed"])
 	s.fx.emit("organ_reabsorb", uid, 0.0)
 	organ_changed.emit(uid)

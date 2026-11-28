@@ -134,10 +134,10 @@ func spawn_enemy(enemy_id: String, cell: Vector2i) -> int:
 ## {"ok", "reason", "arg"?}
 func can_breed(incubator_uid: int, species_id: String) -> Dictionary:
 	if not s.organs.has(incubator_uid) or str(s.organs[incubator_uid]["def"]) != "organ.incubator":
-		return {"ok": false, "reason": "Only an Incubator can grow creatures."}
+		return {"ok": false, "reason": "Only a Summoning Gate can call creatures."}
 	var d := Reg.get_def(species_id)
 	if d.is_empty() or not d.has("breed"):
-		return {"ok": false, "reason": "This creature cannot be bred."}
+		return {"ok": false, "reason": "This creature cannot be summoned."}
 	var cost: Dictionary = breed_cost(species_id)
 	var m: String = economy.missing(cost)
 	if m != "":
@@ -149,7 +149,7 @@ func can_breed(incubator_uid: int, species_id: String) -> Dictionary:
 func queue_breed(incubator_uid: int, species_id: String) -> bool:
 	if not can_breed(incubator_uid, species_id)["ok"]:
 		return false
-	economy.pay(breed_cost(species_id), "Breeding")
+	economy.pay(breed_cost(species_id), "Summoning")
 	if not s.breeding.has(incubator_uid):
 		s.breeding[incubator_uid] = {"queue": [], "progress": 0.0}
 	(s.breeding[incubator_uid]["queue"] as Array).append(species_id)
@@ -198,12 +198,12 @@ func can_embody_zero() -> Dictionary:
 	if zero_uid() >= 0:
 		return {"ok": false, "reason": "Zero is already here."}
 	if organs.heart_uid() < 0:
-		return {"ok": false, "reason": "There is no Heart to grow him from."}
+		return {"ok": false, "reason": "There is no Core to call him from."}
 	var m: String = economy.missing(Defs.ZERO["species.zero"]["embody_cost"])
 	if m != "":
 		return {"ok": false, "reason": "Not enough %s.", "arg": str(Reg.get_def(m).get("name", m))}
 	if spawn_cell_near(organs.heart_uid()).x < 0:
-		return {"ok": false, "reason": "No room around the Heart."}
+		return {"ok": false, "reason": "No room around the Core."}
 	return {"ok": true, "reason": ""}
 
 

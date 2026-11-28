@@ -53,9 +53,9 @@ func cost_of(mutation_id: String, discount: float = 1.0) -> Dictionary:
 static func compatibility(mutation_id: String, present: Array, kind: String, max_slots: int) -> String:
 	var d := Reg.get_def(mutation_id)
 	if d.is_empty() or Reg.kind_of(mutation_id) != "mutation":
-		return "Unknown mutation."
+		return "Unknown trait."
 	if not (d.get("targets", []) as Array).has(kind):
-		return "This mutation cannot grow on organs." if kind == "organ" else "This mutation grows only on organs."
+		return "This trait cannot be given to structures." if kind == "organ" else "This trait is only for structures."
 	if present.has(mutation_id):
 		return "This line already has it."
 	for m in present:
@@ -64,9 +64,9 @@ static func compatibility(mutation_id: String, present: Array, kind: String, max
 			return "Incompatible with %s."
 	for r in d.get("requires", []):
 		if not present.has(r):
-			return "Requires another mutation first."
+			return "Requires another trait first."
 	if present.size() >= max_slots:
-		return "No free mutation slot."
+		return "No free trait slot."
 	return ""
 
 
@@ -93,7 +93,7 @@ func can_mutate(line_id: String, mutation_id: String, discount: float = 1.0, che
 
 
 ## Pays and grows the mutation on the whole line.
-func mutate(line_id: String, mutation_id: String, source: String = "Mutations", discount: float = 1.0) -> bool:
+func mutate(line_id: String, mutation_id: String, source: String = "Evolution", discount: float = 1.0) -> bool:
 	if not can_mutate(line_id, mutation_id, discount)["ok"]:
 		return false
 	economy.pay(cost_of(mutation_id, discount), source)

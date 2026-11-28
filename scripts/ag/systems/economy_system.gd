@@ -145,7 +145,7 @@ func rates(dt: float = 0.0) -> Array:
 		var speed := _digest_speed(body, dt)
 		var y: Dictionary = bd.get("yield", {})
 		for r in y:
-			out.append({"res": str(r), "amount": float(y[r]) / float(bd["mass"]) * speed, "source": "Digestion"})
+			out.append({"res": str(r), "amount": float(y[r]) / float(bd["mass"]) * speed, "source": "Transmutation"})
 		k += 1
 	# regeneration: biomass spent on healing organs in range
 	var heal := regen_plan()

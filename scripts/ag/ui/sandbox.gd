@@ -25,15 +25,15 @@ const FX_SOUND := {
 
 const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "channel", "cut"]
 const STATE_NAMES := {
-	"normal": "Working", "disabled": "Cut off from the Heart", "recovering": "Waking up",
-	"damaged": "Damaged", "critical": "Critical", "asleep": "Asleep: not enough energy",
+	"normal": "Working", "disabled": "Cut off from the Core", "recovering": "Waking up",
+	"damaged": "Damaged", "critical": "Critical", "asleep": "Dormant: not enough mana",
 	"dormant": "Put to sleep",
 }
 const PRIORITY_NAMES := ["Low priority", "Normal priority", "High priority"]
 const BREEDABLE := ["species.bone_crawler", "species.blood_tick", "species.devourer", "species.nerve_stalker", "species.lymphatic"]
 const INVADERS := ["enemy.pilgrim", "enemy.knight", "enemy.burner"]
 const UNIT_STATES := {
-	"idle": "Waiting", "engage": "Fighting", "protect": "Guarding an organ", "return": "Returning to its post",
+	"idle": "Waiting", "engage": "Fighting", "protect": "Guarding a structure", "return": "Returning to its post",
 	"retreat": "Retreating to heal", "recover": "Healing", "heal": "Mending an ally",
 }
 
@@ -47,6 +47,7 @@ var seed_value := 1
 var painting := false
 var shot_path := ""
 var hover_at := Vector2(-1, -1)
+var clean := false
 var bar: ResourceBar
 var breed_panel: PanelContainer
 var breed_box: VBoxContainer
@@ -62,7 +63,7 @@ var mind_sig := ""
 var log_panel: PanelContainer
 var log_label: Label
 var cam: Camera2D
-var shot_zoom := 1.0
+var shot_zoom := 2.0
 var panning := false
 
 
@@ -72,28 +73,32 @@ func _ready() -> void:
 			seed_value = int(a.substr(7))
 		elif a.begins_with("--shot="):
 			shot_path = a.substr(7)
+		elif a == "--clean":
+			clean = true
 		elif a.begins_with("--zoom="):
 			shot_zoom = float(a.substr(7))
 		elif a.begins_with("--hover="):
 			var xy := a.substr(8).split(",")
 			hover_at = Vector2(float(xy[0]), float(xy[1]))
-	RenderingServer.set_default_clear_color(Color(0.02, 0.015, 0.025))
+	RenderingServer.set_default_clear_color(Color("0e1120"))
 	sp = SproutRoot.new()
 	add_child(sp)
 	view = View.new()
 	view.sp = sp
 	add_child(view)
 	cam = Camera2D.new()
-	cam.position = Vector2(640, 360)
+	cam.zoom = Vector2(2, 2)
 	add_child(cam)
 	cam.make_current()
 	_build_hud()
 	_new_map(seed_value)
 	if shot_path != "":
 		_demo_layout()
-		if shot_zoom != 1.0:
-			cam.zoom = Vector2(shot_zoom, shot_zoom)
-			cam.position = view.cell_center(sp.organs.cells_of(sp.organs.heart_uid())[0]) + Vector2(60, 0)
+		if clean:
+			_clean_scene()
+		cam.zoom = Vector2(shot_zoom, shot_zoom)
+		cam.position = view.cell_center(sp.organs.cells_of(sp.organs.heart_uid())[0]) + Vector2(24, 8)
+		_clamp_cam()
 		if hover_at.x >= 0.0:
 			var m := InputEventMouseMotion.new()
 			m.position = hover_at
@@ -110,6 +115,9 @@ func _ready() -> void:
 func _new_map(sd: int) -> void:
 	seed_value = sd
 	sp.start(sd)
+	if cam != null:
+		cam.position = view.cell_center(sp.organs.cells_of(sp.organs.heart_uid())[0])
+		_clamp_cam()
 	bar.economy = sp.economy
 	sp.state.fx.connect(_on_fx)
 	mind_sig = "-"
@@ -130,7 +138,7 @@ func _build_hud() -> void:
 	layer.add_child(bar)
 	var tools := HBoxContainer.new()
 	tools.position = Vector2(80, 648)
-	tools.add_theme_constant_override("separation", 6)
+	tools.add_theme_constant_override("separation", 4)
 	layer.add_child(tools)
 	for i in TOOLS.size():
 		var id: String = TOOLS[i]
@@ -143,8 +151,8 @@ func _build_hud() -> void:
 			label += "  " + _cost_text(Reg.get_def(id).get("cost", {}))
 		elif id == "channel":
 			label += "  " + _cost_text(Defs.ECONOMY["channel_cost"])
-		var b := UI.button("%d  %s" % [i + 1, label], Vector2(120, 40))
-		b.add_theme_font_size_override("font_size", 14)
+		var b := UI.button("%d %s" % [i + 1, label], Vector2(0, 40))
+		b.add_theme_font_size_override("font_size", 12)
 		b.toggle_mode = true
 		b.pressed.connect(_select.bind(id))
 		tools.add_child(b)
@@ -207,7 +215,7 @@ func _open_breeding(uid: int) -> void:
 		ch.queue_free()
 	if uid < 0:
 		return
-	breed_box.add_child(UI.label(Loc.t("Incubator: grow a creature"), 15, UI.GOLD))
+	breed_box.add_child(UI.label(Loc.t("Summoning Gate: call a creature"), 15, UI.GOLD))
 	for id in BREEDABLE:
 		var d := Reg.get_def(id)
 		var row := HBoxContainer.new()
@@ -217,7 +225,7 @@ func _open_breeding(uid: int) -> void:
 			sp.creatures.queue_breed(uid, id))
 		tip_bind(b, id)
 		row.add_child(b)
-		var gb := UI.button(Loc.t("Genes"), Vector2(64, 34))
+		var gb := UI.button(Loc.t("Traits"), Vector2(64, 34))
 		gb.add_theme_font_size_override("font_size", 13)
 		gb.pressed.connect(func(): _open_genes(id))
 		row.add_child(gb)
@@ -230,7 +238,7 @@ func tip_bind(b: Control, species_id: String) -> void:
 		var st: Dictionary = d["stats"]
 		hover_text = "%s\n%s\n%s\n%s" % [Loc.t(str(d["desc"])),
 			Loc.t("Health %d · attack %d · armour %d · speed %.1f") % [int(st["hp"]), int(st["atk"]), int(st["armor"]), float(st["speed"])],
-			Loc.t("Grows in %d s · upkeep %s") % [int(d["breed"]["time"]), _cost_text({"resource.energy": st["upkeep"]}, true)],
+			Loc.t("Arrives in %d s · upkeep %s") % [int(d["breed"]["time"]), _cost_text({"resource.energy": st["upkeep"]}, true)],
 			_forecast_text(species_id)])
 	b.mouse_exited.connect(func(): hover_text = "")
 
@@ -242,11 +250,11 @@ var hover_text := ""
 func _forecast_text(species_id: String) -> String:
 	var f: Dictionary = sp.genetics.forecast(species_id)
 	if f["mutations"].is_empty():
-		return Loc.t("Offspring: no mutations in this line yet.")
+		return Loc.t("Next summons: no traits in this line yet.")
 	var parts: Array = []
 	for e in f["mutations"]:
 		parts.append("%s %d%%" % [Loc.t(str(Reg.get_def(str(e[0]))["name"])), roundi(float(e[1]) * 100.0)])
-	var t := Loc.t("Offspring: %s") % ", ".join(parts)
+	var t := Loc.t("Next summons: %s") % ", ".join(parts)
 	for e in f["results"]:
 		var rd := Reg.get_def(str(e[0]))
 		t += "\n" + (Loc.t("Defect risk: %s %d%%") if Reg.kind_of(str(e[0])) == "defect" else Loc.t("Rare trait chance: %s %d%%")) % [Loc.t(str(rd["name"])), roundi(float(e[1]) * 100.0)]
@@ -263,8 +271,8 @@ func _open_genes(line: String) -> void:
 		return
 	var is_organ := Reg.kind_of(line) == "organ"
 	var present: Array = sp.genetics.line_mutations(line)
-	gene_box.add_child(UI.label(Loc.t("Genetics: %s") % Loc.t(str(Reg.get_def(line)["name"])), 15, UI.GOLD))
-	gene_box.add_child(UI.label(Loc.t("Mutation slots: %d of %d") % [present.size(), sp.genetics.slots(line)], 13, UI.MUTED))
+	gene_box.add_child(UI.label(Loc.t("Evolution: %s") % Loc.t(str(Reg.get_def(line)["name"])), 15, UI.GOLD))
+	gene_box.add_child(UI.label(Loc.t("Trait slots: %d of %d") % [present.size(), sp.genetics.slots(line)], 13, UI.MUTED))
 	for m in present:
 		gene_box.add_child(UI.label("• " + Loc.t(str(Reg.get_def(str(m))["name"])), 13, Color(0.75, 0.55, 1.0)))
 	var ids: Array = Reg.ids("mutation")
@@ -281,7 +289,7 @@ func _open_genes(line: String) -> void:
 			_open_genes(line))
 		var desc := str(md.get("organ_desc", md["desc"])) if is_organ else str(md["desc"])
 		var drawback := str(md.get("organ_drawback", md["drawback"])) if is_organ else str(md["drawback"])
-		var inh := "" if is_organ else "\n" + (Loc.t("Dominant: every offspring inherits it.") if md["inherit"] == "dominant" else Loc.t("Recessive: half of the offspring inherit it."))
+		var inh := "" if is_organ else "\n" + (Loc.t("Dominant: every summon carries it.") if md["inherit"] == "dominant" else Loc.t("Recessive: half of the summons carry it."))
 		var why := "" if ok["ok"] else "\n" + _reason(ok)
 		var tip := "%s\n%s %s%s%s" % [Loc.t(desc), Loc.t("Drawback:"), Loc.t(drawback), inh, why]
 		b.mouse_entered.connect(func(): hover_text = tip)
@@ -398,7 +406,7 @@ func _refresh_minds() -> void:
 	mind_box.position = Vector2(90, 596 - mind_box.size.y)
 
 
-const STANCE_NAMES := {"digest": "digest", "archive": "keep in the Archive", "zero": "give to Zero"}
+const STANCE_NAMES := {"digest": "absorb", "archive": "keep in the Archive", "zero": "give to Zero"}
 
 
 func _mind_card(m: Dictionary) -> PanelContainer:
@@ -413,7 +421,7 @@ func _mind_card(m: Dictionary) -> PanelContainer:
 	card.set_meta("timer", timer)
 	box.add_child(top)
 	var row := HBoxContainer.new()
-	var choices := [["digest", Loc.t("Digest · +10 bio, +5 gen")], ["archive", Loc.t("Keep · 0.2 en/s")], ["zero", Loc.t("Give to Zero")]]
+	var choices := [["digest", Loc.t("Absorb · +10 ess, +5 shards")], ["archive", Loc.t("Keep · 0.2 mana/s")], ["zero", Loc.t("Give to Zero")]]
 	for ch in choices:
 		var b := UI.button(str(ch[1]), Vector2(120, 28))
 		b.add_theme_font_size_override("font_size", 12)
@@ -505,8 +513,9 @@ func _unhandled_input(e: InputEvent) -> void:
 				elif view.hover_uid >= 0:
 					_open_genes(str(sp.state.organs[view.hover_uid]["def"]))
 	elif e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and e.pressed:
+		# integer zoom only: pixel art stays crisp
 		var before := view.get_global_mouse_position()
-		var z := clampf(cam.zoom.x * (1.15 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.15), 1.0, 3.5)
+		var z := clampf(cam.zoom.x + (1.0 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0), 1.0, 4.0)
 		cam.zoom = Vector2(z, z)
 		cam.position += before - view.get_global_mouse_position()
 		_clamp_cam()
@@ -564,7 +573,11 @@ func _apply(c: Vector2i, shift: bool) -> void:
 
 func _clamp_cam() -> void:
 	var half := Vector2(640, 360) / cam.zoom.x
-	cam.position = cam.position.clamp(half, Vector2(1280, 720) - half)
+	var ws: Vector2 = view.world_size() + Vector2(0, 160.0 / cam.zoom.x)   # room for the bars
+	var lo := half - Vector2(0, 40.0 / cam.zoom.x)
+	var hi := ws - half
+	cam.position.x = ws.x * 0.5 if hi.x < lo.x else clampf(cam.position.x, lo.x, hi.x)
+	cam.position.y = ws.y * 0.5 if hi.y < lo.y else clampf(cam.position.y, lo.y, hi.y)
 
 
 func _process(delta: float) -> void:
@@ -588,7 +601,7 @@ func _process(delta: float) -> void:
 		view.ghost_ok = ok["ok"]
 		if Input.is_key_pressed(KEY_SHIFT) and g.in_bounds(c):
 			view.ghost_route = sp.organs.channel_route(c)
-		text = Loc.t("Lay a living channel. Shift+click grows the shortest route to the network.") if ok["ok"] else _reason(ok)
+		text = Loc.t("Carve a rune channel. Shift+click carves the shortest route to the network.") if ok["ok"] else _reason(ok)
 	elif tool.begins_with("cmd."):
 		var cid := "command." + tool.substr(4)
 		var target = c
@@ -610,13 +623,13 @@ func _process(delta: float) -> void:
 		text = "%s — %s  (%d/%d)\n%s\n%s · %s\n%s" % [Loc.t(str(d["name"])), Loc.t(str(STATE_NAMES.get(str(o["state"]), o["state"]))),
 			int(ceil(float(o["hp"]))), int(o["max_hp"]), Loc.t(str(d["desc"])),
 			Loc.t("Upkeep: %s") % _cost_text(d.get("upkeep", {}), true), Loc.t(PRIORITY_NAMES[int(o.get("priority", 1))]),
-			Loc.t("[S] sleep / wake  [P] priority  [A] reabsorb (half the cost back)") if str(o["def"]) != "organ.heart" else ""]
+			Loc.t("[S] dormant / wake  [P] priority  [A] dismantle (half the cost back)") if str(o["def"]) != "organ.heart" else ""]
 		var og: Array = []
 		for m in o.get("mutations", []):
 			og.append(Loc.t(str(Reg.get_def(str(m)).get("name", m))))
 		if not og.is_empty():
-			text += "\n" + Loc.t("Genes: %s") % ", ".join(og)
-		text += "\n" + Loc.t("[G] genetics of this organ type")
+			text += "\n" + Loc.t("Traits: %s") % ", ".join(og)
+		text += "\n" + Loc.t("[G] evolution of this structure type")
 	elif g.is_entrance(c):
 		text = Loc.t("Entrance. Invaders come down here.")
 	if text == "" and tool == "":
@@ -634,9 +647,9 @@ func _process(delta: float) -> void:
 				if bool(Reg.get_def(str(tr)).get("rare", false)):
 					genes.append(Loc.t(str(Reg.get_def(str(tr)).get("name", tr))))
 			if not genes.is_empty():
-				text += "\n" + Loc.t("Genes: %s") % ", ".join(genes)
+				text += "\n" + Loc.t("Traits: %s") % ", ".join(genes)
 			if str(u["team"]) == "abyss":
-				text += "\n" + Loc.t("[G] genetics of this line")
+				text += "\n" + Loc.t("[G] evolution of this line")
 			if str(u["def"]) == "species.zero":
 				text += "\n" + Loc.t("Level %d · [Q] Bone Storm %s") % [int(u["level"]), Loc.t("ready") if float(u["storm_cd"]) <= 0.0 else "%d s" % ceili(float(u["storm_cd"]))]
 	if hover_text != "":
@@ -649,7 +662,7 @@ func _process(delta: float) -> void:
 	for uid in sp.state.organs:
 		if sp.economy.is_working(int(uid)):
 			working += 1
-	info.text = Loc.t("Seed %d · creatures %d · invaders %d · bodies %d · %s · [Z] Zero [Q] storm [E] invader [W] wave [B] body [L] log [R] new map [Space] pause") % [
+	info.text = Loc.t("Seed %d · creatures %d · invaders %d · remains %d · %s · [Z] Zero [Q] storm [E] invader [W] wave [B] remains [L] log [R] new map [Space] pause") % [
 		seed_value, sp.creatures.team_units("abyss").size(), sp.creatures.team_units("order").size(), sp.state.bodies.size(),
 		Loc.t("Paused") if sp.state.paused else Loc.t("Running")]
 	if view.selected_uid >= 0 and not sp.state.organs.has(view.selected_uid):
@@ -659,7 +672,7 @@ func _process(delta: float) -> void:
 	_refresh_minds()
 	_refresh_log()
 	if sp.state.lost:
-		info.text = Loc.t("The Heart Bud is dead. The sprout burns out. [R] new map")
+		info.text = Loc.t("The Core has shattered. The sprout fades. [R] new map")
 
 
 func _unit_under(p: Vector2) -> int:
@@ -680,6 +693,29 @@ func _send_invader() -> void:
 	invader_i += 1
 
 
+## Screenshot of the art alone: no panels, minds settled, a fight right by the Core.
+func _clean_scene() -> void:
+	log_panel.visible = false
+	for p in sp.state.proposals.duplicate():
+		sp.evolution.reject(int(p["id"]))
+	for m in sp.state.minds.duplicate():
+		sp.minds.resolve(int(m["id"]), "digest")
+	_open_genes("")
+	_open_breeding(-1)
+	var stand: Array = sp.creatures.paths.stand_cells(sp.organs.cells_of(sp.organs.heart_uid()))
+	for i in 3:
+		var e: int = sp.creatures.spawn_enemy(["enemy.knight", "enemy.burner", "enemy.pilgrim"][i], stand[(i * 5 + 2) % stand.size()])
+		sp.state.units[e]["hp"] = 200.0
+		sp.state.units[e]["max_hp"] = 260.0
+	for i in 14:
+		sp.step()
+	for ch in get_children():
+		if ch is CanvasLayer:
+			for c in ch.get_children():
+				if c != bar:
+					c.visible = false
+
+
 func _reason(ok: Dictionary) -> String:
 	var r := Loc.t(str(ok["reason"]))
 	return r % Loc.t(str(ok["arg"])) if ok.has("arg") else r
@@ -687,9 +723,9 @@ func _reason(ok: Dictionary) -> String:
 
 static func _short(res: String) -> String:
 	match res:
-		"resource.biomass": return Loc.t("bio")
-		"resource.energy": return Loc.t("en")
-		"resource.genome": return Loc.t("gen")
+		"resource.biomass": return Loc.t("ess")
+		"resource.energy": return Loc.t("mana")
+		"resource.genome": return Loc.t("shards")
 	return res
 
 

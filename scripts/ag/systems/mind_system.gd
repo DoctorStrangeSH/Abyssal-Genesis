@@ -43,7 +43,7 @@ func can(id: int, choice: String) -> Dictionary:
 				return {"ok": false, "reason": "Zero is not here to take it."}
 		"archive":
 			if economy.net("resource.energy") - float(Defs.MINDS["archive_upkeep"]) < 0.0:
-				return {"ok": false, "reason": "Not enough energy to keep another mind."}
+				return {"ok": false, "reason": "Not enough mana to keep another mind."}
 		"digest":
 			pass
 		_:
@@ -62,7 +62,7 @@ func resolve(id: int, choice: String) -> bool:
 			var keys: Array = y.keys()
 			keys.sort()
 			for r in keys:
-				economy.apply(str(r), float(y[r]), "Digested minds")
+				economy.apply(str(r), float(y[r]), "Absorbed minds")
 			s.count("minds_digested")
 		"archive":
 			s.kept_minds += 1

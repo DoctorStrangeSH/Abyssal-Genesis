@@ -64,14 +64,14 @@ func _process(delta: float) -> void:
 	for uid in economy.s.organs:
 		if str(economy.s.organs[uid]["state"]) == "asleep":
 			asleep += 1
-	warn.text = Loc.t("Organs asleep: %d — not enough energy") % asleep if asleep > 0 else ""
+	warn.text = Loc.t("Structures dormant: %d — not enough mana") % asleep if asleep > 0 else ""
 
 
 func _tooltip(id: String) -> String:
 	if economy == null:
 		return ""
 	if id == "impulse":
-		return Loc.t("Nerve impulses") + "\n" + Loc.t("Spent on commands to creatures. Nerve Nodes produce them and raise the limit.")
+		return Loc.t("Magic impulses") + "\n" + Loc.t("Spent on commands to creatures. Resonance Towers produce them and raise the limit.")
 	var d := Reg.get_def(id)
 	var f: Dictionary = economy.forecast(FORECAST_SECONDS)
 	var lines: Array = [Loc.t(str(d["name"])), Loc.t(str(d["desc"])), "", Loc.t("Next %d seconds:") % int(FORECAST_SECONDS)]
@@ -93,21 +93,17 @@ func _draw() -> void:
 	for i in SLOTS.size():
 		var c := Vector2(i * SLOT_W + 13, 15)
 		match SLOTS[i]:
-			"resource.biomass":
-				draw_circle(c, 8.0, Color(0.7, 0.12, 0.16))
-				draw_circle(c + Vector2(-2.5, -2.5), 2.5, Color(1, 0.5, 0.5, 0.7))
-			"resource.energy":
-				var b := 1.0 + 0.12 * sin(t * 6.0)
-				var pts := PackedVector2Array([c + Vector2(0, -9) * b, c + Vector2(6, 0) * b, c + Vector2(0, 9) * b, c + Vector2(-6, 0) * b])
-				draw_colored_polygon(pts, Color(0.62, 0.35, 0.95))
-				draw_circle(c, 2.5, Color(0.95, 0.85, 1.0))
-			"resource.genome":
-				for k in 5:
-					var y := -8.0 + k * 4.0
-					var x := sin(t * 2.0 + k * 0.9) * 6.0
-					draw_line(c + Vector2(-x, y), c + Vector2(x, y), Color(0.5, 0.9, 0.7), 1.5)
-					draw_circle(c + Vector2(x, y), 1.6, Color(0.5, 0.9, 0.7))
-					draw_circle(c + Vector2(-x, y), 1.6, Color(0.8, 1.0, 0.85))
+			"resource.biomass":   # Essence: a violet drop of magic
+				var pts0 := PackedVector2Array([c + Vector2(0, -9), c + Vector2(6, 2), c + Vector2(3, 7), c + Vector2(-3, 7), c + Vector2(-6, 2)])
+				draw_colored_polygon(pts0, Color("8969d1"))
+				draw_circle(c + Vector2(-2, 1), 2.0, Color("e4d8ff"))
+			"resource.energy":    # Mana: a pulsing soul-blue orb
+				var b := 1.0 + 0.1 * sin(t * 5.0)
+				draw_circle(c, 7.0 * b, Color("51c8d6"))
+				draw_circle(c + Vector2(-2, -2), 2.5, Color("c9f6fb"))
+			"resource.genome":    # Evolution Shards: golden crystals
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-2, -9), c + Vector2(2, -3), c + Vector2(0, 8), c + Vector2(-4, -2)]), Color("e7b85f"))
+				draw_colored_polygon(PackedVector2Array([c + Vector2(4, -4), c + Vector2(7, 1), c + Vector2(5, 8), c + Vector2(2, 2)]), Color("a0702c"))
 			"impulse":
 				var pts2 := PackedVector2Array([c + Vector2(2, -9), c + Vector2(-5, 1), c + Vector2(0, 1), c + Vector2(-2, 9), c + Vector2(5, -2), c + Vector2(0, -2)])
-				draw_colored_polygon(pts2, Color(0.7, 0.85, 1.0))
+				draw_colored_polygon(pts2, Color("c9f6fb"))

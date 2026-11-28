@@ -1,39 +1,82 @@
 extends Node2D
-## Draws the sprout grid, channels and organs from SproutState only (code-drawn placeholders, GDD 16).
-## cell_center()/cell_at() are the single mapping between screen and grid.
+## Draws a sprout from SproutState only, in the Art Bible 2.0 style (docs/ART_BIBLE.md):
+## 16 px pixel-art tiles and sprites from art/ag/ (tools/ag_sprites.py), integer camera zoom,
+## walls with a front face (3/4 view), glowing rune channels, magic light.
+## cell_center()/cell_at() are the single mapping between world and grid.
 
 const Reg = preload("res://scripts/ag/core/registry.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
-const Icons = preload("res://scripts/ui/icons.gd")
 
-const CS := 20.0
-const ORIGIN := Vector2(80, 40)
+const CS := 16.0
+const ORIGIN := Vector2(0, 0)
+const ART := "res://art/ag/%s.png"
 
-const ROCK_COL := Color(0.045, 0.035, 0.05)
-const FLESH_COL := Color(0.22, 0.08, 0.09)
-const BONE_COL := Color(0.62, 0.56, 0.46)
-const WATER_COL := Color(0.06, 0.1, 0.16)
-const RUIN_COL := Color(0.42, 0.44, 0.46)
-const BLOOD := Color(0.85, 0.12, 0.16)
-const MEMORY := Color(0.55, 0.3, 0.85)
-const WHISPER := Color(0.7, 0.85, 1.0)
-const CATEGORY_COL := {
-	"central": Color(0.85, 0.15, 0.2), "digestive": Color(0.75, 0.45, 0.2), "production": Color(0.8, 0.35, 0.55),
-	"transport": Color(0.55, 0.4, 0.95), "sensory": Color(0.65, 0.85, 1.0), "support": Color(0.4, 0.8, 0.5),
-}
+# Art Bible palette
+const ABYSS := Color("171b2e")
+const STONE := Color("303a56")
+const STONE_L := Color("45527a")
+const MAGIC := Color("8969d1")
+const SOULS := Color("51c8d6")
+const TREASURE := Color("e7b85f")
+const NATURE := Color("73b98a")
+const FIRE := Color("e47b51")
+const ANCIENT := Color("ddd5c5")
 
 var sp   # sprout root (scripts/ag/run/sprout.gd)
 var t := 0.0
-var ghost_def := ""          # organ id being placed, or "channel"
+var ghost_def := ""          # structure id being placed, "channel" or "seal"
 var ghost_cell := Vector2i(-1, -1)
 var ghost_ok := false
-var ghost_route: Array = []  # preview of an auto-routed channel
+var ghost_route: Array = []
 var hover_uid := -1
 var selected_uid := -1
-var floaters: Array = []   # {"p": Vector2, "text": String, "col": Color, "age": float}
+var floaters: Array = []     # {"p", "text", "col", "age"}
+var sparks: Array = []       # {"p", "col", "age", "v"}
+var flash := {}              # uid -> seconds of white hit flash
+var facing := {}             # uid -> -1 / 1
+var last_pos := {}
+var _tex := {}
 
 
-## Visible feedback for state.fx events (TECH_SPEC: emit fx for every visible event).
+func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+
+func tex(id: String) -> Texture2D:
+	if not _tex.has(id):
+		var path := ART % id
+		_tex[id] = load(path) if ResourceLoader.exists(path) else null
+	return _tex[id]
+
+
+func cell_center(c: Vector2i) -> Vector2:
+	return ORIGIN + (Vector2(c) + Vector2(0.5, 0.5)) * CS
+
+
+func cell_at(p: Vector2) -> Vector2i:
+	var q := (p - ORIGIN) / CS
+	return Vector2i(floori(q.x), floori(q.y))
+
+
+func world_size() -> Vector2:
+	if sp == null or sp.state == null or sp.state.grid == null:
+		return Vector2(896, 480)
+	return Vector2(sp.state.grid.w, sp.state.grid.h) * CS
+
+
+func organ_rect(uid: int) -> Rect2:
+	var cells: Array = sp.organs.cells_of(uid)
+	var r := Rect2(ORIGIN + Vector2(cells[0]) * CS, Vector2(CS, CS))
+	for c in cells:
+		r = r.merge(Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS)))
+	return r
+
+
+func unit_screen_pos(u: Dictionary) -> Vector2:
+	return ORIGIN + (Vector2(float(u["pos"][0]), float(u["pos"][1])) + Vector2(0.5, 0.5)) * CS
+
+
+## Visible feedback for state.fx events.
 func add_fx(kind: String, target, amount: float) -> void:
 	var p := Vector2(-1, -1)
 	if target is int and sp.state.units.has(target):
@@ -46,34 +89,43 @@ func add_fx(kind: String, target, amount: float) -> void:
 		return
 	match kind:
 		"unit_hit", "organ_hit":
+			if target is int:
+				flash[target] = 0.12
 			if amount >= 1.0:
-				floaters.append({"p": p + Vector2(0, -10), "text": str(int(round(amount))), "col": Color(1, 0.85, 0.6) if kind == "unit_hit" else Color(1, 0.45, 0.4), "age": 0.0})
+				floaters.append({"p": p + Vector2(0, -8), "text": str(int(round(amount))), "col": ANCIENT if kind == "unit_hit" else FIRE, "age": 0.0})
+			_burst(p, ANCIENT if kind == "unit_hit" else FIRE, 3)
 		"zero_level":
-			floaters.append({"p": p + Vector2(0, -16), "text": "LV %d" % int(amount), "col": Color(0.7, 0.85, 1.0), "age": 0.0})
+			floaters.append({"p": p + Vector2(0, -14), "text": "LV %d" % int(amount), "col": SOULS, "age": 0.0})
+			_burst(p, SOULS, 10)
+		"creature_born", "zero_embodied":
+			_burst(p, MAGIC, 12)
+		"bone_storm":
+			_burst(p, ANCIENT, 16)
 		"mind_digest":
-			floaters.append({"p": p, "text": "+bio", "col": Color(0.9, 0.3, 0.35), "age": 0.0})
-		"mind_archive":
-			floaters.append({"p": p, "text": "✦", "col": Color(0.75, 0.55, 1.0), "age": 0.0})
-		"mind_zero":
-			floaters.append({"p": p, "text": "✦", "col": Color(0.6, 0.85, 1.0), "age": 0.0})
+			floaters.append({"p": p, "text": "+", "col": MAGIC, "age": 0.0})
+			_burst(p, MAGIC, 8)
+		"mind_archive", "mind_zero":
+			_burst(p, SOULS, 8)
+		"mutation", "organ_grow":
+			if target is int:
+				_burst(p, MAGIC, 8)
+		"unit_died", "organ_destroyed":
+			_burst(p, STONE_L, 10)
+		"cmd_seal", "unsealed":
+			_burst(p, STONE_L, 10)
+		"cmd_regen":
+			for uid in sp.state.organs:
+				_burst(organ_rect(int(uid)).get_center(), NATURE, 5)
 	if floaters.size() > 60:
 		floaters.pop_front()
 
-func cell_center(c: Vector2i) -> Vector2:
-	return ORIGIN + (Vector2(c) + Vector2(0.5, 0.5)) * CS
 
-
-func cell_at(p: Vector2) -> Vector2i:
-	var q := (p - ORIGIN) / CS
-	return Vector2i(floori(q.x), floori(q.y))
-
-
-func organ_rect(uid: int) -> Rect2:
-	var cells: Array = sp.organs.cells_of(uid)
-	var r := Rect2(ORIGIN + Vector2(cells[0]) * CS, Vector2(CS, CS))
-	for c in cells:
-		r = r.merge(Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS)))
-	return r
+func _burst(p: Vector2, col: Color, n: int) -> void:
+	for i in n:
+		var a := TAU * float(i) / float(n) + t
+		sparks.append({"p": p, "col": col, "age": 0.0, "v": Vector2.from_angle(a) * (14.0 + float(i % 3) * 6.0)})
+	if sparks.size() > 240:
+		sparks = sparks.slice(sparks.size() - 240)
 
 
 func _process(delta: float) -> void:
@@ -81,97 +133,134 @@ func _process(delta: float) -> void:
 	for f in floaters:
 		f["age"] = float(f["age"]) + delta
 	floaters = floaters.filter(func(f): return float(f["age"]) < 1.0)
+	for s in sparks:
+		s["age"] = float(s["age"]) + delta
+		s["p"] = (s["p"] as Vector2) + (s["v"] as Vector2) * delta
+	sparks = sparks.filter(func(s): return float(s["age"]) < 0.45)
+	for k in flash.keys():
+		flash[k] = float(flash[k]) - delta
+		if float(flash[k]) <= 0.0:
+			flash.erase(k)
+	if sp != null and sp.state != null:
+		for uid in sp.state.units:
+			var p := unit_screen_pos(sp.state.units[uid])
+			if last_pos.has(uid):
+				var dx: float = p.x - float(last_pos[uid].x)
+				if absf(dx) > 0.05:
+					facing[uid] = -1 if dx < 0.0 else 1
+			last_pos[uid] = p
 	queue_redraw()
 
 
-static func _shade(c: Vector2i) -> float:
-	return float(abs(hash(c)) % 1000) / 1000.0
+static func _shade(c: Vector2i) -> int:
+	return abs(hash(c)) % 1000
 
+
+# ------------------------------------------------------------------ drawing
 
 func _draw() -> void:
 	if sp == null or sp.state == null or sp.state.grid == null:
 		return
 	var g = sp.state.grid
-	draw_rect(Rect2(ORIGIN - Vector2(6, 6), Vector2(g.w, g.h) * CS + Vector2(12, 12)), Color(0.02, 0.015, 0.025))
+	draw_rect(Rect2(ORIGIN - Vector2(64, 64), world_size() + Vector2(128, 128)), ABYSS.darkened(0.35))
 	for y in g.h:
 		for x in g.w:
 			_draw_cell(g, Vector2i(x, y))
+	for y in g.h:
+		for x in g.w:
+			_draw_wall_face(g, Vector2i(x, y))
 	for e in g.entrances:
-		_draw_entrance(g, e)
+		_draw_entrance(e)
 	_draw_channels(g)
+	# structures and units sorted by depth so lower ones overlap upper ones (3/4 view)
+	var items: Array = []
 	for uid in sp.state.organs:
-		_draw_organ(int(uid))
-	_draw_units()
+		items.append([organ_rect(int(uid)).end.y, 0, int(uid)])
+	for uid in sp.state.units:
+		items.append([unit_screen_pos(sp.state.units[uid]).y + 6.0, 1, int(uid)])
+	items.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[2] < b[2]))
+	for it in items:
+		if it[1] == 0:
+			_draw_organ(int(it[2]))
+		else:
+			_draw_unit(sp.state.units[it[2]])
 	_draw_minds()
 	_draw_ghost(g)
+	for s in sparks:
+		var c: Color = s["col"]
+		c.a = 1.0 - float(s["age"]) / 0.45
+		draw_rect(Rect2((s["p"] as Vector2).floor(), Vector2(1, 1)), c)
 	var font := ThemeDB.fallback_font
 	for f in floaters:
-		var a := 1.0 - float(f["age"])
 		var col: Color = f["col"]
-		col.a = a
-		draw_string(font, (f["p"] as Vector2) + Vector2(-6, -18.0 * float(f["age"])), str(f["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+		col.a = 1.0 - float(f["age"])
+		var fp: Vector2 = ((f["p"] as Vector2) + Vector2(-4, -14.0 * float(f["age"]))).floor()
+		draw_string(font, fp + Vector2(1, 1), str(f["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0, 0, 0, col.a * 0.8))
+		draw_string(font, fp, str(f["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, col)
+
+
+func _tile(id: String, r: Rect2, mod := Color.WHITE) -> void:
+	var tx := tex(id)
+	if tx != null:
+		draw_texture_rect(tx, r, false, mod)
+	else:
+		draw_rect(r, STONE)
 
 
 func _draw_cell(g, c: Vector2i) -> void:
 	var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS))
 	var n := _shade(c)
-	if not g.is_floor(c):
-		# rock: draw a lit rim where it meets the floor, like a wall top
-		draw_rect(r, ROCK_COL.lightened(n * 0.05))
-		for d in Grid.DIRS:
-			if g.is_floor(c + d):
-				var edge := Rect2(r.position, Vector2(CS, 3)) if d == Vector2i(0, 1) else Rect2()
-				if d == Vector2i(0, 1):
-					edge = Rect2(r.position + Vector2(0, CS - 4), Vector2(CS, 4))
-				elif d == Vector2i(0, -1):
-					edge = Rect2(r.position, Vector2(CS, 2))
-				elif d == Vector2i(1, 0):
-					edge = Rect2(r.position + Vector2(CS - 2, 0), Vector2(2, CS))
-				else:
-					edge = Rect2(r.position, Vector2(2, CS))
-				draw_rect(edge, Color(0.3, 0.16, 0.18))
+	if not g.is_floor(c) or g.is_sealed(c):
+		_tile("tile.rock%d" % (n % 2), r)
 		return
-	var col := FLESH_COL
+	var id := "tile.floor%d" % (n % 4) if g.room[g.idx(c)] >= 0 else "tile.corridor"
 	match g.tissue_at(c):
-		Grid.T_BONE: col = BONE_COL
-		Grid.T_WATER: col = WATER_COL
-		Grid.T_RUIN: col = RUIN_COL
-	col = col.darkened(0.12 * n) if g.room[g.idx(c)] >= 0 else col.darkened(0.25 + 0.1 * n)
-	draw_rect(r, col)
-	match g.tissue_at(c):
-		Grid.T_BONE:
-			# a small skull or bone
-			var p := r.get_center()
-			if n > 0.5:
-				draw_circle(p + Vector2(0, -1), 4.0, Color(0.85, 0.8, 0.68))
-				draw_circle(p + Vector2(-1.6, -1.5), 1.1, Color(0.1, 0.08, 0.08))
-				draw_circle(p + Vector2(1.6, -1.5), 1.1, Color(0.1, 0.08, 0.08))
-			else:
-				draw_line(p + Vector2(-5, 3), p + Vector2(5, -3), Color(0.85, 0.8, 0.68), 2.0)
-		Grid.T_WATER:
-			var wv := sin(t * 1.5 + n * 6.0) * 0.5 + 0.5
-			draw_line(r.position + Vector2(3, 8 + wv * 3), r.position + Vector2(CS - 3, 8 + wv * 3), Color(0.25, 0.4, 0.6, 0.5), 1.0)
-		Grid.T_RUIN:
-			draw_rect(r.grow(-1.5), Color(0.55, 0.57, 0.6), false, 1.0)
-		_:
-			if n > 0.82:
-				draw_circle(r.get_center() + Vector2(n * 6 - 3, 2), 1.5, Color(0.35, 0.12, 0.14))
-	if g.is_sealed(c):
-		draw_rect(r.grow(-1), Color(0.55, 0.12, 0.16))
-		for k in 3:
-			draw_line(r.position + Vector2(3, 4 + k * 5), r.position + Vector2(CS - 3, 4 + k * 5), Color(0.85, 0.35, 0.4), 1.5)
+		Grid.T_BONE: id = "tile.crystal"
+		Grid.T_WATER: id = "tile.water"
+		Grid.T_RUIN: id = "tile.ruin"
+	_tile(id, r)
+	if g.tissue_at(c) == Grid.T_WATER:
+		var k := int(t * 3.0 + n) % 16
+		draw_rect(Rect2(r.position + Vector2(k, (n / 16) % 14 + 1), Vector2(2, 1)), Color(SOULS, 0.8))
+	elif g.tissue_at(c) == Grid.T_BONE:
+		draw_circle(r.get_center(), 10.0, Color(SOULS, 0.06 + 0.03 * sin(t * 2.0 + n)))
 	var sc: float = g.scar[g.idx(c)]
 	if sc > 0.0:
-		draw_circle(r.get_center(), CS * 0.42, Color(0.05, 0.02, 0.02, 0.7 * sc))
+		# cracked stone where a structure fell
+		draw_line(r.position + Vector2(3, 4), r.position + Vector2(9, 9), Color(0, 0, 0, 0.6 * sc), 1.0)
+		draw_line(r.position + Vector2(9, 9), r.position + Vector2(13, 7), Color(0, 0, 0, 0.6 * sc), 1.0)
+		draw_line(r.position + Vector2(9, 9), r.position + Vector2(8, 13), Color(0, 0, 0, 0.6 * sc), 1.0)
 
 
-func _draw_entrance(g, e: Vector2i) -> void:
+## Rock (or a sealed passage) directly above floor shows its front face: the 3/4 depth cue.
+func _draw_wall_face(g, c: Vector2i) -> void:
+	var below := c + Vector2i(0, 1)
+	var solid: bool = not g.is_floor(c) or g.is_sealed(c)
+	if not solid or not g.in_bounds(below) or not g.is_floor(below) or g.is_sealed(below):
+		return
+	var r := Rect2(ORIGIN + Vector2(c) * CS + Vector2(0, CS - 7), Vector2(CS, 7))
+	var face := STONE if not g.is_sealed(c) else Color("4a3a6e")
+	draw_rect(r, face)
+	draw_rect(Rect2(r.position, Vector2(CS, 1)), STONE_L)
+	var off := 0 if c.x % 2 == 0 else 8
+	draw_rect(Rect2(r.position + Vector2(0, 3), Vector2(CS, 1)), ABYSS)
+	draw_rect(Rect2(r.position + Vector2(off, 1), Vector2(1, 2)), ABYSS)
+	draw_rect(Rect2(r.position + Vector2((off + 4) % 16, 4), Vector2(1, 3)), ABYSS)
+	draw_rect(Rect2(r.position + Vector2((off + 12) % 16, 4), Vector2(1, 3)), ABYSS)
+	if g.is_sealed(c):
+		draw_rect(Rect2(r.position + Vector2(6, 1), Vector2(4, 2)), Color(MAGIC, 0.6 + 0.3 * sin(t * 5.0)))
+
+
+func _draw_entrance(e: Vector2i) -> void:
 	var p := cell_center(e)
 	var glow := 0.6 + 0.4 * sin(t * 2.0)
-	draw_circle(p, CS * 0.9, Color(1.0, 0.8, 0.45, 0.12 * glow))
-	draw_arc(p, CS * 0.45, PI, TAU, 12, Color(1.0, 0.8, 0.45, 0.9), 2.0)
-	draw_line(p + Vector2(-CS * 0.45, 0), p + Vector2(-CS * 0.45, CS * 0.4), Color(1.0, 0.8, 0.45, 0.9), 2.0)
-	draw_line(p + Vector2(CS * 0.45, 0), p + Vector2(CS * 0.45, CS * 0.4), Color(1.0, 0.8, 0.45, 0.9), 2.0)
+	draw_circle(p, 18.0, Color(TREASURE, 0.07 * glow))
+	draw_circle(p, 9.0, Color(TREASURE, 0.12 * glow))
+	var r := Rect2(p - Vector2(6, 7), Vector2(12, 13))
+	draw_rect(Rect2(r.position, Vector2(2, 13)), STONE_L)
+	draw_rect(Rect2(r.position + Vector2(10, 0), Vector2(2, 13)), STONE_L)
+	draw_rect(Rect2(r.position, Vector2(12, 2)), STONE_L)
+	draw_rect(Rect2(r.position + Vector2(2, 2), Vector2(8, 11)), Color(TREASURE, 0.25 + 0.15 * glow))
 
 
 func _draw_channels(g) -> void:
@@ -181,282 +270,197 @@ func _draw_channels(g) -> void:
 			continue
 		var c := Vector2i(i % g.w, i / g.w)
 		var live := net.has(c)
-		var pulse := 0.5 + 0.5 * sin(t * 4.0 - (c.x + c.y) * 0.6)
-		var col := BLOOD.lerp(Color(1, 0.5, 0.5), pulse * 0.4) if live else Color(0.35, 0.3, 0.32)
-		var p := cell_center(c)
+		var p := cell_center(c).floor()
+		var col := SOULS if live else Color("4b5578")
+		var pulse := 0.5 + 0.5 * sin(t * 4.0 - (c.x + c.y) * 0.7)
+		if live:
+			col = col.lerp(Color("c9f6fb"), pulse * 0.5)
 		for d in Grid.DIRS:
-			var n: Vector2i = c + d
-			if g.has_channel(n) or g.organ_at(n) >= 0:
-				draw_line(p, p + Vector2(d) * CS * 0.5, col, 4.0 if live else 3.0)
-		draw_circle(p, 3.2, col)
+			var nb: Vector2i = c + d
+			if g.has_channel(nb) or g.organ_at(nb) >= 0:
+				var q := p + Vector2(d) * CS * 0.5
+				draw_line(p, q, Color(col, 0.25), 4.0)
+				draw_line(p, q, col, 1.0)
+		# a rune mark on every other cell
+		if (c.x + c.y) % 2 == 0:
+			var rc := MAGIC if live else Color("4b5578")
+			draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), Color(rc, 0.9))
+			draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), Color("e4d8ff") if live else Color("6a7290"))
+		else:
+			draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), col)
 
 
-func _state_tint(st: String) -> Color:
+func _state_mod(st: String) -> Color:
 	match st:
-		"disabled": return Color(0.45, 0.42, 0.45, 0.75)
-		"asleep", "dormant": return Color(0.55, 0.55, 0.75, 0.8)
-		"recovering": return Color(1, 1, 1, 0.55 + 0.35 * sin(t * 8.0))
-		"critical": return Color(1, 0.55 + 0.45 * sin(t * 10.0), 0.55 + 0.45 * sin(t * 10.0))
-		"damaged": return Color(1, 0.85, 0.85)
-	return Color(1, 1, 1)
+		"disabled": return Color(0.45, 0.45, 0.55, 0.9)
+		"asleep", "dormant": return Color(0.55, 0.6, 0.85)
+		"recovering": return Color(1, 1, 1, 0.65 + 0.3 * sin(t * 8.0))
+		"critical": return Color(1, 0.6 + 0.4 * sin(t * 10.0), 0.6 + 0.4 * sin(t * 10.0))
+		"damaged": return Color(1, 0.88, 0.85)
+	return Color.WHITE
 
 
 func _draw_organ(uid: int) -> void:
 	var o: Dictionary = sp.state.organs[uid]
-	var d: Dictionary = Reg.get_def(str(o["def"]))
+	var def_id := str(o["def"])
 	var r := organ_rect(uid)
 	var st := str(o["state"])
-	var tint := _state_tint(st)
-	var col: Color = CATEGORY_COL.get(str(d.get("category", "")), Color.WHITE)
-	if st == "disabled":
-		col = col.lerp(Color(0.4, 0.4, 0.42), 0.7)
-	elif st == "asleep" or st == "dormant":
-		col = col.lerp(Color(0.25, 0.28, 0.45), 0.55)
-	col *= tint
-	var c := r.get_center()
-	if str(o["def"]) == "organ.heart":
-		draw_circle(c, r.size.x * 0.62, Color(0.6, 0.05, 0.1, 0.15 + 0.1 * Icons.heartbeat(t, 60.0)))
-		Icons.heart(self, c, r.size.x / 44.0, t, 60.0, 0.3)
+	var mod := _state_mod(st)
+	if flash.has(uid):
+		mod = Color(2.2, 2.2, 2.2)
+	var tx := tex(def_id)
+	# soft magic light under working structures
+	if st != "disabled" and st != "asleep" and st != "dormant":
+		var lc := MAGIC
+		match def_id:
+			"organ.sensor": lc = SOULS
+			"organ.regen_tissue": lc = NATURE
+		draw_circle(r.get_center(), r.size.x * 0.9, Color(lc, 0.06 + 0.03 * sin(t * 2.0 + uid)))
+	if def_id == "organ.heart" and tx != null:
+		draw_circle(r.get_center() + Vector2(0, -4), 30.0, Color(MAGIC, 0.08 + 0.04 * sin(t * 1.5)))
+		var bob := roundf(sin(t * 1.6) * 1.5)
+		draw_texture_rect_region(tx, Rect2(r.position + Vector2(0, bob - 4), Vector2(32, 23)), Rect2(0, 0, 32, 23), mod)
+		draw_texture_rect_region(tx, Rect2(r.position + Vector2(0, 19), Vector2(32, 9)), Rect2(0, 23, 32, 9), mod)
+		# orbiting motes
+		for k in 3:
+			var a := t * 1.2 + TAU * k / 3.0
+			var mp := r.get_center() + Vector2(cos(a) * 15.0, sin(a) * 5.0 - 6.0)
+			draw_rect(Rect2(mp.floor(), Vector2(1, 1)), SOULS if sin(a) > 0.0 else Color(SOULS, 0.4))
+	elif tx != null:
+		draw_texture_rect(tx, Rect2(r.position + Vector2(0, r.size.y - tx.get_height()), Vector2(tx.get_width(), tx.get_height())), false, mod)
 	else:
-		_organ_body(str(o["def"]), r, c, col)
+		draw_rect(r.grow(-2), Color(MAGIC, mod.a))
+	if def_id == "organ.incubator":
+		_draw_summon_portal(uid, r)
 	if uid == hover_uid or uid == selected_uid:
-		draw_rect(r.grow(2), Color(1, 0.8, 0.45, 0.9), false, 1.5)
-	if str(o["def"]) == "organ.incubator":
-		var bp: float = sp.creatures.breed_progress(uid)
-		var queued: int = (sp.state.breeding.get(uid, {}).get("queue", []) as Array).size()
-		if queued > 0:
-			draw_arc(c, r.size.y * 0.62, 0.0, TAU, 24, Color(0.9, 0.5, 0.75, 0.25), 2.0)
-			draw_arc(c, r.size.y * 0.62, -PI / 2.0, -PI / 2.0 + TAU * bp, 20, Color(0.9, 0.5, 0.75), 2.0)
-			draw_string(ThemeDB.fallback_font, r.position + Vector2(r.size.x - 6, r.size.y + 2), str(queued), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 0.85, 0.95))
+		draw_rect(r.grow(1), Color(TREASURE, 0.9), false, 1.0)
 	var ratio := float(o["hp"]) / maxf(1.0, float(o["max_hp"]))
 	if ratio < 1.0:
-		var bar := Rect2(r.position + Vector2(2, -5), Vector2(r.size.x - 4, 3))
-		draw_rect(bar, Color(0, 0, 0, 0.7))
-		draw_rect(Rect2(bar.position, Vector2(bar.size.x * ratio, 3)), BLOOD if ratio > 0.25 else Color(1, 0.3, 0.2))
-	if st == "asleep" or st == "dormant":
-		# sleeping: a drifting "z"
-		var zp := r.position + Vector2(r.size.x - 4, 2 - fmod(t * 6.0, 6.0))
-		draw_string(ThemeDB.fallback_font, zp, "z", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.8, 0.85, 1.0, 0.9))
+		var bar := Rect2(r.position + Vector2(2, -3), Vector2(r.size.x - 4, 2))
+		draw_rect(bar, Color(0, 0, 0, 0.75))
+		draw_rect(Rect2(bar.position, Vector2(floorf(bar.size.x * ratio), 2)), MAGIC if ratio > 0.25 else FIRE)
 	var om := 0
 	for m in o.get("mutations", []):
-		draw_circle(r.position + Vector2(r.size.x - 3 - om * 4, r.size.y - 3), 1.6, Color(0.75, 0.5, 1.0))
+		draw_rect(Rect2(r.position + Vector2(r.size.x - 3 - om * 3, r.size.y - 3), Vector2(2, 2)), MAGIC)
 		om += 1
 	var pr := int(o.get("priority", 1))
 	if pr != 1:
-		draw_circle(r.position + Vector2(3, 3), 2.5, Color(1.0, 0.8, 0.45) if pr == 2 else Color(0.5, 0.5, 0.6))
+		draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(2, 2)), TREASURE if pr == 2 else Color("6a7290"))
+	if st == "asleep" or st == "dormant":
+		var zp := r.position + Vector2(r.size.x - 5, 4 - fmod(t * 5.0, 5.0))
+		draw_string(ThemeDB.fallback_font, zp, "z", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.8, 0.85, 1.0, 0.9))
 	if st == "disabled":
-		# broken link marker
-		draw_line(c + Vector2(-4, -4), c + Vector2(4, 4), Color(0.9, 0.9, 0.9, 0.8), 2.0)
-		draw_line(c + Vector2(4, -4), c + Vector2(-4, 4), Color(0.9, 0.9, 0.9, 0.8), 2.0)
+		var c := r.get_center().floor()
+		for k in range(-3, 4):
+			draw_rect(Rect2(c + Vector2(k, k), Vector2(1, 1)), ANCIENT)
+			draw_rect(Rect2(c + Vector2(k, -k), Vector2(1, 1)), ANCIENT)
 
 
-func _organ_body(def_id: String, r: Rect2, c: Vector2, col: Color) -> void:
-	var dark := col.darkened(0.55)
-	var beat := 1.0 + 0.04 * sin(t * 3.0 + c.x)
-	match def_id:
-		"organ.stomach":
-			_blob(c, Vector2(r.size.x * 0.46, r.size.y * 0.42) * beat, col, dark)
-			var churn := 3.0 if not sp.state.bodies.is_empty() else 1.0
-			draw_arc(c, r.size.y * 0.2, t * churn, t * churn + PI * 1.4, 12, dark, 2.0)
-		"organ.incubator":
-			_blob(c, Vector2(r.size.x * 0.47, r.size.y * 0.4), dark.lightened(0.1), col.darkened(0.3))
-			for k in 3:
-				var e := c + Vector2((k - 1) * r.size.x * 0.25, sin(t * 2.0 + k) * 1.5)
-				draw_circle(e, r.size.y * 0.2 * beat, col)
-				draw_circle(e + Vector2(-1.5, -1.5), 1.5, col.lightened(0.5))
-		"organ.nerve_node":
-			for k in 6:
-				var a := TAU * k / 6.0 + t * 0.4
-				draw_line(c, c + Vector2.from_angle(a) * r.size.x * 0.48, col, 1.5)
-			draw_circle(c, r.size.x * 0.24 * beat, col)
-			draw_circle(c, r.size.x * 0.1, Color(1, 1, 1, 0.8))
-		"organ.sensor":
-			_blob(c, Vector2(r.size.x * 0.46, r.size.y * 0.3), dark, col)
-			draw_circle(c, r.size.y * 0.22, col)
-			var look := Vector2(sin(t * 0.7), cos(t * 0.9) * 0.5) * 2.0
-			draw_circle(c + look, r.size.y * 0.1, Color(0.02, 0.02, 0.05))
-		"organ.regen_tissue":
-			for k in 3:
-				var a := TAU * k / 3.0 - PI / 2.0
-				draw_circle(c + Vector2.from_angle(a) * r.size.x * 0.18, r.size.x * 0.24 * beat, col)
-			draw_circle(c, r.size.x * 0.12, col.lightened(0.4))
-		_:
-			_blob(c, r.size * 0.45, col, dark)
-
-
-func _blob(c: Vector2, rad: Vector2, fill: Color, rim: Color) -> void:
-	var pts := PackedVector2Array()
-	for k in 18:
-		var a := TAU * k / 18.0
-		var wob := 1.0 + 0.06 * sin(a * 3.0 + t * 2.0)
-		pts.append(c + Vector2(cos(a) * rad.x, sin(a) * rad.y) * wob)
-	draw_colored_polygon(pts, fill)
-	pts.append(pts[0])
-	draw_polyline(pts, rim, 1.5)
-
-
-func unit_screen_pos(u: Dictionary) -> Vector2:
-	return ORIGIN + (Vector2(float(u["pos"][0]), float(u["pos"][1])) + Vector2(0.5, 0.5)) * CS
-
-
-func _draw_units() -> void:
-	var keys: Array = sp.state.units.keys()
-	keys.sort()
-	# heal beams under the bodies
-	for uid in keys:
-		var u: Dictionary = sp.state.units[uid]
-		if str(u["state"]) == "heal" and sp.state.units.has(int(u["target"])):
-			var a := unit_screen_pos(u)
-			var b := unit_screen_pos(sp.state.units[int(u["target"])])
-			if a.distance_to(b) <= 2.2 * CS:
-				draw_line(a, b, Color(0.5, 1.0, 0.6, 0.35 + 0.25 * sin(t * 8.0)), 3.0)
-	for uid in keys:
-		_draw_unit(sp.state.units[uid])
+func _draw_summon_portal(uid: int, r: Rect2) -> void:
+	var queued: int = (sp.state.breeding.get(uid, {}).get("queue", []) as Array).size()
+	if queued == 0:
+		return
+	var bp: float = sp.creatures.breed_progress(uid)
+	var c := r.get_center() + Vector2(0, 1)
+	draw_arc(c, 9.0, 0.0, TAU, 20, Color(MAGIC, 0.3), 1.0)
+	draw_arc(c, 9.0, -PI / 2.0, -PI / 2.0 + TAU * bp, 20, Color("e4d8ff"), 1.0)
+	draw_string(ThemeDB.fallback_font, r.position + Vector2(r.size.x - 6, r.size.y + 6), str(queued), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("e4d8ff"))
 
 
 func _draw_unit(u: Dictionary) -> void:
+	var uid := int(u["uid"])
 	var p := unit_screen_pos(u)
 	var def_id := str(u["def"])
-	var period := 1.0
-	var lunge := Vector2.ZERO
 	var cd := float(u["cd"])
-	if cd > period - 0.2 and str(u["state"]) == "engage":
+	if cd > 0.8 and str(u["state"]) == "engage":
 		var tp := p
 		if str(u["target_kind"]) == "unit" and sp.state.units.has(int(u["target"])):
 			tp = unit_screen_pos(sp.state.units[int(u["target"])])
 		elif str(u["target_kind"]) == "organ" and sp.state.organs.has(int(u["target"])):
 			tp = organ_rect(int(u["target"])).get_center()
 		if tp != p:
-			lunge = (tp - p).normalized() * 4.0
-	p += lunge
-	var bob := sin(t * 6.0 + float(u["uid"])) * 0.8
+			p += (tp - p).normalized() * 3.0
+	var moving := not (u["path"] as Array).is_empty()
+	var bob := 0.0
+	if moving:
+		bob = -1.0 if fmod(t * 6.0 + uid, 2.0) < 1.0 else 0.0
+	elif def_id == "species.lymphatic" or def_id == "species.blood_tick":
+		bob = roundf(sin(t * 3.0 + uid) * 1.0)
 	var hidden := bool(u.get("hidden", false))
-	var a := 0.35 if hidden else 1.0
-	match def_id:
-		"species.bone_crawler":
-			_blob(p + Vector2(0, bob * 0.3), Vector2(7.5, 6.0), Color(0.78, 0.72, 0.6, a), Color(0.35, 0.3, 0.25, a))
-			for k in 3:
-				draw_arc(p + Vector2(-3 + k * 3, 0), 4.0, PI * 1.1, PI * 1.9, 6, Color(0.45, 0.4, 0.33, a), 1.5)
-			for side in [-1.0, 1.0]:
-				draw_line(p + Vector2(side * 6, 2), p + Vector2(side * 9, 5 + bob), Color(0.6, 0.55, 0.45, a), 1.5)
-		"species.blood_tick":
-			for k in 4:
-				var ang := PI * (0.15 + 0.23 * k)
-				draw_line(p, p + Vector2.from_angle(ang) * 7.0 + Vector2(0, bob), Color(0.4, 0.05, 0.08, a), 1.2)
-				draw_line(p, p + Vector2.from_angle(PI - ang) * 7.0 + Vector2(0, bob), Color(0.4, 0.05, 0.08, a), 1.2)
-			draw_circle(p, 4.5, Color(0.75, 0.08, 0.14, a))
-			draw_circle(p + Vector2(-1.5, -1.5), 1.4, Color(1, 0.5, 0.5, a))
-		"species.devourer":
-			_blob(p, Vector2(8.0, 5.5), Color(0.45, 0.06, 0.1, a), Color(0.2, 0.02, 0.04, a))
-			var jaw := 0.25 + 0.2 * absf(sin(t * 5.0))
-			draw_arc(p + Vector2(5, 0), 3.5, -jaw * PI, jaw * PI, 8, Color(0.95, 0.85, 0.75, a), 2.0)
-			draw_circle(p + Vector2(2, -2.5), 1.2, Color(1, 0.8, 0.3, a))
-		"species.nerve_stalker":
-			if hidden:
-				draw_arc(p, 6.0, 0.0, TAU, 14, Color(0.7, 0.55, 1.0, 0.25 + 0.15 * sin(t * 3.0)), 1.0)
-			else:
-				var pts := PackedVector2Array([p + Vector2(0, -8), p + Vector2(5, 3), p + Vector2(0, 6), p + Vector2(-5, 3)])
-				draw_colored_polygon(pts, Color(0.45, 0.25, 0.8))
-				for side in [-1.0, 1.0]:
-					draw_line(p + Vector2(side * 3, -2), p + Vector2(side * 9, -6 + bob), Color(0.7, 0.55, 1.0), 1.2)
-				draw_circle(p + Vector2(0, -3), 1.3, Color(1, 1, 1))
-		"species.lymphatic":
-			_blob(p + Vector2(0, bob * 0.5), Vector2(6.5, 6.5), Color(0.5, 0.95, 0.65, 0.55 * a), Color(0.75, 1.0, 0.85, 0.8 * a))
-			draw_circle(p + Vector2(1, 1), 2.0, Color(0.9, 1.0, 0.9, 0.8 * a))
-		"species.zero":
-			_draw_zero(p, bob, u)
-		"enemy.pilgrim", "enemy.knight", "enemy.burner":
-			_draw_invader(p, def_id, bob)
+	draw_rect(Rect2((p + Vector2(-5, 5)).floor(), Vector2(10, 2)), Color(0, 0, 0, 0.35))
+	if def_id == "species.zero":
+		draw_circle(p + Vector2(0, -2), 12.0, Color(SOULS, 0.07 + 0.04 * sin(t * 2.0)))
+	elif def_id == "species.lymphatic":
+		draw_circle(p, 10.0, Color(SOULS, 0.08))
+	var tx := tex(def_id)
+	var mod := Color.WHITE
+	if hidden:
+		mod = Color(1, 1, 1, 0.55)
+	if flash.has(uid):
+		mod = Color(2.4, 2.4, 2.4, mod.a)
+	if str(u["team"]) == "abyss" and bool(sp.state.starving):
+		mod = mod * Color(0.8, 0.8, 0.9)
+	var dst := Rect2((p + Vector2(-8, -11 + bob)).floor(), Vector2(16, 16))
+	if tx != null:
+		if int(facing.get(uid, 1)) < 0:
+			draw_texture_rect(tx, Rect2(dst.position + Vector2(16, 0), Vector2(-16, 16)), false, mod)
+		else:
+			draw_texture_rect(tx, dst, false, mod)
+	else:
+		draw_circle(p, 5.0, MAGIC if str(u["team"]) == "abyss" else TREASURE)
 	var ratio := float(u["hp"]) / maxf(1.0, float(u["max_hp"]))
 	if ratio < 1.0 and not hidden:
-		var bar := Rect2(p + Vector2(-7, -13), Vector2(14, 2.5))
-		draw_rect(bar, Color(0, 0, 0, 0.7))
-		var col := Color(0.85, 0.2, 0.25) if str(u["team"]) == "abyss" else Color(1.0, 0.8, 0.45)
-		draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(ratio, 0.0, 1.0), 2.5)), col)
-	if str(u["state"]) == "retreat" or str(u["state"]) == "recover":
-		draw_arc(p, 9.0, 0.0, TAU * fmod(t, 1.0), 10, Color(0.6, 0.8, 1.0, 0.6), 1.0)
+		var bar := Rect2((p + Vector2(-6, -14)).floor(), Vector2(12, 2))
+		draw_rect(bar, Color(0, 0, 0, 0.75))
+		draw_rect(Rect2(bar.position, Vector2(floorf(12.0 * clampf(ratio, 0.0, 1.0)), 2)), SOULS if str(u["team"]) == "abyss" else FIRE)
+	if str(u["state"]) == "heal" and sp.state.units.has(int(u["target"])):
+		var q := unit_screen_pos(sp.state.units[int(u["target"])])
+		if q.distance_to(p) <= 2.2 * CS:
+			draw_line(p, q, Color(NATURE, 0.4 + 0.3 * sin(t * 8.0)), 1.0)
 	var mk := 0
 	for m in u.get("mutations", []):
-		draw_circle(p + Vector2(-8 + mk * 3.5, 9), 1.4, Color(0.75, 0.5, 1.0))
+		draw_rect(Rect2((p + Vector2(-6 + mk * 3, 6)).floor(), Vector2(2, 2)), MAGIC)
 		mk += 1
 	for x in u.get("defects", []):
-		draw_circle(p + Vector2(-8 + mk * 3.5, 9), 1.4, Color(1.0, 0.3, 0.25))
+		draw_rect(Rect2((p + Vector2(-6 + mk * 3, 6)).floor(), Vector2(2, 2)), FIRE)
 		mk += 1
 	if float(u.get("slow_t", 0.0)) > 0.0:
-		draw_arc(p, 7.0, 0.0, TAU, 10, Color(0.6, 0.9, 0.4, 0.5), 1.0)
+		draw_arc(p, 7.0, 0.0, TAU, 10, Color(SOULS, 0.5), 1.0)
 	if float(u.get("infect_t", 0.0)) > 0.0:
-		draw_circle(p + Vector2(6, -6), 2.0, Color(0.4, 0.9, 0.2, 0.9))
+		draw_rect(Rect2((p + Vector2(5, -12)).floor(), Vector2(2, 2)), NATURE)
+	if str(u["state"]) == "retreat" or str(u["state"]) == "recover":
+		draw_arc(p, 9.0, 0.0, TAU * fmod(t, 1.0), 10, Color(NATURE, 0.6), 1.0)
+	if def_id == "species.zero" and int(u.get("level", 1)) > 1:
+		draw_string(ThemeDB.fallback_font, (p + Vector2(6, -10)).floor(), str(int(u["level"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SOULS)
 
 
-## Zero: a child's silhouette in a bone mask (Narrative Bible 6.2). Form: Vessel.
-func _draw_zero(p: Vector2, bob: float, u: Dictionary) -> void:
-	var body := Color(0.08, 0.05, 0.1)
-	var glow := 0.5 + 0.5 * sin(t * 2.0)
-	draw_circle(p + Vector2(0, -2), 11.0, Color(0.6, 0.8, 1.0, 0.06 + 0.05 * glow))
-	# small body and thin legs
-	var torso := PackedVector2Array([p + Vector2(-4, -2), p + Vector2(4, -2), p + Vector2(5, 7), p + Vector2(-5, 7)])
-	draw_colored_polygon(torso, body)
-	draw_line(p + Vector2(-2, 7), p + Vector2(-2.5, 11 + bob * 0.3), body, 2.0)
-	draw_line(p + Vector2(2, 7), p + Vector2(2.5, 11 - bob * 0.3), body, 2.0)
-	# bone fingers
-	draw_line(p + Vector2(-5, 0), p + Vector2(-8, 6), Color(0.85, 0.8, 0.7), 1.2)
-	draw_line(p + Vector2(5, 0), p + Vector2(8, 6), Color(0.85, 0.8, 0.7), 1.2)
-	# the mask grown from his skull
-	var m := p + Vector2(0, -7 + bob * 0.4)
-	draw_circle(m, 5.5, Color(0.9, 0.86, 0.76))
-	draw_circle(m + Vector2(-2, -0.5), 1.4, Color(0.05, 0.03, 0.05))
-	draw_circle(m + Vector2(2, -0.5), 1.4, Color(0.05, 0.03, 0.05))
-	draw_line(m + Vector2(-1.5, 3), m + Vector2(1.5, 3), Color(0.4, 0.35, 0.3), 1.0)
-	draw_line(m + Vector2(1, -5), m + Vector2(2.5, -1), Color(0.5, 0.45, 0.4), 0.8)   # crack
-	if int(u.get("level", 1)) > 1:
-		draw_string(ThemeDB.fallback_font, p + Vector2(7, -9), str(int(u["level"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.7, 0.85, 1.0))
-
-
-func _draw_invader(p: Vector2, def_id: String, bob: float) -> void:
-	var robe := Color(0.45, 0.33, 0.2)
-	var trim := Color(1.0, 0.8, 0.45)
-	if def_id == "enemy.knight":
-		robe = Color(0.62, 0.64, 0.7)
-	elif def_id == "enemy.burner":
-		robe = Color(0.6, 0.15, 0.1)
-	var pts := PackedVector2Array([p + Vector2(0, -6), p + Vector2(6, 8), p + Vector2(-6, 8)])
-	draw_colored_polygon(pts, robe)
-	draw_circle(p + Vector2(0, -7), 3.2, Color(0.85, 0.72, 0.6))
-	match def_id:
-		"enemy.pilgrim":
-			draw_line(p + Vector2(5, -2), p + Vector2(8, 4), Color(0.4, 0.3, 0.2), 1.2)
-			draw_circle(p + Vector2(8, 5 + bob * 0.4), 2.2, Color(1.0, 0.85, 0.4, 0.9))
-		"enemy.knight":
-			draw_line(p + Vector2(6, -8), p + Vector2(6, 6), Color(0.95, 0.95, 1.0), 2.0)
-			draw_line(p + Vector2(3.5, -3), p + Vector2(8.5, -3), trim, 1.5)
-			draw_circle(p + Vector2(0, -7), 3.4, Color(0.7, 0.72, 0.8))
-		"enemy.burner":
-			var f := 2.0 + sin(t * 12.0) * 0.8
-			draw_circle(p + Vector2(7, -3), f + 1.0, Color(1.0, 0.4, 0.1, 0.7))
-			draw_circle(p + Vector2(7, -3.5), f * 0.6, Color(1.0, 0.85, 0.3))
-	draw_line(p + Vector2(-4, 1), p + Vector2(4, 1), trim, 1.0)
-
-
-## Freed minds wait as wisps until the player (or the stance) decides.
+## Freed minds wait as soul lights until the player (or the stance) decides.
 func _draw_minds() -> void:
 	for m in sp.state.minds:
-		var p := cell_center(Vector2i(int(m["cell"][0]), int(m["cell"][1]))) + Vector2(0, -6 + sin(t * 3.0 + float(m["id"])) * 2.0)
-		draw_circle(p, 6.0, Color(0.7, 0.85, 1.0, 0.25))
-		draw_circle(p, 3.0, Color(0.9, 0.95, 1.0, 0.9))
-		draw_arc(p, 8.0, -PI / 2.0, -PI / 2.0 + TAU * float(m["left"]) / 10.0, 16, Color(0.75, 0.55, 1.0, 0.8), 1.5)
+		var p := cell_center(Vector2i(int(m["cell"][0]), int(m["cell"][1]))) + Vector2(0, -8 + roundf(sin(t * 3.0 + float(m["id"])) * 2.0))
+		draw_circle(p, 7.0, Color(SOULS, 0.15))
+		draw_rect(Rect2(p.floor() - Vector2(2, 2), Vector2(4, 4)), Color("c9f6fb"))
+		draw_rect(Rect2(p.floor() - Vector2(1, 3), Vector2(2, 1)), Color("c9f6fb"))
+		draw_arc(p, 6.0, -PI / 2.0, -PI / 2.0 + TAU * float(m["left"]) / 10.0, 16, Color(MAGIC, 0.9), 1.0)
 
 
 func _draw_ghost(g) -> void:
 	if ghost_def == "" or not g.in_bounds(ghost_cell):
 		return
-	var col := Color(0.4, 1.0, 0.5, 0.45) if ghost_ok else Color(1.0, 0.3, 0.3, 0.45)
+	var col := Color(NATURE, 0.45) if ghost_ok else Color(FIRE, 0.45)
 	if ghost_def == "seal":
 		draw_rect(Rect2(ORIGIN + Vector2(ghost_cell) * CS, Vector2(CS, CS)).grow(-1), col)
 		return
 	if ghost_def == "channel":
 		for c in ghost_route:
-			draw_circle(cell_center(c), 4.0, Color(0.4, 1.0, 0.5, 0.45))
-		draw_rect(Rect2(ORIGIN + Vector2(ghost_cell) * CS, Vector2(CS, CS)), col, false, 2.0)
+			draw_rect(Rect2(cell_center(c) - Vector2(2, 2), Vector2(4, 4)), Color(SOULS, 0.6))
+		draw_rect(Rect2(ORIGIN + Vector2(ghost_cell) * CS, Vector2(CS, CS)), col, false, 1.0)
 		return
-	for c in sp.organs.footprint_cells(ghost_def, ghost_cell):
+	var cells: Array = sp.organs.footprint_cells(ghost_def, ghost_cell)
+	var r := Rect2(ORIGIN + Vector2(cells[0]) * CS, Vector2(CS, CS))
+	for c in cells:
 		draw_rect(Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS)).grow(-1), col)
+		r = r.merge(Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS)))
+	var tx := tex(ghost_def)
+	if tx != null:
+		draw_texture_rect(tx, Rect2(r.position + Vector2(0, r.size.y - tx.get_height()), tx.get_size()), false, Color(1, 1, 1, 0.5))

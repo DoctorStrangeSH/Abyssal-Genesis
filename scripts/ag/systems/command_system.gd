@@ -68,7 +68,7 @@ func check(id: String, target) -> Dictionary:
 				return {"ok": false, "reason": "No creatures close enough.", "cost": 0}
 		"command.protect":
 			if not s.organs.has(target):
-				return {"ok": false, "reason": "Choose an organ.", "cost": 0}
+				return {"ok": false, "reason": "Choose a structure.", "cost": 0}
 			cell = organs.cells_of(int(target))[0]
 			affected = _creatures_near(Vector2(cell), float(cmd(id)["radius"]))
 			if affected.is_empty():
@@ -84,7 +84,7 @@ func check(id: String, target) -> Dictionary:
 		"command.regen":
 			var hu: int = organs.heart_uid()
 			if hu < 0:
-				return {"ok": false, "reason": "There is no Heart to grow him from.", "cost": 0}
+				return {"ok": false, "reason": "There is no Core to call him from.", "cost": 0}
 			cell = organs.cells_of(hu)[0]
 			var m: String = economy.missing({"resource.biomass": cmd(id)["biomass"]})
 			if m != "":
@@ -92,10 +92,10 @@ func check(id: String, target) -> Dictionary:
 		_:
 			return {"ok": false, "reason": "Unknown command.", "cost": 0}
 	if not in_reach(cell):
-		return {"ok": false, "reason": "Out of the nerves' reach. Grow a Nerve Node closer.", "cost": 0}
+		return {"ok": false, "reason": "Out of the resonance's reach. Raise a Resonance Tower closer.", "cost": 0}
 	var c := impulse_cost(id, affected)
 	if s.impulses + 0.0001 < float(c):
-		return {"ok": false, "reason": "Not enough nerve impulses (%s needed).", "arg": str(c), "cost": c}
+		return {"ok": false, "reason": "Not enough magic impulses (%s needed).", "arg": str(c), "cost": c}
 	return {"ok": true, "reason": "", "cost": c, "affected": affected, "cell": cell}
 
 
@@ -120,7 +120,7 @@ func issue(id: String, target) -> bool:
 			s.seals[s.grid.idx(c)] = float(cmd(id)["time"])
 			s.grid_version += 1
 		"command.regen":
-			economy.pay({"resource.biomass": cmd(id)["biomass"]}, "Emergency regeneration")
+			economy.pay({"resource.biomass": cmd(id)["biomass"]}, "Emergency renewal")
 			var keys: Array = s.organs.keys()
 			keys.sort()
 			for uid in keys:

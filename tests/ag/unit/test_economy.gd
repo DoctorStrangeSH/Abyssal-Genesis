@@ -62,8 +62,8 @@ func test_forecast_equals_fact() -> void:
 		var fact: float = sp.economy.amount(r) - float(before[r])
 		check(absf(fact - float(f[r]["net"])) < 0.001, "%s: forecast %.3f, fact %.3f" % [r, f[r]["net"], fact])
 	# the forecast explains itself line by line
-	check(f[E]["lines"].has("Heart Bud"), "energy line for the Heart")
-	check(f[E]["lines"].has("Stomach"), "energy line for the Stomach upkeep")
+	check(f[E]["lines"].has("Abyss Core"), "energy line for the Heart")
+	check(f[E]["lines"].has("Altar of Transmutation"), "energy line for the Stomach upkeep")
 	check(f[B]["lines"].has("Roots"), "biomass line for the roots")
 	sp.free()
 
@@ -104,7 +104,7 @@ func test_costs_and_reasons() -> void:
 			var t: Dictionary = sp.organs.can_place("organ.stomach", Vector2i(x, y))
 			if t["reason"] == "Not enough %s.":
 				r = t
-	eq(str(r.get("arg", "")), "Biomass", "missing biomass named")
+	eq(str(r.get("arg", "")), "Essence", "missing biomass named")
 	eq(_grow(sp, "organ.stomach"), -1, "cannot grow without biomass")
 	var free := Vector2i(-1, -1)
 	for y in g.h:
@@ -175,7 +175,7 @@ func test_digestion_yields_exactly() -> void:
 	_settle(sp, 130)
 	check(sp.state.bodies.is_empty(), "body digested")
 	check(absf(sp.economy.amount(GN) - g0 - 10.0) < 0.01, "genome +10 (got %.3f)" % (sp.economy.amount(GN) - g0))
-	check(absf(float(sp.state.ledger[B]["Digestion"]) - 28.0) < 0.01, "biomass +28 from digestion")
+	check(absf(float(sp.state.ledger[B]["Transmutation"]) - 28.0) < 0.01, "biomass +28 from digestion")
 	sp.organs.set_dormant(st, true)
 	sp.economy.add_body("body.pilgrim")
 	_settle(sp, 50)

@@ -1,0 +1,463 @@
+#!/usr/bin/env python3
+"""ABYSSAL GENESIS prototype pixel sprites (Art Bible, docs/ART_BIBLE.md).
+Hand-drawn as character maps in the approved palette; writes art/ag/<id>.png (1 px = 1 art pixel)
+and art/ag/_sheet.png (4x preview). Re-run after editing: python3 tools/ag_sprites.py
+These are prototype placeholders to judge the style, not final assets."""
+import os, random
+from PIL import Image
+
+OUT = os.path.join(os.path.dirname(__file__), "..", "art", "ag")
+
+# Palette: owner's eight base colours (Art Bible 2) + shades derived from them.
+P = {
+    ".": None,
+    "k": (13, 15, 28),     # outline, darker than Abyss
+    "a": (23, 27, 46),     # Abyss  #171B2E
+    "s": (48, 58, 86),     # Stone  #303A56
+    "S": (69, 82, 122),    # stone light
+    "t": (100, 115, 158),  # stone highlight
+    "m": (137, 105, 209),  # Magic  #8969D1
+    "M": (190, 165, 245),  # magic light
+    "d": (88, 64, 150),    # magic dark
+    "c": (81, 200, 214),   # Souls  #51C8D6
+    "C": (180, 240, 246),  # souls light
+    "b": (40, 118, 136),   # souls dark
+    "g": (231, 184, 95),   # Treasure #E7B85F
+    "G": (250, 226, 165),  # treasure light
+    "o": (160, 112, 44),   # treasure dark
+    "n": (115, 185, 138),  # Nature #73B98A
+    "N": (180, 228, 194),  # nature light
+    "v": (60, 118, 86),    # nature dark
+    "f": (228, 123, 81),   # Fire #E47B51
+    "F": (255, 196, 140),  # fire light
+    "r": (160, 66, 46),    # fire dark
+    "w": (221, 213, 197),  # Ancient #DDD5C5
+    "W": (247, 243, 233),  # ancient light
+    "e": (150, 142, 128),  # ancient dark
+    "u": (92, 72, 58),     # leather / wood
+    "U": (130, 102, 78),   # wood light
+}
+
+SPRITES = {
+# --- creatures (16x16) -------------------------------------------------------
+"species.bone_crawler": [  # Stone Golem — defender
+"................",
+".....kkkkkk.....",
+"....kSttttSk....",
+"....ktckkctk....",
+"....kSttttSk....",
+"..kkkkSSSSKkkk..",
+".kSttktmmtkttSk.",
+".ktttktMmtktttk.",
+".kttSktmmtkSttk.",
+".kSSk.kttk.kSSk.",
+"..kk.kSttSk.kk..",
+"....kSSSSSSk....",
+"....kSk..kSk....",
+"...kttk..kttk...",
+"...kStk..ktSk...",
+"...kkkk..kkkk...",
+],
+"species.blood_tick": [  # Ooze — parasite
+"................",
+"................",
+"................",
+"................",
+"......kkkk......",
+"....kknNNnkk....",
+"...knNNNNNNnk...",
+"..knNNkNNkNNnk..",
+"..knnNkNNkNnnk..",
+".knnnnnnnnnnnnk.",
+".knnnvnNNnvnnnk.",
+".kvnnnnnnnnnnvk.",
+".kvvnnnnnnnnvvk.",
+"..kvvvvvvvvvvk..",
+"...kkkkkkkkkk...",
+"................",
+],
+"species.devourer": [  # Skeleton Warrior — hunter
+".....kkkkk......",
+"....kwwwwwk.....",
+"....kwkwkwk.....",
+"....kwwwwwk..k..",
+".....kwekk..kWk.",
+"......kwk...kWk.",
+"....kkwwwkk.kWk.",
+"...kwkewekwkkWk.",
+"...kek.w.kekgok.",
+"...k.kewek.kok..",
+"......kek...k...",
+".....kwkwk......",
+".....kw.wk......",
+"....kek.kek.....",
+"....kwk.kwk.....",
+"....kkk.kkk.....",
+],
+"species.nerve_stalker": [  # Mimic — ambusher
+"................",
+"................",
+"................",
+"................",
+"..kkkkkkkkkkkk..",
+".kouuuuuuuuuuok.",
+".kgUUUUUUUUUUgk.",
+".kogggggggggook.",
+".kWkWkWkWkWkWkk.",
+".kffffffffffffk.",
+".kWkWkWkWkWkWkk.",
+".kouuuuuguuuuok.",
+".kgUUUUgGgUUUgk.",
+".kouuuuuguuuuok.",
+"..kkkkkkkkkkkk..",
+"................",
+],
+"species.lymphatic": [  # Soul Wisp — support
+".......kk.......",
+"......kCck......",
+".....kCCck......",
+"....kcCCCck.....",
+"....kcCWCcck....",
+"...kcCWWWCcck...",
+"...kcCWWWCcck...",
+"...kccCkCkCcck..",
+"...kbcCCCCccbk..",
+"....kbccccccbk..",
+".....kbccccbk...",
+"......kbccbk....",
+".......kbbk.....",
+"........kk......",
+"................",
+"................",
+],
+"species.zero": [  # Zero — a child in a bone mask (Narrative Bible 6.2)
+"................",
+".....kkkkk......",
+"....kwwWwwk.....",
+"....kwkwkwk.....",
+"....kwcwcwk.....",
+"....kwwwwek.....",
+".....kweek......",
+"....kdddddk.....",
+"...kdmddddmk....",
+"...kdkddddkdk...",
+"...kw.kddk.wk...",
+"......kddk......",
+".....kdkkdk.....",
+".....kd..dk.....",
+".....kk..kk.....",
+"................",
+],
+# --- invaders (16x16) ------------------------------------------------------
+"enemy.pilgrim": [
+"................",
+"......kkkk......",
+".....kUuuUk.....",
+".....kwFFwk.....",
+".....kwwwwk.....",
+"......kkkk...k..",
+".....kuUUuk.kgk.",
+"....kuUUUUukGFk.",
+"....kuUUUUuukgk.",
+"....kuUUUUuk.k..",
+"...kuUUUUUUuk...",
+"...kuUUUUUUuk...",
+"...kuuuuuuuuk...",
+"....kkkkkkkk....",
+"................",
+"................",
+],
+"enemy.knight": [
+"......kkkk......",
+".....kWtttk.....",
+".....ktkkkk.....",
+".....kttttk..k..",
+"......kkkk..kWk.",
+"....kkgtgkk.kWk.",
+"...ktWttWttkkWk.",
+"...ktWggWttkgok.",
+"...kttWWttk.kgk.",
+"...kktttttk..k..",
+"....kttgttk.....",
+"....ktt.ttk.....",
+"....kWt.tWk.....",
+"....ktk.ktk.....",
+"...kkkk.kkkk....",
+"................",
+],
+"enemy.burner": [
+"................",
+"......kkkk....k.",
+".....krrrrk..kFk",
+".....kwFFwk.kfFk",
+".....kwwwwk..kfk",
+"......kkkk...kok",
+".....krffrk..kok",
+"....krfgffrk.kok",
+"....krffffrkkok.",
+"....krfgffrk.k..",
+"...krffffffrk...",
+"...krfgffgfrk...",
+"...krrrrrrrrk...",
+"....kkkkkkkk....",
+"................",
+"................",
+],
+# --- structures --------------------------------------------------------------
+"organ.nerve_node": [  # Resonance Tower
+".......kk.......",
+"......kMMk......",
+".....kMmmMk.....",
+"..kk..kmmk..kk..",
+".kMk..kddk..kMk.",
+"..kkk.kssk.kkk..",
+".....ksSSsk.....",
+".....kSmmSk.....",
+".....ksMMsk.....",
+".....kSmmSk.....",
+".....ksSSsk.....",
+"....kssmmssk....",
+"...ksSSSSSSsk...",
+"..ksSSttttSSsk..",
+"..kkkkkkkkkkkk..",
+"................",
+],
+"organ.sensor": [  # Seer's Orb
+"................",
+"......kkkk......",
+".....kcCCck.....",
+"....kcCWCCck....",
+"....kcCkkCck....",
+"....kcckkcck....",
+".....kccccbk....",
+"......kbbbk.....",
+"....kkgggggkk...",
+".....kogGgok....",
+"......kssk......",
+"......kSSk......",
+".....ksSSsk.....",
+"....ksSttSsk....",
+"....kkkkkkkk....",
+"................",
+],
+"organ.regen_tissue": [  # Fountain of Renewal
+"................",
+".......kk.......",
+"......kNNk......",
+".....kNnnNk.....",
+"......kNNk......",
+".......kk.......",
+"..kkkkkkkkkkkk..",
+".ksSSSSSSSSSSsk.",
+".kSNNnNNnNNnNSk.",
+".ksvnnvnnvnnvsk.",
+"..ksSSSSSSSSsk..",
+"...kssSSSSssk...",
+"....ksSttSsk....",
+"...ksSSSSSSsk...",
+"...kkkkkkkkkk...",
+"................",
+],
+}
+
+# 32x16 structures
+WIDE = {
+"organ.stomach": [  # Altar of Transmutation
+"................................",
+"..............kkkk..............",
+".............kMmmMk.............",
+"............kMmMMmMk............",
+"............kmMWWMmk............",
+".............kmMMmk.............",
+"..........kkkkddddkkkk..........",
+".........kgggggggggggggk........",
+"..kkkkkkkkoooooooooooookkkkkkk..",
+".ksSSSSSSSSSSSSSSSSSSSSSSSSSSsk.",
+".kSttStmmStSStSmmtStSStSmmtSSSk.",
+".ksSSSSSSSSSSSSSSSSSSSSSSSSSSsk.",
+"..ksssssssssssssssssssssssssssk.",
+"..ksSSk...................kSSsk.",
+"..ksSSk...................kSSsk.",
+"..kkkkk...................kkkkk.",
+],
+"organ.incubator": [  # Summoning Gate
+"..kkkk....................kkkk..",
+".kSttSk..................kSttSk.",
+".kSmmSkkkkkkkkkkkkkkkkkkkkSmmSk.",
+".ksMMskdmmmmmmmmmmmmmmmmdksMMsk.",
+".kSmmSkdmMMMmmmmmmmmMMMmdkSmmSk.",
+".ksSSskdmMCCCMmmmmMCCCMmdksSSsk.",
+".kSmmSkdmmMCCCCCCCCCCMmmdkSmmSk.",
+".ksMMskdmmmMCCWWWWCCMmmmdksMMsk.",
+".kSmmSkdmmmmMCCWWCCMmmmmdkSmmSk.",
+".ksSSskdmMMMmmMCCMmmMMMmdksSSsk.",
+".kSmmSkdmmmmmmmmmmmmmmmmdkSmmSk.",
+".ksMMskkkkkkkkkkkkkkkkkkkksMMsk.",
+".kSmmSk..................kSmmSk.",
+".ksSSsk..................ksSSsk.",
+"kssSSssk................kssSSssk",
+"kkkkkkkk................kkkkkkkk",
+],
+}
+
+# 32x32 Core of the Abyss
+CORE = [
+"................................",
+"...............kk...............",
+"..............kMMk..............",
+".............kMWMmk.............",
+"............kMWWMmmk............",
+"...........kMWWMmmmdk...........",
+"..........kMWWMmmmmmdk..........",
+".........kMWMMmmmmmmmdk.........",
+"........kMWMmmmmmmmmmddk........",
+".......kMMMmmmmmmmmmmmddk.......",
+"......kMMmmmmmmmMmmmmmmddk......",
+".....kmMmmmmmmmMWMmmmmmmddk.....",
+"......kmmmmmmmmmMmmmmmmmddk.....",
+".......kmmmmmmmmmmmmmmmddk......",
+"........kmmmmmmmmmmmmmddk.......",
+".........kmmmmmmmmmmmddk........",
+"..........kdmmmmmmmmddk.........",
+"...........kddmmmmmddk..........",
+"............kdddmdddk...........",
+".............kddddk.............",
+"..............kddk..............",
+"...............kk...............",
+"................................",
+"......kkkkkkkkkkkkkkkkkkkk......",
+"....kkgggGGgggggggggGGgggkk.....",
+"...kogggggggoooooooggggggggok...",
+"...ksSSSSSSSSSSSSSSSSSSSSSSsk...",
+"..ksSttSmmSttSSttSSttSmmSttSsk..",
+"..kSSSSSSSSSSSSSSSSSSSSSSSSSSk..",
+"..ksssssssssssssssssssssssssssk.",
+"...kkkkkkkkkkkkkkkkkkkkkkkkkkk..",
+"................................",
+]
+
+
+def render(rows, w, h, name):
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    for y in range(h):
+        row = rows[y] if y < len(rows) else ""
+        if len(row) != w:
+            print("warn: %s row %d has %d chars" % (name, y, len(row)))
+        row = (row + "." * w)[:w]
+        for x, ch in enumerate(row):
+            col = P.get(ch, None) if ch != "K" else P["k"]
+            if col is not None:
+                img.putpixel((x, y), col + (255,))
+    return img
+
+
+def tiles():
+    """Procedural 16x16 floor/wall tiles in the stone palette, seeded so they never change."""
+    out = {}
+    r = random.Random(7)
+    # floor: one large bevelled slab per tile (light top-left, dark bottom-right), lighter than walls
+    for v in range(4):
+        base = [(50, 58, 88), (47, 55, 84), (53, 61, 92), (48, 57, 86)][v]
+        img = Image.new("RGBA", (16, 16), base + (255,))
+        px = img.load()
+        for i in range(16):
+            px[i, 0] = (64, 75, 110, 255)
+            px[0, i] = (60, 70, 104, 255)
+            px[i, 15] = (30, 35, 56, 255)
+            px[15, i] = (33, 39, 61, 255)
+        for i in range(9):
+            x, y = r.randrange(2, 14), r.randrange(2, 14)
+            px[x, y] = (base[0] - 8, base[1] - 8, base[2] - 10, 255) if r.random() < 0.6 else (base[0] + 7, base[1] + 8, base[2] + 10, 255)
+        if v == 1:   # crack
+            for (x, y) in [(4, 5), (5, 6), (6, 6), (7, 7), (7, 8), (8, 9), (10, 9)]:
+                px[x, y] = (30, 35, 56, 255)
+        if v == 2:   # moss
+            for (x, y) in [(11, 12), (12, 12), (12, 11), (3, 13), (4, 13), (13, 3)]:
+                px[x, y] = (73, 120, 92, 255)
+        out["tile.floor%d" % v] = img
+    # corridor: worn, narrower slabs, a little darker
+    img = Image.new("RGBA", (16, 16), (42, 49, 76, 255))
+    px = img.load()
+    for i in range(16):
+        px[i, 0] = (54, 63, 94, 255)
+        px[i, 15] = (28, 33, 52, 255)
+        px[7, i] = (34, 40, 63, 255) if i % 5 else (54, 63, 94, 255)
+    for i in range(8):
+        px[r.randrange(16), r.randrange(1, 15)] = (36, 42, 66, 255)
+    out["tile.corridor"] = img
+    # rock / wall top
+    for v in range(2):
+        img = Image.new("RGBA", (16, 16), (17, 20, 36, 255))
+        px = img.load()
+        for i in range(12):
+            x, y = r.randrange(16), r.randrange(16)
+            px[x, y] = (24, 28, 48, 255)
+        out["tile.rock%d" % v] = img
+    # crystal vein (resource deposit, replaces bones)
+    img = out["tile.floor1"].copy()
+    px = img.load()
+    cluster = [
+        "..........k.....",
+        ".........kMk....",
+        "....k...kMmk....",
+        "...kCk..kMmdk...",
+        "...kCck.kmmdk...",
+        "..kCccbkkmddk...",
+        "..kCccbkkmddk.k.",
+        "...kcbk..kkk.kCk",
+        "....kk.......kcb",
+    ]
+    for yy, row in enumerate(cluster):
+        for xx, ch in enumerate(row):
+            if ch != ".":
+                px[xx, yy + 5] = P[ch] + (255,)
+    out["tile.crystal"] = img
+    # glowing water
+    img = Image.new("RGBA", (16, 16), (22, 44, 70, 255))
+    px = img.load()
+    for (x, y) in [(2, 3), (3, 3), (9, 6), (10, 6), (11, 6), (5, 11), (6, 11), (12, 13), (13, 13)]:
+        px[x, y] = (81, 200, 214, 255)
+    for (x, y) in [(1, 9), (2, 9), (13, 2), (14, 2)]:
+        px[x, y] = (40, 118, 136, 255)
+    out["tile.water"] = img
+    # ancient ruin tile with an engraved rune
+    img = Image.new("RGBA", (16, 16), (58, 62, 82, 255))
+    px = img.load()
+    for x in range(16):
+        px[x, 0] = (40, 44, 62, 255)
+        px[x, 15] = (40, 44, 62, 255)
+    for y in range(16):
+        px[0, y] = (40, 44, 62, 255)
+        px[15, y] = (40, 44, 62, 255)
+    for (x, y) in [(7, 4), (8, 4), (6, 5), (9, 5), (7, 6), (8, 6), (7, 7), (8, 7), (5, 8), (10, 8), (7, 9), (8, 9), (7, 10), (8, 10), (6, 11), (9, 11)]:
+        px[x, y] = (231, 184, 95, 200)
+    out["tile.ruin"] = img
+    return out
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    made = {}
+    for k, rows in SPRITES.items():
+        made[k] = render(rows, 16, 16, k)
+    for k, rows in WIDE.items():
+        made[k] = render(rows, 32, 16, k)
+    made["organ.heart"] = render(CORE, 32, 32, "core")
+    made.update(tiles())
+    for k, img in made.items():
+        img.save(os.path.join(OUT, k + ".png"))
+    # preview sheet
+    cell = 36
+    cols = 8
+    rows = (len(made) + cols - 1) // cols
+    sheet = Image.new("RGBA", (cols * cell * 4 // 2 * 1, rows * cell * 2), (23, 27, 46, 255))
+    sheet = Image.new("RGBA", (cols * 34 * 4, rows * 34 * 4), (23, 27, 46, 255))
+    for i, (k, img) in enumerate(made.items()):
+        big = img.resize((img.width * 4, img.height * 4), Image.NEAREST)
+        sheet.alpha_composite(big, ((i % cols) * 34 * 4 + 4, (i // cols) * 34 * 4 + 4))
+    sheet.save(os.path.join(OUT, "_sheet.png"))
+    print("sprites:", len(made))
+
+
+if __name__ == "__main__":
+    main()

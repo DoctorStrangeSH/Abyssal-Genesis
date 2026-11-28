@@ -49,7 +49,7 @@ func test_reach_and_insulation_cost() -> void:
 	sp.creatures.spawn_creature("species.devourer", g.entrances[0])
 	var r: Dictionary = sp.commands.check("command.focus", e)
 	if not sp.commands.in_reach(g.entrances[0]):
-		eq(str(r["reason"]), "Out of the nerves' reach. Grow a Nerve Node closer.", "out of reach")
+		eq(str(r["reason"]), "Out of the resonance's reach. Raise a Resonance Tower closer.", "out of reach")
 	var st: Array = _stand(sp)
 	sp.creatures.spawn_creature("species.bone_crawler", st[0])
 	sp.creatures.spawn_creature("species.bone_crawler", st[1])
