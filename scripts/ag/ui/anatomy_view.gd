@@ -6,6 +6,7 @@ extends Node2D
 
 const Reg = preload("res://scripts/ag/core/registry.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
+const Defs = preload("res://scripts/ag/data/defs.gd")
 
 const CS := 16.0
 const ORIGIN := Vector2(0, 0)
@@ -36,6 +37,14 @@ var flash := {}              # uid -> seconds of white hit flash
 var facing := {}             # uid -> -1 / 1
 var last_pos := {}
 var _tex := {}
+var bolts: Array = []        # lightning: {"p", "age"}
+
+const RUNE_COL := {
+	"rune.fire": Color("e47b51"), "rune.ice": Color("9fe8ff"), "rune.lightning": Color("f2e46b"), "rune.might": Color("ff9a6a"),
+	"rune.haste": Color("c9f6fb"), "rune.ward": Color("8fa2d8"), "rune.mending": Color("73b98a"), "rune.summon": Color("ddd5c5"),
+	"rune.rebirth": Color("51c8d6"), "rune.sacrifice": Color("ff7a8a"), "rune.accumulation": Color("e7b85f"), "rune.spread": Color("d79bff"),
+	"rune.resonance": Color("8969d1"), "rune.transmute": Color("ffd2f2"), "rune.mirror": Color("e4d8ff"),
+}
 
 
 func _ready() -> void:
@@ -116,6 +125,21 @@ func add_fx(kind: String, target, amount: float) -> void:
 		"cmd_regen":
 			for uid in sp.state.organs:
 				_burst(organ_rect(int(uid)).get_center(), NATURE, 5)
+		"lightning":
+			bolts.append({"p": p, "age": 0.0})
+			_burst(p, Color("f2e46b"), 5)
+		"rebirth":
+			_burst(p, SOULS, 14)
+			floaters.append({"p": p + Vector2(0, -14), "text": "+", "col": SOULS, "age": 0.0})
+		"phoenix", "wildfire":
+			_burst(p, FIRE, 18)
+		"sacrifice":
+			_burst(p, Color("ff7a8a"), 14)
+		"recipe_discovered":
+			_burst(p, TREASURE, 16)
+			floaters.append({"p": p + Vector2(0, -16), "text": "*", "col": TREASURE, "age": 0.0})
+		"rune_socketed":
+			_burst(p, MAGIC, 10)
 	if floaters.size() > 60:
 		floaters.pop_front()
 
@@ -137,6 +161,9 @@ func _process(delta: float) -> void:
 		s["age"] = float(s["age"]) + delta
 		s["p"] = (s["p"] as Vector2) + (s["v"] as Vector2) * delta
 	sparks = sparks.filter(func(s): return float(s["age"]) < 0.45)
+	for b in bolts:
+		b["age"] = float(b["age"]) + delta
+	bolts = bolts.filter(func(b): return float(b["age"]) < 0.2)
 	for k in flash.keys():
 		flash[k] = float(flash[k]) - delta
 		if float(flash[k]) <= 0.0:
@@ -186,6 +213,10 @@ func _draw() -> void:
 			_draw_unit(sp.state.units[it[2]])
 	_draw_minds()
 	_draw_ghost(g)
+	for b in bolts:
+		var bp: Vector2 = (b["p"] as Vector2).floor()
+		var pts := PackedVector2Array([bp + Vector2(0, -24), bp + Vector2(3, -16), bp + Vector2(-2, -10), bp + Vector2(2, -4), bp])
+		draw_polyline(pts, Color("fff6b0", 1.0 - float(b["age"]) * 5.0), 1.0)
 	for s in sparks:
 		var c: Color = s["col"]
 		c.a = 1.0 - float(s["age"]) / 0.45
@@ -334,6 +365,23 @@ func _draw_organ(uid: int) -> void:
 		_draw_summon_portal(uid, r)
 	if uid == hover_uid or uid == selected_uid:
 		draw_rect(r.grow(1), Color(TREASURE, 0.9), false, 1.0)
+		if not (o.get("runes", []) as Array).is_empty():
+			var rad: float = sp.runes.aura_radius(uid) * CS
+			draw_arc(r.get_center(), rad, 0.0, TAU, 64, Color(MAGIC, 0.35), 1.0)
+	var rk := 0
+	for rid in o.get("runes", []):
+		if not sp.state.runes.has(rid):
+			continue
+		var rr: Dictionary = sp.state.runes[rid]
+		var rc: Color = RUNE_COL.get(str(rr["rune"]), MAGIC)
+		if not bool(rr["active"]) or st == "disabled":
+			rc = Color(0.4, 0.42, 0.55)
+		var pp := (r.position + Vector2(r.size.x * 0.5 - 4 + rk * 6, -6 + roundf(sin(t * 2.0 + rk) * 1.0))).floor()
+		draw_rect(Rect2(pp + Vector2(1, 0), Vector2(2, 4)), rc)
+		draw_rect(Rect2(pp + Vector2(0, 1), Vector2(4, 2)), rc)
+		for l in int(rr["level"]) - 1:
+			draw_rect(Rect2(pp + Vector2(l * 2, 5), Vector2(1, 1)), TREASURE)
+		rk += 1
 	var ratio := float(o["hp"]) / maxf(1.0, float(o["max_hp"]))
 	if ratio < 1.0:
 		var bar := Rect2(r.position + Vector2(2, -3), Vector2(r.size.x - 4, 2))
@@ -392,6 +440,21 @@ func _draw_unit(u: Dictionary) -> void:
 		draw_circle(p + Vector2(0, -2), 12.0, Color(SOULS, 0.07 + 0.04 * sin(t * 2.0)))
 	elif def_id == "species.lymphatic":
 		draw_circle(p, 10.0, Color(SOULS, 0.08))
+	var rn: Dictionary = u.get("runes", {})
+	var rcp: Array = u.get("recipes", [])
+	if not rcp.is_empty():
+		var gc := Color(str(Defs.RECIPES[rcp[0]]["glow"]))
+		draw_circle(p + Vector2(0, -3), 10.0, Color(gc, 0.18 + 0.08 * sin(t * 4.0)))
+	elif not rn.is_empty():
+		var best := ""
+		for k in ["rune.fire", "rune.lightning", "rune.ice"]:
+			if rn.has(k):
+				best = k
+				break
+		if best != "":
+			draw_circle(p + Vector2(0, -3), 9.0, Color(RUNE_COL[best], 0.14))
+	if float(u.get("shield", 0.0)) > 0.0:
+		draw_arc(p + Vector2(0, -3), 9.0, PI * 1.1, PI * 1.9, 8, Color("ffd2f2", 0.8), 1.0)
 	var tx := tex(def_id)
 	var mod := Color.WHITE
 	if hidden:
@@ -428,6 +491,18 @@ func _draw_unit(u: Dictionary) -> void:
 		draw_arc(p, 7.0, 0.0, TAU, 10, Color(SOULS, 0.5), 1.0)
 	if float(u.get("infect_t", 0.0)) > 0.0:
 		draw_rect(Rect2((p + Vector2(5, -12)).floor(), Vector2(2, 2)), NATURE)
+	if float(u.get("burn_t", 0.0)) > 0.0:
+		for k in 3:
+			var fp2 := (p + Vector2(-4 + k * 4, -6 - fmod(t * 20.0 + k * 3.0, 6.0))).floor()
+			draw_rect(Rect2(fp2, Vector2(1, 2)), FIRE if k % 2 == 0 else Color("ffc08a"))
+	if float(u.get("stun_t", 0.0)) > 0.0:
+		var sa := t * 8.0
+		draw_rect(Rect2((p + Vector2(cos(sa) * 5.0, -14 + sin(sa) * 2.0)).floor(), Vector2(1, 1)), TREASURE)
+		draw_rect(Rect2((p + Vector2(-cos(sa) * 5.0, -14 - sin(sa) * 2.0)).floor(), Vector2(1, 1)), TREASURE)
+	var pk := 0
+	for k in rn:
+		draw_rect(Rect2((p + Vector2(-6 + pk * 3, 9)).floor(), Vector2(2, 1)), RUNE_COL.get(k, MAGIC))
+		pk += 1
 	if str(u["state"]) == "retreat" or str(u["state"]) == "recover":
 		draw_arc(p, 9.0, 0.0, TAU * fmod(t, 1.0), 10, Color(NATURE, 0.6), 1.0)
 	if def_id == "species.zero" and int(u.get("level", 1)) > 1:

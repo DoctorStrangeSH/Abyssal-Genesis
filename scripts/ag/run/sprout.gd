@@ -11,6 +11,7 @@ const GeneticsSystem = preload("res://scripts/ag/systems/genetics_system.gd")
 const EvolutionSystem = preload("res://scripts/ag/systems/evolution_system.gd")
 const CommandSystem = preload("res://scripts/ag/systems/command_system.gd")
 const MindSystem = preload("res://scripts/ag/systems/mind_system.gd")
+const RuneSystem = preload("res://scripts/ag/systems/rune_system.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
 
 const TICK := 0.1
@@ -25,6 +26,7 @@ var genetics: GeneticsSystem
 var evolution: EvolutionSystem
 var commands: CommandSystem
 var minds: MindSystem
+var runes: RuneSystem
 var speed := 1.0
 var _acc := 0.0
 
@@ -51,6 +53,9 @@ func _init() -> void:
 	minds = MindSystem.new()
 	minds.name = "Minds"
 	add_child(minds)
+	runes = RuneSystem.new()
+	runes.name = "Runes"
+	add_child(runes)
 
 
 ## New sprout: generate the map and grow the Heart Bud in the middle of its hall.
@@ -90,6 +95,9 @@ func _wire() -> void:
 	commands.setup(state, organs, economy, creatures)
 	minds.setup(state, economy, creatures)
 	creatures.minds = minds
+	runes.setup(state, organs, economy, creatures)
+	creatures.runes = runes
+	economy.runes = runes
 
 
 func _process(delta: float) -> void:
@@ -107,6 +115,7 @@ func step() -> void:
 	organs.tick(TICK)
 	economy.tick(TICK)
 	commands.tick(TICK)
+	runes.tick(TICK)
 	creatures.tick(TICK)
 	evolution.tick(TICK)
 	minds.tick(TICK)

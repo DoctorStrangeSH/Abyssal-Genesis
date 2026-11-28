@@ -16,6 +16,7 @@ const ENERGY := "resource.energy"
 var s       # SproutState
 var organs  # OrganSystem
 var creatures = null  # CreatureSystem: creature upkeep
+var runes = null      # RuneSystem: socketed runes cost mana
 
 
 func setup(state, organ_system) -> void:
@@ -130,6 +131,10 @@ func rates(dt: float = 0.0) -> Array:
 		var cu: float = creatures.upkeep_rate() * (1.0 - s.starve_frac)
 		if cu > 0.0:
 			out.append({"res": ENERGY, "amount": -cu, "source": "Creatures"})
+	if runes != null:
+		var rm: float = runes.mana_rate()
+		if rm > 0.0:
+			out.append({"res": ENERGY, "amount": -rm, "source": "Runes"})
 	var mu: float = minds_upkeep() * (1.0 - s.starve_frac)
 	if mu > 0.0:
 		out.append({"res": ENERGY, "amount": -mu, "source": "Kept minds"})
@@ -211,6 +216,12 @@ func balance_energy(dt: float) -> void:
 	var guard := 0
 	while amount(ENERGY) + net(ENERGY) * dt < 0.0 and guard < 64:
 		guard += 1
+		# runes go dormant before structures do (Rune System Bible: "runes become inactive by priority")
+		if runes != null:
+			var rv: int = runes.sleep_candidate()
+			if rv >= 0:
+				runes.set_active(rv, false)
+				continue
 		var victim := _sleep_candidate()
 		if victim < 0:
 			break
@@ -238,6 +249,13 @@ func balance_energy(dt: float) -> void:
 			s.organs[uid]["asleep"] = false
 			organs.refresh(uid)
 			s.fx.emit("organ_wake", uid, 0.0)
+	if runes != null:
+		for rid in runes.sleeping():
+			var rr: Dictionary = s.runes[rid]
+			var cost: float = runes.rune_mana(str(rr["rune"]), int(rr["level"]))
+			var host := int(rr["host"])
+			if s.organs.has(host) and is_working(host) and net(ENERGY) - cost >= 0.0:
+				runes.set_active(rid, true)
 
 
 func minds_upkeep() -> float:

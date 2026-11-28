@@ -7,7 +7,7 @@ const Defs = preload("res://scripts/ag/data/defs.gd")
 const TABLES := {
 	"resource": "RESOURCES", "organ": "ORGANS", "species": "SPECIES", "trait": "TRAITS",
 	"mutation": "MUTATIONS", "faction": "FACTIONS", "enemy": "ENEMIES", "boss": "BOSSES",
-	"biome": "BIOMES", "decision": "DECISIONS", "body": "BODIES", "defect": "DEFECTS", "command": "COMMANDS",
+	"biome": "BIOMES", "decision": "DECISIONS", "body": "BODIES", "defect": "DEFECTS", "command": "COMMANDS", "rune": "RUNES", "recipe": "RECIPES",
 }
 
 static var _cache := {}
@@ -77,6 +77,10 @@ static func validate() -> Array:
 				errors.append("combo refers to unknown %s" % m)
 		if not has(str(combo["result"])):
 			errors.append("combo result unknown %s" % combo["result"])
+	for rid in Defs.RECIPES:
+		for r in Defs.RECIPES[rid]["runes"]:
+			if not has(str(r)):
+				errors.append("%s: unknown rune %s" % [rid, r])
 	for kind in Defs.GENETICS["threat_answers"]:
 		for m in Defs.GENETICS["threat_answers"][kind]:
 			if not has(str(m)):

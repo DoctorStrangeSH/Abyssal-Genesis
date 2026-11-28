@@ -62,6 +62,10 @@ var mind_box: VBoxContainer
 var mind_sig := ""
 var log_panel: PanelContainer
 var log_label: Label
+var bag_panel: PanelContainer
+var bag_box: VBoxContainer
+var bag_sig := ""
+var struct_sig := ""
 var cam: Camera2D
 var shot_zoom := 2.0
 var panning := false
@@ -120,6 +124,9 @@ func _new_map(sd: int) -> void:
 		_clamp_cam()
 	bar.economy = sp.economy
 	sp.state.fx.connect(_on_fx)
+	# starting runes (later: a choice of starting runes and rewards after invasions)
+	for r in ["rune.fire", "rune.lightning", "rune.ice", "rune.ward", "rune.ward", "rune.rebirth"]:
+		sp.runes.add_rune(r)
 	mind_sig = "-"
 	offer_sig = "-"
 
@@ -187,13 +194,19 @@ func _build_hud() -> void:
 	mind_box.add_theme_constant_override("separation", 4)
 	layer.add_child(mind_box)
 	log_panel = UI.panel()
-	log_panel.position = Vector2(860, 50)
+	log_panel.position = Vector2(450, 50)
 	log_panel.visible = false
 	layer.add_child(log_panel)
 	log_label = UI.label("", 13, Color(0.95, 0.92, 1.0))
 	log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	log_label.custom_minimum_size = Vector2(380, 0)
 	log_panel.add_child(log_label)
+	bag_panel = UI.panel()
+	bag_panel.position = Vector2(90, 50)
+	bag_panel.visible = false
+	layer.add_child(bag_panel)
+	bag_box = VBoxContainer.new()
+	bag_panel.add_child(bag_box)
 	offer_box = VBoxContainer.new()
 	offer_box.position = Vector2(860, 420)
 	offer_box.add_theme_constant_override("separation", 6)
@@ -208,12 +221,83 @@ func _build_hud() -> void:
 	layer.add_child(tip)
 
 
+const ROMAN := ["", "I", "II", "III"]
+
+
+func rune_label(rid: int) -> String:
+	var r: Dictionary = sp.state.runes[rid]
+	return "%s %s" % [Loc.t(str(Reg.get_def(str(r["rune"]))["name"])), ROMAN[int(r["level"])]]
+
+
+func rune_desc(rune_id: String, level: int) -> String:
+	var d := Reg.get_def(rune_id)
+	var v: float = sp.runes.lv(rune_id, level)
+	var vs := str(snappedf(v, 0.1)).trim_suffix(".0")
+	return Loc.t(str(d["desc"])) % vs + "\n" + Loc.t("Mana: %s per second") % str(snappedf(sp.runes.rune_mana(rune_id, level), 0.1))
+
+
+## Any structure: rune sockets (with recipe preview), and summoning for a Gate.
 func _open_breeding(uid: int) -> void:
+	_open_structure(uid)
+
+
+func _open_structure(uid: int) -> void:
 	view.selected_uid = uid
 	breed_panel.visible = uid >= 0
 	for ch in breed_box.get_children():
 		ch.queue_free()
 	if uid < 0:
+		return
+	var o: Dictionary = sp.state.organs[uid]
+	breed_box.add_child(UI.label(Loc.t(str(Reg.get_def(str(o["def"]))["name"])), 15, UI.GOLD))
+	var slots: int = sp.runes.slots(uid)
+	if slots > 0:
+		breed_box.add_child(UI.label(Loc.t("Rune sockets: %d of %d · aura %d cells") % [(o.get("runes", []) as Array).size(), slots, int(sp.runes.aura_radius(uid))], 12, UI.MUTED))
+		for rid in o.get("runes", []):
+			var row := HBoxContainer.new()
+			var active: bool = bool(sp.state.runes[rid]["active"])
+			var l := UI.label(("◆ " if active else "◇ ") + rune_label(rid) + ("" if active else "  " + Loc.t("(no mana)")), 13, Color("e4d8ff") if active else UI.MUTED)
+			l.custom_minimum_size = Vector2(220, 0)
+			row.add_child(l)
+			var rm := UI.button(Loc.t("Take out"), Vector2(84, 26))
+			rm.add_theme_font_size_override("font_size", 12)
+			var rr: int = rid
+			rm.pressed.connect(func():
+				sp.runes.unsocket(rr)
+				_open_structure(uid))
+			row.add_child(rm)
+			breed_box.add_child(row)
+		var free: Array = sp.runes.free_runes()
+		if not free.is_empty() and (o.get("runes", []) as Array).size() < slots:
+			breed_box.add_child(UI.label(Loc.t("Set a rune:"), 12, UI.MUTED))
+			var grid := GridContainer.new()
+			grid.columns = 2
+			for rid in free:
+				var ok: Dictionary = sp.runes.can_socket(rid, uid)
+				var b := UI.button(rune_label(rid), Vector2(150, 28))
+				b.add_theme_font_size_override("font_size", 12)
+				b.disabled = not ok["ok"]
+				var r2: int = rid
+				b.pressed.connect(func():
+					sp.runes.socket(r2, uid)
+					_open_structure(uid))
+				var rr2: Dictionary = sp.state.runes[rid]
+				var tip := rune_desc(str(rr2["rune"]), int(rr2["level"]))
+				var pv: Dictionary = sp.runes.preview(rid, uid)
+				if not (pv["recipes"] as Array).is_empty():
+					var names: Array = []
+					for rc in pv["recipes"]:
+						names.append(Loc.t(str(Defs.RECIPES[rc]["name"])))
+					tip += "\n" + Loc.t("Fusion here: %s") % ", ".join(names)
+				if ok.has("warn"):
+					tip += "\n" + Loc.t(str(ok["warn"]))
+				if not ok["ok"]:
+					tip += "\n" + Loc.t(str(ok["reason"]))
+				b.mouse_entered.connect(func(): hover_text = tip)
+				b.mouse_exited.connect(func(): hover_text = "")
+				grid.add_child(b)
+			breed_box.add_child(grid)
+	if str(o["def"]) != "organ.incubator":
 		return
 	breed_box.add_child(UI.label(Loc.t("Summoning Gate: call a creature"), 15, UI.GOLD))
 	for id in BREEDABLE:
@@ -438,6 +522,61 @@ func _mind_card(m: Dictionary) -> PanelContainer:
 	return card
 
 
+## Rune bag [I]: free runes, merging, and the Rune Book progress.
+func _refresh_bag() -> void:
+	if not bag_panel.visible:
+		return
+	var sig := str(sp.state.book.size()) + ":"
+	for rid in sp.state.runes:
+		sig += "%s/%s/%s," % [rid, sp.state.runes[rid]["level"], sp.state.runes[rid]["host"]]
+	if sig == bag_sig:
+		return
+	bag_sig = sig
+	for ch in bag_box.get_children():
+		ch.queue_free()
+	bag_box.add_child(UI.label(Loc.t("Runes  [I]"), 15, UI.GOLD))
+	var groups := {}
+	for rid in sp.runes.free_runes():
+		var r: Dictionary = sp.state.runes[rid]
+		var key := "%s|%d" % [r["rune"], r["level"]]
+		if not groups.has(key):
+			groups[key] = []
+		(groups[key] as Array).append(rid)
+	var keys: Array = groups.keys()
+	keys.sort()
+	if keys.is_empty():
+		bag_box.add_child(UI.label(Loc.t("No free runes. Runes in structures are shown on their panels."), 12, UI.MUTED))
+	for key in keys:
+		var ids: Array = groups[key]
+		var row := HBoxContainer.new()
+		var l := UI.label("%s ×%d" % [rune_label(ids[0]), ids.size()], 13, Color("e4d8ff"))
+		l.custom_minimum_size = Vector2(170, 0)
+		var r: Dictionary = sp.state.runes[ids[0]]
+		var tip := rune_desc(str(r["rune"]), int(r["level"]))
+		l.mouse_filter = Control.MOUSE_FILTER_STOP
+		l.mouse_entered.connect(func(): hover_text = tip)
+		l.mouse_exited.connect(func(): hover_text = "")
+		row.add_child(l)
+		if ids.size() >= 2 and sp.runes.can_merge(ids[0], ids[1])["ok"]:
+			var mb := UI.button(Loc.t("Merge → %s") % ROMAN[int(r["level"]) + 1], Vector2(110, 26))
+			mb.add_theme_font_size_override("font_size", 12)
+			var a: int = ids[0]
+			var b: int = ids[1]
+			mb.pressed.connect(func(): sp.runes.merge(a, b))
+			row.add_child(mb)
+		bag_box.add_child(row)
+	bag_box.add_child(UI.label(Loc.t("Rune Book: %d of %d fusions found") % [sp.state.book.size(), Defs.RECIPES.size()], 12, UI.MUTED))
+	for rc in sp.state.book:
+		var d: Dictionary = Defs.RECIPES[rc]
+		var t := UI.label("✦ " + Loc.t(str(d["name"])), 12, Color(str(d["glow"])))
+		var tip2 := Loc.t(str(d["desc"]))
+		t.mouse_filter = Control.MOUSE_FILTER_STOP
+		t.mouse_entered.connect(func(): hover_text = tip2)
+		t.mouse_exited.connect(func(): hover_text = "")
+		bag_box.add_child(t)
+	bag_box.add_child(UI.label(Loc.t("Click a structure to set runes in it."), 12, UI.MUTED))
+
+
 func _refresh_log() -> void:
 	if not log_panel.visible:
 		return
@@ -506,6 +645,14 @@ func _unhandled_input(e: InputEvent) -> void:
 				sp.commands.issue("command.regen", null)
 			KEY_L:
 				log_panel.visible = not log_panel.visible
+			KEY_I:
+				bag_panel.visible = not bag_panel.visible
+				bag_sig = ""
+				if bag_panel.visible:
+					_open_genes("")
+			KEY_Y:
+				for r in Defs.RUNES:
+					sp.runes.add_rune(r)
 			KEY_G:
 				var near := _unit_under(view.get_global_mouse_position())
 				if near >= 0 and str(sp.state.units[near]["team"]) == "abyss":
@@ -536,7 +683,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			if e.pressed:
 				if tool == "":
 					var ou: int = sp.state.grid.organ_at(c) if sp.state.grid.in_bounds(c) else -1
-					_open_breeding(ou if ou >= 0 and str(sp.state.organs[ou]["def"]) == "organ.incubator" else -1)
+					_open_structure(ou)
 				_apply(c, e.shift_pressed)
 	elif e is InputEventMouseMotion:
 		var c := view.cell_at(view.get_global_mouse_position())
@@ -648,6 +795,14 @@ func _process(delta: float) -> void:
 					genes.append(Loc.t(str(Reg.get_def(str(tr)).get("name", tr))))
 			if not genes.is_empty():
 				text += "\n" + Loc.t("Traits: %s") % ", ".join(genes)
+			var urn: Dictionary = u.get("runes", {})
+			if not urn.is_empty():
+				var rl: Array = []
+				for k in urn:
+					rl.append("%s %s" % [Loc.t(str(Reg.get_def(k)["name"])), ROMAN[clampi(int(urn[k]), 1, 3)]])
+				text += "\n" + Loc.t("Runes: %s") % ", ".join(rl)
+			for rc in u.get("recipes", []):
+				text += "\n✦ %s — %s" % [Loc.t(str(Defs.RECIPES[rc]["name"])), Loc.t(str(Defs.RECIPES[rc]["desc"]))]
 			if str(u["team"]) == "abyss":
 				text += "\n" + Loc.t("[G] evolution of this line")
 			if str(u["def"]) == "species.zero":
@@ -662,7 +817,7 @@ func _process(delta: float) -> void:
 	for uid in sp.state.organs:
 		if sp.economy.is_working(int(uid)):
 			working += 1
-	info.text = Loc.t("Seed %d · creatures %d · invaders %d · remains %d · %s · [Z] Zero [Q] storm [E] invader [W] wave [B] remains [L] log [R] new map [Space] pause") % [
+	info.text = Loc.t("Seed %d · creatures %d · invaders %d · remains %d · %s · [I] runes [Z] Zero [E] invader [W] wave [L] log [R] new map [Space] pause") % [
 		seed_value, sp.creatures.team_units("abyss").size(), sp.creatures.team_units("order").size(), sp.state.bodies.size(),
 		Loc.t("Paused") if sp.state.paused else Loc.t("Running")]
 	if view.selected_uid >= 0 and not sp.state.organs.has(view.selected_uid):
@@ -671,6 +826,16 @@ func _process(delta: float) -> void:
 	_refresh_commands()
 	_refresh_minds()
 	_refresh_log()
+	_refresh_bag()
+	breed_panel.reset_size()
+	breed_panel.position = Vector2(1272.0 - breed_panel.size.x, 50.0)
+	if view.selected_uid >= 0 and sp.state.organs.has(view.selected_uid):
+		var ssig := str(sp.state.organs[view.selected_uid].get("runes", [])) + str(sp.runes.free_runes().size())
+		for rid in sp.state.organs[view.selected_uid].get("runes", []):
+			ssig += str(sp.state.runes[rid]["active"])
+		if ssig != struct_sig:
+			struct_sig = ssig
+			_open_structure(view.selected_uid)
 	if sp.state.lost:
 		info.text = Loc.t("The Core has shattered. The sprout fades. [R] new map")
 
@@ -816,7 +981,30 @@ func _demo_layout() -> void:
 		var p: Array = sp.creatures.paths.path(e, stand[0])
 		if p.size() > 6 and sp.commands.issue("command.seal", p[3]):
 			break
-	log_panel.visible = true
-	# only one adaptation card in the picture
-	while sp.state.proposals.size() > 1:
-		sp.evolution.reject(int(sp.state.proposals[1]["id"]))
+	# keep the picture readable: minds decided, offers answered, the log closed
+	for p in sp.state.proposals.duplicate():
+		sp.evolution.reject(int(p["id"]))
+	for m in sp.state.minds.duplicate():
+		sp.minds.resolve(int(m["id"]), "zero" if sp.minds.can(int(m["id"]), "zero")["ok"] else "digest")
+	# runes: Plasma Storm around the Core, Ward + Resonance in the tower, merged Ward II
+	var free: Array = sp.runes.free_runes()
+	var by_rune := {}
+	for rid in free:
+		by_rune[str(sp.state.runes[rid]["rune"])] = rid
+	var hu: int = sp.organs.heart_uid()
+	sp.runes.socket(by_rune["rune.fire"], hu)
+	sp.runes.socket(by_rune["rune.lightning"], hu)
+	var wards: Array = []
+	for rid in sp.runes.free_runes():
+		if str(sp.state.runes[rid]["rune"]) == "rune.ward":
+			wards.append(rid)
+	var ward2: int = sp.runes.merge(wards[0], wards[1])
+	for uid in sp.state.organs:
+		if str(sp.state.organs[uid]["def"]) == "organ.nerve_node":
+			sp.runes.socket(ward2, int(uid))
+			sp.runes.socket(sp.runes.add_rune("rune.resonance"), int(uid))
+	for i in 10:
+		sp.step()
+	bag_panel.visible = true
+	_open_structure(hu)
+

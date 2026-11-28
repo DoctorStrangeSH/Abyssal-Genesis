@@ -12,7 +12,7 @@ static func has_trait(u: Dictionary, trait_id: String) -> bool:
 
 ## Unit hits unit. Returns {"amount": float, "reason": String (English Loc key, may hold %s)}.
 static func unit_vs_unit(att: Dictionary, def: Dictionary) -> Dictionary:
-	var base := float(att["atk"])
+	var base := float(att["atk"]) * float(att.get("rune_atk", 1.0))
 	var reasons: Array = []
 	if bool(att.get("first_strike_ready", false)):
 		base *= 2.0
@@ -24,7 +24,7 @@ static func unit_vs_unit(att: Dictionary, def: Dictionary) -> Dictionary:
 	if float(att.get("predator", 0.0)) > 0.0 and ratio < 0.5:
 		base *= 1.0 + float(att["predator"])
 		reasons.append("predator")
-	var amount := maxf(1.0, base - float(def.get("armor", 0.0)))
+	var amount := maxf(1.0, base - float(def.get("armor", 0.0)) - float(def.get("rune_armor", 0.0)))
 	var kind := str(att.get("damage", "physical"))
 	var mult := 1.0 - float((def.get("resist", {}) as Dictionary).get(kind, 0.0)) + float((def.get("weak", {}) as Dictionary).get(kind, 0.0))
 	if mult != 1.0:
@@ -35,7 +35,7 @@ static func unit_vs_unit(att: Dictionary, def: Dictionary) -> Dictionary:
 
 ## Unit hits an organ: raw damage and its kind; organ_system.damage applies resist/weak.
 static func unit_vs_organ(att: Dictionary) -> Dictionary:
-	var base := float(att["atk"])
+	var base := float(att["atk"]) * float(att.get("rune_atk", 1.0))
 	if bool(att.get("first_strike_ready", false)):
 		base *= 2.0
 	return {"amount": base, "kind": str(att.get("damage", "physical"))}

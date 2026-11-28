@@ -45,6 +45,12 @@ var minds: Array = []       # pending minds: {"id", "def", "cell": [x, y], "left
 var next_mind: int = 0
 var kept_minds: int = 0     # minds archived in this sprout (cost energy upkeep)
 var mind_stance := "digest" # what happens to a mind nobody decided about
+var runes := {}             # rune instance id -> {"id", "rune", "level", "host": organ uid or -1, "active"}
+var next_rune: int = 0
+var book := {}              # discovered recipe id -> tick (Rune Book)
+var rune_timers := {}       # str(organ uid) -> seconds to the next Summoning
+var rebirths: Array = []    # [{"t", "unit": snapshot}]
+var trig_budget: int = 64   # rune triggers left this tick (not saved)
 var combat_log: Array = []  # last deaths and destroyed organs, each with its cause
 var ledger := {}            # res -> {source: total change}; explains every change of the stock
 
@@ -71,6 +77,8 @@ func to_dict() -> Dictionary:
 		"proposals": proposals.duplicate(true), "adapt_cd": adapt_cd.duplicate(), "next_proposal": next_proposal,
 		"seals": _int_keys_to_str(seals), "cmd_cd": cmd_cd.duplicate(), "minds": minds.duplicate(true), "next_mind": next_mind,
 		"kept_minds": kept_minds, "mind_stance": mind_stance, "combat_log": combat_log.duplicate(true),
+		"runes": runes.values(), "next_rune": next_rune, "book": book.duplicate(), "rune_timers": rune_timers.duplicate(),
+		"rebirths": rebirths.duplicate(true),
 	}
 
 
@@ -173,6 +181,26 @@ static func from_dict(d: Dictionary):
 	s.next_mind = int(d.get("next_mind", 0))
 	s.kept_minds = int(d.get("kept_minds", 0))
 	s.mind_stance = str(d.get("mind_stance", "digest"))
+	var rs = d.get("runes", [])
+	if rs is Array:
+		for rune_inst in rs:
+			var q: Dictionary = (rune_inst as Dictionary).duplicate(true)
+			q["id"] = int(q["id"])
+			q["level"] = int(q["level"])
+			q["host"] = int(q["host"])
+			s.runes[int(q["id"])] = q
+	s.next_rune = int(d.get("next_rune", 0))
+	var bk = d.get("book", {})
+	if bk is Dictionary:
+		for k in bk:
+			s.book[str(k)] = int(bk[k])
+	var rt = d.get("rune_timers", {})
+	if rt is Dictionary:
+		for k in rt:
+			s.rune_timers[str(k)] = float(rt[k])
+	var rb = d.get("rebirths", [])
+	if rb is Array:
+		s.rebirths = (rb as Array).duplicate(true)
 	var cl = d.get("combat_log", [])
 	if cl is Array:
 		s.combat_log = (cl as Array).duplicate(true)

@@ -22,6 +22,7 @@ var paths := Pathing.new()
 var genetics = null   # GeneticsSystem
 var evolution = null  # EvolutionSystem
 var minds = null      # MindSystem
+var runes = null      # RuneSystem
 
 
 func setup(state, organ_system, economy_system) -> void:
@@ -102,6 +103,8 @@ func _new_unit(def_id: String, team: String, cell: Vector2i, d: Dictionary) -> i
 		"heal_mult": 1.0, "thorns": 0.0, "regen": 0.0, "upkeep_extra": 0.0, "spores": false, "predator": 0.0,
 		"ignores_alarm": false, "impulse_cost": 0, "insulated": false, "slow_t": 0.0,
 		"order": "", "order_target": -1, "order_t": 0.0, "last_hit": {}, "infect_by": "",
+		"runes": {}, "recipes": [], "rune_atk": 1.0, "rune_speed": 1.0, "rune_armor": 0.0, "rune_regen": 0.0,
+		"burn_t": 0.0, "burn_dps": 0.0, "burn_by": "", "stun_t": 0.0, "shield": 0.0, "gate": -1, "summoned_by": -1, "reborn": false,
 	}
 	return uid
 
@@ -185,7 +188,9 @@ func _tick_breeding(dt: float) -> void:
 		b["progress"] = minf(t, float(b["progress"]) + dt)
 		if float(b["progress"]) >= t:
 			var c := spawn_cell_near(int(inc))
-			if c.x >= 0 and spawn_creature(str(q[0]), c) >= 0:
+			var born := spawn_creature(str(q[0]), c) if c.x >= 0 else -1
+			if born >= 0:
+				s.units[born]["gate"] = int(inc)
 				q.remove_at(0)
 				b["progress"] = 0.0
 
@@ -294,6 +299,8 @@ func tick(dt: float) -> void:
 		if float(u["hp"]) <= 0.0:
 			_die(uid, -1)
 			continue
+		if float(u.get("stun_t", 0.0)) > 0.0:
+			continue
 		if str(u["team"]) == ABYSS:
 			_think_creature(u, dt)
 		else:
@@ -320,6 +327,15 @@ func _timers(u: Dictionary, dt: float) -> void:
 	if float(u.get("regen", 0.0)) > 0.0 and float(u["hp"]) > 0.0:
 		_heal_unit(u, float(u["regen"]) * float(u["max_hp"]) * dt)
 	u["slow_t"] = maxf(0.0, float(u.get("slow_t", 0.0)) - dt)
+	u["stun_t"] = maxf(0.0, float(u.get("stun_t", 0.0)) - dt)
+	if float(u.get("burn_t", 0.0)) > 0.0:
+		u["burn_t"] = maxf(0.0, float(u["burn_t"]) - dt)
+		u["hp"] = float(u["hp"]) - float(u.get("burn_dps", 0.0)) * dt
+		u["last_hit"] = {"by": str(u.get("burn_by", "")), "reason": "burning", "kind": "fire"}
+		if float(u["burn_t"]) == 0.0:
+			u["burn_dps"] = 0.0
+	if float(u.get("rune_regen", 0.0)) > 0.0 and float(u["hp"]) > 0.0:
+		_heal_unit(u, float(u["rune_regen"]) * float(u["max_hp"]) * dt)
 	if Rules.has_trait(u, "trait.stealth") and not bool(u["hidden"]):
 		u["hide_t"] = float(u["hide_t"]) + dt
 		if float(u["hide_t"]) >= ai("rehide_time"):
@@ -328,7 +344,20 @@ func _timers(u: Dictionary, dt: float) -> void:
 
 
 func _heal_unit(u: Dictionary, amount: float) -> void:
-	u["hp"] = minf(float(u["max_hp"]), float(u["hp"]) + amount * float(u.get("heal_mult", 1.0)))
+	var before := float(u["hp"])
+	var total := before + amount * float(u.get("heal_mult", 1.0))
+	u["hp"] = minf(float(u["max_hp"]), total)
+	# Transmutation / Living Bulwark: healing beyond full health becomes a shield
+	var over := total - float(u["max_hp"])
+	if over > 0.0:
+		var cap := 0.0
+		var rn: Dictionary = u.get("runes", {})
+		if rn.has("rune.transmute"):
+			cap = float(u["max_hp"]) * float(Defs.RUNES["rune.transmute"]["lv"][int(rn["rune.transmute"]) - 1]) / 100.0
+		if (u.get("recipes", []) as Array).has("recipe.bulwark"):
+			cap = maxf(cap, float(u["max_hp"]) * 0.25)
+		if cap > 0.0:
+			u["shield"] = minf(cap, float(u.get("shield", 0.0)) + over)
 
 
 # ------------------------------------------------------------------ thinking: creatures
@@ -668,7 +697,7 @@ func _follow(u: Dictionary, dt: float) -> void:
 ## Moves toward `to`; true when arrived.
 func _slide(u: Dictionary, to: Vector2, dt: float) -> bool:
 	var me := pos_of(u)
-	var step := float(u["speed"]) * ai("move_speed") * dt * (0.5 if float(u.get("slow_t", 0.0)) > 0.0 else 1.0)
+	var step := float(u["speed"]) * float(u.get("rune_speed", 1.0)) * ai("move_speed") * dt * (0.5 if float(u.get("slow_t", 0.0)) > 0.0 else 1.0)
 	var d := me.distance_to(to)
 	var np := to if d <= step else me + (to - me) / d * step
 	u["pos"] = [np.x, np.y]
@@ -721,9 +750,12 @@ func _in_place(u: Dictionary) -> bool:
 func _strike_unit(att_uid: int, def_uid: int) -> void:
 	var a: Dictionary = s.units[att_uid]
 	var r: Dictionary = Rules.unit_vs_unit(a, s.units[def_uid])
-	a["cd"] = ai("attack_period")
+	a["cd"] = ai("attack_period") / float(a.get("rune_speed", 1.0))
 	_reveal(a)
 	var victim: Dictionary = s.units[def_uid]
+	if runes != null:
+		r["amount"] = float(r["amount"]) * runes.damage_mult(a, victim)
+	var victim_pos := pos_of(victim)
 	if str(victim["team"]) == ABYSS and evolution != null:
 		evolution.record(str(r["kind"]), float(r["amount"]), str(a["def"]), str(victim["def"]))
 	var thorns := float(victim.get("thorns", 0.0))
@@ -735,6 +767,8 @@ func _strike_unit(att_uid: int, def_uid: int) -> void:
 		return
 	if Rules.has_trait(a, "trait.drain"):
 		_heal_unit(a, float(r["amount"]) * ai("drain"))
+	if runes != null and str(a["team"]) == ABYSS:
+		runes.on_hit(att_uid, def_uid, float(r["amount"]), victim_pos)
 	if Rules.has_trait(a, "trait.infect") and s.units.has(def_uid):
 		s.units[def_uid]["infect_t"] = ai("infect_time")
 		s.units[def_uid]["infect_by"] = str(a["def"])
@@ -742,7 +776,7 @@ func _strike_unit(att_uid: int, def_uid: int) -> void:
 
 func _strike_organ(u: Dictionary, organ_uid: int) -> void:
 	var r: Dictionary = Rules.unit_vs_organ(u)
-	u["cd"] = ai("attack_period")
+	u["cd"] = ai("attack_period") / float(u.get("rune_speed", 1.0))
 	_reveal(u)
 	organs.damage(organ_uid, float(r["amount"]), str(r["kind"]), str(u["def"]))
 
@@ -757,6 +791,11 @@ func _hurt_unit(att_uid: int, def_uid: int, amount: float, reason: String, kind:
 	if not s.units.has(def_uid):
 		return
 	var d: Dictionary = s.units[def_uid]
+	var sh := float(d.get("shield", 0.0))
+	if sh > 0.0:
+		var absorbed := minf(sh, amount)
+		d["shield"] = sh - absorbed
+		amount -= absorbed
 	d["hp"] = float(d["hp"]) - amount
 	if by == "" and s.units.has(att_uid):
 		by = str(s.units[att_uid]["def"])
@@ -776,6 +815,8 @@ func _die(uid: int, killer: int) -> void:
 	var u: Dictionary = s.units[uid]
 	var def_id := str(u["def"])
 	var team := str(u["team"])
+	if runes != null:
+		runes.on_death(u, killer)
 	var lh: Dictionary = u.get("last_hit", {})
 	s.log_death({"victim": def_id, "team": team, "by": str(lh.get("by", "")), "reason": str(lh.get("reason", "")),
 		"kind": str(lh.get("kind", ""))})
@@ -810,6 +851,11 @@ func _die(uid: int, killer: int) -> void:
 		_bus("creature_died", [uid, "killed" if killer >= 0 else "wounds"])
 	s.fx.emit("unit_died", uid, 0.0)
 	unit_died.emit(uid, def_id, team)
+
+
+## Public damage entry for other systems (runes, bosses). `att_uid` may be -1.
+func hurt(att_uid: int, def_uid: int, amount: float, reason: String, kind: String = "physical", by: String = "") -> void:
+	_hurt_unit(att_uid, def_uid, amount, reason, kind, by)
 
 
 func _bus(sig: String, args: Array) -> void:

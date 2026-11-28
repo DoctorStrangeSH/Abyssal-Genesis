@@ -115,7 +115,7 @@ func place(def_id: String, at: Vector2i) -> int:
 	s.organs[uid] = {
 		"uid": uid, "def": def_id, "cell": [at.x, at.y], "hp": hp, "max_hp": hp,
 		"state": "normal", "connected": false, "recover": 0.0, "mutations": [],
-		"priority": 1, "dormant": false, "asleep": false,
+		"priority": 1, "dormant": false, "asleep": false, "runes": [],
 	}
 	for c in footprint_cells(def_id, at):
 		var i: int = s.grid.idx(c)
@@ -189,6 +189,7 @@ func heal(uid: int, amount: float) -> void:
 func destroy(uid: int) -> void:
 	if not s.organs.has(uid):
 		return
+	_release_runes(uid)
 	var is_heart := str(s.organs[uid]["def"]) == "organ.heart"
 	var lh: Dictionary = s.organs[uid].get("last_hit", {})
 	s.log_death({"victim": str(s.organs[uid]["def"]), "team": "organ", "by": str(lh.get("by", "")),
@@ -213,6 +214,7 @@ func reabsorb(uid: int) -> bool:
 	if not s.organs.has(uid) or str(s.organs[uid]["def"]) == "organ.heart":
 		return false
 	var cost: Dictionary = def_of(uid).get("cost", {})
+	_release_runes(uid)
 	for c in cells_of(uid):
 		s.grid.organ[s.grid.idx(c)] = -1
 	s.grid_version += 1
@@ -227,6 +229,15 @@ func reabsorb(uid: int) -> bool:
 	organ_changed.emit(uid)
 	recompute()
 	return true
+
+
+## Runes of a structure that falls or is dismantled go back to the inventory.
+func _release_runes(uid: int) -> void:
+	for rid in s.organs[uid].get("runes", []):
+		if s.runes.has(rid):
+			s.runes[rid]["host"] = -1
+			s.runes[rid]["active"] = true
+	s.organs[uid]["runes"] = []
 
 
 ## Manual sleep: the organ stops working and stops costing upkeep.

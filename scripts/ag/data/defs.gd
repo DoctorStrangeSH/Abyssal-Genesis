@@ -41,38 +41,38 @@ const ORGANS := {
 		"category": "central", "footprint": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)],
 		"cost": {}, "hp": 400, "upkeep": {}, "produces": {"resource.energy": 4.0, "resource.biomass": 0.6},
 		"storage": {"resource.biomass": 300, "resource.energy": 100, "resource.genome": 120},
-		"needs_channel": false, "ability": "nightfall", "slots": 2, "resist": {}, "weak": {"holy": 0.25},
+		"needs_channel": false, "ability": "nightfall", "slots": 2, "rune_slots": 2, "resist": {}, "weak": {"holy": 0.25},
 	},
 	"organ.stomach": {
 		"name": "Altar of Transmutation", "desc": "Turns the remains of the fallen into essence and evolution shards.",
 		"category": "digestive", "footprint": [Vector2i(0, 0), Vector2i(1, 0)],
 		"cost": {"resource.biomass": 20}, "hp": 120, "upkeep": {"resource.energy": 0.5}, "produces": {},
-		"needs_channel": true, "ability": "rapid_digest", "slots": 1, "resist": {"poison": 0.5}, "weak": {"fire": 0.25},
+		"needs_channel": true, "ability": "rapid_digest", "slots": 1, "rune_slots": 1, "resist": {"poison": 0.5}, "weak": {"fire": 0.25},
 	},
 	"organ.incubator": {
 		"name": "Summoning Gate", "desc": "Calls creatures out of essence and shards. Shows the likely traits of each summon.",
 		"category": "production", "footprint": [Vector2i(0, 0), Vector2i(1, 0)],
 		"cost": {"resource.biomass": 30}, "hp": 100, "upkeep": {"resource.energy": 1.0}, "produces": {},
-		"needs_channel": true, "ability": "urgent_brood", "slots": 1, "resist": {}, "weak": {"fire": 0.25},
+		"needs_channel": true, "ability": "urgent_brood", "slots": 1, "rune_slots": 2, "resist": {}, "weak": {"fire": 0.25},
 	},
 	"organ.nerve_node": {
 		"name": "Resonance Tower", "desc": "Generates magic impulses and extends the reach of your commands.",
 		"category": "transport", "footprint": [Vector2i(0, 0)],
 		"cost": {"resource.biomass": 15, "resource.genome": 5}, "hp": 70, "upkeep": {"resource.energy": 0.5},
-		"produces": {"impulse": 0.2}, "needs_channel": true, "ability": "impulse_wave", "slots": 1,
+		"produces": {"impulse": 0.2}, "needs_channel": true, "ability": "impulse_wave", "slots": 1, "rune_slots": 2,
 		"resist": {}, "weak": {"holy": 0.25},
 	},
 	"organ.sensor": {
 		"name": "Seer's Orb", "desc": "Foresees invasions and reveals nearby halls. Its Call chooses which faction you lure.",
 		"category": "sensory", "footprint": [Vector2i(0, 0)],
 		"cost": {"resource.biomass": 15}, "hp": 60, "upkeep": {"resource.energy": 0.5}, "produces": {},
-		"needs_channel": true, "ability": "call", "slots": 1, "resist": {}, "weak": {"physical": 0.25},
+		"needs_channel": true, "ability": "call", "slots": 1, "rune_slots": 1, "resist": {}, "weak": {"physical": 0.25},
 	},
 	"organ.regen_tissue": {
 		"name": "Fountain of Renewal", "desc": "Slowly mends structures and channels around it.",
 		"category": "support", "footprint": [Vector2i(0, 0)],
 		"cost": {"resource.biomass": 25}, "hp": 80, "upkeep": {"resource.energy": 0.5}, "produces": {},
-		"needs_channel": true, "ability": "emergency_regen", "slots": 1, "resist": {}, "weak": {"fire": 0.5},
+		"needs_channel": true, "ability": "emergency_regen", "slots": 1, "rune_slots": 1, "resist": {}, "weak": {"fire": 0.5},
 	},
 }
 
@@ -200,6 +200,52 @@ const MUTATIONS := {
 	"mutation.predator_instinct": {"name": "Hunter's Instinct", "desc": "+25% damage against invaders below half health.", "drawback": "Ignores calls to protect structures.",
 		"targets": ["species"], "slots": 1, "cost": {"resource.genome": 11}, "inherit": "recessive",
 		"requires": [], "excludes": [], "effect": {"predator": 0.25, "ignores_alarm": true}},
+}
+
+## Rune Fusion (docs/RUNES.md). A rune sits in a structure's socket and projects its effect onto
+## creatures of the Abyss within the structure's aura (Gate runes follow the Gate's summons anywhere).
+## "mana" is the upkeep per second per level. "lv" lists the per-level numbers used by rune_system.gd.
+const RUNE_RULES := {
+	"max_level": 3,
+	"aura": {"organ.heart": 4.0, "organ.nerve_node": 6.0, "default": 3.0},
+	"resonance_aura": 2.0,
+	"chain_depth": 4,
+	"tick_budget": 64,
+	"rebirth_delay": 2.0,
+	"rebirth_cost": 6.0,
+	"summon_species": "species.devourer",
+}
+
+const RUNES := {
+	"rune.fire": {"name": "Fire", "desc": "Hits set enemies ablaze: %s damage per second for 3 s.", "category": "element", "mana": 0.3, "lv": [2.0, 4.0, 6.0]},
+	"rune.ice": {"name": "Ice", "desc": "Hits slow enemies by 40%% for %s s.", "category": "element", "mana": 0.3, "lv": [2.0, 3.0, 4.0]},
+	"rune.lightning": {"name": "Lightning", "desc": "Hits leap to %s nearby enemies for 40%% damage.", "category": "element", "mana": 0.4, "lv": [1.0, 2.0, 3.0]},
+	"rune.might": {"name": "Might", "desc": "+%s%% attack.", "category": "boost", "mana": 0.2, "lv": [15.0, 30.0, 45.0]},
+	"rune.haste": {"name": "Haste", "desc": "+%s%% movement and attack speed.", "category": "boost", "mana": 0.2, "lv": [15.0, 30.0, 45.0]},
+	"rune.ward": {"name": "Ward", "desc": "+%s armour.", "category": "boost", "mana": 0.2, "lv": [2.0, 4.0, 6.0]},
+	"rune.mending": {"name": "Mending", "desc": "Restores %s%% health per second.", "category": "boost", "mana": 0.3, "lv": [1.0, 2.0, 3.0]},
+	"rune.summon": {"name": "Summoning", "desc": "The structure calls a Skeleton Warrior every %s s, up to its level at once.", "category": "summon", "mana": 0.4, "lv": [24.0, 12.0, 8.0]},
+	"rune.rebirth": {"name": "Rebirth", "desc": "A fallen creature rises once after 2 s with half health. Costs %s mana.", "category": "event", "mana": 0.3, "lv": [6.0, 6.0, 6.0]},
+	"rune.sacrifice": {"name": "Sacrifice", "desc": "On death, bursts for %s damage to nearby enemies.", "category": "event", "mana": 0.2, "lv": [8.0, 16.0, 24.0]},
+	"rune.accumulation": {"name": "Accumulation", "desc": "Each kill restores %s mana.", "category": "event", "mana": 0.2, "lv": [1.5, 3.0, 4.5]},
+	"rune.spread": {"name": "Spread", "desc": "Burning, chill and poison from a hit also catch %s neighbouring enemy.", "category": "event", "mana": 0.3, "lv": [1.0, 2.0, 3.0]},
+	"rune.resonance": {"name": "Resonance", "desc": "Other runes in this structure gain +1 level; its aura reaches %s cells further.", "category": "transform", "mana": 0.5, "lv": [2.0, 2.0, 2.0]},
+	"rune.transmute": {"name": "Transmutation", "desc": "Healing above full health becomes a shield (up to %s%% health).", "category": "transform", "mana": 0.2, "lv": [25.0, 35.0, 50.0]},
+	"rune.mirror": {"name": "Mirror", "desc": "Copies the strongest rune of the nearest structure within %s cells, one level lower (at least 1).", "category": "transform", "mana": 0.4, "lv": [6.0, 8.0, 10.0]},
+}
+
+## Two runes active on the same creature fuse (docs/RUNES.md 4). "glow" tints the creature.
+const RECIPES := {
+	"recipe.plasma": {"name": "Plasma Storm", "desc": "Lightning leaps set their targets ablaze.", "runes": ["rune.fire", "rune.lightning"], "glow": "#ff9a6a"},
+	"recipe.rift": {"name": "Thermal Rift", "desc": "+50% damage to enemies that are both burning and slowed.", "runes": ["rune.fire", "rune.ice"], "glow": "#c58cff"},
+	"recipe.static_frost": {"name": "Static Frost", "desc": "Lightning leaps one more time and chills its targets.", "runes": ["rune.ice", "rune.lightning"], "glow": "#9fe8ff"},
+	"recipe.phoenix": {"name": "Phoenix Flame", "desc": "Rising again unleashes a wave of fire around the creature.", "runes": ["rune.fire", "rune.rebirth"], "glow": "#ffcf6a"},
+	"recipe.bone_legion": {"name": "Bone Legion", "desc": "Summoned skeletons burst twice as hard when they fall.", "runes": ["rune.summon", "rune.sacrifice"], "glow": "#e8e0cc"},
+	"recipe.undying": {"name": "The Undying", "desc": "Rebirth costs no mana.", "runes": ["rune.accumulation", "rune.rebirth"], "glow": "#8affc9"},
+	"recipe.bulwark": {"name": "Living Bulwark", "desc": "Healing beyond full health becomes a shield.", "runes": ["rune.ward", "rune.mending"], "glow": "#a8ffb8"},
+	"recipe.discharge": {"name": "Instant Discharge", "desc": "Lightning leaps one more time; the leaps hit harder.", "runes": ["rune.haste", "rune.lightning"], "glow": "#fff07a"},
+	"recipe.wildfire": {"name": "Wildfire", "desc": "A burning enemy that dies sets its neighbours ablaze.", "runes": ["rune.fire", "rune.spread"], "glow": "#ff7a4a"},
+	"recipe.last_blow": {"name": "Last Blow", "desc": "The death burst is twice as strong and stuns for 1 s.", "runes": ["rune.might", "rune.sacrifice"], "glow": "#ffd2d2"},
 }
 
 ## Nerve-impulse commands (GDD 9). Reach: within `reach_heart` of the Heart or `reach_node` of a working Nerve Node.

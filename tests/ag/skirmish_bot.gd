@@ -9,6 +9,8 @@ const SPECIES := ["species.bone_crawler", "species.blood_tick", "species.devoure
 const ENEMIES := ["enemy.pilgrim", "enemy.knight", "enemy.burner"]
 const ORGANS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue"]
 const STUCK_LIMIT := 20.0
+const RUNES := ["rune.fire", "rune.ice", "rune.lightning", "rune.might", "rune.haste", "rune.ward", "rune.mending",
+	"rune.summon", "rune.rebirth", "rune.sacrifice", "rune.accumulation", "rune.spread", "rune.resonance", "rune.transmute", "rune.mirror"]
 
 
 func _ready() -> void:
@@ -96,6 +98,15 @@ func _setup(sp, r: RandomNumberGenerator) -> void:
 		sp.creatures.spawn_creature(SPECIES[r.randi_range(0, SPECIES.size() - 1)], cell)
 	if r.randf() < 0.4:
 		sp.creatures.embody_zero()
+	# runes in the Core (its aura covers the defenders) and in any Gate
+	if r.randf() < 0.7:
+		var hosts: Array = []
+		for uid in sp.state.organs:
+			hosts.append(int(uid))
+		hosts.sort()
+		for k in r.randi_range(1, 4):
+			var rid: int = sp.runes.add_rune(RUNES[r.randi_range(0, RUNES.size() - 1)], r.randi_range(1, 3))
+			sp.runes.socket(rid, hosts[r.randi_range(0, hosts.size() - 1)])
 	for k in r.randi_range(1, 5):
 		sp.creatures.spawn_enemy(ENEMIES[r.randi_range(0, ENEMIES.size() - 1)], g.entrances[r.randi_range(0, g.entrances.size() - 1)])
 
