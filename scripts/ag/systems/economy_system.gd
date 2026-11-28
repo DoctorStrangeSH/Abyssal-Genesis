@@ -99,6 +99,14 @@ func _uids() -> Array:
 	return out
 
 
+## A structure standing on a crystal vein (Catacombs deposit).
+func on_vein(uid: int) -> bool:
+	for c in organs.cells_of(uid):
+		if s.grid.tissue_at(c) == 1:   # GridState.T_BONE: the crystal deposit
+			return true
+	return false
+
+
 func is_working(uid: int) -> bool:
 	return WORKING.has(str(s.organs[uid]["state"]))
 
@@ -122,6 +130,10 @@ func rates(dt: float = 0.0) -> Array:
 		for r in prod:
 			if RESOURCES.has(str(r)):
 				out.append({"res": str(r), "amount": float(prod[r]), "source": "Roots" if str(r) == "resource.biomass" and str(o["def"]) == "organ.heart" else name})
+		var vb: Dictionary = d.get("vein_bonus", {})
+		if not vb.is_empty() and on_vein(uid):
+			for r in vb:
+				out.append({"res": str(r), "amount": float(vb[r]), "source": "Crystal vein"})
 		var up: Dictionary = d.get("upkeep", {})
 		for r in up:
 			out.append({"res": str(r), "amount": -float(up[r]), "source": name})

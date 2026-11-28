@@ -68,6 +68,13 @@ const ORGANS := {
 		"cost": {"resource.biomass": 15}, "hp": 60, "upkeep": {"resource.energy": 0.5}, "produces": {},
 		"needs_channel": true, "ability": "call", "slots": 1, "rune_slots": 1, "resist": {}, "weak": {"physical": 0.25},
 	},
+	"organ.mana_crystal": {
+		"name": "Mana Crystal", "desc": "Draws mana from the deep. Grows half as strong again on a crystal vein.",
+		"category": "energy", "footprint": [Vector2i(0, 0)],
+		"cost": {"resource.biomass": 40}, "hp": 70, "upkeep": {}, "produces": {"resource.energy": 1.6},
+		"vein_bonus": {"resource.energy": 0.8},
+		"needs_channel": true, "ability": "", "slots": 1, "rune_slots": 0, "resist": {}, "weak": {"physical": 0.25},
+	},
 	"organ.regen_tissue": {
 		"name": "Fountain of Renewal", "desc": "Slowly mends structures and channels around it.",
 		"category": "support", "footprint": [Vector2i(0, 0)],
@@ -200,6 +207,24 @@ const MUTATIONS := {
 	"mutation.predator_instinct": {"name": "Hunter's Instinct", "desc": "+25% damage against invaders below half health.", "drawback": "Ignores calls to protect structures.",
 		"targets": ["species"], "slots": 1, "cost": {"resource.genome": 11}, "inherit": "recessive",
 		"requires": [], "excludes": [], "effect": {"predator": 0.25, "ignores_alarm": true}},
+}
+
+## Invasions of the slice (ROADMAP 08): preparation -> wave -> reward (1 of 3 runes) -> ... -> rooted.
+## Wave budget grows with the wave number; the "events" RNG stream picks squads, entrances and rewards.
+const WAVES := {
+	"count": 6,
+	"first_prep": 45.0,
+	"prep": 30.0,
+	"budget_base": 24.0,
+	"budget_per_wave": 16.0,
+	"spawn_gap": 1.4,
+	"cost": {"enemy.pilgrim": 6.0, "enemy.burner": 11.0, "enemy.knight": 14.0},
+	"from_wave": {"enemy.pilgrim": 1, "enemy.burner": 2, "enemy.knight": 2},
+	"entrances_per_wave": [1, 1, 2, 2, 3, 3],
+	"reward_runes": 3,
+	"reward_essence": 35.0,
+	"rune_weight": {"element": 10.0, "boost": 9.0, "summon": 4.0, "event": 6.0, "transform": 3.0},
+	"level2_chance_per_wave": 0.07,
 }
 
 ## Rune Fusion (docs/RUNES.md). A rune sits in a structure's socket and projects its effect onto

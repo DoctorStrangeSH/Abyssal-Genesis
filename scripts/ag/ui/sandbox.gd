@@ -23,7 +23,11 @@ const FX_SOUND := {
 	"cmd_regen": "ability", "spores": "ignite", "invader_arrives": "escape", "zero_fell": "boss", "organ_sleep": "click",
 }
 
-const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "channel", "cut"]
+const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "channel", "cut"]
+const AutoPlayer = preload("res://scripts/ag/tools/auto_player.gd")
+
+## Run mode (scenes/ag/run.tscn): waves, rewards and the end screen; debug keys are off.
+@export var run_mode := false
 const STATE_NAMES := {
 	"normal": "Working", "disabled": "Cut off from the Core", "recovering": "Waking up",
 	"damaged": "Damaged", "critical": "Critical", "asleep": "Dormant: not enough mana",
@@ -66,6 +70,12 @@ var bag_panel: PanelContainer
 var bag_box: VBoxContainer
 var bag_sig := ""
 var struct_sig := ""
+var phase_label: Label
+var phase_btn: Button
+var forecast_label: Label
+var modal: PanelContainer
+var modal_sig := ""
+var autoplay := 0
 var cam: Camera2D
 var shot_zoom := 2.0
 var panning := false
@@ -79,6 +89,10 @@ func _ready() -> void:
 			shot_path = a.substr(7)
 		elif a == "--clean":
 			clean = true
+		elif a.begins_with("--autoplay="):
+			autoplay = int(a.substr(11))
+		elif a == "--run":
+			run_mode = true
 		elif a.begins_with("--zoom="):
 			shot_zoom = float(a.substr(7))
 		elif a.begins_with("--hover="):
@@ -96,6 +110,9 @@ func _ready() -> void:
 	cam.make_current()
 	_build_hud()
 	_new_map(seed_value)
+	if shot_path != "" and run_mode:
+		await _autoplay_shot()
+		return
 	if shot_path != "":
 		_demo_layout()
 		if clean:
@@ -118,15 +135,19 @@ func _ready() -> void:
 
 func _new_map(sd: int) -> void:
 	seed_value = sd
-	sp.start(sd)
+	if run_mode:
+		sp.start_run(sd)
+	else:
+		sp.start(sd)
 	if cam != null:
 		cam.position = view.cell_center(sp.organs.cells_of(sp.organs.heart_uid())[0])
 		_clamp_cam()
 	bar.economy = sp.economy
 	sp.state.fx.connect(_on_fx)
-	# starting runes (later: a choice of starting runes and rewards after invasions)
-	for r in ["rune.fire", "rune.lightning", "rune.ice", "rune.ward", "rune.ward", "rune.rebirth"]:
-		sp.runes.add_rune(r)
+	# sandbox: a handful of runes to play with (a run starts with a choice instead)
+	if not run_mode:
+		for r in ["rune.fire", "rune.lightning", "rune.ice", "rune.ward", "rune.ward", "rune.rebirth"]:
+			sp.runes.add_rune(r)
 	mind_sig = "-"
 	offer_sig = "-"
 
@@ -154,10 +175,8 @@ func _build_hud() -> void:
 			"channel": label = Loc.t("Channel")
 			"cut": label = Loc.t("Cut")
 			_: label = Loc.t(str(Reg.get_def(id).get("name", id)))
-		if id.begins_with("organ."):
-			label += "  " + _cost_text(Reg.get_def(id).get("cost", {}))
-		elif id == "channel":
-			label += "  " + _cost_text(Defs.ECONOMY["channel_cost"])
+		if id == "channel":
+			label += " " + _cost_text(Defs.ECONOMY["channel_cost"])
 		var b := UI.button("%d %s" % [i + 1, label], Vector2(0, 40))
 		b.add_theme_font_size_override("font_size", 12)
 		b.toggle_mode = true
@@ -207,6 +226,24 @@ func _build_hud() -> void:
 	layer.add_child(bag_panel)
 	bag_box = VBoxContainer.new()
 	bag_panel.add_child(bag_box)
+	phase_label = UI.label("", 15, UI.GOLD)
+	phase_label.position = Vector2(400, 34)
+	phase_label.size = Vector2(480, 20)
+	phase_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layer.add_child(phase_label)
+	forecast_label = UI.label("", 13, Color(0.92, 0.9, 1.0))
+	forecast_label.position = Vector2(300, 56)
+	forecast_label.size = Vector2(680, 20)
+	forecast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layer.add_child(forecast_label)
+	phase_btn = UI.button(Loc.t("Call the wave now"), Vector2(180, 28))
+	phase_btn.add_theme_font_size_override("font_size", 12)
+	phase_btn.position = Vector2(550, 78)
+	phase_btn.pressed.connect(func(): sp.invasions.start_wave())
+	layer.add_child(phase_btn)
+	modal = UI.panel()
+	modal.visible = false
+	layer.add_child(modal)
 	offer_box = VBoxContainer.new()
 	offer_box.position = Vector2(860, 420)
 	offer_box.add_theme_constant_override("separation", 6)
@@ -522,6 +559,148 @@ func _mind_card(m: Dictionary) -> PanelContainer:
 	return card
 
 
+## Run mode: phase line, forecast, the reward choice and the end screen.
+func _refresh_run() -> void:
+	var on: bool = sp.state.phase != "sandbox"
+	phase_label.visible = on
+	forecast_label.visible = on
+	phase_btn.visible = on and sp.state.phase == "prep"
+	view.forecast_cells = []
+	if not on:
+		modal.visible = false
+		return
+	var total: int = sp.invasions.total_waves()
+	match str(sp.state.phase):
+		"prep":
+			phase_label.text = Loc.t("Preparation · wave %d of %d in %d s") % [int(sp.state.next_wave["number"]), total, ceili(float(sp.state.phase_t))]
+		"wave":
+			phase_label.text = Loc.t("Wave %d of %d · invaders: %d") % [sp.state.wave, total, sp.creatures.team_units("order").size() + sp.state.spawn_queue.size()]
+		"reward":
+			phase_label.text = Loc.t("Choose a reward")
+		"won":
+			phase_label.text = Loc.t("The sprout has taken root")
+		"lost":
+			phase_label.text = Loc.t("The Core has shattered")
+	forecast_label.text = ""
+	if sp.state.phase == "prep" or sp.state.phase == "reward":
+		var f: Dictionary = sp.invasions.forecast()
+		if int(f["size"]) > 0 and int(f["number"]) > sp.state.wave:
+			if f["full"]:
+				var parts: Array = []
+				for k in f["counts"]:
+					parts.append("%s ×%d" % [Loc.t(str(Reg.get_def(k)["name"])), int(f["counts"][k])])
+				forecast_label.text = Loc.t("Next wave: %s · entrances marked on the map") % ", ".join(parts)
+				view.forecast_cells = f["entrances"]
+			else:
+				forecast_label.text = Loc.t("Next wave: %d invaders. A Seer's Orb would show who and from where.") % int(f["size"])
+	var sig := str(sp.state.phase) + str(sp.state.reward) + str(sp.state.wave)
+	if sig != modal_sig:
+		modal_sig = sig
+		_build_modal()
+	modal.reset_size()
+	modal.position = (Vector2(1280, 720) - modal.size) * 0.5
+
+
+func _build_modal() -> void:
+	for ch in modal.get_children():
+		ch.queue_free()
+	var ph := str(sp.state.phase)
+	modal.visible = ph == "reward" or ph == "won" or ph == "lost"
+	if not modal.visible:
+		return
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	modal.add_child(box)
+	if ph == "reward":
+		var title := Loc.t("Choose your first rune") if sp.state.wave == 0 else Loc.t("Wave %d repelled. Choose a reward") % sp.state.wave
+		box.add_child(UI.label(title, 20, UI.GOLD))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		box.add_child(row)
+		var opts: Array = sp.state.reward["options"]
+		for i in opts.size():
+			var o: Dictionary = opts[i]
+			var card := VBoxContainer.new()
+			card.custom_minimum_size = Vector2(230, 0)
+			var d := Reg.get_def(str(o["rune"]))
+			var name_l := UI.label("%s %s" % [Loc.t(str(d["name"])), ROMAN[int(o["level"])]], 17, Color(view.RUNE_COL.get(str(o["rune"]), Color.WHITE)))
+			card.add_child(name_l)
+			card.add_child(UI.label(Loc.t(CATEGORY_NAMES.get(str(d["category"]), "")), 12, UI.MUTED))
+			var desc := UI.label(rune_desc(str(o["rune"]), int(o["level"])), 13, Color(0.92, 0.9, 1.0))
+			desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			desc.custom_minimum_size = Vector2(230, 90)
+			card.add_child(desc)
+			var fus: Array = []
+			for rc in Defs.RECIPES:
+				if (Defs.RECIPES[rc]["runes"] as Array).has(str(o["rune"])):
+					var other: String = ""
+					for r2 in Defs.RECIPES[rc]["runes"]:
+						if r2 != str(o["rune"]):
+							other = r2
+					fus.append("%s + %s" % [Loc.t(str(Reg.get_def(other)["name"])), Loc.t(str(Defs.RECIPES[rc]["name"]))])
+			if not fus.is_empty():
+				var fl := UI.label(Loc.t("Fuses with: %s") % "; ".join(fus.slice(0, 3)), 11, UI.MUTED)
+				fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				fl.custom_minimum_size = Vector2(230, 0)
+				card.add_child(fl)
+			var b := UI.button(Loc.t("Take"), Vector2(230, 34))
+			var idx: int = i
+			b.pressed.connect(func(): sp.invasions.choose(idx))
+			card.add_child(b)
+			row.add_child(card)
+		if sp.state.wave > 0:
+			var eb := UI.button(Loc.t("Take %d essence instead") % int(sp.state.reward["essence"]), Vector2(300, 30))
+			eb.pressed.connect(func(): sp.invasions.choose(-1))
+			box.add_child(eb)
+	else:
+		var won := ph == "won"
+		box.add_child(UI.label(Loc.t("The sprout has taken root") if won else Loc.t("The Core has shattered"), 22, UI.GOLD if won else Color(1.0, 0.6, 0.5)))
+		var st: Dictionary = sp.state.stats
+		var lines := [
+			Loc.t("Waves repelled: %d of %d") % [int(st.get("waves_cleared", 0)), sp.invasions.total_waves()],
+			Loc.t("Invaders defeated: %d") % int(st.get("invaders_killed", 0)),
+			Loc.t("Creatures summoned: %d · fallen: %d") % [int(st.get("creatures_born", 0)), int(st.get("creatures_lost", 0))],
+			Loc.t("Fusions discovered: %d") % sp.state.book.size(),
+			Loc.t("Time: %d min") % roundi(float(sp.state.tick) / 600.0),
+		]
+		for l in lines:
+			box.add_child(UI.label(l, 14, Color(0.92, 0.9, 1.0)))
+		var nb := UI.button(Loc.t("New sprout"), Vector2(240, 36))
+		nb.pressed.connect(func(): _new_map(randi() % 100000))
+		box.add_child(nb)
+
+
+const CATEGORY_NAMES := {"element": "Element", "boost": "Boost", "summon": "Summoning", "event": "Event", "transform": "Transformation"}
+
+
+## --run --shot: play automatically for --autoplay ticks, then take the picture.
+func _autoplay_shot() -> void:
+	var ap = AutoPlayer.new()
+	for t in autoplay:
+		if sp.state.phase == "reward" and t < autoplay - 1:
+			ap.pick(sp)
+		if t % 10 == 0:
+			ap.play(sp)
+		if sp.invasions.is_over():
+			break
+		if sp.state.phase != "reward":
+			sp.step()
+	if not clean and autoplay > 0:
+		bag_panel.visible = false
+	var hu: int = sp.organs.heart_uid()
+	if hu >= 0:
+		cam.position = view.cell_center(sp.organs.cells_of(hu)[0])
+	cam.zoom = Vector2(shot_zoom, shot_zoom)
+	_clamp_cam()
+	if hover_at.x >= 0.0:
+		Input.warp_mouse(hover_at)
+	await get_tree().create_timer(0.6).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(shot_path)
+	print("SHOT ", shot_path)
+	get_tree().quit()
+
+
 ## Rune bag [I]: free runes, merging, and the Rune Book progress.
 func _refresh_bag() -> void:
 	if not bag_panel.visible:
@@ -604,7 +783,11 @@ func _select(id: String) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
 		var k: int = e.keycode
-		if k >= KEY_1 and k <= KEY_7:
+		if run_mode and k in [KEY_E, KEY_W, KEY_B, KEY_Y, KEY_D]:
+			return   # debug keys are sandbox only
+		if run_mode and k == KEY_R and not sp.invasions.is_over():
+			return
+		if k >= KEY_1 and k <= KEY_8:
 			_select(TOOLS[k - KEY_1])
 		match k:
 			KEY_C: _select("channel")
@@ -671,6 +854,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventMouseMotion and panning:
 		cam.position -= e.relative / cam.zoom.x
 		_clamp_cam()
+	elif e is InputEventMouseButton and modal.visible:
+		return
 	elif e is InputEventMouseButton:
 		var c := view.cell_at(view.get_global_mouse_position())
 		if e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
@@ -807,6 +992,8 @@ func _process(delta: float) -> void:
 				text += "\n" + Loc.t("[G] evolution of this line")
 			if str(u["def"]) == "species.zero":
 				text += "\n" + Loc.t("Level %d · [Q] Bone Storm %s") % [int(u["level"]), Loc.t("ready") if float(u["storm_cd"]) <= 0.0 else "%d s" % ceili(float(u["storm_cd"]))]
+	if modal.visible:
+		text = ""   # the map is behind the reward / end window
 	if hover_text != "":
 		text = hover_text
 	tip.text = text
@@ -817,9 +1004,13 @@ func _process(delta: float) -> void:
 	for uid in sp.state.organs:
 		if sp.economy.is_working(int(uid)):
 			working += 1
-	info.text = Loc.t("Seed %d · creatures %d · invaders %d · remains %d · %s · [I] runes [Z] Zero [E] invader [W] wave [L] log [R] new map [Space] pause") % [
-		seed_value, sp.creatures.team_units("abyss").size(), sp.creatures.team_units("order").size(), sp.state.bodies.size(),
-		Loc.t("Paused") if sp.state.paused else Loc.t("Running")]
+	if run_mode:
+		info.text = Loc.t("Creatures %d · remains to transmute %d · %s · [I] runes [L] log [Z] Zero [Q] storm [Space] pause · wheel: zoom") % [
+			sp.creatures.team_units("abyss").size(), sp.state.bodies.size(), Loc.t("Paused") if sp.state.paused else Loc.t("Running")]
+	else:
+		info.text = Loc.t("Seed %d · creatures %d · invaders %d · remains %d · %s · [I] runes [Z] Zero [E] invader [W] wave [L] log [R] new map [Space] pause") % [
+			seed_value, sp.creatures.team_units("abyss").size(), sp.creatures.team_units("order").size(), sp.state.bodies.size(),
+			Loc.t("Paused") if sp.state.paused else Loc.t("Running")]
 	if view.selected_uid >= 0 and not sp.state.organs.has(view.selected_uid):
 		_open_breeding(-1)
 	_refresh_offers()
@@ -827,6 +1018,7 @@ func _process(delta: float) -> void:
 	_refresh_minds()
 	_refresh_log()
 	_refresh_bag()
+	_refresh_run()
 	breed_panel.reset_size()
 	breed_panel.position = Vector2(1272.0 - breed_panel.size.x, 50.0)
 	if view.selected_uid >= 0 and sp.state.organs.has(view.selected_uid):

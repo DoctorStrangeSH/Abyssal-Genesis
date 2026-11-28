@@ -1,0 +1,94 @@
+extends RefCounted
+## A simple automatic player (used by tests/ag/run_bot.gd and the run scene's --autoplay screenshots).
+## Builds Gate + Altar + Tower + Seer's Orb near the Core, Mana Crystals when mana is the limit,
+## summons a mixed army, merges and sets runes (Gate, Core, Tower), picks runes by preference.
+
+const PREF := ["rune.fire", "rune.lightning", "rune.rebirth", "rune.ward", "rune.might", "rune.mending",
+	"rune.haste", "rune.ice", "rune.sacrifice", "rune.summon", "rune.accumulation", "rune.spread",
+	"rune.resonance", "rune.transmute", "rune.mirror"]
+const ARMY := ["species.bone_crawler", "species.devourer", "species.blood_tick", "species.devourer", "species.lymphatic", "species.nerve_stalker"]
+
+var army_i := 0
+
+
+func pick(sp, policy: String = "greedy") -> void:
+	if policy != "greedy":
+		sp.invasions.choose(-1)
+		return
+	var opts: Array = sp.state.reward["options"]
+	var best := -1
+	var best_rank := 999
+	for i in opts.size():
+		var rank := PREF.find(str(opts[i]["rune"])) - (5 if int(opts[i]["level"]) > 1 else 0)
+		if rank < best_rank:
+			best_rank = rank
+			best = i
+	sp.invasions.choose(best)
+
+
+func _linked_spot(sp, def_id: String) -> Vector2i:
+	var g = sp.state.grid
+	if sp.organs.heart_uid() < 0:
+		return Vector2i(-1, -1)
+	var hc: Vector2i = sp.organs.cells_of(sp.organs.heart_uid())[0]
+	var best := Vector2i(-1, -1)
+	var bd := INF
+	for y in g.h:
+		for x in g.w:
+			var c := Vector2i(x, y)
+			if Vector2(c).distance_to(Vector2(hc)) > 6.0 or not sp.organs.can_place(def_id, c)["ok"]:
+				continue
+			var touches := false
+			for fc in sp.organs.footprint_cells(def_id, c):
+				for nb in g.neighbors(fc):
+					if sp.state.network.has(nb):
+						touches = true
+			if touches and Vector2(c).distance_to(Vector2(hc)) < bd:
+				bd = Vector2(c).distance_to(Vector2(hc))
+				best = c
+	return best
+
+
+func _has(sp, def_id: String) -> int:
+	for uid in sp.state.organs:
+		if str(sp.state.organs[uid]["def"]) == def_id:
+			return int(uid)
+	return -1
+
+
+func play(sp) -> void:
+	# build order, then a Mana Crystal whenever mana is the limit and essence is plenty
+	var built := false
+	for def_id in ["organ.incubator", "organ.stomach", "organ.nerve_node", "organ.sensor"]:
+		if _has(sp, def_id) < 0:
+			var c := _linked_spot(sp, def_id)
+			if c.x >= 0:
+				sp.organs.place(def_id, c)
+			built = true
+			break
+	if not built and sp.economy.net("resource.energy") < 1.0 and sp.economy.amount("resource.biomass") > 70.0:
+		var c2 := _linked_spot(sp, "organ.mana_crystal")
+		if c2.x >= 0:
+			sp.organs.place("organ.mana_crystal", c2)
+	# merge pairs, then set runes: Gate, Core, Tower
+	var free: Array = sp.runes.free_runes()
+	for i in free.size():
+		for j in range(i + 1, free.size()):
+			if sp.state.runes.has(free[i]) and sp.state.runes.has(free[j]) and sp.runes.can_merge(free[i], free[j])["ok"]:
+				sp.runes.merge(free[i], free[j])
+	for host in [_has(sp, "organ.incubator"), sp.organs.heart_uid(), _has(sp, "organ.nerve_node")]:
+		if host < 0:
+			continue
+		for rid in sp.runes.free_runes():
+			if sp.runes.can_socket(rid, host)["ok"]:
+				sp.runes.socket(rid, host)
+	# summon while mana stays positive and essence allows
+	var gate := _has(sp, "organ.incubator")
+	if gate >= 0 and (sp.state.breeding.get(gate, {}).get("queue", []) as Array).size() < 2:
+		var sid: String = ARMY[army_i % ARMY.size()]
+		if sp.economy.net("resource.energy") > 0.5 and sp.creatures.queue_breed(gate, sid):
+			army_i += 1
+	# minds: digest; emergency renewal when the Core is hurt
+	var hu: int = sp.organs.heart_uid()
+	if hu >= 0 and float(sp.state.organs[hu]["hp"]) < 0.5 * float(sp.state.organs[hu]["max_hp"]):
+		sp.commands.issue("command.regen", null)

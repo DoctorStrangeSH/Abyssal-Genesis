@@ -1,0 +1,188 @@
+extends Node
+## Waves of the Order (ROADMAP 08). Phases:
+##   prep   - the player builds; the next wave is already planned and forecast (Seer's Orb shows it fully);
+##   wave   - the squad comes down from its entrances one by one;
+##   reward - time stops; choose 1 of 3 runes or a bundle of essence;
+##   won / lost - the sprout is rooted after the last wave, or its Core shattered.
+## Everything random uses the "events" stream, so a seed and the same choices replay the same run.
+
+const Reg = preload("res://scripts/ag/core/registry.gd")
+const Defs = preload("res://scripts/ag/data/defs.gd")
+
+var s
+var organs
+var creatures
+var runes
+var economy
+
+
+func setup(state, organ_system, creature_system, rune_system, economy_system) -> void:
+	s = state
+	organs = organ_system
+	creatures = creature_system
+	runes = rune_system
+	economy = economy_system
+
+
+static func w(key: String):
+	return Defs.WAVES[key]
+
+
+## Begins the run: the first decision is a starting rune (1 of 3), then the first preparation.
+func begin() -> void:
+	s.wave = 0
+	_plan_next()
+	_offer_reward()
+
+
+func total_waves() -> int:
+	return int(w("count"))
+
+
+# ------------------------------------------------------------------ planning
+
+func _plan_next() -> void:
+	var n: int = s.wave + 1
+	var r: RandomNumberGenerator = s.rng.get_rng("events")
+	var budget := float(w("budget_base")) + float(w("budget_per_wave")) * float(n - 1)
+	var pool: Array = []
+	for e in _sorted(w("cost")):
+		if int(w("from_wave")[e]) <= n:
+			pool.append(e)
+	var squad: Array = []
+	var guard := 0
+	while budget >= float(w("cost")["enemy.pilgrim"]) and guard < 64:
+		guard += 1
+		var affordable: Array = pool.filter(func(e): return float(w("cost")[e]) <= budget)
+		if affordable.is_empty():
+			break
+		var pick: String = affordable[r.randi_range(0, affordable.size() - 1)]
+		squad.append(pick)
+		budget -= float(w("cost")[pick])
+	var ents: Array = []
+	var all: Array = s.grid.entrances.duplicate()
+	var want := mini(int(w("entrances_per_wave")[mini(n - 1, w("entrances_per_wave").size() - 1)]), all.size())
+	while ents.size() < want:
+		var e: Vector2i = all[r.randi_range(0, all.size() - 1)]
+		if not ents.has(e):
+			ents.append(e)
+	var queue: Array = []
+	for i in squad.size():
+		var e: Vector2i = ents[i % ents.size()]
+		queue.append({"enemy": squad[i], "cell": [e.x, e.y]})
+	s.next_wave = {"number": n, "queue": queue}
+
+
+static func _sorted(d: Dictionary) -> Array:
+	var k: Array = d.keys()
+	k.sort()
+	return k
+
+
+## What the player is told about the next wave: everything with a working Seer's Orb, a rough size without.
+func forecast() -> Dictionary:
+	var q: Array = s.next_wave.get("queue", [])
+	var seer := false
+	for uid in s.organs:
+		if str(s.organs[uid]["def"]) == "organ.sensor" and economy.is_working(int(uid)):
+			seer = true
+	var counts := {}
+	var ents := {}
+	for item in q:
+		counts[item["enemy"]] = int(counts.get(item["enemy"], 0)) + 1
+		ents[Vector2i(int(item["cell"][0]), int(item["cell"][1]))] = true
+	return {"number": int(s.next_wave.get("number", 0)), "size": q.size(), "full": seer,
+		"counts": counts if seer else {}, "entrances": ents.keys() if seer else []}
+
+
+# ------------------------------------------------------------------ flow
+
+func tick(dt: float) -> void:
+	match str(s.phase):
+		"prep":
+			s.phase_t = float(s.phase_t) - dt
+			if float(s.phase_t) <= 0.0:
+				start_wave()
+		"wave":
+			s.phase_t = float(s.phase_t) - dt
+			if not s.spawn_queue.is_empty() and float(s.phase_t) <= 0.0:
+				var item: Dictionary = s.spawn_queue.pop_front()
+				var cell := Vector2i(int(item["cell"][0]), int(item["cell"][1]))
+				creatures.spawn_enemy(str(item["enemy"]), cell)
+				s.phase_t = float(w("spawn_gap"))
+			if s.spawn_queue.is_empty() and creatures.team_units("order").is_empty():
+				_wave_cleared()
+	if s.lost and str(s.phase) != "lost":
+		s.phase = "lost"
+		s.fx.emit("sprout_lost", -1, 0.0)
+
+
+## The player may call the wave early (no reward for it yet: the choice is tempo).
+func start_wave() -> void:
+	if str(s.phase) != "prep":
+		return
+	s.wave = int(s.next_wave["number"])
+	s.spawn_queue = (s.next_wave["queue"] as Array).duplicate(true)
+	s.phase = "wave"
+	s.phase_t = 0.0
+	s.count("waves_started")
+	s.fx.emit("wave_started", -1, float(s.wave))
+
+
+func _wave_cleared() -> void:
+	s.count("waves_cleared")
+	s.fx.emit("wave_cleared", -1, float(s.wave))
+	if s.wave >= total_waves():
+		s.phase = "won"
+		s.fx.emit("sprout_rooted", -1, 0.0)
+		return
+	_offer_reward()
+
+
+func _offer_reward() -> void:
+	var r: RandomNumberGenerator = s.rng.get_rng("events")
+	var weights := {}
+	for id in _sorted(Defs.RUNES):
+		weights[id] = float(w("rune_weight").get(str(Defs.RUNES[id]["category"]), 1.0))
+	var options: Array = []
+	var guard := 0
+	while options.size() < int(w("reward_runes")) and guard < 50:
+		guard += 1
+		var pick = s.rng.weighted("events", weights)
+		var already := false
+		for o in options:
+			if o["rune"] == pick:
+				already = true
+		if already:
+			continue
+		var level := 2 if r.randf() < float(w("level2_chance_per_wave")) * float(s.wave) else 1
+		options.append({"rune": str(pick), "level": level})
+	s.reward = {"options": options, "essence": float(w("reward_essence"))}
+	s.phase = "reward"
+
+
+## index 0..2 picks a rune; -1 takes the essence instead.
+func choose(index: int) -> bool:
+	if str(s.phase) != "reward":
+		return false
+	var opts: Array = s.reward["options"]
+	if index >= 0 and index < opts.size():
+		runes.add_rune(str(opts[index]["rune"]), int(opts[index]["level"]))
+		s.count("rewards_runes")
+	elif index == -1:
+		economy.apply("resource.biomass", float(s.reward["essence"]), "Reward")
+		s.count("rewards_essence")
+	else:
+		return false
+	s.reward = {}
+	s.phase = "prep"
+	if s.wave == 0:
+		s.phase_t = float(w("first_prep"))   # the first wave is already planned
+	else:
+		s.phase_t = float(w("prep"))
+		_plan_next()
+	return true
+
+
+func is_over() -> bool:
+	return str(s.phase) == "won" or str(s.phase) == "lost"

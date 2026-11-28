@@ -1,0 +1,149 @@
+extends "res://tests/ag/unit_case.gd"
+
+const SproutRoot = preload("res://scripts/ag/run/sprout.gd")
+const Sprout = preload("res://scripts/ag/run/sprout_state.gd")
+const Defs = preload("res://scripts/ag/data/defs.gd")
+
+
+func _run_sprout(seed_value: int = 2):
+	var sp = SproutRoot.new()
+	sp.start_run(seed_value)
+	return sp
+
+
+func _steps(sp, n: int) -> void:
+	for i in n:
+		sp.step()
+
+
+func _kill_all(sp) -> void:
+	for uid in sp.creatures.team_units("order"):
+		sp.state.units[uid]["hp"] = 0.0
+
+
+func test_starts_with_a_rune_choice_then_preparation() -> void:
+	var sp = _run_sprout(3)
+	eq(sp.state.phase, "reward", "first decision: a starting rune")
+	eq((sp.state.reward["options"] as Array).size(), 3, "three runes offered")
+	check(sp.state.time_stopped(), "time stands while choosing")
+	var rune: String = str(sp.state.reward["options"][1]["rune"])
+	check(sp.invasions.choose(1), "chosen")
+	var found := false
+	for rid in sp.state.runes:
+		if str(sp.state.runes[rid]["rune"]) == rune:
+			found = true
+	check(found, "the rune is in the bag")
+	eq(sp.state.phase, "prep", "preparation")
+	eq(float(sp.state.phase_t), 45.0, "45 s to prepare the first wave")
+	sp.free()
+
+
+func test_forecast_matches_the_wave_and_needs_the_seer() -> void:
+	var sp = _run_sprout(4)
+	sp.invasions.choose(0)
+	var f: Dictionary = sp.invasions.forecast()
+	check(not f["full"], "no Seer's Orb: only the size")
+	check(int(f["size"]) > 0, "a wave is planned")
+	var g = sp.state.grid
+	var placed := -1
+	for y in g.h:
+		for x in g.w:
+			if placed < 0:
+				var c := Vector2i(x, y)
+				if sp.organs.can_place("organ.sensor", c)["ok"]:
+					for n in g.neighbors(c):
+						if sp.state.network.has(n) and placed < 0:
+							placed = sp.organs.place("organ.sensor", c)
+	_steps(sp, 40)
+	f = sp.invasions.forecast()
+	check(f["full"], "the Orb shows everything")
+	var planned: Dictionary = f["counts"]
+	sp.invasions.start_wave()
+	var seen := {}
+	for t in 300:
+		sp.step()
+	for e in sp.state.combat_log:
+		pass
+	for uid in sp.state.units:
+		var u: Dictionary = sp.state.units[uid]
+		if str(u["team"]) == "order":
+			seen[u["def"]] = int(seen.get(u["def"], 0)) + 1
+	var total_seen := 0
+	for k in seen:
+		total_seen += int(seen[k])
+	total_seen += int(sp.state.stats.get("invaders_killed", 0))
+	eq(total_seen, int(f["size"]), "exactly the forecast number came")
+	eq(int(sp.state.stats.get("invaders", 0)), int(f["size"]), "all of them spawned")
+	check(not planned.is_empty(), "composition known")
+	sp.free()
+
+
+func test_waves_rewards_and_rooting() -> void:
+	var sp = _run_sprout(5)
+	sp.invasions.choose(-1)
+	for wave in Defs.WAVES["count"]:
+		sp.invasions.start_wave()
+		for chunk in 60:
+			_steps(sp, 10)
+			_kill_all(sp)
+			if sp.state.phase != "wave":
+				break
+		_steps(sp, 3)
+		if wave < Defs.WAVES["count"] - 1:
+			eq(sp.state.phase, "reward", "reward after wave %d" % (wave + 1))
+			var e0: float = float(sp.state.ledger["resource.biomass"].get("Reward", 0.0))
+			check(sp.invasions.choose(-1), "took essence")
+			eq(float(sp.state.ledger["resource.biomass"]["Reward"]) - e0, 35.0, "essence reward recorded")
+	eq(sp.state.phase, "won", "rooted after the last wave")
+	check(sp.state.time_stopped(), "the run is over")
+	sp.free()
+
+
+func test_core_death_loses() -> void:
+	var sp = _run_sprout(6)
+	sp.invasions.choose(0)
+	sp.organs.damage(sp.organs.heart_uid(), 99999.0)
+	sp.invasions.tick(0.1)
+	eq(sp.state.phase, "lost", "lost")
+	sp.free()
+
+
+func test_waves_grow() -> void:
+	var sp = _run_sprout(7)
+	sp.invasions.choose(0)
+	var first: int = (sp.state.next_wave["queue"] as Array).size()
+	sp.state.wave = 5
+	sp.invasions._plan_next()
+	var sixth: int = (sp.state.next_wave["queue"] as Array).size()
+	check(sixth > first, "wave 6 is bigger than wave 1 (%d > %d)" % [sixth, first])
+	var kinds := {}
+	for q in sp.state.next_wave["queue"]:
+		kinds[q["enemy"]] = true
+	check(kinds.size() >= 2, "and more varied")
+	sp.free()
+
+
+func test_same_seed_same_waves_and_rewards() -> void:
+	var a = _run_sprout(8)
+	var b = _run_sprout(8)
+	eq(a.state.reward, b.state.reward, "same starting offer")
+	a.invasions.choose(2)
+	b.invasions.choose(2)
+	eq(a.state.next_wave, b.state.next_wave, "same first wave")
+	a.free()
+	b.free()
+
+
+func test_saved_mid_wave() -> void:
+	var a = _run_sprout(9)
+	a.invasions.choose(0)
+	a.invasions.start_wave()
+	_steps(a, 40)
+	var b = SproutRoot.new()
+	b.resume(Sprout.unpack(a.state.pack()))
+	eq(b.state.phase, "wave", "phase restored")
+	_steps(a, 200)
+	_steps(b, 200)
+	eq(b.state.state_hash(), a.state.state_hash(), "identical")
+	a.free()
+	b.free()

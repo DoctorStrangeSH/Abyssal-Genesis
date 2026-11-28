@@ -38,6 +38,7 @@ var facing := {}             # uid -> -1 / 1
 var last_pos := {}
 var _tex := {}
 var bolts: Array = []        # lightning: {"p", "age"}
+var forecast_cells: Array = []   # entrances of the next wave (shown with a Seer's Orb)
 
 const RUNE_COL := {
 	"rune.fire": Color("e47b51"), "rune.ice": Color("9fe8ff"), "rune.lightning": Color("f2e46b"), "rune.might": Color("ff9a6a"),
@@ -198,6 +199,10 @@ func _draw() -> void:
 			_draw_wall_face(g, Vector2i(x, y))
 	for e in g.entrances:
 		_draw_entrance(e)
+		if forecast_cells.has(e):
+			var fp := cell_center(e)
+			draw_arc(fp, 12.0 + 2.0 * sin(t * 5.0), 0.0, TAU, 24, Color(FIRE, 0.9), 1.0)
+			draw_arc(fp, 16.0 + 2.0 * sin(t * 5.0), 0.0, TAU, 24, Color(FIRE, 0.4), 1.0)
 	_draw_channels(g)
 	# structures and units sorted by depth so lower ones overlap upper ones (3/4 view)
 	var items: Array = []

@@ -12,6 +12,7 @@ const EvolutionSystem = preload("res://scripts/ag/systems/evolution_system.gd")
 const CommandSystem = preload("res://scripts/ag/systems/command_system.gd")
 const MindSystem = preload("res://scripts/ag/systems/mind_system.gd")
 const RuneSystem = preload("res://scripts/ag/systems/rune_system.gd")
+const InvasionSystem = preload("res://scripts/ag/systems/invasion_system.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
 
 const TICK := 0.1
@@ -27,6 +28,7 @@ var evolution: EvolutionSystem
 var commands: CommandSystem
 var minds: MindSystem
 var runes: RuneSystem
+var invasions: InvasionSystem
 var speed := 1.0
 var _acc := 0.0
 
@@ -56,6 +58,9 @@ func _init() -> void:
 	runes = RuneSystem.new()
 	runes.name = "Runes"
 	add_child(runes)
+	invasions = InvasionSystem.new()
+	invasions.name = "Invasions"
+	add_child(invasions)
 
 
 ## New sprout: generate the map and grow the Heart Bud in the middle of its hall.
@@ -80,6 +85,12 @@ func resume(loaded) -> void:
 	started.emit()
 
 
+## A real run: waves of the Order with rewards between them (the sandbox stays without waves).
+func start_run(seed_value: int, biome_id: String = "biome.catacombs") -> void:
+	start(seed_value, biome_id)
+	invasions.begin()
+
+
 func _wire() -> void:
 	organs.setup(state)
 	organs.economy = economy
@@ -98,6 +109,7 @@ func _wire() -> void:
 	runes.setup(state, organs, economy, creatures)
 	creatures.runes = runes
 	economy.runes = runes
+	invasions.setup(state, organs, creatures, runes, economy)
 
 
 func _process(delta: float) -> void:
@@ -116,6 +128,8 @@ func step() -> void:
 	economy.tick(TICK)
 	commands.tick(TICK)
 	runes.tick(TICK)
+	if state.phase != "sandbox":
+		invasions.tick(TICK)
 	creatures.tick(TICK)
 	evolution.tick(TICK)
 	minds.tick(TICK)

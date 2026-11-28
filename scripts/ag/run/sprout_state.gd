@@ -51,6 +51,12 @@ var book := {}              # discovered recipe id -> tick (Rune Book)
 var rune_timers := {}       # str(organ uid) -> seconds to the next Summoning
 var rebirths: Array = []    # [{"t", "unit": snapshot}]
 var trig_budget: int = 64   # rune triggers left this tick (not saved)
+var phase := "sandbox"      # sandbox (no waves) | prep | wave | reward | won | lost
+var phase_t := 0.0
+var wave: int = 0
+var next_wave := {}         # {"number", "queue": [{"enemy", "cell": [x, y]}]}
+var spawn_queue: Array = []
+var reward := {}            # {"options": [{"rune", "level"}], "essence"}
 var combat_log: Array = []  # last deaths and destroyed organs, each with its cause
 var ledger := {}            # res -> {source: total change}; explains every change of the stock
 
@@ -62,7 +68,7 @@ func _init(seed_in: int = 0, biome: String = "biome.catacombs") -> void:
 
 
 func time_stopped() -> bool:
-	return paused
+	return paused or phase == "reward" or phase == "won" or phase == "lost"
 
 
 func to_dict() -> Dictionary:
@@ -79,6 +85,8 @@ func to_dict() -> Dictionary:
 		"kept_minds": kept_minds, "mind_stance": mind_stance, "combat_log": combat_log.duplicate(true),
 		"runes": runes.values(), "next_rune": next_rune, "book": book.duplicate(), "rune_timers": rune_timers.duplicate(),
 		"rebirths": rebirths.duplicate(true),
+		"phase": phase, "phase_t": phase_t, "wave": wave, "next_wave": next_wave.duplicate(true),
+		"spawn_queue": spawn_queue.duplicate(true), "reward": reward.duplicate(true),
 	}
 
 
@@ -201,6 +209,12 @@ static func from_dict(d: Dictionary):
 	var rb = d.get("rebirths", [])
 	if rb is Array:
 		s.rebirths = (rb as Array).duplicate(true)
+	s.phase = str(d.get("phase", "sandbox"))
+	s.phase_t = float(d.get("phase_t", 0.0))
+	s.wave = int(d.get("wave", 0))
+	s.next_wave = (d.get("next_wave", {}) as Dictionary).duplicate(true)
+	s.spawn_queue = (d.get("spawn_queue", []) as Array).duplicate(true)
+	s.reward = (d.get("reward", {}) as Dictionary).duplicate(true)
 	var cl = d.get("combat_log", [])
 	if cl is Array:
 		s.combat_log = (cl as Array).duplicate(true)
