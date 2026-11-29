@@ -1417,4 +1417,5 @@ RU = {
 "Tip: on a crystal vein it would give more mana.": "Совет: на кристальной жиле он дал бы больше маны.",
 "Crystal vein. The old bones of the catacombs turned to crystal: a Mana Crystal [6] built here gives +%s mana per second. Reach it with a rune channel.": "Кристальная жила. Старые кости катакомб стали кристаллом: Кристалл маны [6] здесь даёт +%s маны в секунду. Дотянись до жилы рунным каналом.",
 "The Core is under attack!": "Ядро атакуют!",
+"Game speed ×1 / ×2 [Tab]": "Скорость игры ×1 / ×2 [Tab]",
 }

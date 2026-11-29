@@ -82,6 +82,7 @@ func refresh(delta: float, blocked: bool) -> void:
 			current = str(s[0])
 		all = all and ok
 	if all:
+		visible = not blocked
 		if done_t < 0.0:
 			done_t = 2.5
 		done_t -= delta

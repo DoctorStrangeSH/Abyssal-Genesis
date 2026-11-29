@@ -103,6 +103,7 @@ var until_boss := -1
 var until_scene := ""
 var seed_given := false
 var idle_play := false
+var open_def := ""
 var pause_panel: Control
 var dock: PanelContainer
 var zero_btn: Button
@@ -110,6 +111,7 @@ var phase_pill: PanelContainer
 var count_label: Label
 var mind_more := 0
 var first_steps
+var speed_btn: Button
 var alert
 var autosave_t := 0.0
 var music_track := ""
@@ -136,6 +138,8 @@ func _ready() -> void:
 		elif a.begins_with("--until_scene="):
 			until_scene = a.substr(14)
 			autoplay = 30000
+		elif a.begins_with("--open="):
+			open_def = a.substr(7)
 		elif a == "--idle":
 			idle_play = true
 		elif a == "--run":
@@ -399,6 +403,12 @@ func _show_banner(text: String) -> void:
 	banner_t = 3.5
 
 
+func _toggle_speed() -> void:
+	sp.speed = 2.0 if sp.speed < 1.5 else 1.0
+	speed_btn.text = "×%d" % int(sp.speed)
+	speed_btn.add_theme_color_override("font_color", Kit.GOLD if sp.speed > 1.5 else Kit.PAPER)
+
+
 func _press_key(k: int) -> void:
 	var e := InputEventKey.new()
 	e.keycode = k
@@ -563,6 +573,11 @@ func _build_hud() -> void:
 	phase_btn = Kit.small_button(Loc.t("Call the wave now"), 0, 24)
 	phase_btn.pressed.connect(func(): sp.invasions.start_wave())
 	pill_row.add_child(phase_btn)
+	speed_btn = Kit.small_button("×1", 36, 24)
+	speed_btn.pressed.connect(_toggle_speed)
+	speed_btn.mouse_entered.connect(func(): hover_text = Loc.t("Game speed ×1 / ×2 [Tab]"))
+	speed_btn.mouse_exited.connect(func(): hover_text = "")
+	pill_row.add_child(speed_btn)
 	forecast_label = UI.label("", 12, Color(0.86, 0.84, 0.95))
 	forecast_label.position = Vector2(240, 80)
 	forecast_label.size = Vector2(800, 18)
@@ -638,10 +653,10 @@ func _build_hud() -> void:
 	var b1 := UI.primary(Loc.t("Continue"), Vector2(300, 46))
 	b1.pressed.connect(_toggle_pause_menu)
 	pv.add_child(b1)
-	var b2 := UI.button(Loc.t("Settings"), Vector2(300, 40))
+	var b2 := Kit.small_button(Loc.t("Settings"), 300, 40)
 	b2.pressed.connect(_open_settings)
 	pv.add_child(b2)
-	var b3 := UI.button(Loc.t("Save and exit to menu"), Vector2(300, 40))
+	var b3 := Kit.small_button(Loc.t("Save and exit to menu"), 300, 40)
 	b3.pressed.connect(_save_and_exit)
 	pv.add_child(b3)
 	var keys := UI.label(Loc.t("1–6 build · 7 rune channel · 8 cut · click a structure: runes and summoning\n[I] runes · [M] archive · [L] log · [Z] summon Ren · [Q] his storm\nF V T H commands · Space pause · wheel zoom · middle button / arrows move · Home: to the Core"), 12, UI.MUTED)
@@ -712,7 +727,7 @@ func _open_structure(uid: int) -> void:
 			var l := UI.label(("◆ " if active else "◇ ") + rune_label(rid) + ("" if active else "  " + Loc.t("(no mana)")), 13, Color("e4d8ff") if active else UI.MUTED)
 			l.custom_minimum_size = Vector2(220, 0)
 			row.add_child(l)
-			var rm := UI.button(Loc.t("Take out"), Vector2(84, 26))
+			var rm := Kit.small_button(Loc.t("Take out"), 84, 26)
 			rm.add_theme_font_size_override("font_size", 12)
 			var rr: int = rid
 			rm.pressed.connect(func():
@@ -727,7 +742,7 @@ func _open_structure(uid: int) -> void:
 			grid.columns = 2
 			for rid in free:
 				var ok: Dictionary = sp.runes.can_socket(rid, uid)
-				var b := UI.button(rune_label(rid), Vector2(150, 28))
+				var b := Kit.small_button(rune_label(rid), 150, 28)
 				b.add_theme_font_size_override("font_size", 12)
 				b.disabled = not ok["ok"]
 				var r2: int = rid
@@ -756,13 +771,20 @@ func _open_structure(uid: int) -> void:
 	for id in BREEDABLE:
 		var d := Reg.get_def(id)
 		var row := HBoxContainer.new()
-		var b := UI.button("%s  %s" % [Loc.t(str(d["name"])), _cost_text(sp.creatures.breed_cost(id))], Vector2(240, 34))
+		var b := Kit.small_button("%s  %s" % [Loc.t(str(d["name"])), _cost_text(sp.creatures.breed_cost(id))], 240, 42)
+		var st := Kit.tex(id)
+		if st != null:
+			b.icon = st
+			b.expand_icon = true
+			b.add_theme_constant_override("icon_max_width", 32)
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.add_theme_font_size_override("font_size", 13)
 		b.add_theme_font_size_override("font_size", 13)
 		b.pressed.connect(func():
 			sp.creatures.queue_breed(uid, id))
 		tip_bind(b, id)
 		row.add_child(b)
-		var gb := UI.button(Loc.t("Traits"), Vector2(64, 34))
+		var gb := Kit.small_button(Loc.t("Traits"), 64, 34)
 		gb.add_theme_font_size_override("font_size", 13)
 		gb.pressed.connect(func(): _open_genes(id))
 		row.add_child(gb)
@@ -818,7 +840,7 @@ func _open_genes(line: String) -> void:
 		if not (md["targets"] as Array).has("organ" if is_organ else "species") or present.has(m):
 			continue
 		var ok: Dictionary = sp.genetics.can_mutate(line, m)
-		var b := UI.button("%s  %s" % [Loc.t(str(md["name"])), _cost_text(md["cost"])], Vector2(250, 30))
+		var b := Kit.small_button("%s  %s" % [Loc.t(str(md["name"])), _cost_text(md["cost"])], 250, 30)
 		b.add_theme_font_size_override("font_size", 13)
 		b.disabled = not ok["ok"]
 		b.pressed.connect(func():
@@ -832,7 +854,7 @@ func _open_genes(line: String) -> void:
 		b.mouse_entered.connect(func(): hover_text = tip)
 		b.mouse_exited.connect(func(): hover_text = "")
 		gene_box.add_child(b)
-	var close := UI.button(Loc.t("Close"), Vector2(250, 28))
+	var close := Kit.small_button(Loc.t("Close"), 250, 28)
 	close.pressed.connect(func(): _open_genes(""))
 	gene_box.add_child(close)
 
@@ -1100,13 +1122,14 @@ func _build_modal() -> void:
 				fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				fl.custom_minimum_size = Vector2(230, 0)
 				card.add_child(fl)
-			var b := UI.button(Loc.t("Take"), Vector2(230, 34))
+			var b := Kit.small_button(Loc.t("Take"), 230, 34)
+			b.add_theme_font_size_override("font_size", 14)
 			var idx: int = i
 			b.pressed.connect(func(): sp.invasions.choose(idx))
 			card.add_child(b)
 			row.add_child(card)
 		if sp.state.wave > 0:
-			var eb := UI.button(Loc.t("Take %d essence instead") % int(sp.state.reward["essence"]), Vector2(300, 30))
+			var eb := Kit.small_button(Loc.t("Take %d essence instead") % int(sp.state.reward["essence"]), 300, 30)
 			eb.pressed.connect(func(): sp.invasions.choose(-1))
 			box.add_child(eb)
 	else:
@@ -1168,6 +1191,14 @@ func _autoplay_shot() -> void:
 		cam.position = view.cell_center(sp.organs.cells_of(hu)[0])
 	for b in sp.bosses.bosses():
 		cam.position = view.unit_screen_pos(sp.state.units[b])
+	if open_def == "bag":
+		bag_panel.visible = true
+		bag_sig = ""
+	elif open_def != "":
+		for uid in sp.state.organs:
+			if str(sp.state.organs[uid]["def"]) == open_def:
+				_open_structure(int(uid))
+				break
 	_refresh_run()
 	cam.zoom = Vector2(shot_zoom, shot_zoom)
 	_clamp_cam()
@@ -1216,7 +1247,7 @@ func _refresh_bag() -> void:
 		l.mouse_exited.connect(func(): hover_text = "")
 		row.add_child(l)
 		if ids.size() >= 2 and sp.runes.can_merge(ids[0], ids[1])["ok"]:
-			var mb := UI.button(Loc.t("Merge → %s") % ROMAN[int(r["level"]) + 1], Vector2(110, 26))
+			var mb := Kit.small_button(Loc.t("Merge → %s") % ROMAN[int(r["level"]) + 1], 110, 26)
 			mb.add_theme_font_size_override("font_size", 12)
 			var a: int = ids[0]
 			var b: int = ids[1]
@@ -1280,6 +1311,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		match k:
 			KEY_C: _select("channel")
 			KEY_X: _select("cut")
+			KEY_TAB:
+				_toggle_speed()
 			KEY_HOME, KEY_BACKSPACE:
 				if sp.organs.heart_uid() >= 0:
 					cam.position = view.cell_center(sp.organs.cells_of(sp.organs.heart_uid())[0])
