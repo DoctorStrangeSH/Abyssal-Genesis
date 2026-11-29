@@ -77,7 +77,9 @@ func _plan_next() -> void:
 			q2.append({"enemy": "boss.void_king", "cell": [e0.x, e0.y]})
 		s.next_wave = {"number": n, "queue": q2, "boss": boss}
 		return
-	var budget := float(w("budget_base")) + float(w("budget_per_wave")) * float(n - 1)
+	var ramp: Array = w("early_ramp")
+	var growth := float(ramp[n - 1]) if n - 1 < ramp.size() else 1.0
+	var budget := float(w("budget_base")) + float(w("budget_per_wave")) * float(n - 1) * growth
 	var pool: Array = []
 	for e in _sorted(w("cost")):
 		if int(w("from_wave")[e]) <= n and not (e == "enemy.seeker" and int(s.mods.get("no_seekers", 0)) > 0) \

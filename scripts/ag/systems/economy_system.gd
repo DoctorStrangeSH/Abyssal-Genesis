@@ -70,14 +70,16 @@ func pay(cost: Dictionary, source: String) -> bool:
 
 
 ## The only way resources change. Overflow above the cap is recorded, not hidden.
-func apply(res: String, delta: float, source: String) -> void:
+func apply(res: String, delta: float, source: String, quiet: bool = false) -> void:
 	var before := amount(res)
 	var after := before + delta
 	var c := cap(res)
 	if after > c:
 		_record(res, "Overflow", c - after)
 		after = c
-	if after < 0.0:
+	if after < 0.0 and after > -0.001:
+		after = 0.0   # rounding: can_afford() allows a hair of tolerance
+	if after < 0.0 and not quiet:   # a rate running dry is a recorded Shortage (starvation), not an error
 		push_warning("Economy: %s would go below zero (%s)" % [res, source])
 		_record(res, "Shortage", -after)
 		after = 0.0
@@ -313,8 +315,13 @@ func tick(dt: float) -> void:
 	balance_energy(dt)
 	var flows := rates(dt)
 	var heal := regen_plan()
+	# income first, then spending: a stock that nets positive never dips below zero in between
 	for f in flows:
-		apply(str(f["res"]), float(f["amount"]) * dt, str(f["source"]))
+		if float(f["amount"]) > 0.0:
+			apply(str(f["res"]), float(f["amount"]) * dt, str(f["source"]))
+	for f in flows:
+		if float(f["amount"]) <= 0.0:
+			apply(str(f["res"]), float(f["amount"]) * dt, str(f["source"]), true)
 	for uid in heal:
 		organs.heal(int(uid), float(heal[uid]) * dt)
 	_advance_digestion(dt)

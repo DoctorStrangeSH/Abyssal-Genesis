@@ -45,7 +45,7 @@ func test_phases_follow_health() -> void:
 	sp.step()
 	eq(int(sp.state.units[b]["phase"]), 3, "phase 3 below 33%")
 	eq(float(sp.state.units[b]["armor"]), 2.0, "the helmet is off: weak armour")
-	check(float(sp.state.units[b]["rune_atk"]) > 1.5, "fury")
+	check(float(sp.state.units[b]["rune_atk"]) > 1.4, "fury")
 	sp.free()
 
 

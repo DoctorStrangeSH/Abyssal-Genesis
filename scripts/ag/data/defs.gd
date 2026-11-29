@@ -289,6 +289,7 @@ const WAVES := {
 	"prep": 30.0,
 	"budget_base": 24.0,
 	"budget_per_wave": 16.0,
+	"early_ramp": [1.0, 0.7, 0.85],   # waves 1..3 get this share of the per-wave growth: the sprout needs time to grow
 	"spawn_gap": 1.4,
 	"cost": {"enemy.pilgrim": 6.0, "enemy.burner": 11.0, "enemy.knight": 14.0},
 	"from_wave": {"enemy.pilgrim": 1, "enemy.burner": 2, "enemy.knight": 2},
@@ -451,7 +452,7 @@ const ENEMIES := {
 const BOSSES := {
 	"boss.iron_executioner": {
 		"name": "Iron Executioner", "desc": "Brother Kassian. His armour has not let him feel anything for twenty years.",
-		"faction": "faction.order", "biome": "biome.catacombs", "stats": {"hp": 1200, "atk": 22, "armor": 8, "speed": 0.6, "sight": 5.0},
+		"faction": "faction.order", "biome": "biome.catacombs", "stats": {"hp": 1200, "atk": 19, "armor": 8, "speed": 0.6, "sight": 5.0},
 		"damage": "holy", "sentient": true, "goal": "organ",
 		"phases": [
 			{"hp_below": 1.0, "abilities": ["brand_organ"], "telegraph": 2.0, "title": "The Brand",
@@ -463,13 +464,13 @@ const BOSSES := {
 		],
 		"brand": {"cooldown": 6.5, "range": 5.0, "damage": 80.0},
 		"dampen_radius": 4.0,
-		"fury": {"armor": 2.0, "atk": 1.6, "speed": 1.3, "cleave": 0.5},
+		"fury": {"armor": 2.0, "atk": 1.45, "speed": 1.3, "cleave": 0.5},
 		"escort": ["enemy.knight", "enemy.knight", "enemy.burner", "enemy.burner", "enemy.pilgrim", "enemy.pilgrim"],
 		"decision": "decision.E2",
 	},
 	"boss.first_hunger": {
 		"name": "First Hunger", "desc": "A wild knot of roots and hunger that never grew a mind. It is what you would be without one.",
-		"faction": "faction.wild", "biome": "biome.roots", "stats": {"hp": 1800, "atk": 24, "armor": 4, "speed": 0.75, "sight": 5.0},
+		"faction": "faction.wild", "biome": "biome.roots", "stats": {"hp": 1600, "atk": 24, "armor": 4, "speed": 0.75, "sight": 5.0},
 		"damage": "physical", "sentient": false, "goal": "organ",
 		"phases": [
 			{"hp_below": 1.0, "abilities": ["devour"], "telegraph": 0.0, "title": "Gnawing",
@@ -674,7 +675,7 @@ const BIOMES := {
 		"waves": {
 			"cost": {"enemy.pilgrim": 6.0, "enemy.spore_child": 8.0, "enemy.burner": 11.0, "enemy.knight": 14.0, "enemy.spore_bearer": 16.0},
 			"from_wave": {"enemy.pilgrim": 1, "enemy.spore_child": 1, "enemy.burner": 2, "enemy.knight": 2, "enemy.spore_bearer": 3},
-			"budget_base": 28.0, "budget_per_wave": 36.0,
+			"budget_base": 28.0, "budget_per_wave": 42.0,
 		}},
 	"biome.mines": {"name": "Flooded Mines", "desc": "Black water and rusted brass. The water spreads between waves, and the Protocol's pumps send current through it: seize the pumps and the current is yours.",
 		"act": 2, "boss_id": "boss.keeper", "factions": ["faction.order", "faction.seekers", "faction.protocol"], "tiles": "mines", "rule": "water",
@@ -690,7 +691,7 @@ const BIOMES := {
 		"waves": {
 			"cost": {"enemy.pilgrim": 6.0, "enemy.zealot": 10.0, "enemy.burner": 11.0, "enemy.knight": 14.0},
 			"from_wave": {"enemy.pilgrim": 1, "enemy.zealot": 1, "enemy.burner": 2, "enemy.knight": 2},
-			"budget_base": 40.0, "budget_per_wave": 52.0,
+			"budget_base": 40.0, "budget_per_wave": 60.0,
 		}},
 	"biome.nerve": {"name": "Nerve Labyrinth", "desc": "Violet halls threaded with living memory. The Chorus of minds you keep reaches up through the threads and seizes structures; name them, or build away from the threads.",
 		"act": 4, "boss_id": "boss.chorus", "factions": ["faction.chorus", "faction.brood", "faction.order"], "tiles": "nerve", "rule": "chorus",
@@ -698,7 +699,7 @@ const BIOMES := {
 		"waves": {
 			"cost": {"enemy.echo": 4.0, "enemy.brood": 3.0, "enemy.pilgrim": 6.0, "enemy.burner": 11.0, "enemy.knight": 14.0},
 			"from_wave": {"enemy.echo": 1, "enemy.brood": 1, "enemy.pilgrim": 1, "enemy.burner": 2, "enemy.knight": 2},
-			"budget_base": 38.0, "budget_per_wave": 48.0,
+			"budget_base": 38.0, "budget_per_wave": 56.0,
 		}},
 	"biome.drill": {"name": "Dawn's Drill", "desc": "Red-hot iron and light from above. Before every wave the Order's drills choose where to break through; plug the breach with a structure or defend the new tunnel. Old allies may stand with you.",
 		"act": 5, "boss_id": "boss.drill", "factions": ["faction.order", "faction.pure_flame", "faction.archivists"], "tiles": "drill", "rule": "drill",
@@ -706,7 +707,7 @@ const BIOMES := {
 		"waves": {
 			"cost": {"enemy.pilgrim": 6.0, "enemy.archivist": 9.0, "enemy.zealot": 10.0, "enemy.burner": 11.0, "enemy.knight": 14.0},
 			"from_wave": {"enemy.pilgrim": 1, "enemy.zealot": 2, "enemy.archivist": 2, "enemy.burner": 2, "enemy.knight": 3},
-			"budget_base": 36.0, "budget_per_wave": 53.0,
+			"budget_base": 38.0, "budget_per_wave": 66.0,
 		}},
 	"biome.core": {"name": "Primordial Core", "desc": "Warm darkness, roots and starlight: the bottom of everything. The Root sings in verses, and everything alive slows down, invaders most of all, except in the starlight. The Archon comes here himself.",
 		"act": 5, "boss_id": "boss.archon", "factions": ["faction.order", "faction.pure_flame"], "tiles": "core", "rule": "root_song",
@@ -714,7 +715,7 @@ const BIOMES := {
 		"waves": {
 			"cost": {"enemy.pilgrim": 6.0, "enemy.archivist": 9.0, "enemy.zealot": 10.0, "enemy.burner": 11.0, "enemy.knight": 14.0},
 			"from_wave": {"enemy.pilgrim": 1, "enemy.zealot": 2, "enemy.archivist": 2, "enemy.burner": 2, "enemy.knight": 3},
-			"budget_base": 30.0, "budget_per_wave": 44.0,
+			"budget_base": 30.0, "budget_per_wave": 48.0,
 		}},
 	"biome.ash": {"name": "Ash Depths", "desc": "Hot ash and red light. Fire runs over the floor and burns friend and foe alike; quench it for mana, or let it eat the invaders.",
 		"act": 3, "boss_id": "boss.colossus", "factions": ["faction.brood", "faction.order"], "tiles": "ash", "rule": "fire",

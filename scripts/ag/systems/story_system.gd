@@ -2,7 +2,7 @@ extends Node
 ## Story slice (ROADMAP stage 10, TECH_SPEC NARR-01/03/05): SceneScheduler + decisions written to CampaignState.
 ## Scene state lives in `s.story` (saved with the sprout); decisions, deeds and flags in the campaign `c`.
 ## A scene stops time (SproutState.time_stopped) and waits for a calm moment: no boss alive, the Core
-## not under attack, and the run between waves. At most Defs.STORY.major_per_sprout "major"/"decision"
+## not under attack, and the run between waves. At most Defs.STORY.major_per_sprout "major"
 ## scenes per sprout; "mandatory" and "intro" scenes always play. Whispers never stop time.
 
 const Story = preload("res://scripts/ag/data/story.gd")
@@ -200,7 +200,8 @@ func poll() -> void:
 	var best_p := 99
 	for id in s.story["queue"]:
 		var kind := str(Story.SCENES[id]["kind"])
-		if (kind == "major" or kind == "decision") and int(s.story["majors"]) >= int(Defs.STORY["major_per_sprout"]):
+		# pacing caps the "major" scenes only: a key decision is never pushed out of its sprout
+		if kind == "major" and int(s.story["majors"]) >= int(Defs.STORY["major_per_sprout"]):
 			continue
 		if kind == "decision" and c.decisions.has(str(Story.SCENES[id]["decision"])):
 			continue
@@ -212,7 +213,7 @@ func poll() -> void:
 		return
 	s.story["queue"].erase(best)
 	var k := str(Story.SCENES[best]["kind"])
-	if k == "major" or k == "decision":
+	if k == "major":
 		s.story["majors"] = int(s.story["majors"]) + 1
 	s.story["current"] = {"id": best, "i": 0, "opt": ""}
 	s.fx.emit("scene_started", -1, 0.0)

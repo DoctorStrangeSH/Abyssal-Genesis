@@ -13,6 +13,7 @@ func _ready() -> void:
 	var n := 20
 	var policy := "greedy"
 	var biome := "biome.catacombs"
+	var seed0 := 5000
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--runs="):
 			n = int(a.substr(7))
@@ -20,6 +21,8 @@ func _ready() -> void:
 			policy = a.substr(9)
 		elif a.begins_with("--biome="):
 			biome = a.substr(8)
+		elif a.begins_with("--seed="):
+			seed0 = int(a.substr(7))
 	var won := 0
 	var reached := {}
 	var ticks_total := 0
@@ -28,7 +31,7 @@ func _ready() -> void:
 	for i in n:
 		var sp = SproutRoot.new()
 		add_child(sp)
-		sp.start_run(5000 + i, biome)
+		sp.start_run(seed0 + i, biome)
 		var ap = AutoPlayer.new()
 		ap.last_choice = OS.get_cmdline_user_args().has("--choice=last")
 		for t in 20000:
@@ -52,6 +55,18 @@ func _ready() -> void:
 			ticks_total += 1
 		if sp.state.phase == "won":
 			won += 1
+		elif OS.get_cmdline_user_args().has("--why"):
+			var cause := "timeout" if not sp.invasions.is_over() else "lost"
+			print("  run %d %s at wave %d (t %d): invaders left %d, creatures %d, structures %d" % [i, cause, sp.state.wave, sp.state.tick,
+				sp.creatures.team_units("order").size(), sp.creatures.team_units("abyss").size(), sp.state.organs.size()])
+			var who := {}
+			for e in sp.creatures.team_units("order"):
+				var dn := str(sp.state.units[e]["def"])
+				who[dn] = int(who.get(dn, 0)) + 1
+			print("    still standing: %s" % str(who))
+			var log: Array = sp.state.combat_log
+			for k in range(maxi(0, log.size() - 4), log.size()):
+				print("    %s" % str(log[k]))
 		reached[sp.state.wave] = int(reached.get(sp.state.wave, 0)) + 1
 		for r in sp.state.book:
 			recipes[r] = int(recipes.get(r, 0)) + 1
