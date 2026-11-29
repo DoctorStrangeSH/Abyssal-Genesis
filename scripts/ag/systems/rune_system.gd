@@ -60,7 +60,10 @@ func free_runes() -> Array:
 func slots(organ_uid: int) -> int:
 	if not s.organs.has(organ_uid):
 		return 0
-	return int(Reg.get_def(str(s.organs[organ_uid]["def"])).get("rune_slots", 0))
+	var n := int(Reg.get_def(str(s.organs[organ_uid]["def"])).get("rune_slots", 0))
+	if str(s.organs[organ_uid]["def"]) == "organ.heart" and int(s.mods.get("core_socket", 0)) > 0:
+		n += 1   # Sleep gift "Third Socket"
+	return n
 
 
 func socketed(organ_uid: int) -> Array:

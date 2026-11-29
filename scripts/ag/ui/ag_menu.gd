@@ -285,8 +285,8 @@ func _show_sleep(summary: Dictionary) -> void:
 		sleep_lines = ArchiveText.sleep_lines(campaign, bool(summary.get("won", false)))
 		Saves.save_campaign(campaign)
 	var left := VBoxContainer.new()
-	left.position = Vector2(90, 60)
-	left.custom_minimum_size = Vector2(500, 0)
+	left.position = Vector2(50, 50)
+	left.custom_minimum_size = Vector2(420, 0)
 	left.add_theme_constant_override("separation", 8)
 	screen.add_child(left)
 	left.add_child(Kit.title(Loc.t("The Sleep"), 34))
@@ -320,52 +320,71 @@ func _show_sleep(summary: Dictionary) -> void:
 		for s in sleep_lines:
 			var l := UI.label(str(s), 15, Color(0.9, 0.87, 1.0))
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			l.custom_minimum_size = Vector2(500, 0)
+			l.custom_minimum_size = Vector2(420, 0)
 			left.add_child(l)
 	else:
 		var l := UI.label(Loc.t("Between sprouts the Abyss sleeps. What a sprout remembers becomes memory, and memory becomes gifts for the next one."), 15, PAPER)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size = Vector2(500, 0)
+		l.custom_minimum_size = Vector2(420, 0)
 		left.add_child(l)
 	var right := Kit.big_panel()
-	right.position = Vector2(640, 60)
+	right.position = Vector2(500, 40)
 	screen.add_child(right)
 	var rv := VBoxContainer.new()
 	rv.add_theme_constant_override("separation", 8)
 	right.add_child(rv)
-	rv.add_child(UI.label(Loc.t("Memory: %d") % campaign.memory, 20, CYAN))
-	rv.add_child(UI.label(Loc.t("Gifts for every next sprout"), 13, UI.MUTED))
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 14)
+	head.add_child(UI.label(Loc.t("Memory: %d") % campaign.memory, 20, CYAN))
+	var sub := UI.label(Loc.t("Gifts for every next sprout"), 13, UI.MUTED)
+	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(sub)
+	rv.add_child(head)
+	var board := HBoxContainer.new()
+	board.add_theme_constant_override("separation", 10)
+	rv.add_child(board)
 	var gifts: Dictionary = Defs.SLEEP["gifts"]
-	for id in gifts:
-		var g: Dictionary = gifts[id]
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		var col := VBoxContainer.new()
-		col.custom_minimum_size = Vector2(330, 0)
-		var lv: int = campaign.gift_level(id)
-		col.add_child(UI.label("%s  %d/%d" % [Loc.t(str(g["name"])), lv, int(g["max"])], 16, UI.GOLD if lv > 0 else PAPER))
-		var d := UI.label(Loc.t(str(g["desc"])), 13, Color(0.85, 0.82, 0.95))
-		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		d.custom_minimum_size = Vector2(330, 0)
-		col.add_child(d)
-		row.add_child(col)
-		var chk: Dictionary = campaign.can_buy_gift(id)
-		var b := Kit.button(Loc.t("Max") if lv >= int(g["max"]) else Loc.t("%d memory") % int(g["cost"]), Vector2(130, 40))
-		b.disabled = not chk["ok"]
-		b.tooltip_text = "" if chk["ok"] else Loc.t(str(chk["reason"]))
-		b.pressed.connect(func():
-			if campaign.buy_gift(id):
-				Saves.save_campaign(campaign)
-				Sfx.play("level")
-				_show_sleep(summary))
-		row.add_child(b)
-		rv.add_child(row)
-	var go := Kit.primary(Loc.t("Grow a new sprout"), Vector2(330, 52))
+	for br in Defs.SLEEP["branches"]:
+		var colb := VBoxContainer.new()
+		colb.add_theme_constant_override("separation", 6)
+		colb.custom_minimum_size = Vector2(228, 0)
+		board.add_child(colb)
+		colb.add_child(UI.header(Loc.t(str(Defs.SLEEP["branch_names"][br]))))
+		for id in gifts:
+			var g: Dictionary = gifts[id]
+			if str(g.get("branch", "")) != str(br):
+				continue
+			var lv: int = campaign.gift_level(id)
+			var card := PanelContainer.new()
+			var owned := lv > 0
+			card.add_theme_stylebox_override("panel", Kit.box(Color(0.09, 0.07, 0.13, 0.95), Color(Kit.GOLD, 0.55) if owned else Color(0.36, 0.3, 0.46), 0, 8))
+			var cv := VBoxContainer.new()
+			cv.add_theme_constant_override("separation", 3)
+			card.add_child(cv)
+			cv.add_child(UI.label("%s  %d/%d" % [Loc.t(str(g["name"])), lv, int(g["max"])], 14, UI.GOLD if owned else PAPER))
+			var dsc := UI.label(Loc.t(str(g["desc"])), 12, Color(0.85, 0.82, 0.95))
+			dsc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			dsc.custom_minimum_size = Vector2(210, 0)
+			cv.add_child(dsc)
+			var chk: Dictionary = campaign.can_buy_gift(id)
+			var b := Kit.button(Loc.t("Max") if lv >= int(g["max"]) else Loc.t("%d memory") % campaign.gift_cost(id), Vector2(210, 30))
+			b.disabled = not chk["ok"]
+			b.tooltip_text = "" if chk["ok"] else Loc.t(str(chk["reason"]))
+			b.pressed.connect(func():
+				if campaign.buy_gift(id):
+					Saves.save_campaign(campaign)
+					Sfx.play("level")
+					_show_sleep(summary))
+			cv.add_child(b)
+			colb.add_child(card)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 10)
+	rv.add_child(foot)
+	var go := Kit.primary(Loc.t("Grow a new sprout"), Vector2(400, 48))
 	go.pressed.connect(_start.bind("new"))
-	rv.add_child(_gap(6))
-	rv.add_child(go)
-	var back := Kit.button(Loc.t("Main menu"), Vector2(330, 40))
+	foot.add_child(go)
+	var back := Kit.button(Loc.t("Main menu"), Vector2(250, 48))
 	back.pressed.connect(func():
 		sleep_lines = []
 		_show_main())
-	rv.add_child(back)
+	foot.add_child(back)

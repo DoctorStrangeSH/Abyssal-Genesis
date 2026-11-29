@@ -163,6 +163,29 @@ func _apply_gifts() -> void:
 		h["max_hp"] = float(h["max_hp"]) * mult
 		h["hp"] = float(h["max_hp"])
 		h["gift_hp"] = mult
+	lv = campaign.gift_level("sleep.mana_well")
+	if lv > 0:
+		state.mods["mana_bonus_x10"] = int(round(float(g["sleep.mana_well"]["mana"]) * lv * 10.0))
+	lv = campaign.gift_level("sleep.iron_bark")
+	if lv > 0:
+		state.mods["structure_hp_pct"] = int(round(float(g["sleep.iron_bark"]["hp"]) * lv * 100.0))
+		for o in state.organs:
+			organs.apply_gift_hp(int(o))
+	if campaign.gift_level("sleep.core_socket") > 0:
+		state.mods["core_socket"] = 1
+	lv = campaign.gift_level("sleep.quick_gates")
+	if lv > 0:
+		state.mods["breed_time_pct"] = int(round(float(g["sleep.quick_gates"]["time"]) * lv * 100.0))
+	lv = campaign.gift_level("sleep.hardy_lines")
+	if lv > 0:
+		state.mods["creature_hp_pct"] = int(round(float(g["sleep.hardy_lines"]["hp"]) * lv * 100.0))
+	lv = campaign.gift_level("sleep.rune_memory")
+	if lv > 0:
+		var pool: Array = Defs.RUNES.keys()
+		pool.sort()
+		var rr: RandomNumberGenerator = state.rng.get_rng("breeding")
+		for i in lv:
+			runes.add_rune(str(pool[rr.randi_range(0, pool.size() - 1)]), 1)
 	if campaign.gift_level("sleep.early_ren") > 0:
 		var uid: int = creatures.spawn_creature("species.zero", creatures.spawn_cell_near(organs.heart_uid()))
 		if uid >= 0:

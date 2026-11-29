@@ -137,6 +137,19 @@ func can_lay_channel(c: Vector2i) -> Dictionary:
 	return _afford(Defs.ECONOMY["channel_cost"])
 
 
+## Sleep gift "Stone Memory": structures grow tougher (stored in gift_hp so genetics keeps it).
+func apply_gift_hp(uid: int) -> void:
+	var pct := int(s.mods.get("structure_hp_pct", 0))
+	if pct <= 0 or not s.organs.has(uid) or s.organs[uid].has("stone_memory"):
+		return
+	var o: Dictionary = s.organs[uid]
+	var mult := 1.0 + float(pct) / 100.0
+	o["stone_memory"] = true
+	o["gift_hp"] = float(o.get("gift_hp", 1.0)) * mult
+	o["max_hp"] = float(o["max_hp"]) * mult
+	o["hp"] = float(o["hp"]) * mult
+
+
 func state_of(uid: int) -> String:
 	return str(s.organs.get(uid, {}).get("state", "destroyed"))
 
@@ -158,6 +171,7 @@ func place(def_id: String, at: Vector2i) -> int:
 		"state": "normal", "connected": false, "recover": 0.0, "mutations": [],
 		"priority": 1, "dormant": false, "asleep": false, "runes": [],
 	}
+	apply_gift_hp(uid)
 	for c in footprint_cells(def_id, at):
 		var i: int = s.grid.idx(c)
 		s.grid.organ[i] = uid

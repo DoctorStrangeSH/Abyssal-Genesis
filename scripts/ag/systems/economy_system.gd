@@ -174,6 +174,8 @@ func rates(dt: float = 0.0) -> Array:
 	if total > 0.0:
 		out.append({"res": "resource.biomass", "amount": -total * float(eco("regen_cost")), "source": "Regeneration"})
 	# Ivara's people live in your halls and feed on your mana (Mushroom Depths alliance)
+	if int(s.mods.get("mana_bonus_x10", 0)) > 0:
+		out.append({"res": "resource.energy", "amount": float(s.mods["mana_bonus_x10"]) / 10.0, "source": "Gift: Mana Well"})
 	if int(s.mods.get("voss_recipes", 0)) > 0:
 		out.append({"res": "resource.energy", "amount": -float(Defs.STORY["voss_upkeep"]), "source": "Voss's laboratory"})
 	if int(s.mods.get("spore_ally", 0)) > 0:

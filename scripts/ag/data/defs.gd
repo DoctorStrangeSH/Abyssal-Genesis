@@ -619,12 +619,22 @@ const STORY := {
 const SLEEP := {
 	"memory_per_wave": 1,
 	"memory_rooted": 4,
+	# Three branches; every further level of a gift costs "step" more memory (cost + step * level).
+	"branches": ["roots", "runes", "creatures"],
+	"branch_names": {"roots": "The Core and its halls", "runes": "Runes", "creatures": "Creatures"},
 	"gifts": {
-		"sleep.deep_roots": {"name": "Deep Roots", "desc": "+40 essence at the start of every sprout.", "cost": 3, "max": 2, "essence": 40.0},
-		"sleep.old_rune": {"name": "Remembered Rune", "desc": "Your first rune is offered at level II.", "cost": 4, "max": 1},
-		"sleep.thick_core": {"name": "Thick Crystal", "desc": "+25% health for the Core.", "cost": 4, "max": 2, "hp": 0.25},
-		"sleep.early_ren": {"name": "Ren Wakes Early", "desc": "Ren comes with the sprout: Zero starts summoned, for free.", "cost": 5, "max": 1},
-		"sleep.wide_choice": {"name": "Wider Dreams", "desc": "Rewards offer 4 runes instead of 3.", "cost": 6, "max": 1},
+		"sleep.deep_roots": {"name": "Deep Roots", "desc": "+40 essence at the start of every sprout.", "cost": 3, "step": 2, "max": 3, "essence": 40.0, "branch": "roots"},
+		"sleep.mana_well": {"name": "Mana Well", "desc": "+0.5 mana per second, all sprout long.", "cost": 4, "step": 3, "max": 3, "mana": 0.5, "branch": "roots"},
+		"sleep.thick_core": {"name": "Thick Crystal", "desc": "+25% health for the Core.", "cost": 4, "step": 2, "max": 2, "hp": 0.25, "branch": "roots"},
+		"sleep.iron_bark": {"name": "Stone Memory", "desc": "+15% health for every structure you build.", "cost": 5, "step": 3, "max": 2, "hp": 0.15, "branch": "roots"},
+		"sleep.old_rune": {"name": "Remembered Rune", "desc": "Your first rune is offered at level II.", "cost": 4, "step": 0, "max": 1, "branch": "runes"},
+		"sleep.rune_memory": {"name": "Pocketful of Runes", "desc": "Every sprout starts with a random rune in your bag.", "cost": 5, "step": 4, "max": 2, "branch": "runes"},
+		"sleep.wide_choice": {"name": "Wider Dreams", "desc": "Rewards offer 4 runes instead of 3.", "cost": 6, "step": 0, "max": 1, "branch": "runes"},
+		"sleep.core_socket": {"name": "Third Socket", "desc": "The Core holds one more rune.", "cost": 9, "step": 0, "max": 1, "branch": "runes"},
+		"sleep.early_ren": {"name": "Ren Wakes Early", "desc": "Ren comes with the sprout: Zero starts summoned, for free.", "cost": 5, "step": 0, "max": 1, "branch": "creatures"},
+		"sleep.quick_gates": {"name": "Open Gates", "desc": "Summoning takes 15% less time.", "cost": 4, "step": 3, "max": 2, "time": 0.15, "branch": "creatures"},
+		"sleep.hardy_lines": {"name": "Hardy Lines", "desc": "+10% health for every creature you summon.", "cost": 5, "step": 3, "max": 2, "hp": 0.1, "branch": "creatures"},
+		"sleep.deep_memory": {"name": "Deep Memory", "desc": "+2 memory from every sprout, rooted or burned.", "cost": 6, "step": 0, "max": 1, "memory": 2, "branch": "creatures"},
 	},
 }
 

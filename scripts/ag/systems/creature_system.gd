@@ -126,6 +126,12 @@ func spawn_creature(species_id: String, cell: Vector2i) -> int:
 	var uid := _new_unit(species_id, ABYSS, cell, d)
 	if genetics != null:
 		genetics.on_creature_born(s.units[uid])
+	var hp_pct := int(s.mods.get("creature_hp_pct", 0))
+	if hp_pct > 0 and species_id != "species.zero":   # Sleep gift "Hardy Lines"
+		var u: Dictionary = s.units[uid]
+		u["bonus_hp"] = float(u["bonus_hp"]) + float(d["stats"]["hp"]) * float(hp_pct) / 100.0
+		_restat(u)
+		u["hp"] = float(u["max_hp"])
 	s.count("creatures_born")
 	_bus("creature_born", [uid, species_id])
 	s.fx.emit("creature_born", uid, 0.0)
@@ -181,8 +187,13 @@ func breed_progress(incubator_uid: int) -> float:
 	var b: Dictionary = s.breeding.get(incubator_uid, {})
 	if b.is_empty() or (b["queue"] as Array).is_empty():
 		return 0.0
-	var t := float(Reg.get_def(str(b["queue"][0]))["breed"]["time"])
+	var t := breed_time(str(b["queue"][0]))
 	return clampf(float(b["progress"]) / t, 0.0, 1.0)
+
+
+## Summoning time, shortened by the Sleep gift "Open Gates".
+func breed_time(species_id: String) -> float:
+	return float(Reg.get_def(species_id)["breed"]["time"]) * (1.0 - float(s.mods.get("breed_time_pct", 0)) / 100.0)
 
 
 func _tick_breeding(dt: float) -> void:
@@ -196,7 +207,7 @@ func _tick_breeding(dt: float) -> void:
 		var q: Array = b["queue"]
 		if q.is_empty() or not economy.is_working(int(inc)):
 			continue
-		var t := float(Reg.get_def(str(q[0]))["breed"]["time"])
+		var t := breed_time(str(q[0]))
 		b["progress"] = minf(t, float(b["progress"]) + dt)
 		if float(b["progress"]) >= t:
 			var c := spawn_cell_near(int(inc))

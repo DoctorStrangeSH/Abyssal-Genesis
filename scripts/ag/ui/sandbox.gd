@@ -901,7 +901,7 @@ func tip_bind(b: Control, species_id: String) -> void:
 		var st: Dictionary = d["stats"]
 		hover_text = "%s\n%s\n%s\n%s" % [Loc.t(str(d["desc"])),
 			Loc.t("Health %d · attack %d · armour %d · speed %.1f") % [int(st["hp"]), int(st["atk"]), int(st["armor"]), float(st["speed"])],
-			Loc.t("Arrives in %d s · upkeep %s") % [int(d["breed"]["time"]), _cost_text({"resource.energy": st["upkeep"]}, true)],
+			Loc.t("Arrives in %d s · upkeep %s") % [int(sp.creatures.breed_time(species_id)), _cost_text({"resource.energy": st["upkeep"]}, true)],
 			_forecast_text(species_id)])
 	b.mouse_exited.connect(func(): hover_text = "")
 

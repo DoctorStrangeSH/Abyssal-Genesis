@@ -252,6 +252,7 @@ func _end_sprout(won: bool) -> void:
 	s.story["ended"] = "won" if won else "lost"
 	c.sprouts += 1
 	var gain := int(s.stats.get("waves_cleared", 0)) * int(Defs.SLEEP["memory_per_wave"]) + (int(Defs.SLEEP["memory_rooted"]) if won else 0)
+	gain += int(Defs.SLEEP["gifts"]["sleep.deep_memory"]["memory"]) * c.gift_level("sleep.deep_memory")
 	c.memory += gain
 	s.story["memory"] = gain
 	if won:

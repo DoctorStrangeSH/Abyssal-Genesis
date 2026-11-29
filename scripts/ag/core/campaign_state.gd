@@ -119,16 +119,23 @@ func can_buy_gift(id: String) -> Dictionary:
 	var g: Dictionary = all[id]
 	if gift_level(id) >= int(g["max"]):
 		return {"ok": false, "reason": "Already at its fullest."}
-	if memory < int(g["cost"]):
+	if memory < gift_cost(id):
 		return {"ok": false, "reason": "Not enough memory."}
 	return {"ok": true, "reason": ""}
+
+
+## Memory the next level of a gift costs (each level costs "step" more).
+func gift_cost(id: String) -> int:
+	var all: Dictionary = load("res://scripts/ag/data/defs.gd").SLEEP["gifts"]
+	if not all.has(id):
+		return 0
+	return int(all[id]["cost"]) + int(all[id].get("step", 0)) * gift_level(id)
 
 
 func buy_gift(id: String) -> bool:
 	if not can_buy_gift(id)["ok"]:
 		return false
-	var all: Dictionary = load("res://scripts/ag/data/defs.gd").SLEEP["gifts"]
-	memory -= int(all[id]["cost"])
+	memory -= gift_cost(id)
 	gifts[id] = gift_level(id) + 1
 	return true
 
