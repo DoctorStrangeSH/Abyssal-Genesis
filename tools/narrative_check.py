@@ -13,7 +13,7 @@ The rules here are the single source of truth mirrored in the Bible; the game's
 EndingEvaluator (TECH_SPEC.md, NARR-04) must implement the same rules and is tested
 against this script's table.
 
-Run: python3 tools/narrative_check.py [--table]
+Run: python3 tools/narrative_check.py [--table] [--json tests/ag/data/narrative_counts.json]
 """
 import itertools
 import sys
@@ -202,6 +202,16 @@ def main():
         if need not in endings(ARCHETYPES[name]):
             print(f"FAIL: archetype '{name}' should be offered {need}")
             ok = False
+    if "--json" in sys.argv:
+        import json
+        path = sys.argv[sys.argv.index("--json") + 1]
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"total": total, "endings": {k: reach[k] for k in all_endings},
+                       "options": {str(k): v for k, v in option_counts.items()},
+                       "states": {k: {str(s): n for s, n in c.items()} for k, c in states.items()},
+                       "archetypes": {n: {"decisions": d, "endings": endings(d)} for n, d in ARCHETYPES.items()}},
+                      f, indent=1, sort_keys=True)
+        print("wrote", path)
     print("\nRESULT:", "OK" if ok else "FAILED")
     return 0 if ok else 1
 

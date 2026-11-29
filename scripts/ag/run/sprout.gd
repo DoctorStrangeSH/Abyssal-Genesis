@@ -14,6 +14,8 @@ const MindSystem = preload("res://scripts/ag/systems/mind_system.gd")
 const RuneSystem = preload("res://scripts/ag/systems/rune_system.gd")
 const InvasionSystem = preload("res://scripts/ag/systems/invasion_system.gd")
 const BossSystem = preload("res://scripts/ag/systems/boss_system.gd")
+const StorySystem = preload("res://scripts/ag/systems/story_system.gd")
+const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
 
 const TICK := 0.1
@@ -31,6 +33,8 @@ var minds: MindSystem
 var runes: RuneSystem
 var invasions: InvasionSystem
 var bosses: BossSystem
+var story: StorySystem
+var campaign = null         # CampaignState: decisions and story flags (a fresh one when none is given)
 var speed := 1.0
 var _acc := 0.0
 
@@ -66,10 +70,17 @@ func _init() -> void:
 	bosses = BossSystem.new()
 	bosses.name = "Bosses"
 	add_child(bosses)
+	story = StorySystem.new()
+	story.name = "Story"
+	add_child(story)
 
 
 ## New sprout: generate the map and grow the Heart Bud in the middle of its hall.
-func start(seed_value: int, biome_id: String = "biome.catacombs") -> void:
+func start(seed_value: int, biome_id: String = "biome.catacombs", campaign_in = null) -> void:
+	if campaign_in != null:
+		campaign = campaign_in
+	if campaign == null:
+		campaign = Campaign.new()
 	state = Sprout.new(seed_value, biome_id)
 	state.grid = MapGen.generate(state.rng, biome_id)
 	_wire()
@@ -83,7 +94,11 @@ func start(seed_value: int, biome_id: String = "biome.catacombs") -> void:
 
 
 ## Continue a loaded sprout.
-func resume(loaded) -> void:
+func resume(loaded, campaign_in = null) -> void:
+	if campaign_in != null:
+		campaign = campaign_in
+	if campaign == null:
+		campaign = Campaign.new()
 	state = loaded
 	_wire()
 	organs.recompute(true)
@@ -91,9 +106,10 @@ func resume(loaded) -> void:
 
 
 ## A real run: waves of the Order with rewards between them (the sandbox stays without waves).
-func start_run(seed_value: int, biome_id: String = "biome.catacombs") -> void:
-	start(seed_value, biome_id)
+func start_run(seed_value: int, biome_id: String = "biome.catacombs", campaign_in = null) -> void:
+	start(seed_value, biome_id, campaign_in)
 	invasions.begin()
+	story.begin()
 
 
 func _wire() -> void:
@@ -118,6 +134,8 @@ func _wire() -> void:
 	bosses.setup(state, organs, creatures)
 	invasions.bosses = bosses
 	runes.bosses = bosses
+	story.setup(state, campaign, organs, creatures, economy, bosses)
+	creatures.story = story
 
 
 func _process(delta: float) -> void:
@@ -142,3 +160,5 @@ func step() -> void:
 	creatures.tick(TICK)
 	evolution.tick(TICK)
 	minds.tick(TICK)
+	if state.phase != "sandbox":
+		story.tick(TICK)

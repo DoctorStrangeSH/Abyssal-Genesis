@@ -27,6 +27,9 @@ const FX_SOUND := {
 
 const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "channel", "cut"]
 const AutoPlayer = preload("res://scripts/ag/tools/auto_player.gd")
+const Story = preload("res://scripts/ag/data/story.gd")
+const Narrative = preload("res://scripts/ag/story/narrative_rules.gd")
+const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
 
 ## Run mode (scenes/ag/run.tscn): waves, rewards and the end screen; debug keys are off.
 @export var run_mode := false
@@ -81,8 +84,18 @@ var banner: Label
 var banner_t := 0.0
 var modal: PanelContainer
 var modal_sig := ""
+var campaign = null
+var save_campaign := true
+var story_layer: Control
+var story_box: VBoxContainer
+var story_panel: PanelContainer
+var story_sig := ""
+var whisper_label: Label
+var archive_panel: PanelContainer
+var archive_label: Label
 var autoplay := 0
 var until_boss := -1
+var until_scene := ""
 var cam: Camera2D
 var shot_zoom := 2.0
 var panning := false
@@ -101,6 +114,9 @@ func _ready() -> void:
 		elif a.begins_with("--until_boss="):
 			until_boss = int(a.substr(13))
 			autoplay = 30000
+		elif a.begins_with("--until_scene="):
+			until_scene = a.substr(14)
+			autoplay = 30000
 		elif a == "--run":
 			run_mode = true
 		elif a.begins_with("--zoom="):
@@ -118,6 +134,14 @@ func _ready() -> void:
 	cam.zoom = Vector2(2, 2)
 	add_child(cam)
 	cam.make_current()
+	if run_mode:
+		if autoplay > 0 or shot_path != "":
+			campaign = Campaign.new()
+			save_campaign = false
+		else:
+			campaign = Saves.load_campaign()
+		sp.campaign = campaign
+		sp.story.campaign_changed.connect(_on_campaign_changed)
 	_build_hud()
 	_new_map(seed_value)
 	if shot_path != "" and run_mode:
@@ -146,7 +170,8 @@ func _ready() -> void:
 func _new_map(sd: int) -> void:
 	seed_value = sd
 	if run_mode:
-		sp.start_run(sd)
+		sp.start_run(sd, "biome.catacombs", campaign)
+		_show_banner(Loc.t(str(Story.STAGES[Narrative.menu_stage(campaign)]["title"])))
 	else:
 		sp.start(sd)
 	if cam != null:
@@ -175,6 +200,114 @@ func _on_fx(kind: String, target, amount: float) -> void:
 		"wave_started":
 			if not sp.invasions.is_boss_wave(int(amount)):
 				_show_banner(Loc.t("Wave %d") % int(amount))
+
+
+## Story scenes (stage 10): a dimmed screen with the speaker, the line and, at a decision, the choices.
+func _refresh_story() -> void:
+	if sp.state.phase != "sandbox" and sp.state.time_stopped():
+		sp.story.tick(0.0)   # end-of-sprout scenes are queued while the simulation stands still
+	var w: Dictionary = sp.story.whisper_text()
+	if w.is_empty():
+		whisper_label.text = ""
+	else:
+		var wd: Dictionary = Story.WHISPERS[str(w["id"])]
+		whisper_label.text = "%s: %s" % [Loc.t(str(Story.SPEAKERS[str(wd["who"])]["name"])), Loc.t(str(wd["text"]))]
+	var on: bool = sp.story.active()
+	story_layer.visible = on
+	if not on:
+		story_sig = ""
+		return
+	var cur: Dictionary = sp.state.story["current"]
+	var sig := "%s|%d|%s" % [str(cur["id"]), int(cur["i"]), str(cur["opt"])]
+	if sig == story_sig:
+		return
+	story_sig = sig
+	for ch in story_box.get_children():
+		ch.queue_free()
+	var l: Dictionary = sp.story.current_line()
+	var who: Dictionary = Story.SPEAKERS.get(str(l.get("who", "narrator")), Story.SPEAKERS["narrator"])
+	if str(who["name"]) != "":
+		story_box.add_child(UI.label(Loc.t(str(who["name"])), 18, Color(str(who["color"]))))
+	var text := UI.label(Loc.t(str(l.get("text", ""))), 17, Color(str(who["color"])) if str(who["name"]) == "" else Color(0.95, 0.93, 1.0))
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.custom_minimum_size = Vector2(800, 0)
+	story_box.add_child(text)
+	if sp.story.at_choice():
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		story_box.add_child(row)
+		for ch in sp.story.choices():
+			var col := VBoxContainer.new()
+			col.custom_minimum_size = Vector2(390, 0)
+			var b := UI.primary(Loc.t(str(ch["label"])))
+			b.pressed.connect(_story_choose.bind(str(ch["option"])))
+			col.add_child(b)
+			var hint := UI.label(Loc.t(str(ch["hint"])), 13, UI.MUTED)
+			hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			col.add_child(hint)
+			row.add_child(col)
+	else:
+		story_box.add_child(UI.label(Loc.t("Click or press Space to continue"), 12, UI.MUTED))
+	_place_story_panel.call_deferred()
+
+
+func _place_story_panel() -> void:
+	story_panel.reset_size()
+	story_panel.position = Vector2((1280.0 - story_panel.size.x) * 0.5, 690.0 - story_panel.size.y)
+
+
+func _on_story_click(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and not sp.story.at_choice():
+		sp.story.advance()
+
+
+func _story_choose(option: String) -> void:
+	sp.story.choose(option)
+
+
+func _on_campaign_changed() -> void:
+	if save_campaign and campaign != null:
+		Saves.save_campaign(campaign)
+	if archive_panel.visible:
+		_fill_archive()
+
+
+## Memory Archive (NARR-05/06, basic): decisions made and what the characters remember about you.
+func _fill_archive() -> void:
+	var c = sp.campaign
+	var lines: Array = [Loc.t("Memory Archive  [M]"), ""]
+	lines.append(Loc.t("Sprouts: %d · taken root: %d") % [c.sprouts, c.sprouts_rooted])
+	lines.append(Loc.t("Minds kept: %d · absorbed: %d · given to Ren: %d") % [c.minds_archived, c.minds_digested, c.minds_to_zero])
+	lines.append("")
+	lines.append(Loc.t("Decisions"))
+	var any := false
+	for key in Defs.DECISIONS:
+		var k := str(key).trim_prefix("decision.")
+		if not c.decisions.has(k):
+			continue
+		any = true
+		var label := str(c.decisions[k])
+		for id in Story.SCENES:
+			for ch in Story.SCENES[id].get("choices", []):
+				if str(Story.SCENES[id].get("decision", "")) == k and str(ch["option"]) == label:
+					label = Loc.t(str(ch["label"]))
+		lines.append("  %s: %s" % [Loc.t(str(Defs.DECISIONS[key]["name"])), label])
+	if not any:
+		lines.append("  " + Loc.t("None yet."))
+	lines.append("")
+	lines.append(Loc.t("What they remember about you"))
+	any = false
+	for ch_id in Story.CHARACTERS:
+		var deeds: Array = c.last_deeds(ch_id, 3)
+		if deeds.is_empty():
+			continue
+		any = true
+		lines.append("  " + Loc.t(str(Story.CHARACTERS[ch_id]["name"])))
+		for dd in deeds:
+			lines.append("    · " + Loc.t(str(Story.DEEDS.get(str(dd["deed"]), {"text": str(dd["deed"])})["text"])))
+	if not any:
+		lines.append("  " + Loc.t("No one remembers anything yet."))
+	archive_label.text = "\n".join(lines)
 
 
 func _show_banner(text: String) -> void:
@@ -301,6 +434,44 @@ func _build_hud() -> void:
 	modal = UI.panel()
 	modal.visible = false
 	layer.add_child(modal)
+	whisper_label = UI.label("", 16, Color("51c8d6"))
+	whisper_label.position = Vector2(140, 560)
+	whisper_label.size = Vector2(1000, 30)
+	whisper_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	whisper_label.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.1))
+	whisper_label.add_theme_constant_override("outline_size", 5)
+	layer.add_child(whisper_label)
+	archive_panel = UI.panel()
+	archive_panel.position = Vector2(400, 60)
+	archive_panel.visible = false
+	layer.add_child(archive_panel)
+	archive_label = UI.label("", 14, Color(0.95, 0.92, 1.0))
+	archive_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	archive_label.custom_minimum_size = Vector2(480, 0)
+	archive_panel.add_child(archive_label)
+	var story_canvas := CanvasLayer.new()
+	story_canvas.layer = 5
+	add_child(story_canvas)
+	story_layer = Control.new()
+	story_layer.size = Vector2(1280, 720)
+	story_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	story_layer.visible = false
+	story_layer.gui_input.connect(_on_story_click)
+	story_canvas.add_child(story_layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.03, 0.08, 0.55)
+	dim.size = Vector2(1280, 720)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	story_layer.add_child(dim)
+	var sp_panel := UI.panel()
+	story_panel = sp_panel
+	sp_panel.position = Vector2(220, 420)
+	sp_panel.custom_minimum_size = Vector2(840, 0)
+	sp_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	story_layer.add_child(sp_panel)
+	story_box = VBoxContainer.new()
+	story_box.add_theme_constant_override("separation", 8)
+	sp_panel.add_child(story_box)
 	offer_box = VBoxContainer.new()
 	offer_box.position = Vector2(860, 420)
 	offer_box.add_theme_constant_override("separation", 6)
@@ -618,6 +789,7 @@ func _mind_card(m: Dictionary) -> PanelContainer:
 
 ## Run mode: phase line, forecast, the reward choice and the end screen.
 func _refresh_run() -> void:
+	_refresh_story()
 	var bosses_now: Array = sp.bosses.bosses()
 	boss_bar.visible = not bosses_now.is_empty()
 	boss_label.visible = boss_bar.visible
@@ -663,7 +835,7 @@ func _refresh_run() -> void:
 				view.forecast_cells = f["entrances"]
 			else:
 				forecast_label.text = Loc.t("Next wave: %d invaders. A Seer's Orb would show who and from where.") % int(f["size"])
-	var sig := str(sp.state.phase) + str(sp.state.reward) + str(sp.state.wave)
+	var sig := str(sp.state.phase) + str(sp.state.reward) + str(sp.state.wave) + str(sp.story.active())
 	if sig != modal_sig:
 		modal_sig = sig
 		_build_modal()
@@ -675,7 +847,7 @@ func _build_modal() -> void:
 	for ch in modal.get_children():
 		ch.queue_free()
 	var ph := str(sp.state.phase)
-	modal.visible = ph == "reward" or ph == "won" or ph == "lost"
+	modal.visible = (ph == "reward" or ph == "won" or ph == "lost") and not sp.story.active()
 	if not modal.visible:
 		return
 	var box := VBoxContainer.new()
@@ -748,6 +920,12 @@ func _autoplay_shot() -> void:
 	var ap = AutoPlayer.new()
 	var boss_seen := -1
 	for t in autoplay:
+		if until_scene != "" and sp.story.active():
+			if str(sp.state.story["current"]["id"]) == until_scene:
+				while not sp.story.at_choice() and sp.story.current_lines().size() > int(sp.state.story["current"]["i"]) + 1:
+					sp.story.advance()
+				break
+			sp.story.skip()
 		if until_boss >= 0:
 			if boss_seen < 0 and not sp.bosses.bosses().is_empty():
 				boss_seen = t
@@ -758,6 +936,9 @@ func _autoplay_shot() -> void:
 		if t % 10 == 0:
 			ap.play(sp)
 		if sp.invasions.is_over():
+			if until_scene != "":
+				sp.story.tick(0.0)
+				continue
 			break
 		if sp.state.phase != "reward":
 			sp.step()
@@ -862,6 +1043,15 @@ func _select(id: String) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
 		var k: int = e.keycode
+		if sp.story.active():
+			if k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER] and not sp.story.at_choice():
+				sp.story.advance()
+			return
+		if run_mode and k == KEY_M:
+			archive_panel.visible = not archive_panel.visible
+			if archive_panel.visible:
+				_fill_archive()
+			return
 		if run_mode and k in [KEY_E, KEY_W, KEY_B, KEY_Y, KEY_D]:
 			return   # debug keys are sandbox only
 		if run_mode and k == KEY_R and not sp.invasions.is_over():
@@ -1084,7 +1274,7 @@ func _process(delta: float) -> void:
 		if sp.economy.is_working(int(uid)):
 			working += 1
 	if run_mode:
-		info.text = Loc.t("Creatures %d · remains to transmute %d · %s · [I] runes [L] log [Z] Zero [Q] storm [Space] pause · wheel: zoom") % [
+		info.text = Loc.t("Creatures %d · remains to transmute %d · %s · [I] runes [L] log [M] archive [Z] Zero [Q] storm [Space] pause · wheel: zoom") % [
 			sp.creatures.team_units("abyss").size(), sp.state.bodies.size(), Loc.t("Paused") if sp.state.paused else Loc.t("Running")]
 	else:
 		info.text = Loc.t("Seed %d · creatures %d · invaders %d · remains %d · %s · [I] runes [Z] Zero [E] invader [W] wave [L] log [R] new map [Space] pause") % [

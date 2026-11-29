@@ -59,6 +59,7 @@ var spawn_queue: Array = []
 var reward := {}            # {"options": [{"rune", "level"}], "essence"}
 var combat_log: Array = []  # last deaths and destroyed organs, each with its cause
 var ledger := {}            # res -> {source: total change}; explains every change of the stock
+var story := {}             # story_system.gd: scene queue, current scene, whisper (decisions live in the campaign)
 
 
 func _init(seed_in: int = 0, biome: String = "biome.catacombs") -> void:
@@ -68,7 +69,8 @@ func _init(seed_in: int = 0, biome: String = "biome.catacombs") -> void:
 
 
 func time_stopped() -> bool:
-	return paused or phase == "reward" or phase == "won" or phase == "lost"
+	return paused or phase == "reward" or phase == "won" or phase == "lost" \
+		or not (story.get("current", {}) as Dictionary).is_empty()
 
 
 func to_dict() -> Dictionary:
@@ -86,7 +88,7 @@ func to_dict() -> Dictionary:
 		"runes": runes.values(), "next_rune": next_rune, "book": book.duplicate(), "rune_timers": rune_timers.duplicate(),
 		"rebirths": rebirths.duplicate(true),
 		"phase": phase, "phase_t": phase_t, "wave": wave, "next_wave": next_wave.duplicate(true),
-		"spawn_queue": spawn_queue.duplicate(true), "reward": reward.duplicate(true),
+		"spawn_queue": spawn_queue.duplicate(true), "reward": reward.duplicate(true), "story": story.duplicate(true),
 	}
 
 
@@ -215,6 +217,17 @@ static func from_dict(d: Dictionary):
 	s.next_wave = (d.get("next_wave", {}) as Dictionary).duplicate(true)
 	s.spawn_queue = (d.get("spawn_queue", []) as Array).duplicate(true)
 	s.reward = (d.get("reward", {}) as Dictionary).duplicate(true)
+	var sto = d.get("story", {})
+	if sto is Dictionary and not (sto as Dictionary).is_empty():
+		s.story = (sto as Dictionary).duplicate(true)
+		for k in ["majors", "next_whisper"]:
+			s.story[k] = int(s.story.get(k, 0))
+		var cur: Dictionary = s.story.get("current", {})
+		if not cur.is_empty():
+			cur["i"] = int(cur.get("i", 0))
+		var wh: Dictionary = s.story.get("whisper", {})
+		if not wh.is_empty():
+			wh["until"] = int(wh.get("until", 0))
 	var cl = d.get("combat_log", [])
 	if cl is Array:
 		s.combat_log = (cl as Array).duplicate(true)

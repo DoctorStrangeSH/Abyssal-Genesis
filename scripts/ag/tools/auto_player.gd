@@ -11,7 +11,14 @@ const ARMY := ["species.bone_crawler", "species.devourer", "species.blood_tick",
 var army_i := 0
 
 
+## Story scenes: read through, take the first option of a decision.
+func story(sp) -> void:
+	if sp.story != null and sp.story.active():
+		sp.story.skip()
+
+
 func pick(sp, policy: String = "greedy") -> void:
+	story(sp)
 	if policy != "greedy":
 		sp.invasions.choose(-1)
 		return
@@ -57,6 +64,7 @@ func _has(sp, def_id: String) -> int:
 
 
 func play(sp) -> void:
+	story(sp)
 	# build order, then a Mana Crystal whenever mana is the limit and essence is plenty
 	var built := false
 	for def_id in ["organ.incubator", "organ.stomach", "organ.nerve_node", "organ.sensor"]:

@@ -23,6 +23,7 @@ var genetics = null   # GeneticsSystem
 var evolution = null  # EvolutionSystem
 var minds = null      # MindSystem
 var runes = null      # RuneSystem
+var story = null      # StorySystem (the boss mind becomes a scene)
 
 
 func setup(state, organ_system, economy_system) -> void:
@@ -833,7 +834,9 @@ func _die(uid: int, killer: int) -> void:
 		if bool(u.get("boss", false)):
 			s.count("bosses_slain")
 			s.fx.emit("boss_slain", cell_of(u), 0.0)
-		if bool(d.get("sentient", false)):
+		if bool(u.get("boss", false)) and story != null and story.boss_fell(def_id):
+			pass
+		elif bool(d.get("sentient", false)):
 			_bus("mind_released", [uid, def_id])
 			if minds != null:
 				minds.release(def_id, cell_of(u))

@@ -20,6 +20,16 @@ func _walk(v) -> void:
 		for x in v:
 			_walk(x)
 
+func _walk_story(v) -> void:
+	if v is Dictionary:
+		for k in v:
+			if k is String and k in ["text", "label", "hint", "name", "title"]:
+				_add(v[k])
+			_walk_story(v[k])
+	elif v is Array:
+		for x in v:
+			_walk_story(x)
+
 func _init() -> void:
 	for c in ["CARDS", "HERO_CLASSES", "LURES", "MONSTERS", "TRAITS", "BUILDINGS", "RELICS", "WARDENS", "ABILITIES",
 			"COMBOS", "ACTS", "RESOURCES", "STATS", "RARITIES", "ITEM_TYPES", "AFFIXES"]:
@@ -38,5 +48,8 @@ func _init() -> void:
 		_add(str(s).capitalize())
 	for c in ["RESOURCES", "ORGANS", "SPECIES", "TRAITS", "MUTATIONS", "FACTIONS", "ENEMIES", "BOSSES", "BIOMES", "DECISIONS", "BODIES", "ZERO", "DEFECTS", "COMMANDS", "RUNES", "RECIPES"]:
 		_walk(AG.new().get(c))
+	var story = load("res://scripts/ag/data/story.gd").new()
+	for c in ["SPEAKERS", "STAGES", "SCENES", "WHISPERS", "CHARACTERS", "DEEDS"]:
+		_walk_story(story.get(c))
 	print("JSONSTART" + JSON.stringify(out.keys()) + "JSONEND")
 	quit()

@@ -1,0 +1,135 @@
+extends RefCounted
+## Story slice data (ROADMAP stage 10, Narrative Bible 11 + 16). English source text; Russian in tools/ru_strings.py.
+## A scene: "kind" intro | mandatory | decision | major, lines [{"who", "text", "if"?}],
+## optional "decision" + "choices" [{"option", "label", "hint", "after": [lines]}].
+## "if" is "Z1=let_speak" (campaign decision) or "Z1=" (not decided).
+
+const SPEAKERS := {
+	"narrator": {"name": "", "color": "ddd5c5"},
+	"voice": {"name": "Voice in the deep", "color": "51c8d6"},
+	"ren": {"name": "Ren", "color": "51c8d6"},
+	"aurelia": {"name": "Aurelia", "color": "e7b85f"},
+	"kassian": {"name": "Brother Kassian", "color": "e47b51"},
+}
+
+## Title cards (TECH_SPEC NARR-08: menu stage by act).
+const STAGES := {
+	"prologue": {"title": "Prologue · The Knock"},
+	"act1": {"title": "Act I · Awakening"},
+}
+
+const SCENES := {
+	"scene.prologue": {
+		"kind": "intro",
+		"lines": [
+			{"who": "narrator", "text": "Darkness. Warmth. A knock."},
+			{"who": "narrator", "text": "Another knock."},
+			{"who": "narrator", "text": "Somewhere above, iron is turning in the rock, and it hurts the way only living things can hurt."},
+			{"who": "voice", "text": "You... is it you? You can hear me? Three hundred years I knocked on the wall, and no one... Never mind. Don't be afraid. I'm here. I've always been here."},
+			{"who": "voice", "text": "My name is Ren. And you... you don't have a name yet. That's all right. I didn't have one for a long time either."},
+			{"who": "ren", "text": "Listen. They are coming down with fire and bells. Grow. Build. Keep the Core alive: it is your heartbeat. I'll be close."},
+		],
+	},
+	"scene.ren_version": {
+		"kind": "major",
+		"lines": [
+			{"who": "narrator", "text": "The little masked figure turns to you. Behind the eye holes there is only a soft blue light."},
+			{"who": "ren", "text": "They called her first. Lia. She stood at the door in her nightgown, holding my wooden sword. I gave it to her so she wouldn't be scared. And I said: take me. Let her go."},
+			{"who": "ren", "text": "And they let her go."},
+			{"who": "ren", "text": "Do you believe me? Down here everyone lies. Even the walls. But not me. Not me."},
+		],
+	},
+	"scene.aurelia_wall": {
+		"kind": "decision",
+		"decision": "Z1",
+		"lines": [
+			{"who": "narrator", "text": "Between the waves a single torch comes down the stairs. No bells. No armour."},
+			{"who": "narrator", "text": "The saint of the Order takes off her glove and lays her palm on the rune wall, right where your mana vein beats under the stone."},
+			{"who": "narrator", "text": "You feel her. Not as prey. As something that was already inside you once."},
+			{"who": "aurelia", "text": "(in a whisper that is not her own voice) Do you still remember me?"},
+			{"who": "ren", "text": "...Lia? It's her. Let me answer her. Please. Please!"},
+		],
+		"choices": [
+			{"option": "let_speak", "label": "Let Ren speak",
+				"hint": "Ren will remember this. Aurelia will tell the Order that something speaks below: two more pilgrims join the next wave.",
+				"after": [
+					{"who": "narrator", "text": "The wall answers in a child's voice: \"Lia?..\""},
+					{"who": "narrator", "text": "Aurelia flinches and drops her torch. Her companions on the stairs hear nothing at all."},
+					{"who": "aurelia", "text": "Who... who is down there?"},
+				]},
+			{"option": "silence", "label": "Silence him",
+				"hint": "Ren will remember this. Holding him back tears through you: the two structures nearest the Core are damaged.",
+				"after": [
+					{"who": "narrator", "text": "Something tears inside you. Two structures go dark at once, and stone dust falls from the ceiling."},
+					{"who": "aurelia", "text": "Who is screaming?"},
+					{"who": "narrator", "text": "There is no one to answer. She leaves her glove on the floor."},
+				]},
+		],
+	},
+	"scene.kassian": {
+		"kind": "mandatory",
+		"decision": "E2",
+		"lines": [
+			{"who": "narrator", "text": "The iron helmet rolls across the floor and stops at the Core. The Executioner's mind rises from the armour like breath on a frosty morning."},
+			{"who": "kassian", "text": "Twenty years I felt nothing. The armour took it all: pain, cold, fear. Now... now it's cold. Is this what it is?"},
+			{"who": "kassian", "text": "My daughter went up the mountain as a pilgrim. They told me she became part of the dawn. I stopped asking what that meant."},
+			{"who": "kassian", "text": "I don't want to forget her face. That's all. That's all I have left."},
+		],
+		"choices": [
+			{"option": "archive", "label": "Keep his mind in the Archive",
+				"hint": "He stays with you and remembers. One day a mind like his may speak against the Order.",
+				"after": [
+					{"who": "kassian", "text": "...Thank you. It's warm here. Strange. I thought the abyss would be cold."},
+				]},
+			{"option": "digest", "label": "Absorb it",
+				"hint": "+60 essence and +15 evolution shards right now. His memories become yours, and his name fades.",
+				"after": [
+					{"who": "narrator", "text": "The mind dissolves into the stone. For a moment you see a girl in a white robe, laughing in the sun. Then she is gone too."},
+				]},
+		],
+	},
+	"scene.rooted": {
+		"kind": "mandatory",
+		"lines": [
+			{"who": "narrator", "text": "The bells above fall silent. Your roots go down into the catacombs, and the stone remembers you now."},
+			{"who": "ren", "text": "She heard me. Lia heard me. ...Next time let's go deeper. Together.", "if": "Z1=let_speak"},
+			{"who": "ren", "text": "You stopped me at the wall. ...I understand. I think I understand.", "if": "Z1=silence"},
+			{"who": "ren", "text": "We did it. This place is ours now. Let's go deeper.", "if": "Z1="},
+			{"who": "narrator", "text": "The sprout has taken root. What it learned flows down to the Core."},
+		],
+	},
+	"scene.burned": {
+		"kind": "mandatory",
+		"lines": [
+			{"who": "ren", "text": "They cut off what you reached out. Not you. Only the sprout. You can't be killed whole."},
+			{"who": "ren", "text": "Reach out again."},
+		],
+	},
+}
+
+## Short lines without a pause (NARR-03: not limited, at most one per 20 s). Once per campaign each.
+const WHISPERS := {
+	"whisper.first_wave": {"on": "wave_started", "who": "ren", "text": "They're here. Keep them away from the Core!"},
+	"whisper.first_mind": {"on": "mind_released", "who": "ren", "text": "Someone's thoughts are drifting loose. Keep them, absorb them, give them to me... You decide."},
+	"whisper.first_rune": {"on": "rune_socketed", "who": "ren", "text": "Runes! Lia used to draw them on my hands with soot. For luck."},
+	"whisper.boss": {"on": "boss_arrives", "who": "ren", "text": "That one doesn't feel anything. Not pain, not fear. Be careful."},
+	"whisper.core_hit": {"on": "core_hit", "who": "ren", "text": "They're at the Core! I can feel it. It hurts!"},
+	"whisper.zero_fell": {"on": "zero_fell", "who": "ren", "text": "Ow... It's all right. I'll come back. I always come back."},
+	"whisper.first_clear": {"on": "wave_cleared", "who": "ren", "text": "They ran! ...Well. Some of them."},
+}
+
+## What characters remember about you (NARR-05), shown in the Archive.
+const CHARACTERS := {
+	"ren": {"name": "Ren"},
+	"aurelia": {"name": "Aurelia"},
+	"kassian": {"name": "Brother Kassian"},
+}
+
+const DEEDS := {
+	"let_me_speak": {"text": "You let me speak to Lia."},
+	"silenced_me": {"text": "You silenced me at the wall."},
+	"a_child_answered": {"text": "A child's voice answered her from the wall."},
+	"screaming_wall": {"text": "She heard something scream inside the wall."},
+	"kept_my_mind": {"text": "You kept his mind in the Archive."},
+	"absorbed_kassian": {"text": "You absorbed Kassian's mind."},
+}

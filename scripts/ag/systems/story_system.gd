@@ -1,0 +1,303 @@
+extends Node
+## Story slice (ROADMAP stage 10, TECH_SPEC NARR-01/03/05): SceneScheduler + decisions written to CampaignState.
+## Scene state lives in `s.story` (saved with the sprout); decisions, deeds and flags in the campaign `c`.
+## A scene stops time (SproutState.time_stopped) and waits for a calm moment: no boss alive, the Core
+## not under attack, and the run between waves. At most Defs.STORY.major_per_sprout "major"/"decision"
+## scenes per sprout; "mandatory" and "intro" scenes always play. Whispers never stop time.
+
+const Story = preload("res://scripts/ag/data/story.gd")
+const Defs = preload("res://scripts/ag/data/defs.gd")
+
+signal campaign_changed
+
+const PRIORITY := {"intro": 0, "mandatory": 1, "decision": 2, "major": 3}
+const CALM_PHASES := ["prep", "reward", "won", "lost", "sandbox"]
+
+var s
+var c
+var organs
+var creatures
+var economy
+var bosses
+
+
+func setup(state, campaign, organ_system, creature_system, economy_system, boss_system) -> void:
+	s = state
+	c = campaign
+	organs = organ_system
+	creatures = creature_system
+	economy = economy_system
+	bosses = boss_system
+	if s.story.is_empty():
+		s.story = {"queue": [], "current": {}, "played": [], "majors": 0, "whisper": {}, "next_whisper": 0, "ended": ""}
+	if not s.fx.is_connected(_on_fx):
+		s.fx.connect(_on_fx)
+
+
+## Called when a run starts.
+func begin() -> void:
+	if c.act <= 0 and not c.flags.has("prologue"):
+		queue("scene.prologue")
+
+
+func queue(id: String) -> void:
+	var cur: Dictionary = s.story["current"]
+	if (s.story["queue"] as Array).has(id) or (s.story["played"] as Array).has(id) or str(cur.get("id", "")) == id:
+		return
+	s.story["queue"].append(id)
+
+
+func active() -> bool:
+	return not (s.story["current"] as Dictionary).is_empty()
+
+
+func current_scene() -> Dictionary:
+	return Story.SCENES.get(str(s.story["current"].get("id", "")), {})
+
+
+## Lines of the current part (before the choice, or the chosen option's aftermath), with "if" filters applied.
+func current_lines() -> Array:
+	var sc := current_scene()
+	if sc.is_empty():
+		return []
+	var opt := str(s.story["current"].get("opt", ""))
+	var src: Array = sc["lines"]
+	if opt != "":
+		src = _choice(sc, opt).get("after", [])
+	var out: Array = []
+	for l in src:
+		if _cond(str(l.get("if", ""))):
+			out.append(l)
+	return out
+
+
+func current_line() -> Dictionary:
+	var ls := current_lines()
+	var i := int(s.story["current"].get("i", 0))
+	return ls[i] if i < ls.size() else {}
+
+
+## True when the scene waits for a choice (the last line before the choice is shown with the options).
+func at_choice() -> bool:
+	if not active():
+		return false
+	var sc := current_scene()
+	return sc.has("choices") and str(s.story["current"].get("opt", "")) == "" \
+		and int(s.story["current"].get("i", 0)) >= current_lines().size() - 1
+
+
+func choices() -> Array:
+	return current_scene().get("choices", [])
+
+
+func advance() -> void:
+	if not active() or at_choice():
+		return
+	var cur: Dictionary = s.story["current"]
+	cur["i"] = int(cur.get("i", 0)) + 1
+	if int(cur["i"]) >= current_lines().size():
+		_finish()
+
+
+func choose(option: String) -> bool:
+	if not at_choice():
+		return false
+	var sc := current_scene()
+	if _choice(sc, option).is_empty():
+		return false
+	var key := str(sc["decision"])
+	c.decide(key, option)
+	_apply(key, option)
+	s.story["current"]["opt"] = option
+	s.story["current"]["i"] = 0
+	s.count("decisions")
+	campaign_changed.emit()
+	if current_lines().is_empty():
+		_finish()
+	return true
+
+
+## Ends the current scene at once (auto player); picks the first option if a choice is open.
+func skip() -> void:
+	while active():
+		if at_choice():
+			choose(str(choices()[0]["option"]))
+		else:
+			advance()
+
+
+func tick(_dt: float) -> void:
+	_triggers()
+	var w: Dictionary = s.story["whisper"]
+	if not w.is_empty() and s.tick >= int(w["until"]):
+		s.story["whisper"] = {}
+	poll()
+
+
+## Starts the next queued scene if the moment is calm. Safe to call every frame.
+func poll() -> void:
+	if active() or (s.story["queue"] as Array).is_empty() or not calm():
+		return
+	var best := ""
+	var best_p := 99
+	for id in s.story["queue"]:
+		var kind := str(Story.SCENES[id]["kind"])
+		if (kind == "major" or kind == "decision") and int(s.story["majors"]) >= int(Defs.STORY["major_per_sprout"]):
+			continue
+		if kind == "decision" and c.decisions.has(str(Story.SCENES[id]["decision"])):
+			continue
+		var p := int(PRIORITY[kind])
+		if p < best_p:
+			best_p = p
+			best = id
+	if best == "":
+		return
+	s.story["queue"].erase(best)
+	var k := str(Story.SCENES[best]["kind"])
+	if k == "major" or k == "decision":
+		s.story["majors"] = int(s.story["majors"]) + 1
+	s.story["current"] = {"id": best, "i": 0, "opt": ""}
+	s.fx.emit("scene_started", -1, 0.0)
+
+
+func calm() -> bool:
+	if not CALM_PHASES.has(str(s.phase)):
+		return false
+	if bosses != null and not bosses.bosses().is_empty():
+		return false
+	var hu: int = organs.heart_uid()
+	return hu < 0 or not s.alerts.has(hu) or s.lost
+
+
+## The boss fell: Kassian's mind becomes a scene (decision E2) instead of an ordinary mind.
+func boss_fell(def_id: String) -> bool:
+	if def_id != "boss.iron_executioner" or c.decisions.has("E2"):
+		return false
+	queue("scene.kassian")
+	return true
+
+
+func whisper_text() -> Dictionary:
+	return s.story["whisper"]
+
+
+func _triggers() -> void:
+	if not c.flags.has("ren_version") and creatures.zero_uid() >= 0:
+		queue("scene.ren_version")
+	if s.phase == "prep" and s.wave >= int(Defs.STORY["aurelia_after_wave"]) and not c.decisions.has("Z1"):
+		queue("scene.aurelia_wall")
+	if s.story["ended"] == "" and (s.phase == "won" or s.phase == "lost" or s.lost):
+		_end_sprout(s.phase == "won")
+
+
+func _end_sprout(won: bool) -> void:
+	s.story["ended"] = "won" if won else "lost"
+	c.sprouts += 1
+	if won:
+		c.sprouts_rooted += 1
+		if not c.rooted.has(s.biome_id):
+			c.rooted.append(s.biome_id)
+		queue("scene.rooted")
+	else:
+		queue("scene.burned")
+	campaign_changed.emit()
+
+
+func _finish() -> void:
+	var id := str(s.story["current"]["id"])
+	s.story["played"].append(id)
+	s.story["current"] = {}
+	match id:
+		"scene.prologue":
+			c.flags["prologue"] = true
+			c.act = maxi(c.act, 1)
+		"scene.ren_version":
+			c.flags["ren_version"] = true
+	s.fx.emit("scene_finished", -1, 0.0)
+	campaign_changed.emit()
+
+
+func _apply(key: String, option: String) -> void:
+	match key + "=" + option:
+		"Z1=let_speak":
+			c.add_deed("ren", "let_me_speak")
+			c.add_deed("aurelia", "a_child_answered")
+			var q: Array = s.next_wave.get("queue", [])
+			if not q.is_empty():
+				var cell: Array = q[0]["cell"]
+				for e in Defs.STORY["let_speak_extra"]:
+					q.append({"enemy": str(e), "cell": [int(cell[0]), int(cell[1])]})
+		"Z1=silence":
+			c.add_deed("ren", "silenced_me")
+			c.add_deed("aurelia", "screaming_wall")
+			for uid in _nearest_structures(2):
+				var o: Dictionary = s.organs[uid]
+				var dmg := float(o["max_hp"]) * float(Defs.STORY["silence_damage"])
+				o["hp"] = maxf(1.0, float(o["hp"]) - dmg)
+				o["last_hit"] = {"by": "", "reason": "silenced Ren", "kind": "story"}
+				s.fx.emit("organ_hit", uid, dmg)
+		"E2=archive":
+			c.add_deed("kassian", "kept_my_mind")
+			c.minds_archived += 1
+			c.flags["evidence_kassian"] = true
+		"E2=digest":
+			c.add_deed("ren", "absorbed_kassian")
+			c.minds_digested += 1
+			var y: Dictionary = Defs.STORY["kassian_digest"]
+			var keys: Array = y.keys()
+			keys.sort()
+			for r in keys:
+				economy.apply(str(r), float(y[r]), "Kassian's mind")
+
+
+## The structures nearest the Core (not the Core), by distance then uid.
+func _nearest_structures(n: int) -> Array:
+	var hu: int = organs.heart_uid()
+	if hu < 0:
+		return []
+	var hc: Vector2i = organs.cells_of(hu)[0]
+	var list: Array = []
+	var uids: Array = s.organs.keys()
+	uids.sort()
+	for uid in uids:
+		if uid == hu:
+			continue
+		var cc: Vector2i = organs.cells_of(uid)[0]
+		list.append([Vector2(cc).distance_squared_to(Vector2(hc)), uid])
+	list.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+	var out: Array = []
+	for x in list.slice(0, n):
+		out.append(int(x[1]))
+	return out
+
+
+func _choice(sc: Dictionary, option: String) -> Dictionary:
+	for ch in sc.get("choices", []):
+		if str(ch["option"]) == option:
+			return ch
+	return {}
+
+
+func _cond(cond: String) -> bool:
+	if cond == "":
+		return true
+	var parts := cond.split("=")
+	var key := parts[0]
+	var want := parts[1] if parts.size() > 1 else ""
+	return str(c.decisions.get(key, "")) == want
+
+
+func _on_fx(kind: String, target, _amount: float) -> void:
+	var on := kind
+	if kind == "organ_hit" and organs != null and int(target) == organs.heart_uid():
+		on = "core_hit"
+	for id in Story.WHISPERS:
+		var w: Dictionary = Story.WHISPERS[id]
+		if str(w["on"]) != on or c.flags.has(id):
+			continue
+		if s.tick < int(s.story["next_whisper"]):
+			return
+		c.flags[id] = true
+		s.story["whisper"] = {"id": id, "until": s.tick + int(float(Defs.STORY["whisper_time"]) * 10.0)}
+		s.story["next_whisper"] = s.tick + int(float(Defs.STORY["whisper_gap"]) * 10.0)
+		return

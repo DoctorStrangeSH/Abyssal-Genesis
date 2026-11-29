@@ -362,6 +362,18 @@ const BIOMES := {
 }
 
 ## Key story decisions (Narrative Bible 14.1). Options must match tools/narrative_check.py.
+## Story slice pacing and decision effects (Narrative Bible 11, TECH_SPEC NARR-03).
+const STORY := {
+	"major_per_sprout": 2,
+	"whisper_gap": 20.0,          # seconds of game time between whispers
+	"whisper_time": 6.0,          # how long a whisper stays on screen
+	"aurelia_after_wave": 3,      # Aurelia comes to the wall in the preparation after this wave
+	"let_speak_extra": ["enemy.pilgrim", "enemy.pilgrim"],
+	"silence_damage": 0.4,        # share of max health lost by the two structures nearest the Core
+	"kassian_digest": {"resource.biomass": 60.0, "resource.genome": 15.0},
+	"tendency": {"h_mid": 0.25, "h_high": 0.6, "zf_balanced": 0.1, "zf_gorged": 0.4},
+}
+
 const DECISIONS := {
 	"decision.Z1": {"name": "Aurelia at the wall", "act": 1, "options": ["let_speak", "silence"]},
 	"decision.E2": {"name": "Kassian's mind", "act": 1, "options": ["archive", "digest"]},
