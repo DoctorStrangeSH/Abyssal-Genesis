@@ -89,17 +89,22 @@ func _draw_anim(def_id: String, state: String, frame: int, p: Vector2, face: int
 	var n := int(info["states"][state]["frames"])
 	var src := Rect2(clampi(frame, 0, n - 1) * 32, 0, 32, 32)
 	var top := p.y + 4.0 - float(info["foot"])
-	if face < 0:
-		draw_texture_rect_region(tx, Rect2(Vector2(floorf(p.x - 16.0 + 32.0), floorf(top)), Vector2(-32, 32)), src, mod)
+	if face < 0:   # mirrored around the feet (negative rect sizes are not drawn for regions)
+		draw_set_transform(Vector2(floorf(p.x) + 1.0, 0.0), 0.0, Vector2(-1, 1))
+		draw_texture_rect_region(tx, Rect2(Vector2(-float(info["cx"]), floorf(top)), Vector2(32, 32)), src, mod)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
 		draw_texture_rect_region(tx, Rect2(Vector2(floorf(p.x - float(info["cx"])), floorf(top)), Vector2(32, 32)), src, mod)
 	return true
 
 
+const PROC_LEN := {"attack": 0.32, "hurt": 0.22, "death": 0.4}
+
+
 func _anim_len(def_id: String, state: String) -> float:
 	var info := anim_info(def_id)
 	if info.is_empty() or not (info["states"] as Dictionary).has(state):
-		return 0.0
+		return float(PROC_LEN.get(state, 0.0))   # hand-made sprites animate procedurally
 	return float(info["states"][state]["frames"]) / float(info["states"][state]["fps"])
 
 
@@ -107,11 +112,49 @@ func _draw_corpses() -> void:
 	for c in corpses:
 		var age := t - float(c["t0"])
 		var d := str(c["def"])
+		if anim_info(d).is_empty():
+			_draw_fall(c, age)
+			continue
 		var n := int(anim_info(d)["states"]["death"]["frames"])
 		var fr := int(age * float(anim_info(d)["states"]["death"]["fps"]))
 		var hold := age - _anim_len(d, "death")
 		var a := 1.0 if hold <= 0.0 else clampf(1.0 - hold / 1.5, 0.0, 1.0)
 		_draw_anim(d, "death", mini(fr, n - 1), c["p"], int(c["face"]), Color(1, 1, 1, a))
+
+
+## Rune / fusion glow: a flat ring of light on the floor under the feet (never over other units).
+func _feet_glow(p: Vector2, col: Color, a: float) -> void:
+	draw_set_transform(p + Vector2(0, 4), 0.0, Vector2(1.0, 0.45))
+	draw_circle(Vector2.ZERO, 8.0, Color(col, a * 0.5))
+	draw_arc(Vector2.ZERO, 8.0, 0.0, TAU, 20, Color(col, a), 1.5)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Hand-made sprites die by toppling over (pivot at the feet), then sink into the floor and fade.
+func _draw_fall(c: Dictionary, age: float) -> void:
+	var tx := tex(str(c["def"]))
+	if tx == null:
+		return
+	var sz := 24.0 if str(c["def"]).begins_with("boss.") else 16.0
+	var face := float(c["face"])
+	var k := clampf(age / 0.3, 0.0, 1.0)
+	var ang := face * (PI * 0.5) * (k * k)          # accelerating fall, then rest
+	var bounce := 1.0 if age > 0.3 and age < 0.38 else 0.0
+	var hold := age - 0.4
+	var a := 1.0 if hold <= 0.0 else clampf(1.0 - hold / 1.5, 0.0, 1.0)
+	var sink := 0.0 if hold <= 0.0 else floorf(hold * 3.0)
+	var feet: Vector2 = (c["p"] as Vector2) + Vector2(0, 5)
+	draw_set_transform(feet + Vector2(0, -bounce + sink), ang, Vector2.ONE)
+	var mod := Color(0.75, 0.72, 0.8, a) if age > 0.3 else Color(1, 1, 1, a)
+	if face < 0.0:
+		draw_texture_rect(tx, Rect2(Vector2(sz * 0.5, -sz), Vector2(-sz, sz)), false, mod)
+	else:
+		draw_texture_rect(tx, Rect2(Vector2(-sz * 0.5, -sz), Vector2(sz, sz)), false, mod)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if age < 0.45 and age > 0.28:   # dust where it lands
+		for i in 4:
+			var dx := (float(i) - 1.5) * 3.0 + face * 6.0
+			draw_rect(Rect2((feet + Vector2(dx, -1.0 - (age - 0.28) * 20.0 * float(i % 2 + 1))).floor(), Vector2(1, 1)), Color(STONE_L, 0.8))
 
 
 func cell_center(c: Vector2i) -> Vector2:
@@ -640,15 +683,29 @@ func _draw_unit(u: Dictionary) -> void:
 	var uid := int(u["uid"])
 	var p := unit_screen_pos(u)
 	var def_id := str(u["def"])
-	var cd := float(u["cd"])
-	if cd > 0.8 and str(u["state"]) == "engage":
-		var tp := p
-		if str(u["target_kind"]) == "unit" and sp.state.units.has(int(u["target"])):
-			tp = unit_screen_pos(sp.state.units[int(u["target"])])
-		elif str(u["target_kind"]) == "organ" and sp.state.organs.has(int(u["target"])):
-			tp = organ_rect(int(u["target"])).get_center()
-		if tp != p:
-			p += (tp - p).normalized() * 3.0
+	var squash := 0.0    # +: wider and lower (wind-up / landing), -: taller
+	var procedural := anim_info(def_id).is_empty() or bool(u.get("boss", false))
+	if procedural and acts.has(uid):
+		var a: Dictionary = acts[uid]
+		var k := (t - float(a["t0"])) / _anim_len(def_id, str(a["k"]))
+		if str(a["k"]) == "attack":
+			var tp := p
+			if str(u["target_kind"]) == "unit" and sp.state.units.has(int(u["target"])):
+				tp = unit_screen_pos(sp.state.units[int(u["target"])])
+			elif str(u["target_kind"]) == "organ" and sp.state.organs.has(int(u["target"])):
+				tp = organ_rect(int(u["target"])).get_center()
+			var dir := (tp - p).normalized() if tp != p else Vector2(float(facing.get(uid, 1)), 0)
+			if k < 0.3:      # wind-up: lean back, crouch
+				p -= dir * 1.0
+				squash = 1.0
+			elif k < 0.6:    # strike: lunge and stretch
+				p += dir * 4.0
+				squash = -1.0
+			else:            # recover
+				p += dir * roundf(4.0 * (1.0 - k) / 0.4)
+		else:                # hurt: knocked back a step, squashed
+			p.x -= float(facing.get(uid, 1)) * (2.0 if k < 0.5 else 1.0)
+			squash = 1.0 if k < 0.5 else 0.0
 	var moving := not (u["path"] as Array).is_empty()
 	var bob := 0.0
 	if moving:
@@ -665,7 +722,7 @@ func _draw_unit(u: Dictionary) -> void:
 	var rcp: Array = u.get("recipes", [])
 	if not rcp.is_empty():
 		var gc := Color(str(Defs.RECIPES[rcp[0]]["glow"]))
-		draw_circle(p + Vector2(0, -3), 10.0, Color(gc, 0.18 + 0.08 * sin(t * 4.0)))
+		_feet_glow(p, gc, 0.30 + 0.12 * sin(t * 4.0 + uid))
 	elif not rn.is_empty():
 		var best := ""
 		for k in ["rune.fire", "rune.lightning", "rune.ice"]:
@@ -673,7 +730,7 @@ func _draw_unit(u: Dictionary) -> void:
 				best = k
 				break
 		if best != "":
-			draw_circle(p + Vector2(0, -3), 9.0, Color(RUNE_COL[best], 0.14))
+			_feet_glow(p, RUNE_COL[best], 0.22)
 	if float(u.get("shield", 0.0)) > 0.0:
 		draw_arc(p + Vector2(0, -3), 9.0, PI * 1.1, PI * 1.9, 8, Color("ffd2f2", 0.8), 1.0)
 	var is_boss := bool(u.get("boss", false))
@@ -707,8 +764,14 @@ func _draw_unit(u: Dictionary) -> void:
 	if not info.is_empty() and _draw_anim(def_id, st, fr, p, int(facing.get(uid, 1)), mod):
 		pass
 	elif tx != null:
+		if squash == 0.0 and not moving and tex(def_id + ".1") == null and fmod(t * 1.6 + float(uid) * 0.53, 2.0) < 1.0:
+			squash = 1.0   # breathing: a one-pixel squash every other beat
+		if squash != 0.0:
+			var w := sz + 2.0 * squash
+			var h := sz - squash
+			dst = Rect2(Vector2(floorf(p.x - w * 0.5), dst.end.y - h), Vector2(w, h))
 		if int(facing.get(uid, 1)) < 0:
-			draw_texture_rect(tx, Rect2(dst.position + Vector2(sz, 0), Vector2(-sz, sz)), false, mod)
+			draw_texture_rect(tx, Rect2(dst.position + Vector2(dst.size.x, 0), Vector2(-dst.size.x, dst.size.y)), false, mod)
 		else:
 			draw_texture_rect(tx, dst, false, mod)
 	else:

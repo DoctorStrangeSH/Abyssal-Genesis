@@ -123,6 +123,7 @@ var music_track := ""
 var settings_open: Control = null
 var cam: Camera2D
 var shot_zoom := 2.0
+var shot_frames := 0   # --frames=N: after the shot, N more frames (20 fps, sim at 10 Hz) as <shot>_NNN.png for GIF previews
 var panning := false
 
 
@@ -131,6 +132,8 @@ func _ready() -> void:
 		if a.begins_with("--seed="):
 			seed_value = int(a.substr(7))
 			seed_given = true
+		elif a.begins_with("--frames="):
+			shot_frames = int(a.substr(9))
 		elif a.begins_with("--shot="):
 			shot_path = a.substr(7)
 		elif a == "--clean":
@@ -1243,6 +1246,15 @@ func _build_modal() -> void:
 const CATEGORY_NAMES := {"element": "Element", "boost": "Boost", "summon": "Summoning", "event": "Event", "transform": "Transformation"}
 
 
+func _close_fight() -> int:
+	for uid in sp.state.units:
+		var u: Dictionary = sp.state.units[uid]
+		if str(u["target_kind"]) == "unit" and sp.state.units.has(int(u["target"])) \
+				and view.unit_screen_pos(u).distance_to(view.unit_screen_pos(sp.state.units[int(u["target"])])) < 24.0:
+			return int(uid)
+	return -1
+
+
 ## --run --shot: play automatically for --autoplay ticks, then take the picture.
 func _autoplay_shot() -> void:
 	var ap = AutoPlayer.new()
@@ -1301,6 +1313,32 @@ func _autoplay_shot() -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(shot_path)
 	print("SHOT ", shot_path)
+	if shot_frames > 0:
+		Input.warp_mouse(Vector2(2, 700))
+		var ap2 = AutoPlayer.new()
+		for k in 1200:   # play on until a fight happens
+			if _close_fight() >= 0 or sp.invasions.is_over():
+				break
+			if sp.state.phase == "reward":
+				ap2.pick(sp)
+			if k % 10 == 0:
+				ap2.play(sp)
+			sp.step()
+		for uid in sp.state.units:   # follow a fight: a unit hitting someone right next to it
+			var u: Dictionary = sp.state.units[uid]
+			if str(u["target_kind"]) == "unit" and sp.state.units.has(int(u["target"])) \
+					and view.unit_screen_pos(u).distance_to(view.unit_screen_pos(sp.state.units[int(u["target"])])) < 24.0:
+				cam.position = view.unit_screen_pos(u)
+				_clamp_cam()
+				break
+		for i in shot_frames:
+			if i % 2 == 0 and sp.state.phase != "reward" and not sp.invasions.is_over():
+				sp.step()
+			await get_tree().create_timer(0.05).timeout
+			await RenderingServer.frame_post_draw
+			var img := get_viewport().get_texture().get_image()
+			img = img.get_region(Rect2i(320, 180, 640, 360))
+			img.save_png(shot_path.get_basename() + "_%03d.png" % i)
 	get_tree().quit()
 
 
