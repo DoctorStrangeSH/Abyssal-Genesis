@@ -374,6 +374,20 @@ const STORY := {
 	"tendency": {"h_mid": 0.25, "h_high": 0.6, "zf_balanced": 0.1, "zf_gorged": 0.4},
 }
 
+## The Sleep between sprouts (ROADMAP stage 11): memory earned by a sprout buys lasting gifts.
+## Each gift changes how the next sprout opens, so the choice is visible in the first minute.
+const SLEEP := {
+	"memory_per_wave": 1,
+	"memory_rooted": 4,
+	"gifts": {
+		"sleep.deep_roots": {"name": "Deep Roots", "desc": "+40 essence at the start of every sprout.", "cost": 3, "max": 2, "essence": 40.0},
+		"sleep.old_rune": {"name": "Remembered Rune", "desc": "Your first rune is offered at level II.", "cost": 4, "max": 1},
+		"sleep.thick_core": {"name": "Thick Crystal", "desc": "+25% health for the Core.", "cost": 4, "max": 2, "hp": 0.25},
+		"sleep.early_ren": {"name": "Ren Wakes Early", "desc": "Ren comes with the sprout: Zero starts summoned, for free.", "cost": 5, "max": 1},
+		"sleep.wide_choice": {"name": "Wider Dreams", "desc": "Rewards offer 4 runes instead of 3.", "cost": 6, "max": 1},
+	},
+}
+
 const DECISIONS := {
 	"decision.Z1": {"name": "Aurelia at the wall", "act": 1, "options": ["let_speak", "silence"]},
 	"decision.E2": {"name": "Kassian's mind", "act": 1, "options": ["archive", "digest"]},

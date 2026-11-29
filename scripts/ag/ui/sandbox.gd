@@ -30,6 +30,7 @@ const AutoPlayer = preload("res://scripts/ag/tools/auto_player.gd")
 const Story = preload("res://scripts/ag/data/story.gd")
 const Narrative = preload("res://scripts/ag/story/narrative_rules.gd")
 const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
+const ArchiveText = preload("res://scripts/ag/ui/archive_text.gd")
 
 ## Run mode (scenes/ag/run.tscn): waves, rewards and the end screen; debug keys are off.
 @export var run_mode := false
@@ -96,6 +97,11 @@ var archive_label: Label
 var autoplay := 0
 var until_boss := -1
 var until_scene := ""
+var seed_given := false
+var pause_panel: Control
+var autosave_t := 0.0
+var music_track := ""
+var settings_open: Control = null
 var cam: Camera2D
 var shot_zoom := 2.0
 var panning := false
@@ -105,6 +111,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--seed="):
 			seed_value = int(a.substr(7))
+			seed_given = true
 		elif a.begins_with("--shot="):
 			shot_path = a.substr(7)
 		elif a == "--clean":
@@ -142,8 +149,20 @@ func _ready() -> void:
 			campaign = Saves.load_campaign()
 		sp.campaign = campaign
 		sp.story.campaign_changed.connect(_on_campaign_changed)
+		if not seed_given and save_campaign:
+			randomize()
+			seed_value = randi() % 1000000
 	_build_hud()
-	_new_map(seed_value)
+	var resumed := false
+	if run_mode and save_campaign and Saves.next_run == "continue":
+		var loaded = Saves.load_sprout()
+		if loaded != null:
+			sp.resume(loaded, campaign)
+			_after_start()
+			resumed = true
+	Saves.next_run = ""
+	if not resumed:
+		_new_map(seed_value)
 	if shot_path != "" and run_mode:
 		await _autoplay_shot()
 		return
@@ -174,11 +193,16 @@ func _new_map(sd: int) -> void:
 		_show_banner(Loc.t(str(Story.STAGES[Narrative.menu_stage(campaign)]["title"])))
 	else:
 		sp.start(sd)
-	if cam != null:
+	_after_start()
+
+
+func _after_start() -> void:
+	if cam != null and sp.organs.heart_uid() >= 0:
 		cam.position = view.cell_center(sp.organs.cells_of(sp.organs.heart_uid())[0])
 		_clamp_cam()
 	bar.economy = sp.economy
 	sp.state.fx.connect(_on_fx)
+	modal_sig = ""
 	# sandbox: a handful of runes to play with (a run starts with a choice instead)
 	if not run_mode:
 		for r in ["rune.fire", "rune.lightning", "rune.ice", "rune.ward", "rune.ward", "rune.rebirth"]:
@@ -274,40 +298,78 @@ func _on_campaign_changed() -> void:
 
 ## Memory Archive (NARR-05/06, basic): decisions made and what the characters remember about you.
 func _fill_archive() -> void:
-	var c = sp.campaign
-	var lines: Array = [Loc.t("Memory Archive  [M]"), ""]
-	lines.append(Loc.t("Sprouts: %d · taken root: %d") % [c.sprouts, c.sprouts_rooted])
-	lines.append(Loc.t("Minds kept: %d · absorbed: %d · given to Ren: %d") % [c.minds_archived, c.minds_digested, c.minds_to_zero])
-	lines.append("")
-	lines.append(Loc.t("Decisions"))
-	var any := false
-	for key in Defs.DECISIONS:
-		var k := str(key).trim_prefix("decision.")
-		if not c.decisions.has(k):
-			continue
-		any = true
-		var label := str(c.decisions[k])
-		for id in Story.SCENES:
-			for ch in Story.SCENES[id].get("choices", []):
-				if str(Story.SCENES[id].get("decision", "")) == k and str(ch["option"]) == label:
-					label = Loc.t(str(ch["label"]))
-		lines.append("  %s: %s" % [Loc.t(str(Defs.DECISIONS[key]["name"])), label])
-	if not any:
-		lines.append("  " + Loc.t("None yet."))
-	lines.append("")
-	lines.append(Loc.t("What they remember about you"))
-	any = false
-	for ch_id in Story.CHARACTERS:
-		var deeds: Array = c.last_deeds(ch_id, 3)
-		if deeds.is_empty():
-			continue
-		any = true
-		lines.append("  " + Loc.t(str(Story.CHARACTERS[ch_id]["name"])))
-		for dd in deeds:
-			lines.append("    · " + Loc.t(str(Story.DEEDS.get(str(dd["deed"]), {"text": str(dd["deed"])})["text"])))
-	if not any:
-		lines.append("  " + Loc.t("No one remembers anything yet."))
-	archive_label.text = "\n".join(lines)
+	archive_label.text = Loc.t("Memory Archive  [M]") + "\n\n" + ArchiveText.build(sp.campaign)
+
+
+func _toggle_pause_menu() -> void:
+	pause_panel.visible = not pause_panel.visible
+	sp.state.paused = pause_panel.visible
+
+
+func _open_settings() -> void:
+	if settings_open != null:
+		return
+	settings_open = load("res://scripts/ui/settings_panel.gd").new()
+	settings_open.allow_language = false
+	pause_panel.get_parent().add_child(settings_open)
+	settings_open.closed.connect(func():
+		settings_open.queue_free()
+		settings_open = null)
+
+
+## Ironman save (TECH_SPEC 5): the sprout file is written on exit and by the autosave, and consumed on load.
+func _autosave() -> void:
+	if not run_mode or not save_campaign or sp.state == null:
+		return
+	if sp.invasions.is_over():
+		return
+	Saves.save_sprout(sp.state)
+	Saves.save_campaign(campaign)
+
+
+func _save_and_exit() -> void:
+	sp.state.paused = false
+	_autosave()
+	get_tree().change_scene_to_file("res://scenes/ag/menu.tscn")
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_autosave()
+
+
+## The sprout ended: remember the summary and go to the Sleep.
+func _fall_asleep() -> void:
+	var st: Dictionary = sp.state.stats
+	Saves.last_summary = {
+		"won": sp.state.phase == "won", "waves": int(st.get("waves_cleared", 0)), "total": sp.invasions.total_waves(),
+		"kills": int(st.get("invaders_killed", 0)), "born": int(st.get("creatures_born", 0)), "lost": int(st.get("creatures_lost", 0)),
+		"fusions": sp.state.book.size(), "minutes": roundi(float(sp.state.tick) / 600.0), "memory": int(sp.state.story.get("memory", 0)),
+	}
+	Saves.next_screen = "sleep"
+	if save_campaign:
+		Saves.discard_sprout()
+		Saves.save_campaign(campaign)
+	get_tree().change_scene_to_file("res://scenes/ag/menu.tscn")
+
+
+func _update_music(delta: float) -> void:
+	if not run_mode or shot_path != "":
+		return
+	var want := "run"
+	if not sp.bosses.bosses().is_empty():
+		want = "boss"
+	elif sp.story.active():
+		want = "story"
+	if want != music_track:
+		music_track = want
+		Music.play(want)
+	Music.set_intensity(1.0 if sp.state.phase == "wave" else 0.25)
+	if sp.state.phase in ["prep", "wave"] and not sp.state.time_stopped():
+		autosave_t += delta
+		if autosave_t >= 60.0:
+			autosave_t = 0.0
+			_autosave()
 
 
 func _show_banner(text: String) -> void:
@@ -458,6 +520,33 @@ func _build_hud() -> void:
 	story_layer.visible = false
 	story_layer.gui_input.connect(_on_story_click)
 	story_canvas.add_child(story_layer)
+	pause_panel = Control.new()
+	pause_panel.size = Vector2(1280, 720)
+	pause_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	pause_panel.visible = false
+	story_canvas.add_child(pause_panel)
+	var pdim := ColorRect.new()
+	pdim.color = Color(0.03, 0.03, 0.08, 0.7)
+	pdim.size = Vector2(1280, 720)
+	pause_panel.add_child(pdim)
+	var pp := UI.panel()
+	pp.position = Vector2(480, 200)
+	pause_panel.add_child(pp)
+	var pv := VBoxContainer.new()
+	pv.add_theme_constant_override("separation", 10)
+	pp.add_child(pv)
+	pv.add_child(UI.label(Loc.t("Pause"), 22, UI.GOLD))
+	var b1 := UI.primary(Loc.t("Continue"), Vector2(300, 46))
+	b1.pressed.connect(_toggle_pause_menu)
+	pv.add_child(b1)
+	var b2 := UI.button(Loc.t("Settings"), Vector2(300, 40))
+	b2.pressed.connect(_open_settings)
+	pv.add_child(b2)
+	var b3 := UI.button(Loc.t("Save and exit to menu"), Vector2(300, 40))
+	b3.pressed.connect(_save_and_exit)
+	pv.add_child(b3)
+	var keys := UI.label(Loc.t("1–6 build · 7 rune channel · 8 cut · click a structure: runes and summoning\n[I] runes · [M] archive · [L] log · [Z] summon Ren · [Q] his storm\nF V T H commands · Space pause · wheel zoom · middle button / arrows move"), 12, UI.MUTED)
+	pv.add_child(keys)
 	var dim := ColorRect.new()
 	dim.color = Color(0.03, 0.03, 0.08, 0.55)
 	dim.size = Vector2(1280, 720)
@@ -790,6 +879,7 @@ func _mind_card(m: Dictionary) -> PanelContainer:
 ## Run mode: phase line, forecast, the reward choice and the end screen.
 func _refresh_run() -> void:
 	_refresh_story()
+	_update_music(get_process_delta_time())
 	var bosses_now: Array = sp.bosses.bosses()
 	boss_bar.visible = not bosses_now.is_empty()
 	boss_label.visible = boss_bar.visible
@@ -907,8 +997,9 @@ func _build_modal() -> void:
 		]
 		for l in lines:
 			box.add_child(UI.label(l, 14, Color(0.92, 0.9, 1.0)))
-		var nb := UI.button(Loc.t("New sprout"), Vector2(240, 36))
-		nb.pressed.connect(func(): _new_map(randi() % 100000))
+		box.add_child(UI.label(Loc.t("Memory gained: +%d") % int(sp.state.story.get("memory", 0)), 15, Color("51c8d6")))
+		var nb := UI.primary(Loc.t("Fall asleep"), Vector2(260, 44))
+		nb.pressed.connect(_fall_asleep)
 		box.add_child(nb)
 
 
@@ -1061,7 +1152,11 @@ func _unhandled_input(e: InputEvent) -> void:
 		match k:
 			KEY_C: _select("channel")
 			KEY_X: _select("cut")
-			KEY_ESCAPE: _select("")
+			KEY_ESCAPE:
+				if run_mode and tool == "":
+					_toggle_pause_menu()
+				else:
+					_select("")
 			KEY_SPACE: sp.state.paused = not sp.state.paused
 			KEY_R: _new_map(randi() % 100000)
 			KEY_D:

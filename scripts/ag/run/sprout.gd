@@ -108,8 +108,32 @@ func resume(loaded, campaign_in = null) -> void:
 ## A real run: waves of the Order with rewards between them (the sandbox stays without waves).
 func start_run(seed_value: int, biome_id: String = "biome.catacombs", campaign_in = null) -> void:
 	start(seed_value, biome_id, campaign_in)
+	_apply_gifts()
 	invasions.begin()
 	story.begin()
+
+
+## Gifts of the Sleep bought with memory (Defs.SLEEP).
+func _apply_gifts() -> void:
+	var g: Dictionary = Defs.SLEEP["gifts"]
+	var lv: int = campaign.gift_level("sleep.deep_roots")
+	if lv > 0:
+		economy.apply("resource.biomass", float(g["sleep.deep_roots"]["essence"]) * lv, "Gift: Deep Roots")
+	if campaign.gift_level("sleep.old_rune") > 0:
+		state.mods["first_rune_level"] = 2
+	if campaign.gift_level("sleep.wide_choice") > 0:
+		state.mods["reward_extra"] = 1
+	lv = campaign.gift_level("sleep.thick_core")
+	if lv > 0:
+		var h: Dictionary = state.organs[organs.heart_uid()]
+		var mult := 1.0 + float(g["sleep.thick_core"]["hp"]) * lv
+		h["max_hp"] = float(h["max_hp"]) * mult
+		h["hp"] = float(h["max_hp"])
+		h["gift_hp"] = mult
+	if campaign.gift_level("sleep.early_ren") > 0:
+		var uid: int = creatures.spawn_creature("species.zero", creatures.spawn_cell_near(organs.heart_uid()))
+		if uid >= 0:
+			state.fx.emit("zero_embodied", uid, 0.0)
 
 
 func _wire() -> void:

@@ -273,7 +273,7 @@ func recompute_organ(uid: int) -> void:
 		for k in e.get("resist", {}):
 			resist[k] = float(resist.get(k, 0.0)) + float(e["resist"][k])
 	var ratio := float(o["hp"]) / maxf(1.0, float(o["max_hp"]))
-	o["max_hp"] = float(d.get("hp", 100)) * hp_mult
+	o["max_hp"] = float(d.get("hp", 100)) * hp_mult * float(o.get("gift_hp", 1.0))
 	o["hp"] = ratio * float(o["max_hp"])
 	o["resist"] = resist
 	o["heal_mult"] = heal_mult

@@ -17,6 +17,9 @@ const SETTINGS_DEFAULTS := {
 
 var dir := "user://ag/"     # tests point this at a scratch folder
 var legacy_path := LEGACY_SAVE
+var next_run := ""          # "continue" | "new": set by the ABYSSAL GENESIS menu before opening the run scene
+var next_screen := ""       # "sleep": the menu opens the Sleep screen (after a sprout ended)
+var last_summary := {}      # the ended sprout, for the Sleep screen
 var disabled := false       # bots and tests that must not write anything
 var last_notice := ""       # shown to the player after a recovery
 var disabled_campaign_overwrite := false  # both campaign files were unreadable: preserve them before the next save

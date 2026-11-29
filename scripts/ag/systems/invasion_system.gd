@@ -165,7 +165,7 @@ func _offer_reward() -> void:
 		weights[id] = float(w("rune_weight").get(str(Defs.RUNES[id]["category"]), 1.0))
 	var options: Array = []
 	var guard := 0
-	while options.size() < int(w("reward_runes")) and guard < 50:
+	while options.size() < int(w("reward_runes")) + int(s.mods.get("reward_extra", 0)) and guard < 50:
 		guard += 1
 		var pick = s.rng.weighted("events", weights)
 		var already := false
@@ -175,6 +175,8 @@ func _offer_reward() -> void:
 		if already:
 			continue
 		var level := 2 if r.randf() < float(w("level2_chance_per_wave")) * float(s.wave) else 1
+		if s.wave == 0:
+			level = maxi(level, int(s.mods.get("first_rune_level", 1)))
 		options.append({"rune": str(pick), "level": level})
 	s.reward = {"options": options, "essence": float(w("reward_essence"))}
 	s.phase = "reward"

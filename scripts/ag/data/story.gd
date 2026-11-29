@@ -133,3 +133,14 @@ const DEEDS := {
 	"kept_my_mind": {"text": "You kept his mind in the Archive."},
 	"absorbed_kassian": {"text": "You absorbed Kassian's mind."},
 }
+
+## "While you slept" (Narrative Bible 5): shown on the Sleep screen. "on" = won | lost | a decision "Z1=let_speak";
+## decision lines are shown once per campaign (flag "slept.<id>").
+const SLEEP_LINES := {
+	"sleep.won": {"on": "won", "text": "While you slept, the Order sealed the upper stairs with silver. They are learning your ways."},
+	"sleep.lost": {"on": "lost", "text": "While you slept, the burned passages cooled. Somewhere deep, a new bud is already swelling."},
+	"sleep.z1_speak": {"on": "Z1=let_speak", "text": "Aurelia did not sleep. She sat by the sealed door until dawn, listening for a child's voice."},
+	"sleep.z1_silence": {"on": "Z1=silence", "text": "Aurelia told no one about the screaming wall. She is no longer sure it was real."},
+	"sleep.e2_archive": {"on": "E2=archive", "text": "Kassian's mind wakes in the Archive and asks what day it is. Then he asks about his daughter."},
+	"sleep.e2_digest": {"on": "E2=digest", "text": "Sometimes, at the edge of sleep, you remember a girl laughing in the sun. You don't know whose memory it is."},
+}

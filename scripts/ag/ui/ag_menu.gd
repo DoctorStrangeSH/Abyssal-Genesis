@@ -1,0 +1,253 @@
+extends Control
+## ABYSSAL GENESIS main menu and the Sleep between sprouts (ROADMAP stage 11).
+## Main: continue / new sprout / the Sleep / Archive / settings / exit.
+## The Sleep: summary of the ended sprout, "while you slept" lines, gifts bought with memory.
+
+const UI = preload("res://scripts/ui/ui_style.gd")
+const Defs = preload("res://scripts/ag/data/defs.gd")
+const Story = preload("res://scripts/ag/data/story.gd")
+const Narrative = preload("res://scripts/ag/story/narrative_rules.gd")
+const ArchiveText = preload("res://scripts/ag/ui/archive_text.gd")
+
+const BG := Color("171b2e")
+const MAGIC := Color("8969d1")
+const CYAN := Color("51c8d6")
+const PAPER := Color("ddd5c5")
+
+var campaign
+var screen: Control
+var t := 0.0
+var core_tex: Texture2D
+var motes: Array = []
+var sleep_lines: Array = []
+var settings_open: Control = null
+var shot_path := ""
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shot="):
+			shot_path = a.substr(7)
+		elif a == "--sleep":
+			Saves.next_screen = "sleep"
+			Saves.last_summary = {"won": true, "waves": 7, "total": 7, "kills": 74, "born": 41, "lost": 12, "fusions": 3, "minutes": 24, "memory": 11}
+		elif a == "--nosave":
+			Saves.disabled = true
+	campaign = Saves.load_campaign()
+	if Saves.disabled and Saves.next_screen == "sleep":
+		campaign.memory = 11
+		campaign.sprouts = 1
+		campaign.sprouts_rooted = 1
+		campaign.decisions = {"Z1": "let_speak", "E2": "archive"}
+	var p := "res://art/ag/organ.heart.png"
+	if ResourceLoader.exists(p):
+		core_tex = load(p)
+	var r := RandomNumberGenerator.new()
+	r.seed = 7
+	for i in 46:
+		motes.append([Vector2(r.randf() * 1280.0, r.randf() * 720.0), r.randf_range(6.0, 22.0), r.randf() * TAU, r.randi() % 3])
+	Music.play("menu")
+	if Saves.next_screen == "sleep":
+		Saves.next_screen = ""
+		_show_sleep(Saves.last_summary)
+	else:
+		_show_main()
+	if shot_path != "":
+		await get_tree().create_timer(0.8).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(shot_path)
+		print("SHOT ", shot_path)
+		get_tree().quit()
+
+
+func _process(delta: float) -> void:
+	t += delta
+	queue_redraw()
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), BG)
+	for i in 12:
+		var k := float(i) / 12.0
+		draw_rect(Rect2(0, 720.0 * k, 1280, 60), Color(MAGIC, 0.018 * (1.0 - k)))
+	for m in motes:
+		var pos: Vector2 = m[0] + Vector2(sin(t * 0.3 + float(m[2])) * 14.0, -fmod(t * float(m[1]), 760.0))
+		pos.y = fposmod(pos.y, 760.0) - 20.0
+		var col: Color = [MAGIC, CYAN, Color("e7b85f")][int(m[3])]
+		var a := 0.35 + 0.35 * sin(t * 2.0 + float(m[2]))
+		draw_rect(Rect2(pos.floor(), Vector2(2, 2)), Color(col, a))
+	var c := Vector2(930, 380)
+	for i in 5:
+		draw_circle(c, 150.0 - i * 24.0 + sin(t * 1.4) * 4.0, Color(MAGIC, 0.035 + i * 0.012))
+	if core_tex != null:
+		var sz := core_tex.get_size() * 7.0
+		draw_texture_rect(core_tex, Rect2((c - sz * 0.5 + Vector2(0, sin(t * 1.4) * 4.0)).floor(), sz), false)
+
+
+func _clear() -> void:
+	if screen != null:
+		screen.queue_free()
+	screen = Control.new()
+	screen.size = Vector2(1280, 720)
+	add_child(screen)
+
+
+func _show_main() -> void:
+	_clear()
+	var v := VBoxContainer.new()
+	v.position = Vector2(110, 120)
+	v.add_theme_constant_override("separation", 12)
+	screen.add_child(v)
+	v.add_child(UI.title("ABYSSAL GENESIS", 46))
+	v.add_child(UI.label(Loc.t(str(Story.STAGES[Narrative.menu_stage(campaign)]["title"])), 18, CYAN))
+	v.add_child(_gap(18))
+	if Saves.has_sprout():
+		var cb := UI.primary(Loc.t("Continue the sprout"), Vector2(340, 52))
+		cb.pressed.connect(_start.bind("continue"))
+		v.add_child(cb)
+	var nb := UI.primary(Loc.t("Grow a new sprout"), Vector2(340, 52)) if not Saves.has_sprout() else UI.button(Loc.t("Grow a new sprout"), Vector2(340, 44))
+	nb.pressed.connect(_start.bind("new"))
+	v.add_child(nb)
+	if Saves.has_sprout():
+		v.add_child(UI.label(Loc.t("A new sprout abandons the one in progress."), 12, UI.MUTED))
+	var sb := UI.button(Loc.t("The Sleep · memory %d") % campaign.memory, Vector2(340, 44))
+	sb.pressed.connect(_show_sleep.bind({}))
+	v.add_child(sb)
+	var ab := UI.button(Loc.t("Memory Archive"), Vector2(340, 44))
+	ab.pressed.connect(_show_archive)
+	v.add_child(ab)
+	var stb := UI.button(Loc.t("Settings"), Vector2(340, 44))
+	stb.pressed.connect(_open_settings)
+	v.add_child(stb)
+	var qb := UI.button(Loc.t("Exit"), Vector2(340, 44))
+	qb.pressed.connect(func(): get_tree().quit())
+	v.add_child(qb)
+	if Saves.last_notice != "":
+		v.add_child(UI.label(Loc.t(Saves.last_notice), 13, Color(1.0, 0.7, 0.5)))
+	var ver := UI.label(Loc.t("Prototype · vertical slice"), 12, UI.MUTED)
+	ver.position = Vector2(20, 690)
+	screen.add_child(ver)
+
+
+func _gap(h: float) -> Control:
+	var g := Control.new()
+	g.custom_minimum_size = Vector2(0, h)
+	return g
+
+
+func _start(mode: String) -> void:
+	if mode == "new" and Saves.has_sprout():
+		Saves.discard_sprout()
+	Saves.next_run = mode
+	get_tree().change_scene_to_file("res://scenes/ag/run.tscn")
+
+
+func _open_settings() -> void:
+	if settings_open != null:
+		return
+	settings_open = load("res://scripts/ui/settings_panel.gd").new()
+	add_child(settings_open)
+	settings_open.closed.connect(func():
+		var changed: bool = settings_open.language_changed
+		settings_open.queue_free()
+		settings_open = null
+		if changed:
+			_show_main())
+
+
+func _show_archive() -> void:
+	_clear()
+	var p := UI.panel()
+	p.position = Vector2(110, 70)
+	screen.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	p.add_child(v)
+	v.add_child(UI.title(Loc.t("Memory Archive"), 28))
+	var l := UI.label(ArchiveText.build(campaign), 15, PAPER)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(560, 0)
+	v.add_child(l)
+	var back := UI.button(Loc.t("Back"), Vector2(200, 40))
+	back.pressed.connect(_show_main)
+	v.add_child(back)
+
+
+## The Sleep: what the sprout brought, what happened while you slept, gifts for the next sprout.
+func _show_sleep(summary: Dictionary) -> void:
+	_clear()
+	if not summary.is_empty() and sleep_lines.is_empty():
+		sleep_lines = ArchiveText.sleep_lines(campaign, bool(summary.get("won", false)))
+		Saves.save_campaign(campaign)
+	var left := VBoxContainer.new()
+	left.position = Vector2(90, 60)
+	left.custom_minimum_size = Vector2(500, 0)
+	left.add_theme_constant_override("separation", 8)
+	screen.add_child(left)
+	left.add_child(UI.title(Loc.t("The Sleep"), 34))
+	if not summary.is_empty():
+		var won := bool(summary.get("won", false))
+		left.add_child(UI.label(Loc.t("The sprout has taken root") if won else Loc.t("The Core has shattered"), 20, UI.GOLD if won else Color(1.0, 0.6, 0.5)))
+		for line in [
+			Loc.t("Waves repelled: %d of %d") % [int(summary["waves"]), int(summary["total"])],
+			Loc.t("Invaders defeated: %d") % int(summary["kills"]),
+			Loc.t("Creatures summoned: %d · fallen: %d") % [int(summary["born"]), int(summary["lost"])],
+			Loc.t("Fusions discovered: %d") % int(summary["fusions"]),
+			Loc.t("Time: %d min") % int(summary["minutes"]),
+		]:
+			left.add_child(UI.label(line, 14, PAPER))
+		left.add_child(UI.label(Loc.t("Memory gained: +%d") % int(summary.get("memory", 0)), 16, CYAN))
+		left.add_child(_gap(8))
+		left.add_child(UI.header(Loc.t("While you slept")))
+		for s in sleep_lines:
+			var l := UI.label(str(s), 15, Color(0.9, 0.87, 1.0))
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.custom_minimum_size = Vector2(500, 0)
+			left.add_child(l)
+	else:
+		var l := UI.label(Loc.t("Between sprouts the Abyss sleeps. What a sprout remembers becomes memory, and memory becomes gifts for the next one."), 15, PAPER)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(500, 0)
+		left.add_child(l)
+	var right := UI.panel()
+	right.position = Vector2(640, 60)
+	screen.add_child(right)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 8)
+	right.add_child(rv)
+	rv.add_child(UI.label(Loc.t("Memory: %d") % campaign.memory, 20, CYAN))
+	rv.add_child(UI.label(Loc.t("Gifts for every next sprout"), 13, UI.MUTED))
+	var gifts: Dictionary = Defs.SLEEP["gifts"]
+	for id in gifts:
+		var g: Dictionary = gifts[id]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var col := VBoxContainer.new()
+		col.custom_minimum_size = Vector2(330, 0)
+		var lv: int = campaign.gift_level(id)
+		col.add_child(UI.label("%s  %d/%d" % [Loc.t(str(g["name"])), lv, int(g["max"])], 16, UI.GOLD if lv > 0 else PAPER))
+		var d := UI.label(Loc.t(str(g["desc"])), 13, Color(0.85, 0.82, 0.95))
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d.custom_minimum_size = Vector2(330, 0)
+		col.add_child(d)
+		row.add_child(col)
+		var chk: Dictionary = campaign.can_buy_gift(id)
+		var b := UI.button(Loc.t("Max") if lv >= int(g["max"]) else Loc.t("%d memory") % int(g["cost"]), Vector2(130, 40))
+		b.disabled = not chk["ok"]
+		b.tooltip_text = "" if chk["ok"] else Loc.t(str(chk["reason"]))
+		b.pressed.connect(func():
+			if campaign.buy_gift(id):
+				Saves.save_campaign(campaign)
+				Sfx.play("level")
+				_show_sleep(summary))
+		row.add_child(b)
+		rv.add_child(row)
+	var go := UI.primary(Loc.t("Grow a new sprout"), Vector2(330, 52))
+	go.pressed.connect(_start.bind("new"))
+	rv.add_child(_gap(6))
+	rv.add_child(go)
+	var back := UI.button(Loc.t("Main menu"), Vector2(330, 40))
+	back.pressed.connect(func():
+		sleep_lines = []
+		_show_main())
+	rv.add_child(back)

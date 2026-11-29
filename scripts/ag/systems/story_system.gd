@@ -193,6 +193,9 @@ func _triggers() -> void:
 func _end_sprout(won: bool) -> void:
 	s.story["ended"] = "won" if won else "lost"
 	c.sprouts += 1
+	var gain := int(s.stats.get("waves_cleared", 0)) * int(Defs.SLEEP["memory_per_wave"]) + (int(Defs.SLEEP["memory_rooted"]) if won else 0)
+	c.memory += gain
+	s.story["memory"] = gain
 	if won:
 		c.sprouts_rooted += 1
 		if not c.rooted.has(s.biome_id):

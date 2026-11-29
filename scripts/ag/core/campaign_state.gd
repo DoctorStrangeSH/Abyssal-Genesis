@@ -27,6 +27,10 @@ var minds_digested: int = 0
 var minds_archived: int = 0
 var minds_to_zero: int = 0
 
+# --- the Sleep (stage 11)
+var memory: int = 0         # earned by sprouts, spent on gifts
+var gifts := {}             # gift id -> level
+
 # --- stats
 var sprouts: int = 0
 var sprouts_rooted: int = 0
@@ -68,6 +72,7 @@ func to_dict() -> Dictionary:
 		"canon_ending": canon_ending, "echo_depth_max": echo_depth_max,
 		"minds": {"digested": minds_digested, "archived": minds_archived, "zero": minds_to_zero},
 		"sprouts": sprouts, "sprouts_rooted": sprouts_rooted, "veteran": veteran,
+		"memory": memory, "gifts": gifts,
 	}
 
 
@@ -94,7 +99,38 @@ static func from_dict(d: Dictionary):
 	c.sprouts = int(d.get("sprouts", 0))
 	c.sprouts_rooted = int(d.get("sprouts_rooted", 0))
 	c.veteran = bool(d.get("veteran", false))
+	c.memory = maxi(0, int(d.get("memory", 0)))
+	var g = d.get("gifts", {})
+	if g is Dictionary:
+		for k in g:
+			c.gifts[str(k)] = int(g[k])
 	return c
+
+
+func gift_level(id: String) -> int:
+	return int(gifts.get(id, 0))
+
+
+## {"ok", "reason"}
+func can_buy_gift(id: String) -> Dictionary:
+	var all: Dictionary = load("res://scripts/ag/data/defs.gd").SLEEP["gifts"]
+	if not all.has(id):
+		return {"ok": false, "reason": "Unknown gift."}
+	var g: Dictionary = all[id]
+	if gift_level(id) >= int(g["max"]):
+		return {"ok": false, "reason": "Already at its fullest."}
+	if memory < int(g["cost"]):
+		return {"ok": false, "reason": "Not enough memory."}
+	return {"ok": true, "reason": ""}
+
+
+func buy_gift(id: String) -> bool:
+	if not can_buy_gift(id)["ok"]:
+		return false
+	var all: Dictionary = load("res://scripts/ag/data/defs.gd").SLEEP["gifts"]
+	memory -= int(all[id]["cost"])
+	gifts[id] = gift_level(id) + 1
+	return true
 
 
 ## Known ids only (renamed ids are resolved, removed ones are dropped).
