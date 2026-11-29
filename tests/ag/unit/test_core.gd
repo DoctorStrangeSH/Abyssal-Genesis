@@ -191,5 +191,6 @@ func test_the_choice_at_the_heart_offers_only_open_endings() -> void:
 	check(sp.story.choose("last_humanity"), "chosen")
 	eq(str(c.flags["ending"]), "last_humanity", "the campaign remembers its ending")
 	check((sp.state.story["queue"] as Array).has("scene.root_epilogue"), "the hidden epilogue: notes, names and Voss-omega")
+	check((sp.state.story["queue"] as Array).has("scene.year_later"), "a year later")
 	eq(Rules.menu_stage(c), "finale", "the menu shows the epilogue")
 	sp.free()

@@ -80,6 +80,9 @@ func spawn(boss_id: String, cell: Vector2i) -> int:
 	u["burst"] = {}
 	u["aur_cd"] = float(d.get("aurelia_song", {}).get("cooldown", 0.0)) * 0.5
 	u["mirror_cd"] = float(d.get("mirror", {}).get("cooldown", 0.0)) * 0.5
+	u["rewrite_cd"] = float(d.get("rewrite", {}).get("cooldown", 0.0)) * 0.5
+	u["rewrite_t"] = 0.0
+	u["assist_cd"] = float(d.get("assistants", {}).get("cooldown", 0.0)) * 0.5
 	u["bore_cd"] = float(d.get("bore", {}).get("cooldown", 0.0)) * 0.5
 	u["bore_t"] = 0.0
 	u["dawn_cd"] = float(d.get("dawnlight", {}).get("cooldown", 0.0)) * 0.5
@@ -174,6 +177,15 @@ func tick(dt: float) -> void:
 			u["last_hit"] = {"by": "", "reason": "old age", "kind": ""}
 		if d.has("aurelia_song") and int(s.mods.get("aurelia_enemy", 0)) > 0:
 			_aurelia_song(u, d, dt)
+		if abilities.has("rewrite"):
+			_rewrite(u, d, dt)
+		if abilities.has("assistants"):
+			u["assist_cd"] = float(u["assist_cd"]) - dt
+			if float(u["assist_cd"]) <= 0.0:
+				u["assist_cd"] = float(d["assistants"]["cooldown"])
+				for i in int(d["assistants"]["count"]):
+					creatures.spawn_enemy("enemy.archivist", creatures.cell_of(u))
+				s.fx.emit("echoes", int(u["uid"]), float(d["assistants"]["count"]))
 		if abilities.has("mirror"):
 			_mirror(u, d, dt)
 		if abilities.has("bore"):
@@ -212,6 +224,9 @@ func _abilities(u: Dictionary, d: Dictionary, ph: int) -> void:
 		u["atk"] = 0.0
 		u["rune_speed"] = 0.4
 		u["goal_heart"] = false
+	if ab.has("unstable"):
+		u["rune_speed"] = float(d["unstable"]["speed"])
+		u["vuln"] = float(d["unstable"]["vuln"])
 	if ab.has("overheat"):
 		var oh: Dictionary = d["overheat"]
 		u["rune_speed"] = float(oh["speed"])
@@ -638,6 +653,30 @@ func _aurelia_song(u: Dictionary, d: Dictionary, dt: float) -> void:
 				s.organs[o]["lull_t"] = float(a["sleep"])
 				break
 	s.fx.emit("song", -1, 2.0)
+
+
+## Voss Reborn: she glows (telegraph), then rewrites every creature of yours around her: slowed, and infected.
+func _rewrite(u: Dictionary, d: Dictionary, dt: float) -> void:
+	var rw: Dictionary = d["rewrite"]
+	if float(u["rewrite_t"]) > 0.0:
+		u["rewrite_t"] = float(u["rewrite_t"]) - dt
+		if float(u["rewrite_t"]) <= 0.0:
+			var me: Vector2 = creatures.pos_of(u)
+			var n := 0
+			for a in creatures.team_units("abyss"):
+				var au: Dictionary = s.units[a]
+				if creatures.pos_of(au).distance_to(me) <= float(rw["radius"]):
+					au["slow_t"] = maxf(float(au.get("slow_t", 0.0)), float(rw["slow"]))
+					au["infect_t"] = maxf(float(au["infect_t"]), float(rw["infect"]))
+					au["infect_by"] = str(u["def"])
+					n += 1
+			s.fx.emit("rewrite", int(u["uid"]), float(n))
+		return
+	u["rewrite_cd"] = float(u["rewrite_cd"]) - dt
+	if float(u["rewrite_cd"]) <= 0.0:
+		u["rewrite_cd"] = float(rw["cooldown"])
+		u["rewrite_t"] = float(d["phases"][int(u["phase"]) - 1]["telegraph"])
+		s.fx.emit("rewrite_warn", int(u["uid"]), 0.0)
 
 
 ## The Void King: he copies one of your creatures, and the copy comes out of the dark on his side.

@@ -109,14 +109,14 @@ const MATERIAL := {
 	"species.nerve_stalker": "wood", "species.zero": "body", "enemy.knight": "metal", "enemy.brann": "metal",
 	"enemy.offshoot": "wood", "enemy.spore_child": "slime", "enemy.spore_bearer": "slime",
 	"boss.iron_executioner": "metal", "boss.first_hunger": "wood", "boss.plague_mother": "slime",
-	"enemy.sentinel": "metal", "boss.keeper": "metal", "enemy.archivist": "body", "boss.tessen": "metal", "enemy.brood": "stone", "boss.colossus": "stone", "enemy.zealot": "body", "enemy.note": "wisp", "boss.guardian": "wisp", "enemy.echo": "wisp", "boss.chorus": "wisp", "boss.drill": "metal", "boss.archon": "body", "boss.void_king": "wisp", "species.skull": "bone", "species.reaper": "bone", "species.thrall": "metal",
+	"enemy.sentinel": "metal", "boss.keeper": "metal", "enemy.archivist": "body", "boss.tessen": "metal", "enemy.brood": "stone", "boss.colossus": "stone", "enemy.zealot": "body", "enemy.note": "wisp", "boss.guardian": "wisp", "enemy.echo": "wisp", "boss.chorus": "wisp", "boss.drill": "metal", "boss.archon": "body", "boss.void_king": "wisp", "boss.voss_reborn": "body", "species.skull": "bone", "species.reaper": "bone", "species.thrall": "metal", "species.puffcap": "slime", "species.lantern": "wisp", "species.salamander": "body", "species.crystal_guard": "stone", "species.echo_kin": "wisp",
 }
 const SWING := {
 	"species.bone_crawler": "swing_heavy", "enemy.knight": "swing_heavy", "enemy.brann": "swing_heavy",
 	"boss.iron_executioner": "swing_heavy", "boss.first_hunger": "swing_heavy", "boss.plague_mother": "swing_magic",
 	"species.lymphatic": "swing_magic", "enemy.burner": "swing_magic", "enemy.sentinel": "swing_heavy", "boss.keeper": "swing_heavy",
-	"species.skull": "swing_magic", "species.reaper": "swing_heavy", "species.thrall": "swing_heavy",
-	"enemy.brood": "bite", "boss.colossus": "swing_heavy", "enemy.zealot": "swing_light", "boss.guardian": "swing_magic", "enemy.echo": "swing_light", "boss.chorus": "swing_magic", "boss.drill": "swing_heavy", "boss.archon": "swing_magic", "boss.void_king": "swing_heavy",
+	"species.skull": "swing_magic", "species.reaper": "swing_heavy", "species.thrall": "swing_heavy", "species.puffcap": "bite", "species.lantern": "swing_magic", "species.salamander": "bite", "species.crystal_guard": "swing_heavy", "species.echo_kin": "swing_light",
+	"enemy.brood": "bite", "boss.colossus": "swing_heavy", "enemy.zealot": "swing_light", "boss.guardian": "swing_magic", "enemy.echo": "swing_light", "boss.chorus": "swing_magic", "boss.drill": "swing_heavy", "boss.archon": "swing_magic", "boss.void_king": "swing_heavy", "boss.voss_reborn": "swing_magic",
 	"species.blood_tick": "bite", "species.nerve_stalker": "bite", "enemy.offshoot": "bite", "enemy.spore_child": "bite", "enemy.spore_bearer": "bite",
 }
 var _steps := {}             # uid -> last step phase
@@ -328,6 +328,11 @@ func add_fx(kind: String, target, amount: float) -> void:
 		"sunburst":
 			_burst(p, Color("fff4c8"), 26)
 			Sfx.play_at("ag/hit_wisp", p, 2.0, 0.2)
+		"rewrite_warn":
+			_burst(p, NATURE, 10)
+		"rewrite":
+			_burst(p, NATURE, 22)
+			Sfx.play_at("ag/death_slime", p, -2.0, 0.2)
 		"mirrored":
 			_burst(p, Color("1a1428"), 16)
 			Sfx.play_at("ag/death_wisp", p, -2.0, 0.2)

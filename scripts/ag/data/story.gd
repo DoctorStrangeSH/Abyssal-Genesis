@@ -349,6 +349,32 @@ const SCENES := {
 				]},
 		],
 	},
+	"scene.voss_reborn_fall": {
+		"kind": "mandatory",
+		"lines": [
+			{"who": "narrator", "text": "The grown body folds like wet paper. For a moment Voss looks at her new hands, surprised."},
+			{"who": "voss", "text": "They grew it from your samples. From the runes they cut out of you. So in a way... I was finally part of you."},
+			{"who": "voss", "text": "You left me to them. I don't blame you. I would have done the same. I did do the same."},
+		],
+	},
+	"scene.year_later": {
+		"kind": "mandatory",
+		"lines": [
+			{"who": "narrator", "text": "A year later."},
+			{"who": "narrator", "text": "Under the mountain it is silent. The Order still mines the upper halls, but the stone they bring up is cold and dumb. Nobody prays to it any more.", "if": "END=perfect_organism"},
+			{"who": "narrator", "text": "Something new hunts in the deep now. It has no name and it needs none.", "if": "END=perfect_organism"},
+			{"who": "narrator", "text": "The winter was long. The cities burned wood and furniture and old books, and they lived. In spring someone planted a garden where the Order's cathedral stood.", "if": "END=last_humanity"},
+			{"who": "aurelia", "text": "I still hum that song sometimes. I don't know where I learned it. I don't mind not knowing.", "if": "aurelia=ally"},
+			{"who": "narrator", "text": "Every spring people come down the old stairs with lanterns. They do not come to fight. They leave their memories on the stones and go home lighter.", "if": "END=eternal_cycle"},
+			{"who": "aurelia", "text": "The dead remember, and the living listen. That is the whole covenant. It is enough.", "if": "END=eternal_cycle"},
+			{"who": "narrator", "text": "The new EDEN has white halls and kind lights. The capsules are numbered from one again.", "if": "END=original_sin"},
+			{"who": "voss", "text": "Subject one is doing very well. We are being so careful this time. So careful.", "if": "END=original_sin"},
+			{"who": "narrator", "text": "The Abyss hums a boy's tune now. Sometimes the miners above hear laughing in the rock, and the drills stop by themselves.", "if": "END=second_heart"},
+			{"who": "ren", "text": "She's teaching me to read. Nora helps. I'm very bad at it. It's the best thing that ever happened.", "if": "END=second_heart"},
+			{"who": "narrator", "text": "The mountain sleeps. Nobody digs for light any more, and the woman at the old door keeps the quiet, and sings when it stirs.", "if": "END=lullaby"},
+			{"who": "narrator", "text": "That is what happened. Or one of the things that could have."},
+		],
+	},
 	"scene.root_epilogue": {
 		"kind": "mandatory",
 		"lines": [
@@ -752,6 +778,7 @@ const DEEDS := {
 	"hid_the_truth": {"text": "You smashed the song before I could hear it."},
 	"gave_me_away": {"text": "You let them take me."},
 	"ended_me": {"text": "You ended me among the white halls."},
+	"broke_my_new_body": {"text": "You broke the body they grew for me."},
 	"spared_me_at_the_end": {"text": "You let me go, even then."},
 	"ended_me_at_his_side": {"text": "You ended me at his side."},
 	"made_a_deal": {"text": "You made a deal with me. A fire at the end."},

@@ -71,6 +71,8 @@ func _plan_next() -> void:
 				who = "enemy.burner"   # Ivara's people do not march with the bloom; the Order comes to burn it all
 			q2.append({"enemy": who, "cell": [e0.x, e0.y]})
 		q2.append({"enemy": boss, "cell": [e0.x, e0.y]})
+		if int(s.mods.get("voss_reborn", 0)) > 0:   # the abandoned Voss comes back in a grown body (Bible 14.2)
+			q2.append({"enemy": "boss.voss_reborn", "cell": [e0.x, e0.y]})
 		if int(s.mods.get("void_king", 0)) > 0:   # Ren as a rival comes for the Heart too (Bible 7, Act V)
 			q2.append({"enemy": "boss.void_king", "cell": [e0.x, e0.y]})
 		s.next_wave = {"number": n, "queue": q2, "boss": boss}

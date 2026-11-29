@@ -48,7 +48,7 @@ const STATE_NAMES := {
 }
 const PRIORITY_NAMES := ["Low priority", "Normal priority", "High priority"]
 const BREEDABLE := ["species.bone_crawler", "species.blood_tick", "species.devourer", "species.nerve_stalker", "species.lymphatic",
-	"species.skull", "species.reaper", "species.thrall"]
+	"species.skull", "species.reaper", "species.thrall", "species.puffcap", "species.lantern", "species.salamander", "species.crystal_guard", "species.echo_kin"]
 const INVADERS := ["enemy.pilgrim", "enemy.knight", "enemy.burner"]
 const UNIT_STATES := {
 	"idle": "Waiting", "engage": "Fighting", "protect": "Guarding a structure", "return": "Returning to its post",
@@ -882,31 +882,35 @@ func _open_structure(uid: int) -> void:
 	if str(o["def"]) != "organ.incubator":
 		return
 	breed_box.add_child(UI.label(Loc.t("Summoning Gate: call a creature"), 15, UI.GOLD))
+	breed_box.add_child(UI.label(Loc.t("Right-click a creature: the traits of its line"), 11, UI.MUTED))
+	var sg := GridContainer.new()
+	sg.columns = 2
+	sg.add_theme_constant_override("h_separation", 6)
+	sg.add_theme_constant_override("v_separation", 4)
+	breed_box.add_child(sg)
 	for id in BREEDABLE:
 		var d := Reg.get_def(id)
-		var row := HBoxContainer.new()
-		var b := Kit.small_button("%s  %s" % [Loc.t(str(d["name"])), _cost_text(sp.creatures.breed_cost(id))], 240, 42)
+		var locked: bool = d.has("unlock") and sp.state.phase != "sandbox" and not (sp.state.mods.get("species", []) as Array).has(id)
+		var b := Kit.small_button("%s\n%s" % [Loc.t(str(d["name"])), Loc.t("locked") if locked else _cost_text(sp.creatures.breed_cost(id))], 162, 40)
+		b.add_theme_font_size_override("font_size", 11)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.clip_text = true
 		var st := Kit.tex(id)
 		if st != null:
 			b.icon = st
 			b.expand_icon = true
-			b.add_theme_constant_override("icon_max_width", 32)
-			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.add_theme_font_size_override("font_size", 13)
-		b.add_theme_font_size_override("font_size", 13)
+			b.add_theme_constant_override("icon_max_width", 26)
 		b.pressed.connect(func():
 			sp.creatures.queue_breed(uid, id))
+		b.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+				_open_genes(id))
 		tip_bind(b, id)
-		row.add_child(b)
-		if d.has("unlock") and sp.state.phase != "sandbox" and not (sp.state.mods.get("species", []) as Array).has(id):
+		if locked:
 			b.disabled = true   # a teaser: what rooting that biome will open
-			b.text = "%s  ·  %s" % [Loc.t(str(d["name"])), Loc.t("locked")]
+			b.modulate = Color(0.6, 0.58, 0.7)
 			b.mouse_entered.connect(func(): hover_text = Loc.t("Opens when a sprout takes root in %s.") % Loc.t(str(Defs.BIOMES[str(d["unlock"])]["name"])) + "\n" + Loc.t(str(d["desc"])))
-		var gb := Kit.small_button(Loc.t("Traits"), 64, 34)
-		gb.add_theme_font_size_override("font_size", 13)
-		gb.pressed.connect(func(): _open_genes(id))
-		row.add_child(gb)
-		breed_box.add_child(row)
+		sg.add_child(b)
 
 
 func tip_bind(b: Control, species_id: String) -> void:

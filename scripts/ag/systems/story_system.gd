@@ -60,6 +60,9 @@ func begin() -> void:
 	if str(s.biome_id) == "biome.drill" and not c.flags.has("drill_arrive"):
 		queue("scene.drill_arrive")
 	if str(s.biome_id) == "biome.drill":
+		var dv := Rules.from_campaign(c)
+		if str(dv["V2"]) == "abandon" and str(dv["V3"]) != "body":
+			s.mods["voss_reborn"] = 1
 		_siege_allies()
 		_vael_mods()
 	if str(s.biome_id) == "biome.ash" and not c.flags.has("ash_arrive"):
@@ -288,6 +291,11 @@ func surrendered(def_id: String) -> void:
 
 ## The boss fell: Kassian's mind becomes a scene (decision E2) instead of an ordinary mind.
 func boss_fell(def_id: String) -> bool:
+	if def_id == "boss.voss_reborn" and not c.flags.has("voss_reborn_fell"):
+		c.flags["voss_reborn_fell"] = true
+		c.add_deed("voss", "broke_my_new_body")
+		queue("scene.voss_reborn_fall")
+		return false
 	if def_id == "boss.archon":
 		queue("scene.archon_fall")
 		if int(s.mods.get("aurelia_enemy", 0)) > 0 and not c.decisions.has("A5"):
@@ -429,6 +437,7 @@ func _finish() -> void:
 func _apply(key: String, option: String) -> void:
 	if key == "END":
 		c.flags["ending"] = option
+		queue("scene.year_later")
 		if root_epilogue():
 			queue("scene.root_epilogue")
 		return

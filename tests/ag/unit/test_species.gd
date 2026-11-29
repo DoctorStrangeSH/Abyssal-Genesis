@@ -72,3 +72,26 @@ func test_reaper_cleaves() -> void:
 	sp.creatures._strike_unit(r, a)
 	check(float(sp.state.units[b]["hp"]) < hb, "the swing cut the knight next to the target")
 	sp.free()
+
+
+func test_later_biomes_open_their_creatures() -> void:
+	var opens := {"species.puffcap": "biome.fungal", "species.lantern": "biome.labs", "species.salamander": "biome.ash",
+		"species.crystal_guard": "biome.crystal", "species.echo_kin": "biome.nerve"}
+	var sp = _run([])
+	var g := _gate(sp)
+	sp.economy.apply("resource.biomass", 200.0, "test")
+	sp.economy.apply("resource.genome", 80.0, "test")
+	for sid in opens:
+		check(not sp.creatures.can_breed(g, sid)["ok"], "%s locked" % sid)
+	sp.free()
+	var sp2 = _run(opens.values())
+	var g2 := _gate(sp2)
+	sp2.economy.apply("resource.biomass", 200.0, "test")
+	sp2.economy.apply("resource.genome", 80.0, "test")
+	for sid in opens:
+		check(sp2.creatures.can_breed(g2, sid)["ok"], "%s opened by %s" % [sid, opens[sid]])
+	var u: int = sp2.creatures.spawn_creature("species.salamander", sp2.creatures.paths.stand_cells(sp2.organs.cells_of(sp2.organs.heart_uid()))[1])
+	check(sp2.fire.fireproof(sp2.state.units[u]), "the Salamander walks through fire")
+	var l: int = sp2.creatures.spawn_creature("species.lantern", sp2.creatures.paths.stand_cells(sp2.organs.cells_of(sp2.organs.heart_uid()))[2])
+	check(sp2.creatures.reach(sp2.state.units[l]) > 3.0, "the Lantern strikes from afar")
+	sp2.free()

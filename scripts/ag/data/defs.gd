@@ -147,6 +147,40 @@ const SPECIES := {
 		"traits": [], "breed": {"kind": "egg", "time": 28.0, "cost": {"resource.biomass": 30, "resource.genome": 10}},
 		"unlock": "biome.mines",
 	},
+	"species.puffcap": {
+		"name": "Puffcap", "desc": "A small walking mushroom from Ivara's grottoes. Mends creatures near it, and its spores poison whatever it touches.",
+		"role": "support", "stats": {"hp": 40, "atk": 3, "armor": 0, "speed": 0.8, "sight": 6.0, "upkeep": 0.2},
+		"damage": "poison",
+		"traits": ["trait.heal_aura", "trait.infect"], "breed": {"kind": "spore", "time": 18.0, "cost": {"resource.biomass": 16, "resource.genome": 5}},
+		"unlock": "biome.fungal",
+	},
+	"species.lantern": {
+		"name": "Lantern Sprite", "desc": "A spark from an old EDEN lamp. Throws lightning from afar and floats over water. Very frail.",
+		"role": "hunter", "stats": {"hp": 24, "atk": 6, "armor": 0, "speed": 1.2, "sight": 7.5, "upkeep": 0.25},
+		"range": 4.0, "wades": true, "damage": "lightning",
+		"traits": [], "breed": {"kind": "spore", "time": 16.0, "cost": {"resource.biomass": 16, "resource.genome": 6}},
+		"unlock": "biome.labs",
+	},
+	"species.salamander": {
+		"name": "Ember Salamander", "desc": "Born in the ash. Walks through fire unharmed and bites with it.",
+		"role": "hunter", "stats": {"hp": 55, "atk": 10, "armor": 1, "speed": 1.15, "sight": 7.0, "upkeep": 0.35},
+		"fireproof": true, "damage": "fire",
+		"traits": [], "breed": {"kind": "egg", "time": 22.0, "cost": {"resource.biomass": 22, "resource.genome": 6}},
+		"unlock": "biome.ash",
+	},
+	"species.crystal_guard": {
+		"name": "Crystal Sentinel", "desc": "A guardian grown from a singing crystal. The heaviest wall you can summon, and the slowest.",
+		"role": "defender", "stats": {"hp": 130, "atk": 7, "armor": 6, "speed": 0.55, "sight": 4.5, "upkeep": 0.45},
+		"damage": "frost",
+		"traits": ["trait.bone_armor"], "breed": {"kind": "egg", "time": 30.0, "cost": {"resource.biomass": 32, "resource.genome": 10}},
+		"unlock": "biome.crystal",
+	},
+	"species.echo_kin": {
+		"name": "Kindred Echo", "desc": "One of the six hundred who chose to stay with you. Quick and unseen until it strikes.",
+		"role": "ambusher", "stats": {"hp": 30, "atk": 9, "armor": 0, "speed": 1.5, "sight": 4.0, "upkeep": 0.2},
+		"traits": ["trait.stealth", "trait.first_strike"], "breed": {"kind": "spore", "time": 14.0, "cost": {"resource.biomass": 12, "resource.genome": 6}},
+		"unlock": "biome.nerve",
+	},
 }
 
 ## Zero (Ren): the unique avatar, not bred (Narrative Bible 6.2, GDD 6). Adapted from Fallen Below's Bone Warden:
@@ -539,6 +573,23 @@ const BOSSES := {
 		"stone_out": {"atk": 1.5, "speed": 1.2, "age": 0.012},
 		"aurelia_song": {"cooldown": 12.0, "radius": 5.0, "sleep": 4.0},
 		"escort": ["enemy.knight", "enemy.knight", "enemy.zealot", "enemy.zealot", "enemy.burner", "enemy.pilgrim"],
+	},
+	"boss.voss_reborn": {
+		"name": "Voss Reborn", "desc": "The Archivists grew Elian Voss a body from your own stolen samples. She remembers how the interface was written, and she rewrites it.",
+		"faction": "faction.archivists", "biome": "biome.drill", "stats": {"hp": 1400, "atk": 14, "armor": 3, "speed": 0.7, "sight": 7.0},
+		"damage": "poison", "sentient": true, "goal": "organ",
+		"phases": [
+			{"hp_below": 1.0, "abilities": ["rewrite"], "telegraph": 1.5, "title": "Rewriting",
+				"hint": "She rewrites the creatures around her: they slow down and their own code eats at them. Spread out; do not crowd around her."},
+			{"hp_below": 0.5, "abilities": ["rewrite", "assistants"], "telegraph": 1.5, "title": "Assistants",
+				"hint": "Archivists come to her call. They go for your runes: catch them before they reach the door."},
+			{"hp_below": 0.2, "abilities": ["unstable"], "telegraph": 0.0, "title": "An Unstable Body",
+				"hint": "The grown body is failing her: faster, and much easier to wound."},
+		],
+		"rewrite": {"cooldown": 7.0, "radius": 3.0, "slow": 5.0, "infect": 6.0},
+		"assistants": {"cooldown": 12.0, "count": 2},
+		"unstable": {"speed": 1.3, "vuln": 1.4},
+		"escort": [],
 	},
 	"boss.void_king": {
 		"name": "The Void King", "desc": "Ren, grown up in the dark without a brother. He learned everything from you, and he copies everything you have.",

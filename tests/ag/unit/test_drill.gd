@@ -158,3 +158,25 @@ func test_the_great_drill_bores_towards_the_core() -> void:
 	sp.creatures.hurt(-1, b, 99999.0, "test")
 	check((sp.state.story["queue"] as Array).has("scene.drill_fall"), "the Archon comes next")
 	sp.free()
+
+
+func test_abandoned_voss_comes_back_reborn() -> void:
+	var c = _campaign()
+	c.decide("V2", "abandon")
+	var sp = _run(10, c)
+	eq(int(sp.state.mods.get("voss_reborn", 0)), 1, "the Archivists grew her a body")
+	sp.state.phase = "wave"
+	var cc := _near_core(sp)
+	var m: int = sp.creatures.spawn_creature("species.blood_tick", cc)
+	var b: int = sp.bosses.spawn("boss.voss_reborn", cc)
+	for i in 60:
+		sp.bosses.tick(0.1)
+	check(float(sp.state.units[m]["infect_t"]) > 0.0 or not sp.state.units.has(m), "she rewrites our creature")
+	sp.creatures.hurt(-1, b, 99999.0, "test")
+	check((sp.state.story["queue"] as Array).has("scene.voss_reborn_fall"), "her last words")
+	sp.free()
+	var c2 = _campaign()
+	c2.decide("V2", "protect")
+	var sp2 = _run(11, c2)
+	eq(int(sp2.state.mods.get("voss_reborn", 0)), 0, "sheltered, she does not come back against you")
+	sp2.free()
