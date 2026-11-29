@@ -6,7 +6,7 @@ const UI = preload("res://scripts/ui/ui_style.gd")
 const Reg = preload("res://scripts/ag/core/registry.gd")
 
 const SLOTS := ["resource.biomass", "resource.energy", "resource.genome", "impulse"]
-const SLOT_W := 230.0
+const SLOT_W := 168.0
 const FORECAST_SECONDS := 10.0
 
 var economy
@@ -31,13 +31,13 @@ func _ready() -> void:
 		l.position = Vector2(30, 4)
 		box.add_child(l)
 		labels[id] = l
-		var n := UI.label("", 14, UI.MUTED)
-		n.position = Vector2(140, 6)
+		var n := UI.label("", 12, UI.MUTED)
+		n.position = Vector2(112, 7)
 		box.add_child(n)
 		nets[id] = n
 		tip.bind(box, _tooltip.bind(id))
 	warn = UI.label("", 14, Color(1.0, 0.55, 0.45))
-	warn.position = Vector2(SLOTS.size() * SLOT_W, 6)
+	warn.position = Vector2(0, 40)
 	add_child(warn)
 
 

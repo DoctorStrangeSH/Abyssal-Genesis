@@ -1392,4 +1392,17 @@ RU = {
 "Not enough memory.": "Не хватает памяти.",
 "Unknown gift.": "Неизвестный дар.",
 "1–6 build · 7 rune channel · 8 cut · click a structure: runes and summoning\n[I] runes · [M] archive · [L] log · [Z] summon Ren · [Q] his storm\nF V T H commands · Space pause · wheel zoom · middle button / arrows move": "1–6 строить · 7 рунный канал · 8 перерезать · щелчок по сооружению: руны и призыв\n[I] руны · [M] архив · [L] журнал · [Z] призвать Рена · [Q] его буря\nF V T H команды · Пробел пауза · колесо зум · средняя кнопка / стрелки двигают",
+# HUD pass (hud_kit.gd)
+"Creatures: %d": "Существ: %d",
+"Runes: your bag, merging and the Rune Book": "Руны: сумка, слияние и Книга рун",
+"Combat log: who died and why": "Журнал боя: кто погиб и почему",
+"Pause and menu": "Пауза и меню",
+"Rune channel": "Рунный канал",
+"Cut a rune channel (right click also cuts).": "Перерезать рунный канал (правая кнопка тоже режет).",
+"Q ready": "Q готово",
+"Summon Ren": "Призвать Рена",
+"Level %d": "Уровень %d",
+"Minds: %d · if you wait: %s": "Разумов: %d · если ждать: %s",
+"Minds of fallen invaders wait for your choice. Click to change what happens when time runs out.": "Разумы павших захватчиков ждут твоего решения. Щёлкни, чтобы выбрать, что будет, когда время выйдет.",
+"+%d more": "ещё %d",
 }

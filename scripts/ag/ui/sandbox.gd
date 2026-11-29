@@ -28,6 +28,8 @@ const FX_SOUND := {
 const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "channel", "cut"]
 const AutoPlayer = preload("res://scripts/ag/tools/auto_player.gd")
 const Story = preload("res://scripts/ag/data/story.gd")
+const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
+const CMD_ICONS := {"command.focus": "ui.focus", "command.protect": "ui.protect", "command.seal": "ui.seal", "command.regen": "ui.regen"}
 const Narrative = preload("res://scripts/ag/story/narrative_rules.gd")
 const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
 const ArchiveText = preload("res://scripts/ag/ui/archive_text.gd")
@@ -99,6 +101,11 @@ var until_boss := -1
 var until_scene := ""
 var seed_given := false
 var pause_panel: Control
+var dock: PanelContainer
+var zero_btn: Button
+var phase_pill: PanelContainer
+var count_label: Label
+var mind_more := 0
 var autosave_t := 0.0
 var music_track := ""
 var settings_open: Control = null
@@ -374,7 +381,30 @@ func _update_music(delta: float) -> void:
 
 func _show_banner(text: String) -> void:
 	banner.text = text
-	banner_t = 4.0
+	var long := text.length() > 40
+	banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if long else TextServer.AUTOWRAP_OFF
+	banner.custom_minimum_size = Vector2(700 if long else 0, 0)
+	banner.size = Vector2.ZERO
+	banner.reset_size()
+	banner.position = Vector2(floorf((1280.0 - banner.size.x) * 0.5), 120)
+	banner_t = 3.5
+
+
+func _press_key(k: int) -> void:
+	var e := InputEventKey.new()
+	e.keycode = k
+	e.pressed = true
+	_unhandled_input(e)
+
+
+func _zero_tip() -> String:
+	var zu: int = sp.creatures.zero_uid()
+	var z: Dictionary = Defs.ZERO["species.zero"]
+	if zu >= 0:
+		var u: Dictionary = sp.state.units[zu]
+		return "%s · %s\n[Q] %s — %s" % [Loc.t("Ren"), Loc.t("Level %d") % int(u["level"]), Loc.t(str(z["storm"]["name"])), Loc.t(str(z["storm"]["desc"]))]
+	var ok: Dictionary = sp.creatures.can_embody_zero()
+	return "%s · %s\n%s%s" % [Loc.t("Summon Ren"), _cost_text(z["embody_cost"]), Loc.t(str(z["desc"])), "" if ok["ok"] else "\n" + _reason(ok)]
 
 
 func _draw_boss_bar() -> void:
@@ -394,116 +424,167 @@ func _draw_boss_bar() -> void:
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	# --- top strip: resources left, creature count, panel buttons right
+	var strip := Panel.new()
+	strip.position = Vector2.ZERO
+	strip.size = Vector2(1280, 40)
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := Kit.box(Kit.INK, Color(0, 0, 0, 0), 0, 0)
+	sb.border_color = Color(Kit.MAGIC, 0.45)
+	sb.border_width_bottom = 1
+	strip.add_theme_stylebox_override("panel", sb)
+	layer.add_child(strip)
 	bar = ResourceBar.new()
-	bar.position = Vector2(80, 5)
+	bar.position = Vector2(12, 4)
 	layer.add_child(bar)
+	count_label = UI.label("", 14, UI.MUTED)
+	count_label.position = Vector2(700, 10)
+	layer.add_child(count_label)
+	var right := HBoxContainer.new()
+	right.position = Vector2(1280 - 4 * 38 - 8, 1)
+	right.add_theme_constant_override("separation", 4)
+	layer.add_child(right)
+	for spec in [["ui.runes", "I", "Runes: your bag, merging and the Rune Book", KEY_I], ["ui.archive", "M", "Memory Archive", KEY_M],
+			["ui.log", "L", "Combat log: who died and why", KEY_L], ["ui.pause", "Esc", "Pause and menu", KEY_ESCAPE]]:
+		var ib := Kit.icon_button(str(spec[0]), str(spec[1]), 36)
+		var tip_s := Loc.t(str(spec[2]))
+		ib.mouse_entered.connect(func(): hover_text = tip_s)
+		ib.mouse_exited.connect(func(): hover_text = "")
+		var key: int = spec[3]
+		ib.pressed.connect(func(): _press_key(key))
+		right.add_child(ib)
+	# --- bottom dock: structures | channel, cut | commands | Ren
+	dock = Kit.panel(6)
+	layer.add_child(dock)
 	var tools := HBoxContainer.new()
-	tools.position = Vector2(80, 648)
 	tools.add_theme_constant_override("separation", 4)
-	layer.add_child(tools)
+	dock.add_child(tools)
 	for i in TOOLS.size():
 		var id: String = TOOLS[i]
-		var label := ""
-		match id:
-			"channel": label = Loc.t("Channel")
-			"cut": label = Loc.t("Cut")
-			_: label = Loc.t(str(Reg.get_def(id).get("name", id)))
 		if id == "channel":
-			label += " " + _cost_text(Defs.ECONOMY["channel_cost"])
-		var b := UI.button("%d %s" % [i + 1, label], Vector2(0, 40))
-		b.add_theme_font_size_override("font_size", 12)
+			tools.add_child(Kit.separator())
+		var icon_id := id
+		var name_s := ""
+		var desc_s := ""
+		match id:
+			"channel":
+				icon_id = "ui.channel"
+				name_s = Loc.t("Rune channel") + " · " + _cost_text(Defs.ECONOMY["channel_cost"])
+				desc_s = Loc.t("Carve a rune channel. Shift+click carves the shortest route to the network.")
+			"cut":
+				icon_id = "ui.cut"
+				name_s = Loc.t("Cut")
+				desc_s = Loc.t("Cut a rune channel (right click also cuts).")
+			_:
+				var d := Reg.get_def(id)
+				name_s = "%s · %s" % [Loc.t(str(d.get("name", id))), _cost_text(d.get("cost", {}))]
+				desc_s = Loc.t(str(d.get("desc", "")))
+		var b := Kit.icon_button(icon_id, str(i + 1), 48)
 		b.toggle_mode = true
 		b.pressed.connect(_select.bind(id))
+		var tip_t := name_s + "\n" + desc_s
+		b.mouse_entered.connect(func(): hover_text = tip_t)
+		b.mouse_exited.connect(func(): hover_text = "")
 		tools.add_child(b)
 		buttons[id] = b
-	breed_panel = UI.panel()
-	breed_panel.position = Vector2(1010, 50)
+	breed_panel = Kit.panel(10)
+	breed_panel.position = Vector2(1010, 46)
 	breed_panel.visible = false
 	layer.add_child(breed_panel)
 	breed_box = VBoxContainer.new()
 	breed_panel.add_child(breed_box)
-	gene_panel = UI.panel()
-	gene_panel.position = Vector2(90, 50)
+	gene_panel = Kit.panel(10)
+	gene_panel.position = Vector2(10, 46)
 	gene_panel.visible = false
 	layer.add_child(gene_panel)
 	gene_box = VBoxContainer.new()
 	gene_panel.add_child(gene_box)
-	var cmds := HBoxContainer.new()
-	cmds.position = Vector2(80, 604)
-	cmds.add_theme_constant_override("separation", 6)
-	layer.add_child(cmds)
+	tools.add_child(Kit.separator())
 	for id in ["command.focus", "command.protect", "command.seal", "command.regen"]:
 		var c: Dictionary = Defs.COMMANDS[id]
-		var b := UI.button("", Vector2(200, 36))
-		b.add_theme_font_size_override("font_size", 13)
+		var b := Kit.icon_button(CMD_ICONS[id], COMMAND_KEYS[id], 48)
+		b.toggle_mode = true
 		b.pressed.connect(_command_pressed.bind(id))
-		var tip_text := "%s\n%s" % [Loc.t(str(c["name"])), Loc.t(str(c["desc"]))]
+		var tip_text := "%s · %d ⚡\n%s" % [Loc.t(str(c["name"])), int(c["cost"]), Loc.t(str(c["desc"]))]
 		b.mouse_entered.connect(func(): hover_text = tip_text)
 		b.mouse_exited.connect(func(): hover_text = "")
-		cmds.add_child(b)
+		tools.add_child(b)
 		cmd_buttons[id] = b
+	tools.add_child(Kit.separator())
+	zero_btn = Kit.icon_button("ui.zero", "Z", 48)
+	zero_btn.pressed.connect(func(): _press_key(KEY_Z))
+	zero_btn.mouse_entered.connect(func(): hover_text = _zero_tip())
+	zero_btn.mouse_exited.connect(func(): hover_text = "")
+	tools.add_child(zero_btn)
 	mind_box = VBoxContainer.new()
 	mind_box.add_theme_constant_override("separation", 4)
 	layer.add_child(mind_box)
-	log_panel = UI.panel()
-	log_panel.position = Vector2(450, 50)
+	log_panel = Kit.panel(10)
+	log_panel.position = Vector2(440, 110)
 	log_panel.visible = false
 	layer.add_child(log_panel)
 	log_label = UI.label("", 13, Color(0.95, 0.92, 1.0))
 	log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	log_label.custom_minimum_size = Vector2(380, 0)
 	log_panel.add_child(log_label)
-	bag_panel = UI.panel()
-	bag_panel.position = Vector2(90, 50)
+	bag_panel = Kit.panel(10)
+	bag_panel.position = Vector2(10, 46)
 	bag_panel.visible = false
 	layer.add_child(bag_panel)
 	bag_box = VBoxContainer.new()
 	bag_panel.add_child(bag_box)
-	phase_label = UI.label("", 15, UI.GOLD)
-	phase_label.position = Vector2(400, 34)
-	phase_label.size = Vector2(480, 20)
-	phase_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	layer.add_child(phase_label)
-	forecast_label = UI.label("", 13, Color(0.92, 0.9, 1.0))
-	forecast_label.position = Vector2(300, 56)
-	forecast_label.size = Vector2(680, 20)
-	forecast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	layer.add_child(forecast_label)
-	phase_btn = UI.button(Loc.t("Call the wave now"), Vector2(180, 28))
-	phase_btn.add_theme_font_size_override("font_size", 12)
-	phase_btn.position = Vector2(550, 78)
+	phase_pill = PanelContainer.new()
+	phase_pill.add_theme_stylebox_override("panel", Kit.box(Kit.INK, Color(Kit.GOLD, 0.5), 12, 8))
+	layer.add_child(phase_pill)
+	var pill_row := HBoxContainer.new()
+	pill_row.add_theme_constant_override("separation", 10)
+	phase_pill.add_child(pill_row)
+	phase_label = UI.label("", 14, UI.GOLD)
+	phase_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pill_row.add_child(phase_label)
+	phase_btn = Kit.small_button(Loc.t("Call the wave now"), 0, 24)
 	phase_btn.pressed.connect(func(): sp.invasions.start_wave())
-	layer.add_child(phase_btn)
+	pill_row.add_child(phase_btn)
+	forecast_label = UI.label("", 12, Color(0.86, 0.84, 0.95))
+	forecast_label.position = Vector2(240, 80)
+	forecast_label.size = Vector2(800, 18)
+	forecast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	forecast_label.add_theme_color_override("font_outline_color", Color(0.03, 0.03, 0.06))
+	forecast_label.add_theme_constant_override("outline_size", 4)
+	layer.add_child(forecast_label)
 	boss_bar = Control.new()
-	boss_bar.position = Vector2(390, 100)
+	boss_bar.position = Vector2(390, 98)
 	boss_bar.size = Vector2(500, 14)
 	boss_bar.visible = false
 	boss_bar.draw.connect(_draw_boss_bar)
 	layer.add_child(boss_bar)
 	boss_label = UI.label("", 14, Color(1.0, 0.75, 0.6))
-	boss_label.position = Vector2(390, 80)
+	boss_label.position = Vector2(390, 78)
+	boss_label.add_theme_color_override("font_outline_color", Color(0.03, 0.03, 0.06))
+	boss_label.add_theme_constant_override("outline_size", 4)
 	boss_label.size = Vector2(500, 18)
 	boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	layer.add_child(boss_label)
-	banner = UI.label("", 22, UI.GOLD)
-	banner.position = Vector2(140, 150)
-	banner.size = Vector2(1000, 60)
+	banner = UI.label("", 17, UI.GOLD)
+	banner.add_theme_stylebox_override("normal", Kit.box(Color(0.04, 0.04, 0.09, 0.72), Color(Kit.GOLD, 0.35), 10, 12))
+	banner.position = Vector2(290, 124)
+	banner.custom_minimum_size = Vector2(700, 0)
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	banner.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.1))
 	banner.add_theme_constant_override("outline_size", 6)
 	layer.add_child(banner)
-	modal = UI.panel()
+	modal = Kit.panel(10)
 	modal.visible = false
 	layer.add_child(modal)
 	whisper_label = UI.label("", 16, Color("51c8d6"))
-	whisper_label.position = Vector2(140, 560)
+	whisper_label.position = Vector2(140, 600)
 	whisper_label.size = Vector2(1000, 30)
 	whisper_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	whisper_label.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.1))
 	whisper_label.add_theme_constant_override("outline_size", 5)
 	layer.add_child(whisper_label)
-	archive_panel = UI.panel()
+	archive_panel = Kit.panel(10)
 	archive_panel.position = Vector2(400, 60)
 	archive_panel.visible = false
 	layer.add_child(archive_panel)
@@ -529,7 +610,7 @@ func _build_hud() -> void:
 	pdim.color = Color(0.03, 0.03, 0.08, 0.7)
 	pdim.size = Vector2(1280, 720)
 	pause_panel.add_child(pdim)
-	var pp := UI.panel()
+	var pp := Kit.panel(14)
 	pp.position = Vector2(480, 200)
 	pause_panel.add_child(pp)
 	var pv := VBoxContainer.new()
@@ -552,7 +633,7 @@ func _build_hud() -> void:
 	dim.size = Vector2(1280, 720)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	story_layer.add_child(dim)
-	var sp_panel := UI.panel()
+	var sp_panel := Kit.panel(14)
 	story_panel = sp_panel
 	sp_panel.position = Vector2(220, 420)
 	sp_panel.custom_minimum_size = Vector2(840, 0)
@@ -565,8 +646,8 @@ func _build_hud() -> void:
 	offer_box.position = Vector2(860, 420)
 	offer_box.add_theme_constant_override("separation", 6)
 	layer.add_child(offer_box)
-	info = UI.label("", 14, UI.MUTED)
-	info.position = Vector2(80, 698)
+	info = UI.label("", 12, UI.MUTED)
+	info.position = Vector2(12, 44)
 	info.size = Vector2(1120, 18)
 	layer.add_child(info)
 	tip = UI.label("", 14, Color(0.95, 0.92, 1.0))
@@ -750,51 +831,51 @@ func _refresh_offers() -> void:
 		for p in sp.state.proposals:
 			offer_box.add_child(_offer_card(p))
 	offer_box.reset_size()
-	offer_box.position = Vector2(1272.0 - offer_box.size.x, 596.0 - offer_box.size.y)
+	offer_box.position = Vector2(1270.0 - offer_box.size.x, dock.position.y - 8 - offer_box.size.y)
 	for card in offer_box.get_children():
 		var pid: int = card.get_meta("pid")
 		var p: Dictionary = sp.evolution.find(pid)
 		if not p.is_empty():
-			(card.get_meta("timer") as Label).text = Loc.t("%d s to decide") % ceili(float(p["left"]))
+			(card.get_meta("timer") as Label).text = "%d s" % ceili(float(p["left"]))
 
 
 func _offer_card(p: Dictionary) -> PanelContainer:
-	var card := UI.panel()
+	var card := Kit.panel(7)
 	card.set_meta("pid", int(p["id"]))
 	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(360, 0)
+	box.add_theme_constant_override("separation", 4)
 	card.add_child(box)
 	var md := Reg.get_def(str(p["mutation"]))
 	var line_name := Loc.t(str(Reg.get_def(str(p["line"]))["name"]))
-	var title := UI.label(Loc.t("Adaptation: %s for %s") % [Loc.t(str(md["name"])), line_name], 15, UI.GOLD)
+	var title := UI.label("✦ " + Loc.t("Adaptation: %s for %s") % [Loc.t(str(md["name"])), line_name], 13, UI.GOLD)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	title.custom_minimum_size = Vector2(360, 0)
+	title.custom_minimum_size = Vector2(290, 0)
 	box.add_child(title)
 	var why: Array = sp.evolution.reason(p)
 	var args: Array = []
 	for a in why[1]:
 		args.append(Loc.t(a) if a is String else a)
-	var reason_l := UI.label(Loc.t(str(why[0])) % args, 13, Color(0.95, 0.9, 1.0))
-	reason_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	reason_l.custom_minimum_size = Vector2(360, 0)
-	box.add_child(reason_l)
 	var is_organ := Reg.kind_of(str(p["line"])) == "organ"
 	var desc := str(md.get("organ_desc", md["desc"])) if is_organ else str(md["desc"])
 	var drawback := str(md.get("organ_drawback", md["drawback"])) if is_organ else str(md["drawback"])
-	var eff := UI.label("%s  %s %s" % [Loc.t(desc), Loc.t("Drawback:"), Loc.t(drawback)], 13, UI.MUTED)
-	eff.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	eff.custom_minimum_size = Vector2(360, 0)
-	box.add_child(eff)
+	var details := "%s\n\n%s\n%s %s" % [Loc.t(str(why[0])) % args, Loc.t(desc), Loc.t("Drawback:"), Loc.t(drawback)]
+	var short := UI.label(Loc.t(desc), 12, Color(0.86, 0.84, 0.95))
+	short.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	short.custom_minimum_size = Vector2(290, 0)
+	box.add_child(short)
 	var row := HBoxContainer.new()
-	var yes := UI.button(Loc.t("Accept · %s") % _cost_text(p["cost"]), Vector2(190, 30))
-	yes.add_theme_font_size_override("font_size", 13)
+	row.add_theme_constant_override("separation", 6)
+	var yes := Kit.small_button("✓ " + Loc.t("Accept · %s") % _cost_text(p["cost"]), 0, 26)
 	yes.pressed.connect(func(): sp.evolution.accept(int(p["id"])))
-	var no := UI.button(Loc.t("Reject"), Vector2(110, 30))
-	no.add_theme_font_size_override("font_size", 13)
+	var no := Kit.small_button("✕", 30, 26)
 	no.pressed.connect(func(): sp.evolution.reject(int(p["id"])))
+	for c in [card, yes, no]:
+		c.mouse_entered.connect(func(): hover_text = details)
+		c.mouse_exited.connect(func(): hover_text = "")
 	row.add_child(yes)
 	row.add_child(no)
-	var timer := UI.label("", 12, UI.MUTED)
+	var timer := UI.label("", 11, UI.MUTED)
+	timer.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(timer)
 	card.set_meta("timer", timer)
 	box.add_child(row)
@@ -813,9 +894,20 @@ func _refresh_commands() -> void:
 		var c: Dictionary = Defs.COMMANDS[id]
 		var b: Button = cmd_buttons[id]
 		var cd := float(sp.state.cmd_cd.get(id, 0.0))
-		b.text = "%s  %s · %d⚡%s" % [COMMAND_KEYS[id], Loc.t(str(c["name"])), int(c["cost"]), ("  %d s" % ceili(cd)) if cd > 0.0 else ""]
+		Kit.set_sub(b, ("%d s" % ceili(cd)) if cd > 0.0 else "%d⚡" % int(c["cost"]), UI.MUTED if cd > 0.0 else Color("c9f6fb"))
 		b.disabled = cd > 0.0 or sp.state.impulses < float(c["cost"])
 		b.set_pressed_no_signal(tool == "cmd." + id.replace("command.", ""))
+	var zu: int = sp.creatures.zero_uid()
+	zero_btn.disabled = zu < 0 and not sp.creatures.can_embody_zero()["ok"]
+	if zu >= 0:
+		var zcd := float(sp.state.units[zu].get("storm_cd", 0.0))
+		Kit.set_sub(zero_btn, "Q %d s" % ceili(zcd) if zcd > 0.0 else Loc.t("Q ready"), UI.MUTED if zcd > 0.0 else Color("c9f6fb"))
+	else:
+		Kit.set_sub(zero_btn, "")
+	dock.reset_size()
+	dock.position = Vector2(floorf((1280.0 - dock.size.x) * 0.5), 714.0 - dock.size.y)
+	phase_pill.reset_size()
+	phase_pill.position = Vector2(floorf((1280.0 - phase_pill.size.x) * 0.5), 42.0)
 
 
 func _refresh_minds() -> void:
@@ -827,52 +919,64 @@ func _refresh_minds() -> void:
 		for ch in mind_box.get_children():
 			ch.queue_free()
 		if not sp.state.minds.is_empty():
-			var stance := UI.button(Loc.t("If you do not decide: %s") % Loc.t(STANCE_NAMES[sp.state.mind_stance]), Vector2(380, 28))
-			stance.add_theme_font_size_override("font_size", 12)
+			var stance := Kit.small_button(Loc.t("Minds: %d · if you wait: %s") % [sp.state.minds.size(), Loc.t(STANCE_NAMES[sp.state.mind_stance])], 300, 24)
+			stance.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			stance.pressed.connect(func():
 				var order := ["digest", "archive", "zero"]
 				sp.minds.set_stance(order[(order.find(sp.state.mind_stance) + 1) % 3]))
+			var st_tip := Loc.t("Minds of fallen invaders wait for your choice. Click to change what happens when time runs out.")
+			stance.mouse_entered.connect(func(): hover_text = st_tip)
+			stance.mouse_exited.connect(func(): hover_text = "")
 			mind_box.add_child(stance)
+		var shown := 0
 		for m in sp.state.minds:
+			if shown >= 4:
+				break
 			mind_box.add_child(_mind_card(m))
+			shown += 1
+		if sp.state.minds.size() > shown:
+			mind_box.add_child(UI.label(Loc.t("+%d more") % (sp.state.minds.size() - shown), 12, UI.MUTED))
 	for card in mind_box.get_children():
 		if card.has_meta("mid"):
 			var m: Dictionary = sp.minds.find(card.get_meta("mid"))
 			if not m.is_empty():
 				(card.get_meta("timer") as Label).text = "%d s" % ceili(float(m["left"]))
 	mind_box.reset_size()
-	mind_box.position = Vector2(90, 596 - mind_box.size.y)
+	mind_box.position = Vector2(10, dock.position.y - 8 - mind_box.size.y)
 
 
 const STANCE_NAMES := {"digest": "absorb", "archive": "keep in the Archive", "zero": "give to Zero"}
 
 
+## One compact row per mind: name, timer, three icon choices (details on hover).
 func _mind_card(m: Dictionary) -> PanelContainer:
-	var card := UI.panel()
+	var card := Kit.panel(5)
 	card.set_meta("mid", int(m["id"]))
-	var box := VBoxContainer.new()
-	card.add_child(box)
-	var top := HBoxContainer.new()
-	top.add_child(UI.label(Loc.t("The mind of a %s waits") % Loc.t(str(Reg.get_def(str(m["def"]))["name"])), 14, Color(0.85, 0.9, 1.0)))
-	var timer := UI.label("", 12, UI.MUTED)
-	top.add_child(timer)
-	card.set_meta("timer", timer)
-	box.add_child(top)
 	var row := HBoxContainer.new()
-	var choices := [["digest", Loc.t("Absorb · +10 ess, +5 shards")], ["archive", Loc.t("Keep · 0.2 mana/s")], ["zero", Loc.t("Give to Zero")]]
+	row.add_theme_constant_override("separation", 4)
+	card.add_child(row)
+	var name_l := UI.label(Loc.t(str(Reg.get_def(str(m["def"]))["name"])), 13, Color(0.85, 0.92, 1.0))
+	name_l.custom_minimum_size = Vector2(150, 0)
+	name_l.clip_text = true
+	name_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(name_l)
+	var timer := UI.label("", 11, UI.MUTED)
+	timer.custom_minimum_size = Vector2(28, 0)
+	timer.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(timer)
+	card.set_meta("timer", timer)
+	var choices := [["digest", "ui.digest", Loc.t("Absorb · +10 ess, +5 shards")], ["archive", "ui.keep", Loc.t("Keep · 0.2 mana/s")],
+		["zero", "ui.give", Loc.t("Give to Zero")]]
 	for ch in choices:
-		var b := UI.button(str(ch[1]), Vector2(120, 28))
-		b.add_theme_font_size_override("font_size", 12)
+		var b := Kit.icon_button(str(ch[1]), "", 30)
 		var ok: Dictionary = sp.minds.can(int(m["id"]), str(ch[0]))
 		b.disabled = not ok["ok"]
 		var choice: String = ch[0]
 		b.pressed.connect(func(): sp.minds.resolve(int(m["id"]), choice))
-		if not ok["ok"]:
-			var why := Loc.t(str(ok["reason"]))
-			b.mouse_entered.connect(func(): hover_text = why)
-			b.mouse_exited.connect(func(): hover_text = "")
+		var why := str(ch[2]) + ("" if ok["ok"] else "\n" + Loc.t(str(ok["reason"])))
+		b.mouse_entered.connect(func(): hover_text = why)
+		b.mouse_exited.connect(func(): hover_text = "")
 		row.add_child(b)
-	box.add_child(row)
 	return card
 
 
@@ -893,6 +997,7 @@ func _refresh_run() -> void:
 	banner.modulate.a = clampf(banner_t, 0.0, 1.0)
 	var on: bool = sp.state.phase != "sandbox"
 	phase_label.visible = on
+	phase_pill.visible = on
 	forecast_label.visible = on
 	phase_btn.visible = on and sp.state.phase == "prep"
 	view.forecast_cells = []
@@ -1356,21 +1461,25 @@ func _process(delta: float) -> void:
 				text += "\n" + Loc.t("[G] evolution of this line")
 			if str(u["def"]) == "species.zero":
 				text += "\n" + Loc.t("Level %d · [Q] Bone Storm %s") % [int(u["level"]), Loc.t("ready") if float(u["storm_cd"]) <= 0.0 else "%d s" % ceili(float(u["storm_cd"]))]
-	if modal.visible:
-		text = ""   # the map is behind the reward / end window
+	if modal.visible or sp.story.active() or pause_panel.visible:
+		text = ""   # the map is behind the reward / end window, a scene or the pause menu
 	if hover_text != "":
 		text = hover_text
 	tip.text = text
 	tip.visible = text != ""
 	tip.reset_size()
-	tip.position = (mouse + Vector2(16, 18)).clamp(Vector2.ZERO, Vector2(1280, 720) - tip.size)
+	var tp := mouse + Vector2(16, 18)
+	if dock != null and mouse.y > dock.position.y - 10.0:
+		tp = Vector2(mouse.x - tip.size.x * 0.5, dock.position.y - tip.size.y - 8.0)   # above the dock, never over it
+	tip.position = tp.clamp(Vector2.ZERO, Vector2(1280, 720) - tip.size)
 	var working := 0
 	for uid in sp.state.organs:
 		if sp.economy.is_working(int(uid)):
 			working += 1
+	info.visible = not run_mode and not bag_panel.visible and not gene_panel.visible
+	count_label.text = Loc.t("Creatures: %d") % sp.creatures.team_units("abyss").size() + ("   ⏸ " + Loc.t("Paused") if sp.state.paused else "")
 	if run_mode:
-		info.text = Loc.t("Creatures %d · remains to transmute %d · %s · [I] runes [L] log [M] archive [Z] Zero [Q] storm [Space] pause · wheel: zoom") % [
-			sp.creatures.team_units("abyss").size(), sp.state.bodies.size(), Loc.t("Paused") if sp.state.paused else Loc.t("Running")]
+		pass
 	else:
 		info.text = Loc.t("Seed %d · creatures %d · invaders %d · remains %d · %s · [I] runes [Z] Zero [E] invader [W] wave [L] log [R] new map [Space] pause") % [
 			seed_value, sp.creatures.team_units("abyss").size(), sp.creatures.team_units("order").size(), sp.state.bodies.size(),
@@ -1384,7 +1493,7 @@ func _process(delta: float) -> void:
 	_refresh_bag()
 	_refresh_run()
 	breed_panel.reset_size()
-	breed_panel.position = Vector2(1272.0 - breed_panel.size.x, 50.0)
+	breed_panel.position = Vector2(1270.0 - breed_panel.size.x, 46.0)
 	if view.selected_uid >= 0 and sp.state.organs.has(view.selected_uid):
 		var ssig := str(sp.state.organs[view.selected_uid].get("runes", [])) + str(sp.runes.free_runes().size())
 		for rid in sp.state.organs[view.selected_uid].get("runes", []):
