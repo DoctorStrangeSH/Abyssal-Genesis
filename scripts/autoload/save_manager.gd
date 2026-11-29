@@ -149,6 +149,7 @@ func load_campaign():
 
 func migrate_legacy():
 	var c = Campaign.new()
+	c.flags["gated"] = true   # Design 4.2: a new campaign opens structures and creatures step by step
 	var legacy = _parse(legacy_path)
 	if legacy == null:
 		return c

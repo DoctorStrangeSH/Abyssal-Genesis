@@ -470,7 +470,7 @@ const BOSSES := {
 	},
 	"boss.first_hunger": {
 		"name": "First Hunger", "desc": "A wild knot of roots and hunger that never grew a mind. It is what you would be without one.",
-		"faction": "faction.wild", "biome": "biome.roots", "stats": {"hp": 1600, "atk": 24, "armor": 4, "speed": 0.75, "sight": 5.0},
+		"faction": "faction.wild", "biome": "biome.roots", "stats": {"hp": 1450, "atk": 24, "armor": 4, "speed": 0.75, "sight": 5.0},
 		"damage": "physical", "sentient": false, "goal": "organ",
 		"phases": [
 			{"hp_below": 1.0, "abilities": ["devour"], "telegraph": 0.0, "title": "Gnawing",
@@ -683,7 +683,7 @@ const BIOMES := {
 		"waves": {
 			"cost": {"enemy.pilgrim": 6.0, "enemy.seeker": 7.0, "enemy.burner": 11.0, "enemy.sentinel": 12.0, "enemy.knight": 14.0},
 			"from_wave": {"enemy.pilgrim": 1, "enemy.seeker": 1, "enemy.sentinel": 2, "enemy.burner": 2, "enemy.knight": 3},
-			"budget_base": 34.0, "budget_per_wave": 40.0,
+			"budget_base": 34.0, "budget_per_wave": 45.0,
 		}},
 	"biome.crystal": {"name": "Crystal Caves", "desc": "Pale blue caves that hum. In every wave the crystals sing: invaders fall asleep, runed structures shine brighter, bare ones doze off.",
 		"act": 4, "boss_id": "boss.guardian", "factions": ["faction.pure_flame", "faction.order"], "tiles": "crystal", "rule": "resonance",
@@ -691,7 +691,7 @@ const BIOMES := {
 		"waves": {
 			"cost": {"enemy.pilgrim": 6.0, "enemy.zealot": 10.0, "enemy.burner": 11.0, "enemy.knight": 14.0},
 			"from_wave": {"enemy.pilgrim": 1, "enemy.zealot": 1, "enemy.burner": 2, "enemy.knight": 2},
-			"budget_base": 40.0, "budget_per_wave": 60.0,
+			"budget_base": 32.0, "budget_per_wave": 60.0,
 		}},
 	"biome.nerve": {"name": "Nerve Labyrinth", "desc": "Violet halls threaded with living memory. The Chorus of minds you keep reaches up through the threads and seizes structures; name them, or build away from the threads.",
 		"act": 4, "boss_id": "boss.chorus", "factions": ["faction.chorus", "faction.brood", "faction.order"], "tiles": "nerve", "rule": "chorus",
@@ -699,7 +699,7 @@ const BIOMES := {
 		"waves": {
 			"cost": {"enemy.echo": 4.0, "enemy.brood": 3.0, "enemy.pilgrim": 6.0, "enemy.burner": 11.0, "enemy.knight": 14.0},
 			"from_wave": {"enemy.echo": 1, "enemy.brood": 1, "enemy.pilgrim": 1, "enemy.burner": 2, "enemy.knight": 2},
-			"budget_base": 38.0, "budget_per_wave": 56.0,
+			"budget_base": 38.0, "budget_per_wave": 62.0,
 		}},
 	"biome.drill": {"name": "Dawn's Drill", "desc": "Red-hot iron and light from above. Before every wave the Order's drills choose where to break through; plug the breach with a structure or defend the new tunnel. Old allies may stand with you.",
 		"act": 5, "boss_id": "boss.drill", "factions": ["faction.order", "faction.pure_flame", "faction.archivists"], "tiles": "drill", "rule": "drill",
@@ -731,7 +731,7 @@ const BIOMES := {
 		"waves": {
 			"cost": {"enemy.pilgrim": 6.0, "enemy.archivist": 9.0, "enemy.burner": 11.0, "enemy.sentinel": 12.0, "enemy.knight": 14.0},
 			"from_wave": {"enemy.pilgrim": 1, "enemy.archivist": 1, "enemy.sentinel": 2, "enemy.burner": 2, "enemy.knight": 3},
-			"budget_base": 36.0, "budget_per_wave": 42.0,
+			"budget_base": 36.0, "budget_per_wave": 47.0,
 		}},
 }
 
@@ -844,6 +844,18 @@ const STORY := {
 	"brann_wave": 3,              # Brann leads this wave of the Root Passages (while E1 is open)
 	"brann_devour": {"resource.biomass": 40.0, "resource.genome": 20.0},
 	"tendency": {"h_mid": 0.25, "h_high": 0.6, "zf_balanced": 0.1, "zf_gorged": 0.4},
+}
+
+## Design 4.2: what a new campaign (flag "gated") opens step by step, so the first sprout is not a wall of buttons.
+## A rule opens the thing when ANY of its conditions holds: "sprouts" sprouts played, or "rooted" biome rooted.
+## Not listed = open from the start. Creatures with their own "unlock" biome keep it (Defs.SPECIES).
+const PROGRESSION := {
+	"organ.sensor": {"sprouts": 1},
+	"organ.nerve_node": {"sprouts": 2, "rooted": "biome.catacombs"},
+	"organ.regen_tissue": {"sprouts": 3, "rooted": "biome.roots"},
+	"species.devourer": {"sprouts": 1},
+	"species.nerve_stalker": {"sprouts": 2, "rooted": "biome.catacombs"},
+	"species.lymphatic": {"sprouts": 3, "rooted": "biome.roots"},
 }
 
 ## The Sleep between sprouts (ROADMAP stage 11): memory earned by a sprout buys lasting gifts.

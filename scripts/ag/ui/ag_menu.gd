@@ -317,7 +317,9 @@ func _show_sleep(summary: Dictionary) -> void:
 			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			orow.add_child(ic)
-			var ol := UI.label(Loc.t("New creature for your Gates: %s") % Loc.t(str(Defs.SPECIES[str(sid)]["name"])), 15, UI.GOLD)
+			var is_org := str(sid).begins_with("organ.")
+			var nm := str((Defs.ORGANS if is_org else Defs.SPECIES)[str(sid)]["name"])
+			var ol := UI.label((Loc.t("New structure: %s") if is_org else Loc.t("New creature for your Gates: %s")) % Loc.t(nm), 15, UI.GOLD)
 			ol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			orow.add_child(ol)
 			left.add_child(orow)

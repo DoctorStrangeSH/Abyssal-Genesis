@@ -182,6 +182,8 @@ func _ready() -> void:
 			campaign = Campaign.new()
 			if OS.get_cmdline_user_args().has("--unlock"):   # screenshots: every biome rooted, every creature open
 				campaign.rooted = Defs.BIOMES.keys()
+			if OS.get_cmdline_user_args().has("--gated"):   # screenshots: a brand-new campaign
+				campaign.flags["gated"] = true
 			save_campaign = false
 		else:
 			campaign = Saves.load_campaign()
@@ -601,6 +603,10 @@ func _build_hud() -> void:
 		b.toggle_mode = true
 		b.pressed.connect(_select.bind(id))
 		var tip_t := name_s + "\n" + desc_s
+		if _closed(id):   # Design 4.2: a silhouette that says what opens it
+			b.disabled = true
+			b.modulate = Color(0.32, 0.3, 0.4)
+			tip_t = Loc.t(str(Reg.get_def(id).get("name", id))) + "\n" + _open_hint(id)
 		b.mouse_entered.connect(func(): hover_text = tip_t)
 		b.mouse_exited.connect(func(): hover_text = "")
 		tools.add_child(b)
@@ -621,8 +627,12 @@ func _build_hud() -> void:
 	layer.add_child(gene_panel)
 	gene_box = VBoxContainer.new()
 	gene_panel.add_child(gene_box)
-	tools.add_child(Kit.separator())
+	var cmds_open := not _closed("organ.nerve_node")   # commands need impulses from Resonance Towers
+	if cmds_open:
+		tools.add_child(Kit.separator())
 	for id in ["command.focus", "command.protect", "command.seal", "command.regen"]:
+		if not cmds_open:
+			break
 		var c: Dictionary = Defs.COMMANDS[id]
 		var b := Kit.icon_button(CMD_ICONS[id], COMMAND_KEYS[id], 48)
 		b.toggle_mode = true
@@ -888,9 +898,17 @@ func _open_structure(uid: int) -> void:
 	sg.add_theme_constant_override("h_separation", 6)
 	sg.add_theme_constant_override("v_separation", 4)
 	breed_box.add_child(sg)
+	var teasers := 0
+	var hidden := 0
 	for id in BREEDABLE:
 		var d := Reg.get_def(id)
-		var locked: bool = d.has("unlock") and sp.state.phase != "sandbox" and not (sp.state.mods.get("species", []) as Array).has(id)
+		var closed_now: bool = _closed(id)
+		var locked: bool = closed_now or (d.has("unlock") and sp.state.phase != "sandbox" and not (sp.state.mods.get("species", []) as Array).has(id))
+		if locked:   # a couple of silhouettes as a goal; the rest stays a surprise
+			teasers += 1
+			if teasers > 2:
+				hidden += 1
+				continue
 		var b := Kit.small_button("%s\n%s" % [Loc.t(str(d["name"])), Loc.t("locked") if locked else _cost_text(sp.creatures.breed_cost(id))], 162, 40)
 		b.add_theme_font_size_override("font_size", 11)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -909,8 +927,28 @@ func _open_structure(uid: int) -> void:
 		if locked:
 			b.disabled = true   # a teaser: what rooting that biome will open
 			b.modulate = Color(0.6, 0.58, 0.7)
-			b.mouse_entered.connect(func(): hover_text = Loc.t("Opens when a sprout takes root in %s.") % Loc.t(str(Defs.BIOMES[str(d["unlock"])]["name"])) + "\n" + Loc.t(str(d["desc"])))
+			if closed_now:
+				b.mouse_entered.connect(func(): hover_text = _open_hint(id) + "\n" + Loc.t(str(d["desc"])))
+			else:
+				b.mouse_entered.connect(func(): hover_text = Loc.t("Opens when a sprout takes root in %s.") % Loc.t(str(Defs.BIOMES[str(d["unlock"])]["name"])) + "\n" + Loc.t(str(d["desc"])))
 		sg.add_child(b)
+	if hidden > 0:
+		breed_box.add_child(UI.label(Loc.t("%d more creatures wait in the deep.") % hidden, 12, UI.MUTED))
+
+
+## Design 4.2: is a structure or creature still closed in this campaign?
+func _closed(id: String) -> bool:
+	return run_mode and campaign != null and not campaign.is_open(id)
+
+
+func _open_hint(id: String) -> String:
+	var rule: Dictionary = Defs.PROGRESSION.get(id, {})
+	var parts: Array = []
+	if rule.has("sprouts"):
+		parts.append(Loc.t("after %d sprouts") % int(rule["sprouts"]))
+	if rule.has("rooted"):
+		parts.append(Loc.t("when a sprout takes root in %s") % Loc.t(str(Defs.BIOMES[str(rule["rooted"])]["name"])))
+	return Loc.t("Not opened yet. Opens %s.") % (" " + Loc.t("or") + " ").join(parts)
 
 
 func tip_bind(b: Control, species_id: String) -> void:
@@ -1045,6 +1083,8 @@ func _offer_card(p: Dictionary) -> PanelContainer:
 
 
 func _command_pressed(id: String) -> void:
+	if _closed("organ.nerve_node"):
+		return
 	if id == "command.regen":
 		sp.commands.issue(id, null)
 	else:
@@ -1464,6 +1504,9 @@ func _refresh_log() -> void:
 
 
 func _select(id: String) -> void:
+	if _closed(id) or (id.begins_with("cmd.") and _closed("organ.nerve_node")):
+		_show_banner(_open_hint(id if not id.begins_with("cmd.") else "organ.nerve_node"))
+		return
 	tool = "" if tool == id else id
 	for k in buttons:
 		(buttons[k] as Button).set_pressed_no_signal(k == tool)

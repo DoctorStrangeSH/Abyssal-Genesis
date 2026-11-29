@@ -121,7 +121,7 @@ func test_an_echo_haunts_the_nearest_structure_when_it_fades() -> void:
 			if o < 0:
 				o = sp.organs.place("organ.nerve_node", c + Vector2i(dx, dy))
 	check(o >= 0, "a structure near the core")
-	var e: int = sp.creatures.spawn_enemy("enemy.echo", c)
+	var e: int = sp.creatures.spawn_enemy("enemy.echo", sp.creatures.paths.stand_cells(sp.organs.cells_of(o))[0])
 	sp.creatures.hurt(-1, e, 9999.0, "test")
 	var any := false
 	for uid in sp.state.organs:

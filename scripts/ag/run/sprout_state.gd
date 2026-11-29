@@ -9,7 +9,7 @@ const Grid = preload("res://scripts/ag/run/grid_state.gd")
 signal fx(kind: String, target, amount: float)
 
 const SCHEMA := 3
-const GEN_VERSION := 2      # bump when the map generator changes; old mid-run saves are then refused
+const GEN_VERSION := 3      # bump when the map generator changes; old mid-run saves are then refused
 
 var seed_value: int = 0
 var gen_version: int = GEN_VERSION

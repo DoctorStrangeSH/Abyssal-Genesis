@@ -2100,4 +2100,10 @@ RU = {
 "One of the six hundred who chose to stay with you. Quick and unseen until it strikes.": "Один из шестисот, кто решил остаться с тобой. Быстрый и невидимый, пока не ударит.",
 "Puffcap": "Пухлошляпка",
 "Right-click a creature: the traits of its line": "Правый щелчок по существу: свойства его линии",
+"Not opened yet.": "Ещё не открыто.",
+"Not opened yet. Opens %s.": "Ещё не открыто. Откроется %s.",
+"after %d sprouts": "после %d ростков",
+"when a sprout takes root in %s": "когда росток укоренится здесь: %s",
+"New structure: %s": "Новое сооружение: %s",
+"%d more creatures wait in the deep.": "Ещё существ ждут в глубине: %d.",
 }

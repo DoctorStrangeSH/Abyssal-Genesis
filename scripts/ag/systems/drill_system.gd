@@ -181,10 +181,18 @@ func tick(dt: float) -> void:
 
 ## Boss: bore a straight tunnel of up to `n` rock cells from `from` towards the Core.
 func bore_toward_core(from: Vector2i, n: int) -> int:
-	var g = s.grid
 	var heart := _heart_cell()
 	var diff := heart - from
-	var d := Vector2i(signi(diff.x), 0) if absi(diff.x) >= absi(diff.y) else Vector2i(0, signi(diff.y))
+	var first := Vector2i(signi(diff.x), 0) if absi(diff.x) >= absi(diff.y) else Vector2i(0, signi(diff.y))
+	var second := Vector2i(0, signi(diff.y)) if absi(diff.x) >= absi(diff.y) else Vector2i(signi(diff.x), 0)
+	var carved := _bore_line(from, first, n)
+	if carved == 0 and second != Vector2i.ZERO:
+		carved = _bore_line(from, second, n)   # the straight way is open already: cut a new one across
+	return carved
+
+
+func _bore_line(from: Vector2i, d: Vector2i, n: int) -> int:
+	var g = s.grid
 	if d == Vector2i.ZERO:
 		return 0
 	var carved := 0

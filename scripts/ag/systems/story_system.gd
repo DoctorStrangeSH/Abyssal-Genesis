@@ -361,6 +361,7 @@ func _triggers() -> void:
 
 func _end_sprout(won: bool) -> void:
 	s.story["ended"] = "won" if won else "lost"
+	var closed_before: Array = c.closed_ids()
 	c.sprouts += 1
 	var gain := int(s.stats.get("waves_cleared", 0)) * int(Defs.SLEEP["memory_per_wave"]) + (int(Defs.SLEEP["memory_rooted"]) if won else 0)
 	gain += int(Defs.SLEEP["gifts"]["sleep.deep_memory"]["memory"]) * c.gift_level("sleep.deep_memory")
@@ -370,6 +371,7 @@ func _end_sprout(won: bool) -> void:
 		for uid in s.organs:
 			if str(s.organs[uid]["def"]) == "organ.voss_shard":
 				c.flags["voss_beta_safe"] = true
+	s.story["opened"] = []
 	if won:
 		var opened: Array = []
 		if not c.rooted.has(s.biome_id):
@@ -383,6 +385,11 @@ func _end_sprout(won: bool) -> void:
 		queue("scene.rooted")
 	else:
 		queue("scene.burned")
+	# Design 4.2: structures and creatures this sprout opened (by sprouts played or the biome rooted)
+	var closed_after: Array = c.closed_ids()
+	for id in closed_before:
+		if not closed_after.has(id) and not (s.story["opened"] as Array).has(id):
+			(s.story["opened"] as Array).append(id)
 	campaign_changed.emit()
 
 

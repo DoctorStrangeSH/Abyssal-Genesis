@@ -59,6 +59,28 @@ func last_deeds(character_id: String, n: int = 3) -> Array:
 	return all.slice(maxi(0, all.size() - n))
 
 
+## Design 4.2: is a structure or creature open in this campaign? Old campaigns (no "gated" flag) have everything.
+func is_open(id: String) -> bool:
+	if not flags.has("gated"):
+		return true
+	var rule: Dictionary = load("res://scripts/ag/data/defs.gd").PROGRESSION.get(id, {})
+	if rule.is_empty():
+		return true
+	if rule.has("sprouts") and sprouts >= int(rule["sprouts"]):
+		return true
+	return rule.has("rooted") and rooted.has(str(rule["rooted"]))
+
+
+## Ids that are still closed (structures and creatures from Defs.PROGRESSION).
+func closed_ids() -> Array:
+	var out: Array = []
+	for id in load("res://scripts/ag/data/defs.gd").PROGRESSION:
+		if not is_open(str(id)):
+			out.append(str(id))
+	out.sort()
+	return out
+
+
 func unlock(id: String) -> void:
 	if not unlocked.has(id):
 		unlocked.append(id)

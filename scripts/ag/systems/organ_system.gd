@@ -60,6 +60,8 @@ func can_place(def_id: String, at: Vector2i) -> Dictionary:
 		return {"ok": false, "reason": "Unknown structure."}
 	if def_id == "organ.heart" and heart_uid() >= 0:
 		return {"ok": false, "reason": "A sprout has only one Core."}
+	if (s.mods.get("closed", []) as Array).has(def_id) and s.phase != "sandbox":
+		return {"ok": false, "reason": "Not opened yet."}
 	var g = s.grid
 	for c in footprint_cells(def_id, at):
 		if not g.in_bounds(c):

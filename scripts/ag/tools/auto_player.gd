@@ -101,6 +101,8 @@ func play(sp) -> void:
 	# build order, then a Mana Crystal whenever mana is the limit and essence is plenty
 	var built := false
 	for def_id in ["organ.incubator", "organ.stomach", "organ.nerve_node", "organ.sensor"]:
+		if (sp.state.mods.get("closed", []) as Array).has(def_id):
+			continue   # not opened yet in this campaign
 		if _has(sp, def_id) < 0:
 			var c := _linked_spot(sp, def_id)
 			if c.x >= 0:
@@ -129,6 +131,7 @@ func play(sp) -> void:
 		var army: Array = ARMY.duplicate()
 		for extra in sp.state.mods.get("species", []):   # creatures opened by rooted biomes join the rotation
 			army.append(str(extra))
+		army = army.filter(func(x): return not (sp.state.mods.get("closed", []) as Array).has(str(x)))
 		var sid: String = army[army_i % army.size()]
 		if sp.economy.net("resource.energy") > 0.5 and sp.creatures.queue_breed(gate, sid):
 			army_i += 1

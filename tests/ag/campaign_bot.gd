@@ -25,6 +25,8 @@ func _ready() -> void:
 	var tries_total := {}
 	for ci in n:
 		var c = Campaign.new()
+		if not OS.get_cmdline_user_args().has("--open"):
+			c.flags["gated"] = true   # a brand-new campaign: structures and creatures open step by step
 		var seed_value := 9000 + ci * 100
 		var ok := true
 		for b in ORDER:

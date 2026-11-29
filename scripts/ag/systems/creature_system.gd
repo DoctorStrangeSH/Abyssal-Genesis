@@ -159,6 +159,8 @@ func can_breed(incubator_uid: int, species_id: String) -> Dictionary:
 	var d := Reg.get_def(species_id)
 	if d.is_empty() or not d.has("breed"):
 		return {"ok": false, "reason": "This creature cannot be summoned."}
+	if (s.mods.get("closed", []) as Array).has(species_id) and s.phase != "sandbox":
+		return {"ok": false, "reason": "Not opened yet."}
 	if d.has("unlock") and s.phase != "sandbox" and not (s.mods.get("species", []) as Array).has(species_id):
 		return {"ok": false, "reason": "Opens when a sprout takes root in %s.", "arg": str(Reg.get_def(str(d["unlock"])).get("name", ""))}
 	var cost: Dictionary = breed_cost(species_id)
