@@ -318,6 +318,62 @@ WIDE = {
 ],
 }
 
+# 24x24 bosses
+BOSS = {
+"boss.iron_executioner": [
+"...........kkkk.........",
+".........kktttStkk......",
+"........ktWttttSSsk.....",
+"........ktttttttSsk.....",
+"........kSkkkkkkkSk.....",
+"........kSkFkkFkkSk.....",
+"........ksSSSSSSSsk.....",
+".........kssSSSssk...kk.",
+"......kkkkkkkkkkkkk.kffk",
+".....ktttSSSSSSSStttkFfk",
+"....ktSSgSSSSSSSgSStkfrk",
+"....kSSkSSSSSSSSSkSSkkok",
+"....kSk.kSSSggSSk.kSkok.",
+"....kSk.ksSSSSSsk.kSok..",
+"....ktk.kssSSSssk.kok...",
+"....kwk.kSSSSSSSk.ok....",
+"........kaaaaaaak.......",
+"........kaakkaaak.......",
+"........kSSk.kSSk.......",
+"........kSSk.kSSk.......",
+"........ksSk.ksSk.......",
+".......kttSk.kSttk......",
+".......kkkkk.kkkkk......",
+"........................",
+],
+"boss.iron_executioner.unhelmed": [
+"........................",
+"..........kkkk..........",
+".........kwwwwk.........",
+"........kwwwwwek........",
+"........kwkwwkwk........",
+"........kwwwwwek.....kk.",
+".........kwrrwk.....kffk",
+"..........kwwk......kFfk",
+"......kkkkkkkkkkkkk.kfrk",
+".....ktttSSSSSSSStttkkok",
+"....ktSSgSSSSSSSgSStkok.",
+"....kSSkSSSSSSSSSkSSkok.",
+"....kSk.kSSSggSSk.kSok..",
+"....kSk.ksSSSSSsk.kSk...",
+"....ktk.kssSSSssk.kok...",
+"....kwk.kSSSSSSSk.ok....",
+"........kaaaaaaak.......",
+"........kaakkaaak.......",
+"........kSSk.kSSk.......",
+"........kSSk.kSSk.......",
+"........ksSk.ksSk.......",
+".......kttSk.kSttk......",
+".......kkkkk.kkkkk......",
+"........................",
+],
+}
+
 # 32x32 Core of the Abyss
 CORE = [
 "................................",
@@ -461,6 +517,8 @@ def main():
     for k, rows in WIDE.items():
         made[k] = render(rows, 32, 16, k)
     made["organ.heart"] = render(CORE, 32, 32, "core")
+    for k, rows in BOSS.items():
+        made[k] = render(rows, 24, 24, k)
     made.update(tiles())
     for k, img in made.items():
         img.save(os.path.join(OUT, k + ".png"))

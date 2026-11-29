@@ -13,6 +13,7 @@ var s
 var organs
 var economy
 var creatures
+var bosses = null   # BossSystem: Dampening silences runes near the boss
 var _dirty := true
 var _chain_id := 0
 
@@ -312,6 +313,14 @@ func refresh_auras() -> void:
 		if str(u["team"]) != "abyss":
 			continue
 		var rn := creature_runes(u)
+		var damp := false
+		if bosses != null and not bool(u.get("insulated", false)):
+			for dz in bosses.dampers():
+				if creatures.pos_of(u).distance_to(dz[0]) <= float(dz[1]):
+					damp = not rn.is_empty()
+					rn = {}
+					break
+		u["dampened"] = damp
 		var rc := recipes_for(rn)
 		u["runes"] = rn
 		u["recipes"] = rc
@@ -407,7 +416,7 @@ func _mirror_probe(organ_uid: int) -> String:
 
 func tick(dt: float) -> void:
 	s.trig_budget = int(rules("tick_budget"))
-	if _dirty or s.tick % 5 == 0:
+	if _dirty or s.tick % 5 == 0 or (bosses != null and not bosses.bosses().is_empty()):
 		refresh_auras()
 	_summons(dt)
 	_rebirths(dt)

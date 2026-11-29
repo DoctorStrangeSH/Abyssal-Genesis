@@ -761,6 +761,10 @@ func _strike_unit(att_uid: int, def_uid: int) -> void:
 	var thorns := float(victim.get("thorns", 0.0))
 	var victim_def := str(victim["def"])
 	_hurt_unit(att_uid, def_uid, float(r["amount"]), str(r["reason"]), str(r["kind"]))
+	if float(a.get("cleave", 0.0)) > 0.0:
+		for o in team_units(ABYSS if str(a["team"]) == ORDER else ORDER):
+			if o != def_uid and s.units.has(o) and pos_of(s.units[o]).distance_to(victim_pos) <= 1.5:
+				_hurt_unit(att_uid, o, float(r["amount"]) * float(a["cleave"]), "furious swing", str(r["kind"]))
 	if thorns > 0.0 and s.units.has(att_uid):
 		_hurt_unit(def_uid if s.units.has(def_uid) else -1, att_uid, thorns, "acid blood", "acid", victim_def)
 	if not s.units.has(att_uid):
@@ -826,6 +830,9 @@ func _die(uid: int, killer: int) -> void:
 		var d := Reg.get_def(def_id)
 		if d.has("body"):
 			economy.add_body(str(d["body"]))
+		if bool(u.get("boss", false)):
+			s.count("bosses_slain")
+			s.fx.emit("boss_slain", cell_of(u), 0.0)
 		if bool(d.get("sentient", false)):
 			_bus("mind_released", [uid, def_id])
 			if minds != null:

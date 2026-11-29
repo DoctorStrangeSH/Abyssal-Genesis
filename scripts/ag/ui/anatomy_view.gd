@@ -141,6 +141,12 @@ func add_fx(kind: String, target, amount: float) -> void:
 			floaters.append({"p": p + Vector2(0, -16), "text": "*", "col": TREASURE, "age": 0.0})
 		"rune_socketed":
 			_burst(p, MAGIC, 10)
+		"brand_hit":
+			_burst(p, FIRE, 20)
+		"boss_phase":
+			_burst(p, FIRE, 24)
+		"boss_arrives":
+			_burst(p, TREASURE, 24)
 	if floaters.size() > 60:
 		floaters.pop_front()
 
@@ -460,7 +466,10 @@ func _draw_unit(u: Dictionary) -> void:
 			draw_circle(p + Vector2(0, -3), 9.0, Color(RUNE_COL[best], 0.14))
 	if float(u.get("shield", 0.0)) > 0.0:
 		draw_arc(p + Vector2(0, -3), 9.0, PI * 1.1, PI * 1.9, 8, Color("ffd2f2", 0.8), 1.0)
-	var tx := tex(def_id)
+	var is_boss := bool(u.get("boss", false))
+	if is_boss:
+		_draw_boss_marks(u, p)
+	var tx := tex(def_id + (".unhelmed" if bool(u.get("unhelmed", false)) else ""))
 	var mod := Color.WHITE
 	if hidden:
 		mod = Color(1, 1, 1, 0.55)
@@ -468,16 +477,17 @@ func _draw_unit(u: Dictionary) -> void:
 		mod = Color(2.4, 2.4, 2.4, mod.a)
 	if str(u["team"]) == "abyss" and bool(sp.state.starving):
 		mod = mod * Color(0.8, 0.8, 0.9)
-	var dst := Rect2((p + Vector2(-8, -11 + bob)).floor(), Vector2(16, 16))
+	var sz := 24.0 if is_boss else 16.0
+	var dst := Rect2((p + Vector2(-sz * 0.5, -sz + 5.0 + bob)).floor(), Vector2(sz, sz))
 	if tx != null:
 		if int(facing.get(uid, 1)) < 0:
-			draw_texture_rect(tx, Rect2(dst.position + Vector2(16, 0), Vector2(-16, 16)), false, mod)
+			draw_texture_rect(tx, Rect2(dst.position + Vector2(sz, 0), Vector2(-sz, sz)), false, mod)
 		else:
 			draw_texture_rect(tx, dst, false, mod)
 	else:
 		draw_circle(p, 5.0, MAGIC if str(u["team"]) == "abyss" else TREASURE)
 	var ratio := float(u["hp"]) / maxf(1.0, float(u["max_hp"]))
-	if ratio < 1.0 and not hidden:
+	if ratio < 1.0 and not hidden and not is_boss:
 		var bar := Rect2((p + Vector2(-6, -14)).floor(), Vector2(12, 2))
 		draw_rect(bar, Color(0, 0, 0, 0.75))
 		draw_rect(Rect2(bar.position, Vector2(floorf(12.0 * clampf(ratio, 0.0, 1.0)), 2)), SOULS if str(u["team"]) == "abyss" else FIRE)
@@ -512,6 +522,24 @@ func _draw_unit(u: Dictionary) -> void:
 		draw_arc(p, 9.0, 0.0, TAU * fmod(t, 1.0), 10, Color(NATURE, 0.6), 1.0)
 	if def_id == "species.zero" and int(u.get("level", 1)) > 1:
 		draw_string(ThemeDB.fallback_font, (p + Vector2(6, -10)).floor(), str(int(u["level"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SOULS)
+
+
+## The boss: Dampening zone (phase 2+) and the Brand warning line to its target.
+func _draw_boss_marks(u: Dictionary, p: Vector2) -> void:
+	var d: Dictionary = Defs.BOSSES[str(u["def"])]
+	if int(u.get("phase", 1)) >= 2:
+		var rad := float(d["dampen_radius"]) * CS
+		draw_circle(p, rad, Color(0.1, 0.08, 0.2, 0.22))
+		draw_arc(p, rad, t, t + TAU, 48, Color(MAGIC, 0.5), 1.0)
+	var b: Dictionary = u.get("brand", {})
+	if not b.is_empty() and sp.state.organs.has(int(b["target"])):
+		var r := organ_rect(int(b["target"]))
+		var c := r.get_center()
+		var k := 0.5 + 0.5 * sin(t * 14.0)
+		draw_line(p + Vector2(0, -6), c, Color(FIRE, 0.35 + 0.3 * k), 1.0)
+		draw_arc(c, r.size.x * 0.6 + 2.0, 0.0, TAU, 24, Color(FIRE, 0.6 + 0.4 * k), 2.0)
+		draw_circle(c, r.size.x * 0.5, Color(FIRE, 0.12 + 0.12 * k))
+	draw_circle(p, 14.0, Color(FIRE, 0.05 + 0.03 * sin(t * 3.0)))
 
 
 ## Freed minds wait as soul lights until the player (or the stance) decides.

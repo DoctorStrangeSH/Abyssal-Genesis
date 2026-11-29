@@ -21,6 +21,8 @@ const FX_SOUND := {
 	"mutation": "combo", "recipe_found": "combo", "adaptation_offered": "ability", "mind_released": "loot", "mind_digest": "devour",
 	"mind_archive": "level", "mind_zero": "devour", "cmd_focus": "click", "cmd_protect": "click", "cmd_seal": "quench",
 	"cmd_regen": "ability", "spores": "ignite", "invader_arrives": "escape", "zero_fell": "boss", "organ_sleep": "click",
+	"boss_arrives": "boss", "boss_phase": "nightfall", "brand_warn": "ignite", "brand_hit": "blast", "boss_slain": "level",
+	"wave_started": "escape", "wave_cleared": "combo", "sprout_rooted": "level", "lightning": "ability", "rebirth": "level",
 }
 
 const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "channel", "cut"]
@@ -73,9 +75,14 @@ var struct_sig := ""
 var phase_label: Label
 var phase_btn: Button
 var forecast_label: Label
+var boss_bar: Control
+var boss_label: Label
+var banner: Label
+var banner_t := 0.0
 var modal: PanelContainer
 var modal_sig := ""
 var autoplay := 0
+var until_boss := -1
 var cam: Camera2D
 var shot_zoom := 2.0
 var panning := false
@@ -91,6 +98,9 @@ func _ready() -> void:
 			clean = true
 		elif a.begins_with("--autoplay="):
 			autoplay = int(a.substr(11))
+		elif a.begins_with("--until_boss="):
+			until_boss = int(a.substr(13))
+			autoplay = 30000
 		elif a == "--run":
 			run_mode = true
 		elif a.begins_with("--zoom="):
@@ -156,6 +166,34 @@ func _on_fx(kind: String, target, amount: float) -> void:
 	if FX_SOUND.has(kind):
 		Sfx.play(FX_SOUND[kind])
 	view.add_fx(kind, target, amount)
+	match kind:
+		"boss_arrives":
+			_show_banner(Loc.t("The Iron Executioner descends") + "\n" + Loc.t(str(Defs.BOSSES["boss.iron_executioner"]["phases"][0]["hint"])))
+		"boss_phase":
+			var ph: Dictionary = Defs.BOSSES["boss.iron_executioner"]["phases"][int(amount) - 1]
+			_show_banner(Loc.t(str(ph["title"])) + "\n" + Loc.t(str(ph["hint"])))
+		"wave_started":
+			if not sp.invasions.is_boss_wave(int(amount)):
+				_show_banner(Loc.t("Wave %d") % int(amount))
+
+
+func _show_banner(text: String) -> void:
+	banner.text = text
+	banner_t = 4.0
+
+
+func _draw_boss_bar() -> void:
+	var b: int = -1
+	for uid in sp.bosses.bosses():
+		b = uid
+	if b < 0:
+		return
+	var u: Dictionary = sp.state.units[b]
+	var ratio := clampf(float(u["hp"]) / maxf(1.0, float(u["max_hp"])), 0.0, 1.0)
+	boss_bar.draw_rect(Rect2(Vector2.ZERO, boss_bar.size), Color(0.05, 0.05, 0.1, 0.85))
+	boss_bar.draw_rect(Rect2(Vector2(2, 2), Vector2((boss_bar.size.x - 4) * ratio, boss_bar.size.y - 4)), Color("e47b51"))
+	for th in [0.66, 0.33]:
+		boss_bar.draw_rect(Rect2(Vector2(2 + (boss_bar.size.x - 4) * th, 0), Vector2(1, boss_bar.size.y)), Color("ddd5c5"))
 
 
 func _build_hud() -> void:
@@ -241,6 +279,25 @@ func _build_hud() -> void:
 	phase_btn.position = Vector2(550, 78)
 	phase_btn.pressed.connect(func(): sp.invasions.start_wave())
 	layer.add_child(phase_btn)
+	boss_bar = Control.new()
+	boss_bar.position = Vector2(390, 100)
+	boss_bar.size = Vector2(500, 14)
+	boss_bar.visible = false
+	boss_bar.draw.connect(_draw_boss_bar)
+	layer.add_child(boss_bar)
+	boss_label = UI.label("", 14, Color(1.0, 0.75, 0.6))
+	boss_label.position = Vector2(390, 80)
+	boss_label.size = Vector2(500, 18)
+	boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layer.add_child(boss_label)
+	banner = UI.label("", 22, UI.GOLD)
+	banner.position = Vector2(140, 150)
+	banner.size = Vector2(1000, 60)
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	banner.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.1))
+	banner.add_theme_constant_override("outline_size", 6)
+	layer.add_child(banner)
 	modal = UI.panel()
 	modal.visible = false
 	layer.add_child(modal)
@@ -561,6 +618,17 @@ func _mind_card(m: Dictionary) -> PanelContainer:
 
 ## Run mode: phase line, forecast, the reward choice and the end screen.
 func _refresh_run() -> void:
+	var bosses_now: Array = sp.bosses.bosses()
+	boss_bar.visible = not bosses_now.is_empty()
+	boss_label.visible = boss_bar.visible
+	if boss_bar.visible:
+		var bu: Dictionary = sp.state.units[bosses_now[0]]
+		var bd: Dictionary = Defs.BOSSES[str(bu["def"])]
+		boss_label.text = "%s — %s" % [Loc.t(str(bd["name"])), Loc.t(str(bd["phases"][int(bu["phase"]) - 1]["title"]))]
+		boss_bar.queue_redraw()
+	banner_t = maxf(0.0, banner_t - get_process_delta_time())
+	banner.visible = banner_t > 0.0
+	banner.modulate.a = clampf(banner_t, 0.0, 1.0)
 	var on: bool = sp.state.phase != "sandbox"
 	phase_label.visible = on
 	forecast_label.visible = on
@@ -585,7 +653,9 @@ func _refresh_run() -> void:
 	if sp.state.phase == "prep" or sp.state.phase == "reward":
 		var f: Dictionary = sp.invasions.forecast()
 		if int(f["size"]) > 0 and int(f["number"]) > sp.state.wave:
-			if f["full"]:
+			if str(f.get("boss", "")) != "":
+				forecast_label.text = Loc.t("Next wave: the Iron Executioner and his escort. Prepare.")
+			elif f["full"]:
 				var parts: Array = []
 				for k in f["counts"]:
 					parts.append("%s ×%d" % [Loc.t(str(Reg.get_def(k)["name"])), int(f["counts"][k])])
@@ -676,7 +746,13 @@ const CATEGORY_NAMES := {"element": "Element", "boost": "Boost", "summon": "Summ
 ## --run --shot: play automatically for --autoplay ticks, then take the picture.
 func _autoplay_shot() -> void:
 	var ap = AutoPlayer.new()
+	var boss_seen := -1
 	for t in autoplay:
+		if until_boss >= 0:
+			if boss_seen < 0 and not sp.bosses.bosses().is_empty():
+				boss_seen = t
+			if boss_seen >= 0 and t - boss_seen >= until_boss:
+				break
 		if sp.state.phase == "reward" and t < autoplay - 1:
 			ap.pick(sp)
 		if t % 10 == 0:
@@ -690,6 +766,9 @@ func _autoplay_shot() -> void:
 	var hu: int = sp.organs.heart_uid()
 	if hu >= 0:
 		cam.position = view.cell_center(sp.organs.cells_of(hu)[0])
+	for b in sp.bosses.bosses():
+		cam.position = view.unit_screen_pos(sp.state.units[b])
+	_refresh_run()
 	cam.zoom = Vector2(shot_zoom, shot_zoom)
 	_clamp_cam()
 	if hover_at.x >= 0.0:

@@ -14,6 +14,7 @@ var organs
 var creatures
 var runes
 var economy
+var bosses = null
 
 
 func setup(state, organ_system, creature_system, rune_system, economy_system) -> void:
@@ -35,8 +36,13 @@ func begin() -> void:
 	_offer_reward()
 
 
+## The waves of the run plus the boss wave at the end.
 func total_waves() -> int:
-	return int(w("count"))
+	return int(w("count")) + (1 if str(w("boss")) != "" else 0)
+
+
+func is_boss_wave(n: int) -> bool:
+	return str(w("boss")) != "" and n == total_waves()
 
 
 # ------------------------------------------------------------------ planning
@@ -44,6 +50,16 @@ func total_waves() -> int:
 func _plan_next() -> void:
 	var n: int = s.wave + 1
 	var r: RandomNumberGenerator = s.rng.get_rng("events")
+	if is_boss_wave(n):
+		var boss := str(w("boss"))
+		var ents2: Array = s.grid.entrances.duplicate()
+		var e0: Vector2i = ents2[r.randi_range(0, ents2.size() - 1)]
+		var q2: Array = []
+		for esc in Reg.get_def(boss).get("escort", []):
+			q2.append({"enemy": str(esc), "cell": [e0.x, e0.y]})
+		q2.append({"enemy": boss, "cell": [e0.x, e0.y]})
+		s.next_wave = {"number": n, "queue": q2, "boss": boss}
+		return
 	var budget := float(w("budget_base")) + float(w("budget_per_wave")) * float(n - 1)
 	var pool: Array = []
 	for e in _sorted(w("cost")):
@@ -91,7 +107,7 @@ func forecast() -> Dictionary:
 	for item in q:
 		counts[item["enemy"]] = int(counts.get(item["enemy"], 0)) + 1
 		ents[Vector2i(int(item["cell"][0]), int(item["cell"][1]))] = true
-	return {"number": int(s.next_wave.get("number", 0)), "size": q.size(), "full": seer,
+	return {"number": int(s.next_wave.get("number", 0)), "size": q.size(), "full": seer, "boss": str(s.next_wave.get("boss", "")),
 		"counts": counts if seer else {}, "entrances": ents.keys() if seer else []}
 
 
@@ -108,7 +124,10 @@ func tick(dt: float) -> void:
 			if not s.spawn_queue.is_empty() and float(s.phase_t) <= 0.0:
 				var item: Dictionary = s.spawn_queue.pop_front()
 				var cell := Vector2i(int(item["cell"][0]), int(item["cell"][1]))
-				creatures.spawn_enemy(str(item["enemy"]), cell)
+				if Reg.kind_of(str(item["enemy"])) == "boss" and bosses != null:
+					bosses.spawn(str(item["enemy"]), cell)
+				else:
+					creatures.spawn_enemy(str(item["enemy"]), cell)
 				s.phase_t = float(w("spawn_gap"))
 			if s.spawn_queue.is_empty() and creatures.team_units("order").is_empty():
 				_wave_cleared()

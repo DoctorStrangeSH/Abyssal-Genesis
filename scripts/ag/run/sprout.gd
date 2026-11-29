@@ -13,6 +13,7 @@ const CommandSystem = preload("res://scripts/ag/systems/command_system.gd")
 const MindSystem = preload("res://scripts/ag/systems/mind_system.gd")
 const RuneSystem = preload("res://scripts/ag/systems/rune_system.gd")
 const InvasionSystem = preload("res://scripts/ag/systems/invasion_system.gd")
+const BossSystem = preload("res://scripts/ag/systems/boss_system.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
 
 const TICK := 0.1
@@ -29,6 +30,7 @@ var commands: CommandSystem
 var minds: MindSystem
 var runes: RuneSystem
 var invasions: InvasionSystem
+var bosses: BossSystem
 var speed := 1.0
 var _acc := 0.0
 
@@ -61,6 +63,9 @@ func _init() -> void:
 	invasions = InvasionSystem.new()
 	invasions.name = "Invasions"
 	add_child(invasions)
+	bosses = BossSystem.new()
+	bosses.name = "Bosses"
+	add_child(bosses)
 
 
 ## New sprout: generate the map and grow the Heart Bud in the middle of its hall.
@@ -110,6 +115,9 @@ func _wire() -> void:
 	creatures.runes = runes
 	economy.runes = runes
 	invasions.setup(state, organs, creatures, runes, economy)
+	bosses.setup(state, organs, creatures)
+	invasions.bosses = bosses
+	runes.bosses = bosses
 
 
 func _process(delta: float) -> void:
@@ -130,6 +138,7 @@ func step() -> void:
 	runes.tick(TICK)
 	if state.phase != "sandbox":
 		invasions.tick(TICK)
+	bosses.tick(TICK)
 	creatures.tick(TICK)
 	evolution.tick(TICK)
 	minds.tick(TICK)

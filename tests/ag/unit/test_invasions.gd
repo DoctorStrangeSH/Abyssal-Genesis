@@ -81,7 +81,7 @@ func test_forecast_matches_the_wave_and_needs_the_seer() -> void:
 func test_waves_rewards_and_rooting() -> void:
 	var sp = _run_sprout(5)
 	sp.invasions.choose(-1)
-	for wave in Defs.WAVES["count"]:
+	for wave in sp.invasions.total_waves():
 		sp.invasions.start_wave()
 		for chunk in 60:
 			_steps(sp, 10)
@@ -89,7 +89,7 @@ func test_waves_rewards_and_rooting() -> void:
 			if sp.state.phase != "wave":
 				break
 		_steps(sp, 3)
-		if wave < Defs.WAVES["count"] - 1:
+		if wave < sp.invasions.total_waves() - 1:
 			eq(sp.state.phase, "reward", "reward after wave %d" % (wave + 1))
 			var e0: float = float(sp.state.ledger["resource.biomass"].get("Reward", 0.0))
 			check(sp.invasions.choose(-1), "took essence")

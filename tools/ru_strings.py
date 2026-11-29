@@ -1276,4 +1276,15 @@ RU = {
 "Event": "Событие",
 "Transformation": "Преобразование",
 "Creatures %d · remains to transmute %d · %s · [I] runes [L] log [Z] Zero [Q] storm [Space] pause · wheel: zoom": "Существ %d · останков к преобразованию %d · %s · [I] руны [L] журнал [Z] Нулевой [Q] буря [Space] пауза · колесо: зум",
+# boss (scripts/ag/systems/boss_system.gd)
+"The Brand": "Клеймо",
+"He marks a structure; two seconds later it burns. Renew it, shield it, or draw him away.": "Он метит сооружение — через две секунды оно горит. Обнови его, защити или отвлеки палача.",
+"Dampening": "Глушение",
+"His armour silences runes around him. Creatures with Rune Ward keep theirs.": "Его доспех глушит руны вокруг. Существа с Рунным оберегом сохраняют свои.",
+"Unhelmed": "Без шлема",
+"He throws off the helmet: weak armour, furious swings that hit everyone around him.": "Он сбрасывает шлем: броня слабеет, яростные удары задевают всех вокруг.",
+"The Iron Executioner descends": "Спускается Железный палач",
+"Wave %d": "Волна %d",
+"Next wave: the Iron Executioner and his escort. Prepare.": "Следующая волна: Железный палач со свитой. Готовься.",
+"furious swing": "яростный удар",
 }

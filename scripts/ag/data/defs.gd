@@ -225,6 +225,7 @@ const WAVES := {
 	"reward_essence": 35.0,
 	"rune_weight": {"element": 10.0, "boost": 9.0, "summon": 4.0, "event": 6.0, "transform": 3.0},
 	"level2_chance_per_wave": 0.07,
+	"boss": "boss.iron_executioner",   # the last wave of the slice
 }
 
 ## Rune Fusion (docs/RUNES.md). A rune sits in a structure's socket and projects its effect onto
@@ -337,12 +338,20 @@ const ENEMIES := {
 const BOSSES := {
 	"boss.iron_executioner": {
 		"name": "Iron Executioner", "desc": "Brother Kassian. His armour has not let him feel anything for twenty years.",
-		"faction": "faction.order", "biome": "biome.catacombs", "stats": {"hp": 900, "atk": 20, "armor": 8, "speed": 0.6},
+		"faction": "faction.order", "biome": "biome.catacombs", "stats": {"hp": 1200, "atk": 22, "armor": 8, "speed": 0.6, "sight": 5.0},
+		"damage": "holy", "sentient": true, "goal": "organ",
 		"phases": [
-			{"hp_below": 1.0, "abilities": ["brand_organ"], "telegraph": 2.0},
-			{"hp_below": 0.66, "abilities": ["brand_organ", "dampen_nerves"], "telegraph": 2.5},
-			{"hp_below": 0.33, "abilities": ["unhelmed_fury"], "telegraph": 1.5},
+			{"hp_below": 1.0, "abilities": ["brand_organ"], "telegraph": 2.0, "title": "The Brand",
+				"hint": "He marks a structure; two seconds later it burns. Renew it, shield it, or draw him away."},
+			{"hp_below": 0.66, "abilities": ["brand_organ", "dampen_nerves"], "telegraph": 2.0, "title": "Dampening",
+				"hint": "His armour silences runes around him. Creatures with Rune Ward keep theirs."},
+			{"hp_below": 0.33, "abilities": ["unhelmed_fury"], "telegraph": 1.5, "title": "Unhelmed",
+				"hint": "He throws off the helmet: weak armour, furious swings that hit everyone around him."},
 		],
+		"brand": {"cooldown": 6.5, "range": 5.0, "damage": 80.0},
+		"dampen_radius": 4.0,
+		"fury": {"armor": 2.0, "atk": 1.6, "speed": 1.3, "cleave": 0.5},
+		"escort": ["enemy.knight", "enemy.knight", "enemy.burner", "enemy.burner", "enemy.pilgrim", "enemy.pilgrim"],
 		"decision": "decision.E2",
 	},
 }
