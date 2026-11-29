@@ -7,6 +7,7 @@ extends Node2D
 const Reg = preload("res://scripts/ag/core/registry.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
+const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 
 const CS := 16.0
 const ORIGIN := Vector2(0, 0)
@@ -36,6 +37,11 @@ var sparks: Array = []       # {"p", "col", "age", "v"}
 var flash := {}              # uid -> seconds of white hit flash
 var facing := {}             # uid -> -1 / 1
 var last_pos := {}
+var last_def := {}           # uid -> def id (kept after death for the corpse)
+var last_cd := {}
+var acts := {}               # uid -> {"k": "attack"|"hurt", "t0"}: one-shot animations
+var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
+var _anim = null             # art/ag/ext/anim.json (pack animation strips) or {}
 var _tex := {}
 var bolts: Array = []        # lightning: {"p", "age"}
 var forecast_cells: Array = []   # entrances of the next wave (shown with a Seer's Orb)
@@ -59,6 +65,53 @@ func tex(id: String) -> Texture2D:
 		var path := ART % id
 		_tex[id] = load(ext) if ResourceLoader.exists(ext) else (load(path) if ResourceLoader.exists(path) else null)
 	return _tex[id]
+
+
+func anim_info(def_id: String) -> Dictionary:
+	if _anim == null:
+		_anim = {}
+		var f := FileAccess.open("res://art/ag/ext/anim.json", FileAccess.READ)
+		if f != null:
+			var d = JSON.parse_string(f.get_as_text())
+			if d is Dictionary:
+				_anim = d
+	return _anim.get(def_id, {})
+
+
+## Draws one frame of a pack animation strip (32x32 frames) with the feet on the unit's spot.
+func _draw_anim(def_id: String, state: String, frame: int, p: Vector2, face: int, mod: Color) -> bool:
+	var info := anim_info(def_id)
+	if info.is_empty() or not (info["states"] as Dictionary).has(state):
+		return false
+	var tx := tex("anim.%s.%s" % [def_id, state])
+	if tx == null:
+		return false
+	var n := int(info["states"][state]["frames"])
+	var src := Rect2(clampi(frame, 0, n - 1) * 32, 0, 32, 32)
+	var top := p.y + 4.0 - float(info["foot"])
+	if face < 0:
+		draw_texture_rect_region(tx, Rect2(Vector2(floorf(p.x - 16.0 + 32.0), floorf(top)), Vector2(-32, 32)), src, mod)
+	else:
+		draw_texture_rect_region(tx, Rect2(Vector2(floorf(p.x - float(info["cx"])), floorf(top)), Vector2(32, 32)), src, mod)
+	return true
+
+
+func _anim_len(def_id: String, state: String) -> float:
+	var info := anim_info(def_id)
+	if info.is_empty() or not (info["states"] as Dictionary).has(state):
+		return 0.0
+	return float(info["states"][state]["frames"]) / float(info["states"][state]["fps"])
+
+
+func _draw_corpses() -> void:
+	for c in corpses:
+		var age := t - float(c["t0"])
+		var d := str(c["def"])
+		var n := int(anim_info(d)["states"]["death"]["frames"])
+		var fr := int(age * float(anim_info(d)["states"]["death"]["fps"]))
+		var hold := age - _anim_len(d, "death")
+		var a := 1.0 if hold <= 0.0 else clampf(1.0 - hold / 1.5, 0.0, 1.0)
+		_draw_anim(d, "death", mini(fr, n - 1), c["p"], int(c["face"]), Color(1, 1, 1, a))
 
 
 func cell_center(c: Vector2i) -> Vector2:
@@ -93,6 +146,8 @@ func add_fx(kind: String, target, amount: float) -> void:
 	var p := Vector2(-1, -1)
 	if target is int and sp.state.units.has(target):
 		p = unit_screen_pos(sp.state.units[target])
+	elif target is int and kind == "unit_died" and last_pos.has(target):
+		p = last_pos[target]   # the unit is already gone from the state
 	elif target is int and sp.state.organs.has(target):
 		p = organ_rect(target).get_center()
 	elif target is Vector2i:
@@ -103,6 +158,8 @@ func add_fx(kind: String, target, amount: float) -> void:
 		"unit_hit", "organ_hit":
 			if target is int:
 				flash[target] = 0.12
+				if kind == "unit_hit" and not (acts.has(target) and str(acts[target]["k"]) == "attack"):
+					acts[target] = {"k": "hurt", "t0": t}
 			if amount >= 1.0:
 				floaters.append({"p": p + Vector2(0, -8), "text": str(int(round(amount))), "col": ANCIENT if kind == "unit_hit" else FIRE, "age": 0.0})
 			_burst(p, ANCIENT if kind == "unit_hit" else FIRE, 3)
@@ -123,6 +180,8 @@ func add_fx(kind: String, target, amount: float) -> void:
 				_burst(p, MAGIC, 8)
 		"unit_died", "organ_destroyed":
 			_burst(p, STONE_L, 10)
+			if kind == "unit_died" and target is int and last_def.has(target) and _anim_len(str(last_def[target]), "death") > 0.0:
+				corpses.append({"def": last_def[target], "p": p, "face": int(facing.get(target, 1)), "t0": t})
 		"cmd_seal", "unsealed":
 			_burst(p, STONE_L, 10)
 		"cmd_regen":
@@ -185,6 +244,22 @@ func _process(delta: float) -> void:
 				if absf(dx) > 0.05:
 					facing[uid] = -1 if dx < 0.0 else 1
 			last_pos[uid] = p
+			var u: Dictionary = sp.state.units[uid]
+			last_def[uid] = str(u["def"])
+			var cdv := float(u["cd"])
+			if cdv > float(last_cd.get(uid, 0.0)) + 0.2:
+				acts[uid] = {"k": "attack", "t0": t}
+			last_cd[uid] = cdv
+		for uid in acts.keys():
+			if not sp.state.units.has(uid) or t - float(acts[uid]["t0"]) > _anim_len(str(last_def.get(uid, "")), str(acts[uid]["k"])):
+				acts.erase(uid)
+		corpses = corpses.filter(func(c): return t - float(c["t0"]) < _anim_len(str(c["def"]), "death") + 1.5)
+		if last_def.size() > 400:   # forget long-dead units
+			for uid in last_def.keys():
+				if not sp.state.units.has(uid):
+					last_def.erase(uid)
+					last_pos.erase(uid)
+					last_cd.erase(uid)
 	queue_redraw()
 
 
@@ -216,6 +291,7 @@ func _draw() -> void:
 	_draw_roots_plan()
 	_draw_spores_plan()
 	# structures and units sorted by depth so lower ones overlap upper ones (3/4 view)
+	_draw_corpses()
 	var items: Array = []
 	for uid in sp.state.organs:
 		items.append([organ_rect(int(uid)).end.y, 0, int(uid)])
@@ -237,7 +313,7 @@ func _draw() -> void:
 		var c: Color = s["col"]
 		c.a = 1.0 - float(s["age"]) / 0.45
 		draw_rect(Rect2((s["p"] as Vector2).floor(), Vector2(1, 1)), c)
-	var font := ThemeDB.fallback_font
+	var font := Kit.pixel_font()   # 8 px grid: crisp at any integer zoom
 	for f in floaters:
 		var col: Color = f["col"]
 		col.a = 1.0 - float(f["age"])
@@ -541,7 +617,7 @@ func _draw_organ(uid: int) -> void:
 		draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(2, 2)), TREASURE if pr == 2 else Color("6a7290"))
 	if st == "asleep" or st == "dormant":
 		var zp := r.position + Vector2(r.size.x - 5, 4 - fmod(t * 5.0, 5.0))
-		draw_string(ThemeDB.fallback_font, zp, "z", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.8, 0.85, 1.0, 0.9))
+		draw_string(Kit.pixel_font(), zp, "z", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.8, 0.85, 1.0, 0.9))
 	if st == "disabled":
 		var c := r.get_center().floor()
 		for k in range(-3, 4):
@@ -557,7 +633,7 @@ func _draw_summon_portal(uid: int, r: Rect2) -> void:
 	var c := r.get_center() + Vector2(0, 1)
 	draw_arc(c, 9.0, 0.0, TAU, 20, Color(MAGIC, 0.3), 1.0)
 	draw_arc(c, 9.0, -PI / 2.0, -PI / 2.0 + TAU * bp, 20, Color("e4d8ff"), 1.0)
-	draw_string(ThemeDB.fallback_font, r.position + Vector2(r.size.x - 6, r.size.y + 6), str(queued), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("e4d8ff"))
+	draw_string(Kit.pixel_font(), r.position + Vector2(r.size.x - 6, r.size.y + 6), str(queued), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("e4d8ff"))
 
 
 func _draw_unit(u: Dictionary) -> void:
@@ -617,7 +693,20 @@ func _draw_unit(u: Dictionary) -> void:
 		mod = mod * Color(0.8, 0.8, 0.9)
 	var sz := 24.0 if is_boss else 16.0
 	var dst := Rect2((p + Vector2(-sz * 0.5, -sz + 5.0 + bob)).floor(), Vector2(sz, sz))
-	if tx != null:
+	var st := "move" if moving else "idle"
+	var t0 := float(uid) * 0.37
+	if acts.has(uid):
+		st = str(acts[uid]["k"])
+		t0 = float(acts[uid]["t0"])
+	var info := anim_info(def_id) if not is_boss else {}
+	var fr := 0
+	if not info.is_empty() and (info["states"] as Dictionary).has(st):
+		fr = int((t - t0) * float(info["states"][st]["fps"]))
+		if st == "idle" or st == "move":
+			fr = fr % int(info["states"][st]["frames"])
+	if not info.is_empty() and _draw_anim(def_id, st, fr, p, int(facing.get(uid, 1)), mod):
+		pass
+	elif tx != null:
 		if int(facing.get(uid, 1)) < 0:
 			draw_texture_rect(tx, Rect2(dst.position + Vector2(sz, 0), Vector2(-sz, sz)), false, mod)
 		else:
@@ -665,7 +754,7 @@ func _draw_unit(u: Dictionary) -> void:
 	if str(u["state"]) == "retreat" or str(u["state"]) == "recover":
 		draw_arc(p, 9.0, 0.0, TAU * fmod(t, 1.0), 10, Color(NATURE, 0.6), 1.0)
 	if def_id == "species.zero" and int(u.get("level", 1)) > 1:
-		draw_string(ThemeDB.fallback_font, (p + Vector2(6, -10)).floor(), str(int(u["level"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SOULS)
+		draw_string(Kit.pixel_font(), (p + Vector2(6, -10)).floor(), str(int(u["level"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SOULS)
 
 
 ## Mushroom Depths: cells the spores will take when the wave starts.

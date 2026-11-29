@@ -14,7 +14,7 @@ Output ids (anatomy_view.gd looks in art/ag/ext/ first):
   species.devourer(.1), species.lymphatic, species.nerve_stalker
 """
 import colorsys
-import os
+import os, json
 import sys
 
 from PIL import Image
@@ -103,6 +103,16 @@ def tileset(sheet, name, made):
     made[f"tile.{name}.void"] = Image.new("RGBA", (16, 16), VOID[name])
 
 
+ANIMS = {
+    "species.devourer": {"idle": ("enemies-skeleton1_idle.png", 6), "move": ("enemies-skeleton1_movement.png", 12),
+                         "attack": ("enemies-skeleton1_attack.png", 18), "hurt": ("enemies-skeleton1_take_damage.png", 15),
+                         "death": ("enemies-skeleton1_death.png", 14)},
+    "enemy.burner": {"idle": ("enemies-vampire_idle.png", 6), "move": ("enemies-vampire_movement.png", 10),
+                     "attack": ("enemies-vampire_attack.png", 20), "hurt": ("enemies-vampire_take_damage.png", 15),
+                     "death": ("enemies-vampire_death.png", 12)},
+}
+
+
 def main(packs):
     os.makedirs(OUT, exist_ok=True)
     made = {}
@@ -139,6 +149,17 @@ def main(packs):
     made["enemy.brann.1"] = hue_shift(made["enemy.seeker.1"], 0.36, min_sat=0.25)
     en = load(packs, "dungeon_v5.2/character and tileset/Dungeon_Enemy_v2.png")
     made["enemy.burner"] = cell(en, 0, 0)            # hooded priest with burning eyes
+
+    # Enemy_Animations_Set: 32x32 frame strips (character ~16 px, feet on row 28, centre x 15)
+    anims = {}
+    for unit, src in ANIMS.items():
+        anims[unit] = {"foot": 28, "cx": 15, "states": {}}
+        for state, (fname, fps) in src.items():
+            strip = load(packs, "enemy_animations/" + fname)
+            made[f"anim.{unit}.{state}"] = strip
+            anims[unit]["states"][state] = {"frames": strip.width // 32, "fps": fps}
+    with open(os.path.join(OUT, "anim.json"), "w") as f:
+        json.dump(anims, f, indent=1)
 
     ours = os.path.join(os.path.dirname(__file__), "..", "art", "ag")
     for k in ["tile.crystal", "tile.vein", "tile.cap"]:
