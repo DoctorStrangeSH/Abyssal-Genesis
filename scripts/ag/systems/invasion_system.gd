@@ -18,6 +18,7 @@ var bosses = null
 var roots = null    # RootSystem (Root Passages rule)
 var spores = null   # SporeSystem (Mushroom Depths rule)
 var water = null    # WaterSystem (Flooded Mines rule)
+var quarantine = null   # QuarantineSystem (White Labs rule)
 
 
 func setup(state, organ_system, creature_system, rune_system, economy_system) -> void:
@@ -164,6 +165,8 @@ func start_wave() -> void:
 		spores.apply()
 	if water != null:
 		water.apply()
+	if quarantine != null:
+		quarantine.apply()
 	s.spawn_queue = (s.next_wave["queue"] as Array).duplicate(true)
 	s.phase = "wave"
 	s.phase_t = 0.0
@@ -233,6 +236,8 @@ func choose(index: int) -> bool:
 		spores.plan()
 	if water != null:
 		water.plan()
+	if quarantine != null:
+		quarantine.plan()
 	return true
 
 

@@ -42,6 +42,8 @@ func begin() -> void:
 		queue("scene.roots_arrive")
 	if str(s.biome_id) == "biome.fungal" and not c.flags.has("fungal_arrive"):
 		queue("scene.fungal_arrive")
+	if str(s.biome_id) == "biome.labs" and not c.flags.has("labs_arrive"):
+		queue("scene.labs_arrive")
 	if str(s.biome_id) == "biome.mines" and not c.flags.has("mines_arrive"):
 		queue("scene.mines_arrive")
 	if str(s.biome_id) == "biome.mines" and str(c.decisions.get("V1", "")) == "accept":
@@ -189,10 +191,17 @@ func find(find_id: String) -> bool:
 	return true
 
 
+## A beaten boss may kneel instead of dying while its decision is open (Tessen, E3).
+func can_spare(def_id: String) -> bool:
+	return def_id == "boss.tessen" and not c.decisions.has("E3")
+
+
 ## Brann surrendered (enemy "surrender" threshold): his scene, if E1 is still open.
 func surrendered(def_id: String) -> void:
 	if def_id == "enemy.brann" and not c.decisions.has("E1"):
 		queue("scene.brann")
+	if def_id == "boss.tessen":
+		queue("scene.tessen")
 	if def_id == "boss.keeper":
 		c.flags["keeper_released"] = true
 		c.add_deed("keeper", "cancelled_my_order")
@@ -277,6 +286,9 @@ func _finish() -> void:
 		"scene.mines_arrive":
 			c.flags["mines_arrive"] = true
 			c.act = maxi(c.act, 2)
+		"scene.labs_arrive":
+			c.flags["labs_arrive"] = true
+			c.act = maxi(c.act, 3)
 	for fid in Story.FINDS:
 		if str(Story.FINDS[fid]["scene"]) == id:
 			c.flags[fid] = true
@@ -322,6 +334,17 @@ func _apply(key: String, option: String) -> void:
 			var yv: Dictionary = Defs.STORY["voss_refuse"]
 			for r in yv:
 				economy.apply(str(r), float(yv[r]), "Voss's burnt notes")
+		"E3=spare":
+			c.add_deed("tessen", "let_me_go")
+			c.flags["evidence_ledgers"] = true
+			c.flags["tessen_shard"] = true
+		"E3=kill":
+			c.add_deed("tessen", "ended_me")
+			var yt: Dictionary = Defs.STORY["tessen_kill"]
+			var kt: Array = yt.keys()
+			kt.sort()
+			for r in kt:
+				economy.apply(str(r), float(yt[r]), "The Collector's exoskeleton")
 		"E1=spare":
 			c.add_deed("brann", "spared_me")
 			c.flags["evidence_photo"] = true

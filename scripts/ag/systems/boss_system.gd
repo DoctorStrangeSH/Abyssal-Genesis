@@ -13,6 +13,7 @@ var organs
 var creatures
 var spores = null   # SporeSystem: the Mother of Plague plants and stands on spores
 var water = null    # WaterSystem: Keeper-7 floods halls and sends current
+var quarantine = null   # QuarantineSystem: the Collector seals halls
 
 
 func setup(state, organ_system, creature_system) -> void:
@@ -42,6 +43,9 @@ func spawn(boss_id: String, cell: Vector2i) -> int:
 	u["surge_cd"] = float(d.get("surge", {}).get("cooldown", 0.0)) * 0.5
 	u["surge_t"] = 0.0
 	u["order_cd"] = float(d.get("false_order", {}).get("cooldown", 0.0)) * 0.5
+	u["sample_cd"] = float(d.get("sample", {}).get("cooldown", 0.0)) * 0.5
+	u["sample"] = {}
+	u["lock_cd"] = float(d.get("lockdown", {}).get("cooldown", 0.0)) * 0.5
 	_abilities(u, d, 1)
 	s.count("bosses")
 	s.fx.emit("boss_arrives", uid, 0.0)
@@ -104,6 +108,12 @@ func tick(dt: float) -> void:
 			_surge(u, d, dt)
 		if abilities.has("false_order"):
 			_false_order(u, d, dt)
+		if abilities.has("sample"):
+			_sample(u, d, dt)
+		if abilities.has("lockdown"):
+			_lockdown(u, d, dt)
+		if abilities.has("shard"):
+			u["rune_atk"] = 1.0 + float(d["shard"]["atk_per_rune"]) * float((u.get("stolen", []) as Array).size())
 
 
 ## First Hunger: passive parts of a phase (set on spawn and on every phase change).
@@ -302,6 +312,73 @@ func _false_order(u: Dictionary, d: Dictionary, dt: float) -> void:
 	if n > 0:
 		s.count("false_orders", n)
 		s.fx.emit("false_order", int(u["uid"]), float(n))
+
+
+## The Collector, phases 1-2: marks a structure with runes in reach; after the telegraph he cuts one out.
+func _sample(u: Dictionary, d: Dictionary, dt: float) -> void:
+	var sm: Dictionary = d["sample"]
+	var cur: Dictionary = u["sample"]
+	if not cur.is_empty():
+		cur["t"] = float(cur["t"]) - dt
+		if float(cur["t"]) <= 0.0:
+			var target := int(cur["target"])
+			u["sample"] = {}
+			if s.organs.has(target):
+				organs.damage(target, float(sm["damage"]), "physical", str(u["def"]))
+				creatures.steal_rune(u, target)
+				s.fx.emit("sample_hit", target, 0.0)
+		return
+	u["sample_cd"] = float(u["sample_cd"]) - dt
+	if float(u["sample_cd"]) > 0.0:
+		return
+	var me: Vector2 = creatures.pos_of(u)
+	var best := -1
+	var bd := float(sm["range"])
+	var keys: Array = s.organs.keys()
+	keys.sort()
+	for o in keys:
+		if (s.organs[o].get("runes", []) as Array).is_empty():
+			continue
+		for c in organs.cells_of(int(o)):
+			var dd := Vector2(c).distance_to(me)
+			if dd <= bd:
+				bd = dd
+				best = int(o)
+	if best < 0:
+		u["sample_cd"] = 1.0
+		return
+	u["sample"] = {"target": best, "t": float(d["phases"][int(u["phase"]) - 1]["telegraph"])}
+	u["sample_cd"] = float(sm["cooldown"])
+	s.fx.emit("brand_warn", best, 0.0)
+
+
+## The Collector, phase 2: seals the hall where most of your creatures stand and calls Archivists.
+func _lockdown(u: Dictionary, d: Dictionary, dt: float) -> void:
+	if quarantine == null:
+		return
+	u["lock_cd"] = float(u["lock_cd"]) - dt
+	if float(u["lock_cd"]) > 0.0:
+		return
+	var ld: Dictionary = d["lockdown"]
+	u["lock_cd"] = float(ld["cooldown"])
+	var count := {}
+	for a in creatures.team_units("abyss"):
+		var c: Vector2i = creatures.cell_of(s.units[a])
+		var ri: int = s.grid.room[s.grid.idx(c)]
+		if ri >= 0 and ri != s.grid.heart_room:
+			count[ri] = int(count.get(ri, 0)) + 1
+	var best := -1
+	var bn := 0
+	var rooms: Array = count.keys()
+	rooms.sort()
+	for ri in rooms:
+		if int(count[ri]) > bn:
+			bn = int(count[ri])
+			best = int(ri)
+	if best >= 0 and quarantine.lockdown(best, float(ld["time"])) > 0:
+		s.fx.emit("lockdown", int(u["uid"]), float(bn))
+	for i in int(ld["archivists"]):
+		creatures.spawn_enemy("enemy.archivist", creatures.cell_of(u))
 
 
 ## First Hunger, phase 2: it swells (telegraph), then sheds Wild Offshoots around itself.

@@ -149,6 +149,9 @@ static func _decorate(g, r: RandomNumberGenerator, biome_id: String) -> void:
 	if biome_id == "biome.mines":
 		_decorate_mines(g, r)
 		return
+	if biome_id == "biome.labs":
+		_decorate_labs(g, r)
+		return
 	# Forgotten Catacombs: bone deposits in a few rooms, one flooded room, one EDEN ruin
 	var others: Array = range(1, g.rooms.size())
 	for i in range(others.size() - 1, 0, -1):
@@ -255,6 +258,30 @@ static func _decorate_mines(g, r: RandomNumberGenerator) -> void:
 				if g.is_floor(q) and g.room[g.idx(q)] == ri:
 					g.tissue[g.idx(q)] = Grid.T_CAPSULE
 			k += 1
+
+
+## White Labs: old batteries in three halls (pairs), two quarantine terminals by the walls, one staff photograph.
+static func _decorate_labs(g, r: RandomNumberGenerator) -> void:
+	var others: Array = range(1, g.rooms.size())
+	for i in range(others.size() - 1, 0, -1):
+		var j := r.randi_range(0, i)
+		var tmp = others[i]
+		others[i] = others[j]
+		others[j] = tmp
+	var k := 0
+	for ri in others:
+		var rect: Rect2i = g.rooms[ri]
+		if k < 3:
+			var p := Vector2i(r.randi_range(rect.position.x, rect.end.x - 2), r.randi_range(rect.position.y, rect.end.y - 1))
+			for q in [p, p + Vector2i(1, 0)]:
+				if g.is_floor(q) and g.room[g.idx(q)] == ri:
+					g.tissue[g.idx(q)] = Grid.T_BATTERY
+		elif k < 5:
+			var tq := Vector2i(r.randi_range(rect.position.x, rect.end.x - 1), rect.position.y)
+			g.tissue[g.idx(tq)] = Grid.T_TERMINAL
+		elif k == 5:
+			g.tissue[g.idx(g.room_center(ri))] = Grid.T_PHOTO
+		k += 1
 
 
 ## Stable fingerprint of a generated map (determinism tests).

@@ -531,8 +531,8 @@ func _nearest_alert(from: Vector2) -> int:
 
 func _think_invader(u: Dictionary) -> void:
 	var me := pos_of(u)
-	if float(u.get("loot", 0.0)) > 0.0:
-		u["state"] = "flee"   # a Seeker with essence only runs for the exit
+	if float(u.get("loot", 0.0)) > 0.0 or (not (u.get("stolen", []) as Array).is_empty() and not bool(u.get("boss", false))):
+		u["state"] = "flee"   # a Seeker with essence (an Archivist with a rune) only runs for the exit
 		return
 	var attacker := int(u["aggro"])
 	if float(u["aggro_t"]) > 0.0 and s.units.has(attacker) and not bool(s.units[attacker].get("hidden", false)) \
@@ -575,6 +575,22 @@ func _invader_goal(u: Dictionary) -> int:
 				ad = dd2
 				alt = o
 		return alt if alt >= 0 else organs.heart_uid()
+	if str(d.get("goal", "")) == "sample":
+		# the nearest structure with runes in it
+		var rs := -1
+		var rd := 1 << 30
+		var ks2: Array = s.organs.keys()
+		ks2.sort()
+		for o in ks2:
+			if (s.organs[o].get("runes", []) as Array).is_empty():
+				continue
+			var cc2: Vector2i = organs.cells_of(o)[0]
+			var dd3: int = absi(cc2.x - me.x) + absi(cc2.y - me.y)
+			if dd3 < rd:
+				rd = dd3
+				rs = o
+		if rs >= 0:
+			return rs
 	var best := -1
 	var bd := 1 << 30
 	var keys: Array = s.organs.keys()
@@ -629,6 +645,9 @@ func _act(u: Dictionary, dt: float) -> void:
 		"flee":
 			var exit := _nearest_entrance(cell_of(u))
 			if cell_of(u) == exit:
+				if not (u.get("stolen", []) as Array).is_empty():
+					s.count("runes_lost", (u["stolen"] as Array).size())
+					s.fx.emit("rune_escaped", exit, float((u["stolen"] as Array).size()))
 				var loot := float(u.get("loot", 0.0))
 				s.count("loot_lost", int(loot))
 				s.fx.emit("loot_escaped", exit, loot)
@@ -851,8 +870,45 @@ func _nearest_entrance(from: Vector2i) -> Vector2i:
 	return best
 
 
+## An Archivist (or the Collector) cuts a rune out of a structure and carries it. Returns true if it took one.
+func steal_rune(u: Dictionary, organ_uid: int) -> bool:
+	if runes == null or not s.organs.has(organ_uid):
+		return false
+	var held: Array = s.organs[organ_uid].get("runes", [])
+	if held.is_empty():
+		return false
+	var rid := int(held[held.size() - 1])
+	if not s.runes.has(rid):
+		return false
+	runes.unsocket(rid)
+	var r: Dictionary = (s.runes[rid] as Dictionary).duplicate(true)
+	s.runes.erase(rid)
+	if not u.has("stolen"):
+		u["stolen"] = []
+	(u["stolen"] as Array).append(r)
+	s.count("runes_stolen")
+	s.fx.emit("rune_stolen", organ_uid, 0.0)
+	return true
+
+
+## Stolen runes come back to the bag when the thief falls or gives up.
+func _give_back(u: Dictionary) -> void:
+	for r in u.get("stolen", []):
+		var rr: Dictionary = (r as Dictionary).duplicate(true)
+		rr["host"] = -1
+		rr["active"] = true
+		s.runes[int(rr["id"])] = rr
+		s.fx.emit("rune_back", cell_of(u), 0.0)
+	u["stolen"] = []
+
+
 func _strike_organ(u: Dictionary, organ_uid: int) -> void:
 	var ud := Reg.get_def(str(u["def"]))
+	if str(ud.get("goal", "")) == "sample" and (u.get("stolen", []) as Array).is_empty() and steal_rune(u, organ_uid):
+		u["state"] = "flee"
+		u["cd"] = ai("attack_period")
+		_reveal(u)
+		return
 	if str(ud.get("goal", "")) == "loot" and float(u.get("loot", 0.0)) <= 0.0:
 		var take := minf(float(ud.get("loot", 20.0)), economy.amount("resource.biomass"))
 		if take >= 1.0:
@@ -902,6 +958,8 @@ func _hurt_unit(att_uid: int, def_uid: int, amount: float, reason: String, kind:
 	var give_up := float(dd.get("surrender", 0.0))
 	if dd.has("cancel_order") and int(s.mods.get("voss_recipes", 0)) > 0:
 		give_up = float(dd["cancel_order"])   # Keeper-7 obeys Voss's voice once it is beaten down
+	if dd.has("spare_at") and story != null and story.can_spare(str(d["def"])):
+		give_up = float(dd["spare_at"])       # Tessen kneels: the player decides (E3)
 	if give_up > 0.0 and float(d["hp"]) > 0.0 and float(d["hp"]) <= float(d["max_hp"]) * give_up:
 		_surrender(def_uid)
 		return
@@ -912,6 +970,7 @@ func _hurt_unit(att_uid: int, def_uid: int, amount: float, reason: String, kind:
 ## A beaten captain lays down his weapon and leaves the fight (no death, no remains, no ordinary mind).
 func _surrender(uid: int) -> void:
 	var u: Dictionary = s.units[uid]
+	_give_back(u)
 	if float(u.get("loot", 0.0)) > 0.0:
 		economy.apply("resource.biomass", float(u["loot"]), "Recovered from Seekers")
 	s.units.erase(uid)
@@ -927,6 +986,7 @@ func _die(uid: int, killer: int) -> void:
 	var u: Dictionary = s.units[uid]
 	var def_id := str(u["def"])
 	var team := str(u.get("orig_team", u["team"]))   # an enthralled creature still dies as yours
+	_give_back(u)
 	if spores != null:
 		spores.on_death(u)
 	if runes != null:

@@ -70,7 +70,7 @@ func can_place(def_id: String, at: Vector2i) -> Dictionary:
 			return {"ok": false, "reason": "Another structure already stands here."}
 		if g.tissue_at(c) == Grid.T_WATER:
 			return {"ok": false, "reason": "Structures cannot stand in water."}
-		if g.tissue_at(c) == Grid.T_PUMP or g.tissue_at(c) == Grid.T_CAPSULE:
+		if g.tissue_at(c) in [Grid.T_PUMP, Grid.T_CAPSULE, Grid.T_TERMINAL, Grid.T_PHOTO]:
 			return {"ok": false, "reason": "Old EDEN machinery stands here. Build next to it."}
 		if g.is_entrance(c):
 			return {"ok": false, "reason": "Entrances cannot be blocked by structures."}

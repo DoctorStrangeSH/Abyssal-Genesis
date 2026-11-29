@@ -15,6 +15,9 @@ const T_RELIC := 6    # a find: click it to read (Ren's wooden sword in the Root
 const T_CAP := 7      # Mushroom Depths: spore caps (a Summoning Gate on them gives shards)
 const T_PUMP := 8     # Flooded Mines: a Protocol pump (sends current through its water; seize it with a structure next to it)
 const T_CAPSULE := 9  # Flooded Mines: EDEN capsules of subjects 1-10 (a find)
+const T_BATTERY := 10 # White Labs: an old EDEN battery (a Mana Crystal on it gives more mana)
+const T_TERMINAL := 11 # White Labs: a quarantine terminal (seize it with a structure next to it)
+const T_PHOTO := 12   # White Labs: a staff photograph (a find)
 const T_ROOT := 5     # Root Passages: a wall of living roots (may wither; grown roots are marked with it)
 
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
@@ -29,6 +32,7 @@ var channel := PackedByteArray()     # 1 = living channel
 var scar := PackedFloat32Array()     # damage left on the cell (destroyed organs, burns)
 var sealed := PackedByteArray()      # 1 = a temporary muscle wall (command "Seal passage")
 var spore := PackedByteArray()       # 1 = spores on the floor (Mushroom Depths, spore_system.gd)
+var bulkhead := PackedByteArray()    # 1 = a sealed quarantine bulkhead (White Labs, quarantine_system.gd)
 
 var rooms: Array = []                # Array of Rect2i
 var heart_room: int = -1
@@ -51,6 +55,7 @@ func resize(width: int, height: int) -> void:
 	scar = PackedFloat32Array(); scar.resize(n); scar.fill(0.0)
 	sealed = PackedByteArray(); sealed.resize(n); sealed.fill(0)
 	spore = PackedByteArray(); spore.resize(n); spore.fill(0)
+	bulkhead = PackedByteArray(); bulkhead.resize(n); bulkhead.fill(0)
 	rooms = []
 	heart_room = -1
 	entrances = []
@@ -86,7 +91,7 @@ func is_entrance(c: Vector2i) -> bool:
 
 ## Creatures and invaders walk on floor that no organ occupies.
 func walkable(c: Vector2i) -> bool:
-	return is_floor(c) and organ[idx(c)] == -1 and sealed[idx(c)] == 0
+	return is_floor(c) and organ[idx(c)] == -1 and sealed[idx(c)] == 0 and bulkhead[idx(c)] == 0
 
 
 func is_sealed(c: Vector2i) -> bool:
@@ -135,7 +140,8 @@ func to_dict() -> Dictionary:
 		"room": Marshalls.raw_to_base64(room.to_byte_array()), "organ": Marshalls.raw_to_base64(organ.to_byte_array()),
 		"channel": Marshalls.raw_to_base64(channel), "scar": Marshalls.raw_to_base64(scar.to_byte_array()),
 		"sealed": Marshalls.raw_to_base64(sealed),
-	}.merged({"spore": Marshalls.raw_to_base64(spore)} if spore.count(1) > 0 else {})
+	}.merged({"spore": Marshalls.raw_to_base64(spore)} if spore.count(1) > 0 else {}).merged(
+		{"bulkhead": Marshalls.raw_to_base64(bulkhead)} if bulkhead.count(1) > 0 else {})
 
 
 static func from_dict(d: Dictionary):
@@ -156,6 +162,9 @@ static func from_dict(d: Dictionary):
 	var sp := Marshalls.base64_to_raw(str(d.get("spore", "")))
 	if sp.size() == n:
 		g.spore = sp
+	var bh := Marshalls.base64_to_raw(str(d.get("bulkhead", "")))
+	if bh.size() == n:
+		g.bulkhead = bh
 	for rr in d.get("rooms", []):
 		g.rooms.append(Rect2i(int(rr[0]), int(rr[1]), int(rr[2]), int(rr[3])))
 	g.heart_room = int(d.get("heart_room", -1))

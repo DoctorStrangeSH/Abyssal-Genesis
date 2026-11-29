@@ -59,6 +59,9 @@ var spawn_queue: Array = []
 var reward := {}            # {"options": [{"rune", "level"}], "essence"}
 var combat_log: Array = []  # last deaths and destroyed organs, each with its cause
 var ledger := {}            # res -> {source: total change}; explains every change of the stock
+var quarantine_plan := []  # quarantine_system.gd: hall indices sealed when the next wave starts
+var lockdown_cells := []    # bulkheads the Collector sealed for a while
+var lockdown_t := 0.0
 var water_plan := []        # water_system.gd: [[x, y]] cells the water takes when the next wave starts
 var water_t := 0.0          # seconds since the last pump pulse (Flooded Mines)
 var water_warn := false     # the pumps are about to pulse (telegraph)
@@ -94,7 +97,8 @@ func to_dict() -> Dictionary:
 		"runes": runes.values(), "next_rune": next_rune, "book": book.duplicate(), "rune_timers": rune_timers.duplicate(),
 		"rebirths": rebirths.duplicate(true),
 		"phase": phase, "phase_t": phase_t, "wave": wave, "next_wave": next_wave.duplicate(true),
-		"spawn_queue": spawn_queue.duplicate(true), "reward": reward.duplicate(true), "story": story.duplicate(true), "mods": mods.duplicate(true), "roots_plan": roots_plan.duplicate(true), "spores_plan": spores_plan.duplicate(true), "water_plan": water_plan.duplicate(true), "water_t": water_t,
+		"spawn_queue": spawn_queue.duplicate(true), "reward": reward.duplicate(true), "story": story.duplicate(true), "mods": mods.duplicate(true), "roots_plan": roots_plan.duplicate(true), "spores_plan": spores_plan.duplicate(true), "water_plan": water_plan.duplicate(true), "water_t": water_t, "quarantine_plan": quarantine_plan.duplicate(),
+		"lockdown_cells": lockdown_cells.duplicate(true), "lockdown_t": lockdown_t,
 	}
 
 
@@ -223,6 +227,14 @@ static func from_dict(d: Dictionary):
 	s.next_wave = (d.get("next_wave", {}) as Dictionary).duplicate(true)
 	s.spawn_queue = (d.get("spawn_queue", []) as Array).duplicate(true)
 	s.reward = (d.get("reward", {}) as Dictionary).duplicate(true)
+	var qp = d.get("quarantine_plan", [])
+	if qp is Array:
+		for x in qp:
+			s.quarantine_plan.append(int(x))
+	var lc = d.get("lockdown_cells", [])
+	if lc is Array:
+		s.lockdown_cells = (lc as Array).duplicate(true)
+	s.lockdown_t = float(d.get("lockdown_t", 0.0))
 	var wp = d.get("water_plan", [])
 	if wp is Array:
 		s.water_plan = (wp as Array).duplicate(true)

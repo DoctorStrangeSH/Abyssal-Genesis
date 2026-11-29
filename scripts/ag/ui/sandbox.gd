@@ -23,6 +23,7 @@ const FX_SOUND := {
 	"cmd_regen": "ability", "spores": "ignite", "invader_arrives": "escape", "zero_fell": "boss", "organ_sleep": "click",
 	"boss_arrives": "boss", "boss_phase": "nightfall", "brand_warn": "ignite", "brand_hit": "blast", "boss_slain": "level",
 	"loot_stolen": "loot", "loot_back": "combo", "loot_escaped": "escape", "roots_shift": "place", "hunger_swell": "ignite", "offshoots": "devour", "surrender": "combo", "cloud_warn": "ignite", "cloud_hit": "devour", "enthrall": "nightfall", "spores_spread": "place", "spores_burned": "ignite",
+	"bulkheads_closed": "quench", "bulkheads_opened": "click", "quarantine_changed": "click", "rune_escaped": "escape",
 	"wave_started": "escape", "wave_cleared": "combo", "sprout_rooted": "level", "lightning": "ability", "rebirth": "level",
 }
 
@@ -1564,6 +1565,11 @@ func _unhandled_input(e: InputEvent) -> void:
 					var fid := _find_at(c)
 					if ou < 0 and fid != "" and run_mode and sp.story.find(fid):
 						return
+					if ou < 0 and run_mode and sp.quarantine.active() and str(sp.state.phase) == "prep" and sp.quarantine.room_of_door(c) >= 0:
+						var why: String = sp.quarantine.toggle(sp.quarantine.room_of_door(c))
+						if why != "":
+							_show_banner(Loc.t(why))
+						return
 					_open_structure(ou)
 				_apply(c, e.shift_pressed)
 	elif e is InputEventMouseMotion:
@@ -1586,6 +1592,10 @@ func _refresh_rule_chip() -> void:
 				txt += "  ·  " + (Loc.t("CURRENT!") if bool(sp.state.water_warn) else Loc.t("current in %d s") % left)
 			elif not (sp.state.water_plan as Array).is_empty():
 				txt += "  ·  " + Loc.t("water rises: %d cells") % (sp.state.water_plan as Array).size()
+		"biome.labs":
+			txt = Loc.t("Quarantine: %d halls") % (sp.state.quarantine_plan as Array).size() + "  ·  " + Loc.t("terminals: %d of %d yours") % [sp.quarantine.seized_count(), sp.quarantine.terminals().size()]
+			if sp.state.grid.bulkhead.count(1) > 0:
+				txt += "  ·  " + Loc.t("sealed")
 		"biome.fungal":
 			txt = Loc.t("Spores: %d cells") % sp.spores.count()
 			txt += "  ·  " + (Loc.t("they heal you") if int(sp.state.mods.get("spore_ally", 0)) > 0 else (Loc.t("you bear them") if int(sp.state.mods.get("spore_immune", 0)) > 0 else Loc.t("they poison everyone")))
@@ -1607,6 +1617,8 @@ func _jump_to_rule() -> void:
 	match str(sp.state.biome_id):
 		"biome.mines":
 			cells = sp.water.pumps()
+		"biome.labs":
+			cells = sp.quarantine.terminals()
 		"biome.roots":
 			for p in sp.state.roots_plan.get("grow", []):
 				cells.append(Vector2i(int(p[0]), int(p[1])))
@@ -1698,17 +1710,19 @@ func _process(delta: float) -> void:
 		var d := Reg.get_def(tool)
 		text = Loc.t(str(d["desc"])) + "\n" + Loc.t("Cost: %s · upkeep: %s") % [_cost_text(d.get("cost", {})), _cost_text(d.get("upkeep", {}), true)] if ok["ok"] else _reason(ok)
 		if ok["ok"] and d.has("vein_bonus"):
-			var vt := int(d.get("vein_tissue", 1))
+			var vraw = d.get("vein_tissue", 1)
+			var vts: Array = vraw if vraw is Array else [int(vraw)]
+			var vt := int(vts[0])
 			var vein_here := false
 			var any_vein := false
 			for fc in sp.organs.footprint_cells(tool, c):
-				vein_here = vein_here or (g.in_bounds(fc) and g.tissue_at(fc) == vt)
+				vein_here = vein_here or (g.in_bounds(fc) and vts.has(g.tissue_at(fc)))
 			for i in g.tissue.size():
-				if g.tissue[i] == vt and g.is_floor(Vector2i(i % g.w, i / g.w)):
+				if vts.has(int(g.tissue[i])) and g.is_floor(Vector2i(i % g.w, i / g.w)):
 					any_vein = true
 					break
 			if vt == 1 and (vein_here or any_vein):
-				text += "\n" + (Loc.t("On a crystal vein: +%s mana per second.") % str(d["vein_bonus"]["resource.energy"]) if vein_here else Loc.t("Tip: on a crystal vein it would give more mana."))
+				text += "\n" + (Loc.t("On a crystal vein or an old battery: +%s mana per second.") % str(d["vein_bonus"]["resource.energy"]) if vein_here else Loc.t("Tip: on a crystal vein or an old battery it would give more mana."))
 			elif vt == Grid.T_CAP and (vein_here or any_vein):
 				text += "\n" + (Loc.t("On spore caps: +%s evolution shards per second.") % str(d["vein_bonus"]["resource.genome"]) if vein_here else Loc.t("Tip: on spore caps it would also make evolution shards."))
 			elif vein_here or any_vein:
@@ -1730,6 +1744,15 @@ func _process(delta: float) -> void:
 		text = Loc.t("Entrance. Invaders come down here.")
 	elif run_mode and _find_at(c) != "":
 		text = Loc.t("%s. Click to look closer.") % Loc.t(str(Story.FINDS[_find_at(c)]["name"]))
+	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_TERMINAL:
+		text = Loc.t("Your quarantine terminal. In preparation, click a hall's doorway to seal it or to keep it open.") if sp.quarantine.seized(c) else Loc.t("Quarantine terminal. Build any structure next to it to seize it: then you choose which halls the quarantine seals.")
+	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_BATTERY:
+		text = Loc.t("Old EDEN battery. A Mana Crystal [6] built on it gives +%s mana per second.") % str(Defs.ORGANS["organ.mana_crystal"]["vein_bonus"]["resource.energy"])
+	elif g.in_bounds(c) and g.bulkhead[g.idx(c)] == 1:
+		text = Loc.t("A sealed bulkhead. Nobody passes until the wave is over.")
+	elif sp.quarantine.active() and sp.quarantine.room_of_door(c) >= 0 and str(sp.state.phase) == "prep":
+		var planned: bool = (sp.state.quarantine_plan as Array).has(sp.quarantine.room_of_door(c))
+		text = (Loc.t("This hall will be sealed when the wave starts.") if planned else Loc.t("A hall's doorway.")) + "\n" + (Loc.t("Click: keep it open / seal it instead.") if sp.quarantine.seized_count() > 0 else Loc.t("Seize a quarantine terminal to change the plan."))
 	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_PUMP:
 		text = (Loc.t("Your pump. Its current now strikes only invaders, and harder.") if sp.water.seized(c) else Loc.t("Protocol pump. Every %d s of a wave it sends current through the water connected to it: everyone in that water is shocked. Build any structure next to it to seize it.") % int(Defs.WATER["pulse_period"]))
 	elif str(sp.state.phase) == "prep" and _in_water_plan(c):

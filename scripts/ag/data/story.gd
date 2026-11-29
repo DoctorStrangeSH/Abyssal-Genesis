@@ -19,6 +19,7 @@ const STAGES := {
 	"prologue": {"title": "Prologue · The Knock"},
 	"act1": {"title": "Act I · Awakening"},
 	"act2": {"title": "Act II · Legacy"},
+	"act3": {"title": "Act III · The Makers"},
 }
 
 const SCENES := {
@@ -169,6 +170,46 @@ const SCENES := {
 			{"who": "ren", "text": "It never knew why. It just kept the door. Like... like someone else I know."},
 		],
 	},
+	"scene.labs_arrive": {
+		"kind": "major",
+		"lines": [
+			{"who": "narrator", "text": "White. After so much dark, the white hurts. Long halls of tile and glass, lamps that blink as if they cannot decide whether to wake."},
+			{"who": "ren", "text": "This is where they kept us. Before the capsules. They brought us warm milk here and asked us to draw our dreams."},
+			{"who": "ren", "text": "The doors close by themselves. They always did. Quarantine, they said. Nobody ever said what for."},
+		],
+	},
+	"scene.staff_photo": {
+		"kind": "find",
+		"lines": [
+			{"who": "narrator", "text": "A photograph in a cracked frame: a dozen people in white coats, squinting at the sun. Someone has written the names on the back."},
+			{"who": "narrator", "text": "In the middle stands a tired woman with kind eyes. E. Voss. Beside her, a tall man with a stone on a chain around his neck. His name has been scratched out."},
+			{"who": "ren", "text": "I know him. I know that stone. It glowed when he came to see us at night."},
+		],
+	},
+	"scene.tessen": {
+		"kind": "mandatory",
+		"decision": "E3",
+		"lines": [
+			{"who": "narrator", "text": "The exoskeleton crashes to its knees. The Collector tears off his mask: an old man, grey and soaked, clutching a shard of dawn-stone on a cord."},
+			{"who": "tessen", "text": "Wait. Please. This is all that is left of her. Mara. Thirty years of her, in a stone the size of a tooth."},
+			{"who": "tessen", "text": "The Archon promised the Archivists your Core. With it, one person could be brought back. Just one. Is that so much?"},
+			{"who": "tessen", "text": "I know what the Order does with the light. I kept the ledgers. Let me live, and they are yours."},
+		],
+		"choices": [
+			{"option": "spare", "label": "Let him go",
+				"hint": "He leaves you the Order's memory ledgers: evidence against the Archon. His wife's shard stays in your Archive.",
+				"after": [
+					{"who": "tessen", "text": "Keep her. Let her be somewhere where she is not alone."},
+					{"who": "narrator", "text": "He limps into the white corridors without looking back. The shard stays warm in your stones."},
+				]},
+			{"option": "kill", "label": "End it",
+				"hint": "+50 essence and +25 evolution shards from the exoskeleton. The ledgers burn with him.",
+				"after": [
+					{"who": "narrator", "text": "The lamps blink once, all together. Then the white halls are quiet."},
+					{"who": "ren", "text": "He wanted the same thing we want. Someone back. ...I don't like that thought."},
+				]},
+		],
+	},
 	"scene.ren_version": {
 		"kind": "major",
 		"lines": [
@@ -234,6 +275,7 @@ const SCENES := {
 			{"who": "narrator", "text": "The First Hunger comes apart into quiet roots. They do not fight you any more: they grow along with you.", "if": "biome=biome.roots"},
 			{"who": "narrator", "text": "The old bloom withers. The grottoes go dark, then glow again, softer, in your colours.", "if": "biome=biome.fungal"},
 			{"who": "narrator", "text": "The pumps fall silent. The black water lies still and lets your light shine through it.", "if": "biome=biome.mines"},
+			{"who": "narrator", "text": "The quarantine lifts. The white halls stop blinking and glow with your colours, softly, like a nursery at night.", "if": "biome=biome.labs"},
 			{"who": "ivara", "text": "It never answered our prayers. You did. We will remember.", "if": "IV=ally"},
 			{"who": "ren", "text": "She heard me. Lia heard me. ...Next time let's go deeper. Together.", "if": "Z1=let_speak"},
 			{"who": "ren", "text": "You stopped me at the wall. ...I understand. I think I understand.", "if": "Z1=silence"},
@@ -263,6 +305,9 @@ const WHISPERS := {
 	"whisper.keeper": {"on": "boss_arrives", "biome": "biome.mines", "who": "ren", "text": "The Keeper. It used to walk the corridors at night and count us. It still counts."},
 	"whisper.first_pulse": {"on": "water_warn", "who": "ren", "text": "The water is humming! Get out of it, quick!"},
 	"whisper.pump": {"on": "pump_seized", "who": "ren", "text": "That pump is ours now. Let them taste their own current."},
+	"whisper.collector": {"on": "boss_arrives", "biome": "biome.labs", "who": "ren", "text": "That stone on his neck... it's full of someone. Like me. Like us."},
+	"whisper.stolen": {"on": "rune_stolen", "who": "ren", "text": "They cut a rune out! Catch the thief before it reaches the door!"},
+	"whisper.bulkheads": {"on": "bulkheads_closed", "who": "ren", "text": "The doors! They're locking the halls again. Check who's on which side."},
 	"whisper.roots_move": {"on": "roots_shift", "who": "ren", "text": "Did you feel that? The walls are breathing."},
 	"whisper.core_hit": {"on": "core_hit", "who": "ren", "text": "They're at the Core! I can feel it. It hurts!"},
 	"whisper.zero_fell": {"on": "zero_fell", "who": "ren", "text": "Ow... It's all right. I'll come back. I always come back."},
@@ -278,6 +323,7 @@ const CHARACTERS := {
 	"ivara": {"name": "Ivara"},
 	"voss": {"name": "Voss-alpha"},
 	"keeper": {"name": "Keeper-7"},
+	"tessen": {"name": "Magister Tessen"},
 }
 
 ## Finds on the map (click to read); a find plays once per campaign and is listed in the Archive.
@@ -285,6 +331,7 @@ const FINDS := {
 	"find.eden_plaque": {"name": "PROJECT EDEN plaque", "scene": "scene.eden_plaque", "tissue": 3},
 	"find.wooden_sword": {"name": "Wooden sword with the letter R", "scene": "scene.wooden_sword", "tissue": 6},
 	"find.capsules": {"name": "Capsules of subjects 1-10", "scene": "scene.capsules", "tissue": 9},
+	"find.staff_photo": {"name": "Photograph of the EDEN staff", "scene": "scene.staff_photo", "tissue": 12},
 }
 
 const DEEDS := {
@@ -303,6 +350,8 @@ const DEEDS := {
 	"burned_my_notes": {"text": "You burned my notes."},
 	"cancelled_my_order": {"text": "You cancelled my order. The children are out."},
 	"broke_me": {"text": "DATA NOT FOUND."},
+	"let_me_go": {"text": "You let me go. Mara stays with you."},
+	"ended_me": {"text": "You ended me among the white halls."},
 }
 
 ## "While you slept" (Narrative Bible 5): shown on the Sleep screen. "on" = won | lost | a decision "Z1=let_speak";

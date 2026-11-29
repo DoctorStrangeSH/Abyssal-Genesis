@@ -605,6 +605,96 @@ SPRITES.update({
 "...kwk.kwk......",
 "..kkkk.kkkk.....",
 ],
+"enemy.archivist": [  # Archivist: white robe, round lenses, a sample case
+"................",
+"....kkkkkkk.....",
+"...kWWWWWWwk....",
+"..kWwwwwwwwek...",
+"..kwkkwwkkwek...",
+"..kwkCkkkCkek...",
+"..kwkkwwkkwek...",
+"...kewwwwwek....",
+"..kkkWwwwWkkk...",
+".kWwkwWWWwkwek..",
+".kwwkwwmwwkwek..",
+".kewkwwwwwkkgok.",
+"..kkkwwwwwkkook.",
+"....kwwkwwk.kk..",
+"....kwwkwwk.....",
+"....kkkkkkk.....",
+],
+"tile.battery": [  # an old EDEN battery cell, faint violet charge
+"................",
+"................",
+".....kkkkkk.....",
+"....kSttttSk....",
+"...kkkkkkkkkk...",
+"...kWwwwwwwek...",
+"...kwkkkkkkek...",
+"...kwkmMmmkek...",
+"...kwkmmMmkek...",
+"...kwkkkkkkek...",
+"...kwkmmmmkek...",
+"...kwkkkkkkek...",
+"...kewwwwwwek...",
+"...kkkkkkkkkk...",
+"................",
+"................",
+],
+"tile.terminal": [  # a quarantine terminal: a lectern with a glowing slate
+"................",
+"..kkkkkkkkkkkk..",
+"..kSttttttttSk..",
+"..ktkkkkkkkkSk..",
+"..ktkfFkkkkkSk..",
+"..ktkkkkcckkSk..",
+"..ktkccckkkkSk..",
+"..ktkkkkkkkkSk..",
+"..kSSSSSSSSSsk..",
+"..kkkkkkkkkkkk..",
+"......kSSk......",
+"......kStk......",
+"......kSSk......",
+".....kSttSk.....",
+"....ksSSSSsk....",
+"....kkkkkkkk....",
+],
+"tile.bulkhead": [  # a sealed quarantine bulkhead: white plates with a warning stripe
+"kkkkkkkkkkkkkkkk",
+"kWWWWWWWWWWWWWWk",
+"kWwwwwwwwwwwwwek",
+"kwkkkkkkkkkkkkek",
+"kwkffkkffkkffkek",
+"kwkkffkkffkkffek",
+"kwkkkkkkkkkkkkek",
+"kwwwwwwwwwwwwwek",
+"kwwwwwkkkkwwwwek",
+"kwwwwwkrrkwwwwek",
+"kwwwwwkkkkwwwwek",
+"kwwwwwwwwwwwwwek",
+"kwkkkkkkkkkkkkek",
+"kwkffkkffkkffkek",
+"keeeeeeeeeeeeeek",
+"kkkkkkkkkkkkkkkk",
+],
+"tile.photo": [  # a photograph in a cracked frame, propped on the floor
+"................",
+"................",
+"................",
+"....kkkkkkkk....",
+"...kUuuuuuuUk...",
+"...kuWwwwwWuk...",
+"...kuwewewwuk...",
+"...kuwwwkwwuk...",
+"...kuwewewwuk...",
+"...kuWwwwwWuk...",
+"...kUuuuuuuUk...",
+"....kkkkkkkk....",
+"................",
+"................",
+"................",
+"................",
+],
 })
 SPRITES["species.thrall"] = [r.translate(str.maketrans({"g": "t", "G": "W", "o": "S", "c": "m", "C": "M"})) for r in SPRITES["enemy.sentinel"]]
 
@@ -678,7 +768,35 @@ WIDE = {
 }
 
 # 24x24 bosses
+TESSEN_HALF = [
+"............",
+".........kkk",
+"........kWWw",
+".......kWwkk",
+".......kwkCC",
+".......kwkkk",
+"........kwww",
+"........kkkk",
+".....kkkkSSt",
+"....kStttkSt",
+"...kSttSSkSc",
+"...ktSSSkkSC",
+"...kSSSk.kSt",
+"..kSSSk..kSS",
+"..kStk...kSS",
+"..kmMk...kSt",
+"...kk....kSS",
+".........kSS",
+"........kStk",
+"........kSSk",
+".......kStSk",
+".......kSSSk",
+".......kkkkk",
+"............",
+]
+
 BOSS = {
+"boss.tessen": _mirror(TESSEN_HALF),
 "boss.keeper": _mirror(KEEPER_HALF),
 "boss.first_hunger": [  # a knot of roots and hunger with amber eyes
 "........................",
@@ -1319,6 +1437,24 @@ def tiles():
     return out
 
 
+def labs_tiles(made):
+    """White Labs fallback tiles: the Catacombs stone bleached to clinical white."""
+    for k in list(made):
+        if not (k.startswith("tile.floor") or k.startswith("tile.rock") or k == "tile.corridor"):
+            continue
+        img = made[k].copy()
+        px = img.load()
+        for y in range(img.height):
+            for x in range(img.width):
+                r, g, b, a = px[x, y]
+                if a == 0:
+                    continue
+                lum = (r + g + b) / 3
+                v = int(min(255, lum * 2.3 + 40)) if not k.startswith("tile.rock") else int(lum * 0.9)
+                px[x, y] = (v, v, min(255, v + 8), a)
+        made["tile.labs." + k[5:]] = img
+
+
 def mines_tiles(made):
     import colorsys
     for k in list(made):
@@ -1353,6 +1489,7 @@ def main():
         made["icon." + k] = rune_icon(k)
     made.update(tiles())
     mines_tiles(made)
+    labs_tiles(made)
     for k, img in made.items():
         img.save(os.path.join(OUT, k + ".png"))
     # preview sheet

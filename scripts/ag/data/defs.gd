@@ -28,6 +28,7 @@ const BODIES := {
 	"body.knight": {"name": "Knight's remains", "mass": 45.0, "yield": {"resource.biomass": 40.0, "resource.genome": 8.0}},
 	"body.burner": {"name": "Burner Priest's remains", "mass": 35.0, "yield": {"resource.biomass": 28.0, "resource.genome": 10.0}},
 	"body.spore": {"name": "Spore-grown remains", "mass": 30.0, "yield": {"resource.biomass": 18.0, "resource.genome": 14.0}},
+	"body.archivist": {"name": "Archivist's notes and robe", "mass": 30.0, "yield": {"resource.biomass": 20.0, "resource.genome": 14.0}},
 	"body.sentinel": {"name": "Sentinel's brass shell", "mass": 40.0, "yield": {"resource.biomass": 20.0, "resource.genome": 16.0}},
 	"body.seeker": {"name": "Seeker's remains", "mass": 25.0, "yield": {"resource.biomass": 22.0, "resource.genome": 8.0}},
 }
@@ -77,7 +78,7 @@ const ORGANS := {
 		"name": "Mana Crystal", "desc": "Draws mana from the deep. Grows half as strong again on a crystal vein.",
 		"category": "energy", "footprint": [Vector2i(0, 0)],
 		"cost": {"resource.biomass": 40}, "hp": 70, "upkeep": {}, "produces": {"resource.energy": 1.6},
-		"vein_bonus": {"resource.energy": 0.8}, "vein_tissue": 1,   # Catacombs: crystal vein
+		"vein_bonus": {"resource.energy": 0.8}, "vein_tissue": [1, 10],   # Catacombs: crystal vein; White Labs: an old battery
 		"needs_channel": true, "ability": "", "slots": 1, "rune_slots": 0, "resist": {}, "weak": {"physical": 0.25},
 	},
 	"organ.regen_tissue": {
@@ -351,6 +352,7 @@ const FACTIONS := {
 	"faction.seekers": {"name": "Free Seekers", "desc": "Treasure hunters from the town above. They do not come for faith: they come for your essence."},
 	"faction.spore": {"name": "Children of the Spore", "desc": "Ivara's people. They let the spores in so they would never become light. They want to join the Abyss, not to burn it."},
 	"faction.wild": {"name": "Wild Offshoots", "desc": "Parts of the Abyss that grew without a mind. Hungry, and they do not know you."},
+	"faction.archivists": {"name": "Archivists", "desc": "Scholars of the old EDEN records. They do not burn the Abyss: they take samples of it, and your runes are the finest samples of all."},
 	"faction.protocol": {"name": "Protocol Wardens", "desc": "EDEN's old guardians of brass and runes. They still keep the last order: let no one out."},
 }
 
@@ -379,6 +381,9 @@ const ENEMIES := {
 	"enemy.offshoot": {"name": "Wild Offshoot", "desc": "A mindless sprout of the Abyss. Fast, frail, gnaws at structures. Leaves no mind and no remains.",
 		"faction": "faction.wild", "goal": "organ", "stats": {"hp": 30, "atk": 6, "armor": 0, "speed": 1.35, "sight": 4.0}, "damage": "physical",
 		"counters": [], "sees_hidden": false, "sentient": false},
+	"enemy.archivist": {"name": "Archivist", "desc": "Goes for a structure with runes, cuts one rune out as a sample and runs for the exit with it. Kill it before it leaves and the rune comes back to your bag.",
+		"faction": "faction.archivists", "goal": "sample", "stats": {"hp": 60, "atk": 5, "armor": 1, "speed": 1.15, "sight": 5.0}, "damage": "physical", "body": "body.archivist",
+		"counters": [], "sees_hidden": true, "sentient": true},
 	"enemy.sentinel": {"name": "Protocol Sentinel", "desc": "A brass guardian of the old mines. Wades through water at full speed and is never shocked by the current; its blows stun whoever stands in water.",
 		"faction": "faction.protocol", "goal": "organ", "stats": {"hp": 100, "atk": 10, "armor": 3, "speed": 0.85, "sight": 5.0}, "damage": "lightning", "body": "body.sentinel",
 		"counters": [], "sees_hidden": true, "sentient": false, "wades": true, "shock_stun": 0.8},
@@ -439,6 +444,23 @@ const BOSSES := {
 		"cancel_order": 0.25,
 		"escort": ["enemy.sentinel", "enemy.sentinel", "enemy.sentinel", "enemy.seeker", "enemy.seeker", "enemy.knight", "enemy.burner"],
 	},
+	"boss.tessen": {
+		"name": "The Collector", "desc": "Magister Tessen of the Archivists in an EDEN exoskeleton. Around his neck, a shard of dawn-stone with his wife's memory. He wants one universe back, whatever it costs.",
+		"faction": "faction.archivists", "biome": "biome.labs", "stats": {"hp": 2200, "atk": 19, "armor": 5, "speed": 0.75, "sight": 6.0},
+		"damage": "physical", "sentient": true, "goal": "organ", "spare_at": 0.12,
+		"phases": [
+			{"hp_below": 1.0, "abilities": ["sample"], "telegraph": 2.0, "title": "Sampling",
+				"hint": "He marks a structure with runes; two seconds later he cuts a rune out of it. Pull your creatures onto him or let him hit an empty structure."},
+			{"hp_below": 0.66, "abilities": ["sample", "lockdown"], "telegraph": 1.5, "title": "Lockdown",
+				"hint": "He seals the bulkheads of the hall where your creatures gather and calls Archivists. Keep some creatures outside that hall."},
+			{"hp_below": 0.33, "abilities": ["shard"], "telegraph": 0.0, "title": "The Shard",
+				"hint": "The shard on his neck burns: every rune he has stolen makes him stronger. Kill him and they all come back."},
+		],
+		"sample": {"cooldown": 8.0, "range": 6.0, "damage": 40.0},
+		"lockdown": {"cooldown": 14.0, "time": 7.0, "archivists": 2},
+		"shard": {"atk_per_rune": 0.15},
+		"escort": ["enemy.archivist", "enemy.archivist", "enemy.archivist", "enemy.sentinel", "enemy.knight", "enemy.knight", "enemy.burner"],
+	},
 	"boss.plague_mother": {
 		"name": "Mother of Plague", "desc": "The old bloom at the heart of the grottoes. The Children of the Spore pray to it; Ivara fears it.",
 		"faction": "faction.spore", "biome": "biome.fungal", "stats": {"hp": 2050, "atk": 21, "armor": 4, "speed": 0.7, "sight": 6.0},
@@ -485,6 +507,22 @@ const BIOMES := {
 			"from_wave": {"enemy.pilgrim": 1, "enemy.seeker": 1, "enemy.sentinel": 2, "enemy.burner": 2, "enemy.knight": 3},
 			"budget_base": 34.0, "budget_per_wave": 40.0,
 		}},
+	"biome.labs": {"name": "White Labs", "desc": "Clinical white halls of EDEN under flickering light. The old quarantine seals halls between waves; seize a terminal and you choose which.",
+		"act": 3, "boss_id": "boss.tessen", "factions": ["faction.archivists", "faction.protocol", "faction.order"], "tiles": "labs", "rule": "quarantine",
+		"requires": "biome.fungal|biome.mines",
+		"waves": {
+			"cost": {"enemy.pilgrim": 6.0, "enemy.archivist": 9.0, "enemy.burner": 11.0, "enemy.sentinel": 12.0, "enemy.knight": 14.0},
+			"from_wave": {"enemy.pilgrim": 1, "enemy.archivist": 1, "enemy.sentinel": 2, "enemy.burner": 2, "enemy.knight": 3},
+			"budget_base": 36.0, "budget_per_wave": 42.0,
+		}},
+}
+
+## White Labs rule (quarantine_system.gd): between waves the old quarantine plans to seal the bulkheads of a few
+## halls when the next wave starts (shown in preparation). Sealed bulkheads block everyone until the wave is over.
+## The plan never cuts an entrance off the Core. A quarantine terminal next to one of your working structures
+## lets you rewrite the plan: click a hall's doorway in preparation to seal it or to keep it open.
+const QUARANTINE := {
+	"halls_base": 1, "halls_per_wave": 0.34, "halls_max": 3,
 }
 
 ## Flooded Mines rule (water_system.gd): water spreads from the pools between waves (planned and shown in
@@ -528,7 +566,8 @@ const STORY := {
 	"ivara_burners": 4,
 	"voss_after_wave": 2,         # Voss-alpha speaks in the preparation after this wave of the Flooded Mines
 	"voss_upkeep": 1.0,           # accepted: mana per second her laboratory draws
-	"voss_refuse": {"resource.genome": 20.0},           # allied: the Order sends this many more Burner Priests per wave to purge the heretics
+	"voss_refuse": {"resource.genome": 20.0},
+	"tessen_kill": {"resource.biomass": 50.0, "resource.genome": 25.0},           # allied: the Order sends this many more Burner Priests per wave to purge the heretics
 	"brann_wave": 3,              # Brann leads this wave of the Root Passages (while E1 is open)
 	"brann_devour": {"resource.biomass": 40.0, "resource.genome": 20.0},
 	"tendency": {"h_mid": 0.25, "h_high": 0.6, "zf_balanced": 0.1, "zf_gorged": 0.4},
@@ -553,5 +592,6 @@ const DECISIONS := {
 	"decision.E1": {"name": "Brann's surrender", "act": 1, "options": ["spare", "devour"]},
 	"decision.IV": {"name": "Ivara's people", "act": 2, "options": ["ally", "refuse"]},
 	"decision.V1": {"name": "Voss's recipes", "act": 2, "options": ["accept", "refuse"]},
+	"decision.E3": {"name": "Magister Tessen", "act": 3, "options": ["spare", "kill"]},
 	"decision.E2": {"name": "Kassian's mind", "act": 1, "options": ["archive", "digest"]},
 }

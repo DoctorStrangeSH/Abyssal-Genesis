@@ -107,7 +107,7 @@ const MATERIAL := {
 	"species.nerve_stalker": "wood", "species.zero": "body", "enemy.knight": "metal", "enemy.brann": "metal",
 	"enemy.offshoot": "wood", "enemy.spore_child": "slime", "enemy.spore_bearer": "slime",
 	"boss.iron_executioner": "metal", "boss.first_hunger": "wood", "boss.plague_mother": "slime",
-	"enemy.sentinel": "metal", "boss.keeper": "metal", "species.skull": "bone", "species.reaper": "bone", "species.thrall": "metal",
+	"enemy.sentinel": "metal", "boss.keeper": "metal", "enemy.archivist": "body", "boss.tessen": "metal", "species.skull": "bone", "species.reaper": "bone", "species.thrall": "metal",
 }
 const SWING := {
 	"species.bone_crawler": "swing_heavy", "enemy.knight": "swing_heavy", "enemy.brann": "swing_heavy",
@@ -305,6 +305,15 @@ func add_fx(kind: String, target, amount: float) -> void:
 		"surge_warn", "false_order":
 			_burst(p, Color("c9f6fb"), 10)
 			Sfx.play_at("ag/zap", p, -8.0, 0.1)
+		"rune_stolen", "sample_hit":
+			_burst(p, MAGIC, 14)
+			floaters.append({"p": p + Vector2(0, -14), "text": "-", "col": MAGIC, "age": 0.0})
+			Sfx.play_at("ag/hit_metal", p, -6.0, 0.1)
+		"rune_back":
+			_burst(p, MAGIC, 12)
+			floaters.append({"p": p + Vector2(0, -14), "text": "+", "col": MAGIC, "age": 0.0})
+		"lockdown":
+			_burst(p, FIRE, 12)
 		"pump_seized":
 			_burst(p, SOULS, 16)
 			floaters.append({"p": p + Vector2(0, -14), "text": "+", "col": SOULS, "age": 0.0})
@@ -406,6 +415,7 @@ func _draw() -> void:
 	_draw_roots_plan()
 	_draw_spores_plan()
 	_draw_water_plan()
+	_draw_quarantine()
 	# structures and units sorted by depth so lower ones overlap upper ones (3/4 view)
 	_draw_corpses()
 	var items: Array = []
@@ -419,6 +429,10 @@ func _draw() -> void:
 			_draw_organ(int(it[2]))
 		else:
 			_draw_unit(sp.state.units[it[2]])
+	if str(sp.state.biome_id) == "biome.labs":   # old lamps: now and then the whole hall blinks
+		var fl := fmod(t * 0.37, 7.0)
+		if fl < 0.08 or (fl > 0.16 and fl < 0.2):
+			draw_rect(Rect2(Vector2(-4000, -4000), Vector2(8000, 8000)), Color(0.0, 0.0, 0.02, 0.22))
 	for sh in shots:   # a bolt of cold light with a short trail
 		var k := clampf(float(sh["age"]) / 0.18, 0.0, 1.0)
 		var a: Vector2 = sh["a"]
@@ -470,6 +484,8 @@ func _pack_set() -> String:
 		name = "fungal"
 	elif b == "biome.mines":
 		name = "mines"
+	elif b == "biome.labs":
+		name = "labs"
 	return name if tex("tile.%s.wall_top0" % name) != null else ""
 
 
@@ -546,7 +562,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 		Grid.T_VEIN: id = "tile.vein"
 		Grid.T_RELIC: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
 		Grid.T_CAP: id = "tile.cap"
-		Grid.T_PUMP, Grid.T_CAPSULE: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
+		Grid.T_PUMP, Grid.T_CAPSULE, Grid.T_BATTERY, Grid.T_TERMINAL, Grid.T_PHOTO: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
 	var ov := ""
 	if pk != "" and id in ["tile.crystal", "tile.vein", "tile.cap"] and tex(id + "_ov") != null:
 		ov = id + "_ov"   # pack floor with our deposit on top
@@ -577,6 +593,17 @@ func _draw_cell(g, c: Vector2i) -> void:
 		var lamp := SOULS if mine else Color("ff5a4a")
 		draw_rect(Rect2(r.position + Vector2(6, 11), Vector2(3, 1)), Color(lamp, 0.6 + 0.4 * sin(t * (3.0 if mine else 6.0))))
 		draw_circle(r.get_center() + Vector2(0, 3), 9.0, Color(lamp, 0.10 + 0.05 * sin(t * 3.0)))
+	elif g.tissue_at(c) == Grid.T_BATTERY:
+		_tile("tile.battery", r)
+		draw_circle(r.get_center(), 8.0, Color(MAGIC, 0.07 + 0.04 * sin(t * 2.0 + n)))
+	elif g.tissue_at(c) == Grid.T_TERMINAL:
+		_tile("tile.terminal", r)
+		var tmine: bool = sp.quarantine.seized(c)
+		draw_rect(Rect2(r.position + Vector2(4, 4), Vector2(8, 3)), Color(SOULS if tmine else Color("ff5a4a"), 0.25 + 0.2 * sin(t * 4.0)))
+	elif g.tissue_at(c) == Grid.T_PHOTO:
+		_tile("tile.photo", r)
+		if sp.campaign != null and not sp.campaign.flags.has("find.staff_photo"):
+			draw_circle(r.get_center(), 10.0, Color(SOULS, 0.08 + 0.06 * sin(t * 2.0 + n)))
 	elif g.tissue_at(c) == Grid.T_CAPSULE:
 		_tile("tile.capsule", r)
 		if sp.campaign != null and not sp.campaign.flags.has("find.capsules"):
@@ -916,6 +943,25 @@ func _draw_unit(u: Dictionary) -> void:
 		draw_arc(p, 9.0, 0.0, TAU * fmod(t, 1.0), 10, Color(NATURE, 0.6), 1.0)
 	if def_id == "species.zero" and int(u.get("level", 1)) > 1:
 		draw_string(Kit.pixel_font(), (p + Vector2(6, -10)).floor(), str(int(u["level"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SOULS)
+
+
+## White Labs: sealed bulkheads, and in preparation the halls the quarantine will seal (red) / may seal.
+func _draw_quarantine() -> void:
+	if sp.quarantine == null or not sp.quarantine.active():
+		return
+	var g = sp.state.grid
+	for i in g.bulkhead.size():
+		if g.bulkhead[i] == 1:
+			var c := Vector2i(i % g.w, i / g.w)
+			_tile("tile.bulkhead", Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS)))
+	if str(sp.state.phase) != "prep":
+		return
+	var k := 0.5 + 0.5 * sin(t * 4.0)
+	for ri in sp.state.quarantine_plan:
+		for c in sp.quarantine.doors(int(ri)):
+			var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS))
+			_tile("tile.bulkhead", r, Color(1, 1, 1, 0.25 + 0.25 * k))
+			draw_rect(r.grow(-1), Color(FIRE, 0.5 + 0.4 * k), false, 1.0)
 
 
 ## Flooded Mines: cells the water takes when the wave starts, and where the Keeper is about to flood.

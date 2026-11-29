@@ -101,9 +101,10 @@ func _uids() -> Array:
 
 ## A structure standing on its vein: crystal (Catacombs, tissue 1) or essence (Root Passages, tissue 4).
 func on_vein(uid: int) -> bool:
-	var want := int(Reg.get_def(str(s.organs[uid]["def"])).get("vein_tissue", 1))
+	var want = Reg.get_def(str(s.organs[uid]["def"])).get("vein_tissue", 1)
+	var kinds: Array = want if want is Array else [int(want)]
 	for c in organs.cells_of(uid):
-		if s.grid.tissue_at(c) == want:
+		if kinds.has(s.grid.tissue_at(c)):
 			return true
 	return false
 
@@ -134,7 +135,7 @@ func rates(dt: float = 0.0) -> Array:
 		var vb: Dictionary = d.get("vein_bonus", {})
 		if not vb.is_empty() and on_vein(uid):
 			for r in vb:
-				out.append({"res": str(r), "amount": float(vb[r]), "source": "Crystal vein" if int(d.get("vein_tissue", 1)) == 1 else "Essence vein"})
+				out.append({"res": str(r), "amount": float(vb[r]), "source": _vein_name(uid)})
 		var up: Dictionary = d.get("upkeep", {})
 		for r in up:
 			out.append({"res": str(r), "amount": -float(up[r]), "source": name})
@@ -365,3 +366,13 @@ func impulse_rate() -> float:
 
 func _impulses(dt: float) -> void:
 	s.impulses = clampf(s.impulses + impulse_rate() * dt, 0.0, impulse_cap())
+
+
+func _vein_name(uid: int) -> String:
+	for c in organs.cells_of(uid):
+		match s.grid.tissue_at(c):
+			1: return "Crystal vein"
+			4: return "Essence vein"
+			7: return "Spore caps"
+			10: return "Old battery"
+	return "Vein"
