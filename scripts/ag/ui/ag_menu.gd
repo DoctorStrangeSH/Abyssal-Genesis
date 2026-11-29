@@ -1,5 +1,5 @@
 extends Control
-## ABYSSAL GENESIS main menu and the Sleep between sprouts (ROADMAP stage 11).
+## Abyssal Genesis main menu and the Sleep between sprouts (ROADMAP stage 11).
 ## Main: continue / new sprout / the Sleep / Archive / settings / exit.
 ## The Sleep: summary of the ended sprout, "while you slept" lines, gifts bought with memory.
 
@@ -49,6 +49,7 @@ func _ready() -> void:
 	r.seed = 7
 	for i in 46:
 		motes.append([Vector2(r.randf() * 1280.0, r.randf() * 720.0), r.randf_range(6.0, 22.0), r.randf() * TAU, r.randi() % 3])
+	Music.set_suite("ag")
 	Music.play("menu")
 	if Saves.next_screen == "biomes":
 		Saves.next_screen = ""
@@ -106,7 +107,7 @@ func _show_main() -> void:
 	v.position = Vector2(110, 120)
 	v.add_theme_constant_override("separation", 12)
 	screen.add_child(v)
-	v.add_child(UI.title("ABYSSAL GENESIS", 46))
+	v.add_child(UI.title("Abyssal Genesis", 46))
 	v.add_child(UI.label(Loc.t(str(Story.STAGES[Narrative.menu_stage(campaign)]["title"])), 18, CYAN))
 	v.add_child(_gap(18))
 	if Saves.has_sprout():

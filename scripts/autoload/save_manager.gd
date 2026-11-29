@@ -1,5 +1,5 @@
 extends Node
-## ABYSSAL GENESIS saves (TECH_SPEC 5). Registered as autoload "Saves".
+## Abyssal Genesis saves (TECH_SPEC 5). Registered as autoload "Saves".
 ## - campaign.json: CampaignState; sprout.json: the run in progress; settings.cfg: options.
 ## - Atomic writes: *.tmp -> verified -> previous file kept as *.bak -> rename.
 ## - A corrupt file falls back to *.bak and is kept as *.corrupt; the campaign is never silently reset.
@@ -17,7 +17,7 @@ const SETTINGS_DEFAULTS := {
 
 var dir := "user://ag/"     # tests point this at a scratch folder
 var legacy_path := LEGACY_SAVE
-var next_run := ""          # "continue" | "new": set by the ABYSSAL GENESIS menu before opening the run scene
+var next_run := ""          # "continue" | "new": set by the Abyssal Genesis menu before opening the run scene
 var next_screen := ""
 var next_biome := ""        # biome of the next new sprout, chosen in the menu       # "sleep": the menu opens the Sleep screen (after a sprout ended)
 var last_summary := {}      # the ended sprout, for the Sleep screen

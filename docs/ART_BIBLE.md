@@ -1,4 +1,4 @@
-# ABYSSAL GENESIS — Art Bible
+# Abyssal Genesis — Art Bible
 
 **Версия 2.0 (черновик для утверждения)** · 29 ноября 2026
 

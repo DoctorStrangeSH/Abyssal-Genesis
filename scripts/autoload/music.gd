@@ -19,6 +19,7 @@ const FADE_SPEED := 0.7       # volume units per second
 const COMBAT_FOLLOW := 1.2    # how fast the combat layer follows the intensity
 
 var current := ""
+var suite := ""               # "" = Fallen Below tracks, "ag" = Abyssal Genesis (res://audio/music/ag/)
 var intensity := 0.0
 var target_intensity := 0.0
 var players := {}             # track -> AudioStreamPlayer
@@ -35,6 +36,8 @@ func _player(track: String) -> AudioStreamPlayer:
 		return players[track]
 	var p := AudioStreamPlayer.new()
 	var path: String = TRACKS[track]
+	if suite != "":
+		path = "res://audio/music/%s/%s.ogg" % [suite, track]
 	if ResourceLoader.exists(path):
 		var stream = load(path)
 		if stream is AudioStreamOggVorbis and track != "victory" and track != "defeat":
@@ -54,6 +57,21 @@ func _start(track: String, from_zero: bool = true) -> void:
 		return
 	if from_zero or not p.playing:
 		p.play()
+
+
+## Switches the whole soundtrack (Fallen Below / Abyssal Genesis). Players are rebuilt.
+func set_suite(name: String) -> void:
+	if name == suite:
+		return
+	suite = name
+	for t in players:
+		var pl: AudioStreamPlayer = players[t]
+		pl.stop()
+		pl.queue_free()
+	players.clear()
+	level.clear()
+	target.clear()
+	current = ""
 
 
 func play(state: String) -> void:

@@ -1,5 +1,5 @@
 extends RefCounted
-## ABYSSAL GENESIS definitions (vertical slice). Immutable data, read through registry.gd.
+## Abyssal Genesis definitions (vertical slice). Immutable data, read through registry.gd.
 ## Every id is permanent: "<kind>.<name>". Never reuse an id; renames go to RENAMED.
 ## Player-facing strings are English source keys, shown with Loc.t(...).
 ## Numbers are first-pass placeholders until stage 04 balance (GDD 4.1, 5, 6, 8; Narrative Bible 10).

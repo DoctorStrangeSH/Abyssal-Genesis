@@ -1,4 +1,4 @@
-# ABYSSAL GENESIS — Narrative Bible
+# Abyssal Genesis — Narrative Bible
 
 **Версия 1.1** · утверждена владельцем 27 ноября 2026 · *Beneath the world, something remembers.*
 

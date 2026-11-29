@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ABYSSAL GENESIS prototype pixel sprites (Art Bible, docs/ART_BIBLE.md).
+"""Abyssal Genesis prototype pixel sprites (Art Bible, docs/ART_BIBLE.md).
 Hand-drawn as character maps in the approved palette; writes art/ag/<id>.png (1 px = 1 art pixel)
 and art/ag/_sheet.png (4x preview). Re-run after editing: python3 tools/ag_sprites.py
 These are prototype placeholders to judge the style, not final assets."""

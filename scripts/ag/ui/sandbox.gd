@@ -395,6 +395,13 @@ func _fall_asleep() -> void:
 func _update_music(delta: float) -> void:
 	if not run_mode or shot_path != "":
 		return
+	Music.set_suite("ag")
+	if sp.state.phase == "won" or sp.state.phase == "lost":
+		var sting := "victory" if sp.state.phase == "won" else "defeat"
+		if music_track != sting:
+			music_track = sting
+			Music.stinger(sting)
+		return
 	var want := "run"
 	if not sp.bosses.bosses().is_empty():
 		want = "boss"

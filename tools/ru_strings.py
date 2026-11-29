@@ -780,7 +780,7 @@ RU = {
 "Nearly everyone follows the lure, and they carry a quarter more.": "На приманку идут почти все, и несут они на четверть больше.",
 "Everyone follows the lure and one more comes. They are stronger, but carry 60% more.": "На приманку идут все, и приходит ещё один. Они сильнее, но несут на 60% больше.",
 "WEEK'S END: SLEEP TO KEEP 100%": "КОНЕЦ НЕДЕЛИ: УСНИ, ЧТОБЫ СОХРАНИТЬ 100%",
-# ---------------------------------------------------------------- ABYSSAL GENESIS (scripts/ag/data/defs.gd)
+# ---------------------------------------------------------------- Abyssal Genesis (scripts/ag/data/defs.gd)
 "Biomass": "Биомасса",
 "Living matter digested from bodies. Builds organs, grows creatures, repairs tissue.": "Живая материя из переваренных тел. Строит органы, растит существ, восстанавливает ткани.",
 "Energy": "Энергия",
@@ -1058,7 +1058,7 @@ RU = {
 "acid": "кислота",
 "poison": "яд",
 "Seed %d · creatures %d · invaders %d · bodies %d · %s · [Z] Zero [Q] storm [E] invader [W] wave [B] body [L] log [R] new map [Space] pause": "Seed %d · существ %d · захватчиков %d · тел %d · %s · [Z] Нулевой [Q] буря [E] захватчик [W] волна [B] тело [L] журнал [R] новая карта [Space] пауза",
-# ABYSSAL GENESIS — magic fantasy terms (art direction 2.0, docs/ART_BIBLE.md)
+# Abyssal Genesis — magic fantasy terms (art direction 2.0, docs/ART_BIBLE.md)
 "Essence": "Эссенция",
 "Magic drawn from the fallen and the old stones. Raises structures, summons creatures, mends walls.": "Магия павших и древних камней. Возводит сооружения, призывает существ, чинит стены.",
 "Mana": "Мана",

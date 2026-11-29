@@ -1,4 +1,4 @@
-# ABYSSAL GENESIS — Game Design Document
+# Abyssal Genesis — Game Design Document
 
 **Версия 0.1** · 27 ноября 2026 · *Beneath the world, something remembers.* · *The Living Abyss*
 
@@ -380,7 +380,7 @@
 | Автобот, UI- и сюжетные тесты, скриншоты | DONE (бот — под старую игру) |
 | Сборка Windows exe | DONE |
 
-### 17.3. ABYSSAL GENESIS
+### 17.3. Abyssal Genesis
 
 | Пункт | Статус |
 |---|---|
@@ -399,6 +399,6 @@
 | AG-12 Meta (Архив Памяти) | PARTIAL (базовый Архив [M] и в меню; Сон: память и 5 даров между ростками; записи памяти и конфликты версий — позже) |
 | AG-13 Save (кампания, забег, резервные копии) | PARTIAL (SaveManager, атомарная запись, `.bak`, миграция v2→v3, unit-тесты; полное состояние ростка — по мере этапов 03–10) |
 | AG-14 UI/UX (панели, масштаб, клавиши) | PARTIAL (меню, пауза, Сон, памятка клавиш в паузе; масштаб UI и переназначение клавиш — позже) |
-| AG-15 Audio/Visual (состояния музыки, окружение) | PARTIAL (наследие Fallen Below; события ABYSSAL GENESIS озвучены звуками Fallen Below; своя музыка по состояниям — позже) |
+| AG-15 Audio/Visual (состояния музыки, окружение) | PARTIAL (наследие Fallen Below; события Abyssal Genesis озвучены звуками Fallen Below; своя музыка по состояниям — позже) |
 | Вертикальный срез | NOT DONE |
 | Плейтест среза | NOT DONE |

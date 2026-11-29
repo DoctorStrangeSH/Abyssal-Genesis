@@ -1,5 +1,5 @@
 extends Node
-## ABYSSAL GENESIS event bus (TECH_SPEC 2.3). Registered as autoload "Bus".
+## Abyssal Genesis event bus (TECH_SPEC 2.3). Registered as autoload "Bus".
 ## Systems emit facts here; UI, audio, narrative and the threat log listen.
 ## Fallen Below code does not use it.
 

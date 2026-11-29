@@ -1,4 +1,4 @@
-"""Narrative logic check for ABYSSAL GENESIS (Narrative Bible 1.1, sections 11-12).
+"""Narrative logic check for Abyssal Genesis (Narrative Bible 1.1, sections 11-12).
 
 Enumerates every combination of the player's key decisions, derives the relationship
 states and the endings offered at the Heart, and checks the invariants:

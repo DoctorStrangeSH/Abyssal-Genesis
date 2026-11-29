@@ -1,5 +1,5 @@
 extends RefCounted
-## Base class for ABYSSAL GENESIS unit tests. Methods named test_* are run by unit_runner.gd.
+## Base class for Abyssal Genesis unit tests. Methods named test_* are run by unit_runner.gd.
 
 var failures: Array = []
 var checks: int = 0
