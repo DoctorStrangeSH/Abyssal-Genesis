@@ -108,14 +108,14 @@ const MATERIAL := {
 	"species.nerve_stalker": "wood", "species.zero": "body", "enemy.knight": "metal", "enemy.brann": "metal",
 	"enemy.offshoot": "wood", "enemy.spore_child": "slime", "enemy.spore_bearer": "slime",
 	"boss.iron_executioner": "metal", "boss.first_hunger": "wood", "boss.plague_mother": "slime",
-	"enemy.sentinel": "metal", "boss.keeper": "metal", "enemy.archivist": "body", "boss.tessen": "metal", "enemy.brood": "stone", "boss.colossus": "stone", "enemy.zealot": "body", "enemy.note": "wisp", "boss.guardian": "wisp", "enemy.echo": "wisp", "boss.chorus": "wisp", "species.skull": "bone", "species.reaper": "bone", "species.thrall": "metal",
+	"enemy.sentinel": "metal", "boss.keeper": "metal", "enemy.archivist": "body", "boss.tessen": "metal", "enemy.brood": "stone", "boss.colossus": "stone", "enemy.zealot": "body", "enemy.note": "wisp", "boss.guardian": "wisp", "enemy.echo": "wisp", "boss.chorus": "wisp", "boss.drill": "metal", "species.skull": "bone", "species.reaper": "bone", "species.thrall": "metal",
 }
 const SWING := {
 	"species.bone_crawler": "swing_heavy", "enemy.knight": "swing_heavy", "enemy.brann": "swing_heavy",
 	"boss.iron_executioner": "swing_heavy", "boss.first_hunger": "swing_heavy", "boss.plague_mother": "swing_magic",
 	"species.lymphatic": "swing_magic", "enemy.burner": "swing_magic", "enemy.sentinel": "swing_heavy", "boss.keeper": "swing_heavy",
 	"species.skull": "swing_magic", "species.reaper": "swing_heavy", "species.thrall": "swing_heavy",
-	"enemy.brood": "bite", "boss.colossus": "swing_heavy", "enemy.zealot": "swing_light", "boss.guardian": "swing_magic", "enemy.echo": "swing_light", "boss.chorus": "swing_magic",
+	"enemy.brood": "bite", "boss.colossus": "swing_heavy", "enemy.zealot": "swing_light", "boss.guardian": "swing_magic", "enemy.echo": "swing_light", "boss.chorus": "swing_magic", "boss.drill": "swing_heavy",
 	"species.blood_tick": "bite", "species.nerve_stalker": "bite", "enemy.offshoot": "bite", "enemy.spore_child": "bite", "enemy.spore_bearer": "bite",
 }
 var _steps := {}             # uid -> last step phase
@@ -319,6 +319,19 @@ func add_fx(kind: String, target, amount: float) -> void:
 		"song":
 			_burst(p, SOULS, 18)
 			Sfx.play_at("ag/hit_wisp", p if p.x >= 0.0 else cell_center(sp.organs.cells_of(sp.organs.heart_uid())[0]), 0.0, 0.3)
+		"drill_breach", "drill_bore":
+			_burst(p, FIRE, 20)
+			Sfx.play_at("ag/death_stone", p, 0.0, 0.2)
+		"drill_jammed":
+			_burst(p, Color("ffe6a0"), 20)
+			Sfx.play_at("ag/hit_metal", p, 0.0, 0.2)
+		"drill_warn", "dawn_warn":
+			_burst(p, Color("ffe6a0"), 10)
+		"dawnlight":
+			_burst(p, Color("fff4c8"), 26)
+			Sfx.play_at("ag/hit_wisp", p, 0.0, 0.2)
+		"chorus_hold":
+			_burst(p, MAGIC, 12)
 		"chorus_warn":
 			if target is int:
 				chorus_marks[target] = t
@@ -447,6 +460,7 @@ func _draw() -> void:
 	_draw_spores_plan()
 	_draw_water_plan()
 	_draw_quarantine()
+	_draw_drill_plan()
 	_draw_fire()
 	# structures and units sorted by depth so lower ones overlap upper ones (3/4 view)
 	_draw_corpses()
@@ -524,6 +538,8 @@ func _pack_set() -> String:
 		name = "crystal"
 	elif b == "biome.nerve":
 		name = "nerve"
+	elif b == "biome.drill":
+		name = "drill"
 	return name if tex("tile.%s.wall_top0" % name) != null else ""
 
 
@@ -600,7 +616,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 		Grid.T_VEIN: id = "tile.vein"
 		Grid.T_RELIC: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
 		Grid.T_CAP: id = "tile.cap"
-		Grid.T_PUMP, Grid.T_CAPSULE, Grid.T_BATTERY, Grid.T_TERMINAL, Grid.T_PHOTO, Grid.T_ASH, Grid.T_EMBER, Grid.T_LETTER, Grid.T_SING, Grid.T_NOTE, Grid.T_THREAD, Grid.T_NAMES: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
+		Grid.T_PUMP, Grid.T_CAPSULE, Grid.T_BATTERY, Grid.T_TERMINAL, Grid.T_PHOTO, Grid.T_ASH, Grid.T_EMBER, Grid.T_LETTER, Grid.T_SING, Grid.T_NOTE, Grid.T_THREAD, Grid.T_NAMES, Grid.T_BORE, Grid.T_DAWN: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
 	var ov := ""
 	if pk != "" and id in ["tile.crystal", "tile.vein", "tile.cap"] and tex(id + "_ov") != null:
 		ov = id + "_ov"   # pack floor with our deposit on top
@@ -638,6 +654,15 @@ func _draw_cell(g, c: Vector2i) -> void:
 			sg = 0.22 + 0.2 * absf(sin(t * 10.0))
 			draw_arc(r.get_center(), 16.0 * float(Defs.RESONANCE["radius"]) * (fmod(t, 0.6) / 0.6), 0.0, TAU, 40, Color(SOULS, 0.4), 1.0)
 		draw_circle(r.get_center(), 12.0, Color(SOULS, sg))
+	elif g.tissue_at(c) == Grid.T_BORE:
+		draw_rect(r, Color("1c0f0a", 0.55))
+		var hot := 0.25 + 0.15 * sin(t * 2.0 + n * 0.7)
+		draw_line(r.position + Vector2(2, 5 + n % 5), r.position + Vector2(13, 9 + n % 4), Color(FIRE, hot), 1.0)
+		draw_line(r.position + Vector2(4, 12), r.position + Vector2(11, 3 + n % 3), Color(FIRE, hot * 0.7), 1.0)
+	elif g.tissue_at(c) == Grid.T_DAWN:
+		_tile("tile.dawn", r)
+		if sp.campaign != null and not sp.campaign.flags.has("find.dawnstone"):
+			draw_circle(r.get_center(), 10.0, Color(TREASURE, 0.10 + 0.07 * sin(t * 2.0 + n)))
 	elif g.tissue_at(c) == Grid.T_THREAD:
 		_draw_thread(g, c, r, n)
 	elif g.tissue_at(c) == Grid.T_NAMES:
@@ -1098,6 +1123,27 @@ func _draw_quarantine() -> void:
 
 
 ## Flooded Mines: cells the water takes when the wave starts, and where the Keeper is about to flood.
+## Dawn's Drill: the tunnel the drills will open next wave, and its breach (a structure next to it jams the drill).
+func _draw_drill_plan() -> void:
+	var plan: Dictionary = sp.state.drill_plan
+	if plan.is_empty() or str(sp.state.phase) != "prep":
+		return
+	var k := 0.5 + 0.5 * sin(t * 4.0)
+	var i := 0
+	for p in plan["cells"]:
+		var r := Rect2(ORIGIN + Vector2(int(p[0]), int(p[1])) * CS, Vector2(CS, CS))
+		var lit := (int(t * 8.0) - i) % 6 == 0
+		draw_rect(r.grow(-3), Color(FIRE, 0.35 + (0.5 if lit else 0.2) * k), false, 1.0)
+		i += 1
+	var b: Array = plan["breach"]
+	var br := Rect2(ORIGIN + Vector2(int(b[0]), int(b[1])) * CS, Vector2(CS, CS))
+	var jam: bool = not sp.drill.pluggers().is_empty()
+	var col := SOULS if jam else FIRE
+	draw_rect(br.grow(CS), Color(col, 0.08 + 0.08 * k))
+	draw_rect(br.grow(CS), Color(col, 0.5 + 0.4 * k), false, 1.0)
+	draw_string(Kit.pixel_font(), br.position + Vector2(-2, -CS - 3), "!" if not jam else "X", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, col)
+
+
 func _draw_water_plan() -> void:
 	var k := 0.5 + 0.5 * sin(t * 3.0)
 	if str(sp.state.phase) == "prep":

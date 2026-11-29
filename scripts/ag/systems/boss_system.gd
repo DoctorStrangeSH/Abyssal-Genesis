@@ -17,6 +17,7 @@ var quarantine = null   # QuarantineSystem: the Collector seals halls
 var fire = null     # FireSpread: the Ash Colossus burns the floor
 var resonance = null   # ResonanceSystem: the Guardian's lullaby
 var chorus = null   # ChorusSystem: the Chorus of Six Hundred seizes structures
+var drill = null    # DrillSystem: the Great Drill bores tunnels
 
 
 func setup(state, organ_system, creature_system) -> void:
@@ -65,6 +66,20 @@ func spawn(boss_id: String, cell: Vector2i) -> int:
 			mult = float(d["suppress_hp"])
 		u["max_hp"] = float(u["max_hp"]) * mult
 		u["hp"] = float(u["max_hp"])
+	if d.has("vael_deal_hp"):   # decision VA and Kassian's mind (E2) at the siege
+		var hm := 1.0
+		if int(s.mods.get("vael_deal", 0)) > 0:
+			hm = float(d["vael_deal_hp"])
+		elif int(s.mods.get("vael_pilot", 0)) > 0:
+			hm = float(d["vael_pilot_hp"])
+		u["max_hp"] = float(u["max_hp"]) * hm
+		u["hp"] = float(u["max_hp"])
+		if int(s.mods.get("ally_kassian", 0)) > 0:
+			u["armor"] = maxf(0.0, float(u["armor"]) - float(d["kassian_armor"]))
+	u["bore_cd"] = float(d.get("bore", {}).get("cooldown", 0.0)) * 0.5
+	u["bore_t"] = 0.0
+	u["dawn_cd"] = float(d.get("dawnlight", {}).get("cooldown", 0.0)) * 0.5
+	u["dawn_t"] = 0.0
 	u["seize_cd"] = float(d.get("mass_seize", {}).get("cooldown", 0.0)) * 0.5
 	u["seize_t"] = 0.0
 	u["echo_cd"] = float(d.get("echoes", {}).get("cooldown", 0.0)) * 0.5
@@ -146,6 +161,10 @@ func tick(dt: float) -> void:
 		if abilities.has("last_minutes"):
 			_last_minutes(u, d, dt)
 		u["shield_mult"] = (1.0 - float(d["note_shields"]["reduce"])) if d.has("note_shields") and _notes_of(int(u["uid"])) > 0 else 1.0
+		if abilities.has("bore"):
+			_bore(u, d, dt)
+		if abilities.has("dawnlight"):
+			_dawnlight(u, d, dt)
 		if abilities.has("mass_seize"):
 			_mass_seize(u, d, dt)
 		if abilities.has("echoes"):
@@ -169,6 +188,11 @@ func _abilities(u: Dictionary, d: Dictionary, ph: int) -> void:
 	var ab: Array = d["phases"][ph - 1]["abilities"]
 	u["devour"] = float(d["devour"]["heal"]) if ab.has("devour") else 0.0
 	u["avoid_core"] = ab.has("devour")
+	if ab.has("overheat"):
+		var oh: Dictionary = d["overheat"]
+		u["rune_speed"] = float(oh["speed"])
+		u["rune_atk"] = float(oh["atk"])
+		u["vuln"] = float(oh["vuln"])
 	if ab.has("starving"):
 		var st: Dictionary = d["starving"]
 		u["goal_heart"] = true
@@ -508,6 +532,49 @@ func _last_minutes(u: Dictionary, d: Dictionary, dt: float) -> void:
 		u["last_cd"] = float(lm["cooldown"])
 		u["last_t"] = float(d["phases"][int(u["phase"]) - 1]["telegraph"])
 		s.fx.emit("song_warn", int(u["uid"]), 1.0)
+
+
+## The Great Drill: it glows (telegraph), then cuts a straight tunnel towards the Core.
+func _bore(u: Dictionary, d: Dictionary, dt: float) -> void:
+	if drill == null:
+		return
+	if float(u["bore_t"]) > 0.0:
+		u["bore_t"] = float(u["bore_t"]) - dt
+		if float(u["bore_t"]) <= 0.0:
+			var n: int = drill.bore_toward_core(creatures.cell_of(u), int(d["bore"]["length"]))
+			if n > 0:
+				u["path"] = []
+				s.count("drill_bored", n)
+			s.fx.emit("drill_bore", int(u["uid"]), float(n))
+		return
+	u["bore_cd"] = float(u["bore_cd"]) - dt
+	if float(u["bore_cd"]) <= 0.0:
+		u["bore_cd"] = float(d["bore"]["cooldown"])
+		u["bore_t"] = float(d["phases"][int(u["phase"]) - 1]["telegraph"])
+		s.fx.emit("drill_warn", int(u["uid"]), 0.0)
+
+
+## The Great Drill, phase 2: the dawnstone flares and burns structures around it.
+func _dawnlight(u: Dictionary, d: Dictionary, dt: float) -> void:
+	var dl: Dictionary = d["dawnlight"]
+	if float(u["dawn_t"]) > 0.0:
+		u["dawn_t"] = float(u["dawn_t"]) - dt
+		if float(u["dawn_t"]) <= 0.0:
+			var me: Vector2 = creatures.pos_of(u)
+			for o in s.organs.keys():
+				if not s.organs.has(o):
+					continue
+				for c in organs.cells_of(int(o)):
+					if Vector2(c).distance_to(me) <= float(dl["radius"]):
+						organs.damage(int(o), float(s.organs[o]["max_hp"]) * float(dl["damage"]), "holy", str(u["def"]))
+						break
+			s.fx.emit("dawnlight", int(u["uid"]), 0.0)
+		return
+	u["dawn_cd"] = float(u["dawn_cd"]) - dt
+	if float(u["dawn_cd"]) <= 0.0:
+		u["dawn_cd"] = float(dl["cooldown"])
+		u["dawn_t"] = float(d["phases"][int(u["phase"]) - 1]["telegraph"])
+		s.fx.emit("dawn_warn", int(u["uid"]), 0.0)
 
 
 ## Chorus of Six Hundred: it reaches (telegraph) for the structures nearest to it and seizes them.

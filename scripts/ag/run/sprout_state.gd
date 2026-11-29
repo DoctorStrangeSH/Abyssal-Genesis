@@ -59,6 +59,8 @@ var spawn_queue: Array = []
 var reward := {}            # {"options": [{"rune", "level"}], "essence"}
 var combat_log: Array = []  # last deaths and destroyed organs, each with its cause
 var ledger := {}            # res -> {source: total change}; explains every change of the stock
+var drill_plan := {}         # drill_system.gd: {"cells", "breach"} of the tunnel the drills open next wave
+var drill_t := 0.0           # drill_system.gd: seconds since the named Chorus last held an invader
 var chorus_t := 0.0         # chorus_system.gd: seconds since the Chorus last seized a structure
 var chorus_target := -1     # the structure it reaches for (telegraphed), -1 none
 var song_t := 0.0           # resonance_system.gd: seconds since the crystals last sang
@@ -104,7 +106,7 @@ func to_dict() -> Dictionary:
 		"rebirths": rebirths.duplicate(true),
 		"phase": phase, "phase_t": phase_t, "wave": wave, "next_wave": next_wave.duplicate(true),
 		"spawn_queue": spawn_queue.duplicate(true), "reward": reward.duplicate(true), "story": story.duplicate(true), "mods": mods.duplicate(true), "roots_plan": roots_plan.duplicate(true), "spores_plan": spores_plan.duplicate(true), "water_plan": water_plan.duplicate(true), "water_t": water_t, "quarantine_plan": quarantine_plan.duplicate(),
-		"lockdown_cells": lockdown_cells.duplicate(true), "lockdown_t": lockdown_t, "vent_t": vent_t, "song_t": song_t, "chorus_t": chorus_t, "chorus_target": chorus_target,
+		"lockdown_cells": lockdown_cells.duplicate(true), "lockdown_t": lockdown_t, "vent_t": vent_t, "song_t": song_t, "chorus_t": chorus_t, "chorus_target": chorus_target, "drill_plan": drill_plan.duplicate(true), "drill_t": drill_t,
 	}
 
 
@@ -244,6 +246,10 @@ static func from_dict(d: Dictionary):
 	s.vent_t = float(d.get("vent_t", 0.0))
 	s.song_t = float(d.get("song_t", 0.0))
 	s.chorus_t = float(d.get("chorus_t", 0.0))
+	s.drill_t = float(d.get("drill_t", 0.0))
+	var dp = d.get("drill_plan", {})
+	if dp is Dictionary:
+		s.drill_plan = (dp as Dictionary).duplicate(true)
 	s.chorus_target = int(d.get("chorus_target", -1))
 	var wp = d.get("water_plan", [])
 	if wp is Array:

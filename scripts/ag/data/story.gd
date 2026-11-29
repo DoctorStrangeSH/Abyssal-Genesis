@@ -14,6 +14,8 @@ const SPEAKERS := {
 	"ivara": {"name": "Ivara", "color": "9fe8c8"},
 	"voss": {"name": "Elian Voss", "color": "b9c7e8"},
 	"nora": {"name": "Nora Kane", "color": "c79be8"},
+	"vael": {"name": "Inquisitor Vael", "color": "ff9a5a"},
+	"archon": {"name": "The Archon", "color": "ffe6a0"},
 }
 
 ## Title cards (TECH_SPEC NARR-08: menu stage by act).
@@ -23,6 +25,7 @@ const STAGES := {
 	"act2": {"title": "Act II · Legacy"},
 	"act3": {"title": "Act III · The Makers"},
 	"act4": {"title": "Act IV · Resonance"},
+	"act5": {"title": "Act V · The Last Form"},
 }
 
 const SCENES := {
@@ -241,6 +244,68 @@ const SCENES := {
 					{"who": "aurelia", "text": "...It's gone. I must have imagined it. Come, brothers. The Archon is waiting."},
 					{"who": "ren", "text": "Why did you do that? Why?"},
 				]},
+		],
+	},
+	"scene.drill_arrive": {
+		"kind": "major",
+		"lines": [
+			{"who": "narrator", "text": "Light from above. Not a lantern, not a torch: a white, heavy light that hums. The rock is hot to the touch."},
+			{"who": "narrator", "text": "The Order has stopped knocking. It is drilling. Somewhere overhead the Great Drill, the Morning Star, turns its dawnstone towards your Core."},
+			{"who": "ren", "text": "They're coming through the walls now, not the doors. Before every wave you'll feel where they'll break in. Put something in the way, or be ready when they come out."},
+			{"who": "ren", "text": "And listen... we're not alone any more. Not everyone you met down here has forgotten you."},
+		],
+	},
+	"scene.dawnstone": {
+		"kind": "find",
+		"lines": [
+			{"who": "narrator", "text": "A shard of dawnstone fell from a broken drill head. It is warm, and when you hold it, you hear something."},
+			{"who": "narrator", "text": "A girl laughing in the sun. A man reading to his son. Someone praying. Hundreds of small, ordinary moments, pressed into light."},
+			{"who": "ren", "text": "That's... people. Their stone is made of people. Of what they remembered. Of what WE kept."},
+		],
+	},
+	"scene.vael": {
+		"kind": "decision",
+		"decision": "VA",
+		"lines": [
+			{"who": "narrator", "text": "Between the waves a woman in burnt white walks into your halls alone, hands open. Her face is scarred by old fire."},
+			{"who": "vael", "text": "I am Vael, of the Pure Flame. When I was a girl I saw the Archon swallow a piece of that stone. I have wanted to burn it ever since. All of it."},
+			{"who": "vael", "text": "I command the Morning Star's furnace. Say the word and it chokes when it reaches you. My price: when it is over, you let me burn the last of the stone. And myself with it."},
+		],
+		"choices": [
+			{"option": "deal", "label": "Make the deal",
+				"hint": "Vael sabotages the Great Drill from the inside: in Dawn's Drill it comes at you much weaker. You will owe her a fire at the end.",
+				"after": [
+					{"who": "vael", "text": "Good. Then we are both liars and heretics. That is a start."},
+					{"who": "ren", "text": "She wants to burn herself. Why does everyone up there want to burn?"},
+				]},
+			{"option": "refuse", "label": "Send her away",
+				"hint": "No promises to a zealot. She leaves a map of the drill shafts (+30 evolution shards) and goes back to pilot the Great Drill herself: it will be stronger.",
+				"after": [
+					{"who": "vael", "text": "Then I will burn you first, and the stone after. It changes nothing for me."},
+				]},
+		],
+	},
+	"scene.allies": {
+		"kind": "mandatory",
+		"lines": [
+			{"who": "narrator", "text": "The siege tightens. And then, from passages you never built, others come."},
+			{"who": "ivara", "text": "You gave us shelter when the Order came for us. Our spores will mend your children. Go on.", "if": "IV=ally"},
+			{"who": "brann", "text": "You let me walk out. My lads and I don't forget a debt. We'll bring you whatever the Order drops.", "if": "E1=spare"},
+			{"who": "nora", "text": "You said our names. Six hundred of us are listening now, and we will hold the strongest of them still for you.", "if": "CH=voice"},
+			{"who": "kassian", "text": "I built half of that drill's armour. Strike where the plates meet. I'll show you.", "if": "E2=archive"},
+			{"who": "ren", "text": "Nobody came... It's all right. It's just us. It was always just us.", "if": "allies=0"},
+			{"who": "ren", "text": "Every one of them came because of something you chose. Remember that, at the end."},
+		],
+	},
+	"scene.drill_fall": {
+		"kind": "mandatory",
+		"lines": [
+			{"who": "narrator", "text": "The Morning Star grinds to a halt. Its furnace sighs and goes dark. The dawnstone on its tip cracks in two."},
+			{"who": "vael", "text": "It's out. ...I kept my word. Now you keep yours.", "if": "VA=deal"},
+			{"who": "vael", "text": "Not like this... the stone was supposed to burn, not me...", "if": "VA=refuse"},
+			{"who": "narrator", "text": "Far above, a bell rings once. The Archon is coming down himself. And he is not coming to burn: he is coming to put you to sleep, forever."},
+			{"who": "aurelia", "text": "He wants me for that. I'm the key. I always was.", "if": "A3=gentle"},
+			{"who": "ren", "text": "The Core. He's going to the very bottom. Where it all began."},
 		],
 	},
 	"scene.nerve_arrive": {
@@ -474,6 +539,7 @@ const SCENES := {
 			{"who": "narrator", "text": "The old bloom withers. The grottoes go dark, then glow again, softer, in your colours.", "if": "biome=biome.fungal"},
 			{"who": "narrator", "text": "The pumps fall silent. The black water lies still and lets your light shine through it.", "if": "biome=biome.mines"},
 			{"who": "narrator", "text": "The caves stop singing. For a moment there is only silence, and then, very quietly, your own hum.", "if": "biome=biome.crystal"},
+			{"who": "narrator", "text": "The drills fall silent. The light from above goes out, and the dark settles back, warm, like a blanket pulled up.", "if": "biome=biome.drill"},
 			{"who": "narrator", "text": "The threads go still. Six hundred voices hum together, softly, the way people hum when they are finally home.", "if": "biome=biome.nerve"},
 			{"who": "narrator", "text": "The last embers go dark. The ash cools, and in it something small and green starts to grow.", "if": "biome=biome.ash"},
 			{"who": "narrator", "text": "The quarantine lifts. The white halls stop blinking and glow with your colours, softly, like a nursery at night.", "if": "biome=biome.labs"},
@@ -508,6 +574,8 @@ const WHISPERS := {
 	"whisper.pump": {"on": "pump_seized", "who": "ren", "text": "That pump is ours now. Let them taste their own current."},
 	"whisper.guardian": {"on": "boss_arrives", "biome": "biome.crystal", "who": "ren", "text": "It's singing her song. It's singing Lia's song. Don't break it... no, break it. I don't know!"},
 	"whisper.song": {"on": "song_warn", "who": "ren", "text": "Hear that? The crystals are about to sing. Bare structures nearby will doze off."},
+	"whisper.drill": {"on": "boss_arrives", "biome": "biome.drill", "who": "ren", "text": "There it is. The Morning Star. It doesn't walk the halls, it eats through stone. Meet it where it comes out!"},
+	"whisper.bore": {"on": "drill_planned", "who": "ren", "text": "Feel that hum? They'll break through there next wave. Put a structure by the breach to jam the drill, or get ready."},
 	"whisper.chorus": {"on": "boss_arrives", "biome": "biome.nerve", "who": "ren", "text": "That's... all of them. Everyone we kept. They're singing together, and they're not singing to the Order. They're singing to us."},
 	"whisper.seize": {"on": "chorus_warn", "who": "ren", "text": "A thread is lighting up under one of our structures! It's about to be seized. Click it to say a name and free it."},
 	"whisper.colossus": {"on": "boss_arrives", "biome": "biome.ash", "who": "ren", "text": "It's... it was a garden once. They burned all its memories. That's what they want to do to us."},
@@ -532,6 +600,7 @@ const CHARACTERS := {
 	"keeper": {"name": "Keeper-7"},
 	"tessen": {"name": "Magister Tessen"},
 	"nora": {"name": "Nora Kane"},
+	"vael": {"name": "Inquisitor Vael"},
 }
 
 ## Finds on the map (click to read); a find plays once per campaign and is listed in the Archive.
@@ -541,6 +610,7 @@ const FINDS := {
 	"find.capsules": {"name": "Capsules of subjects 1-10", "scene": "scene.capsules", "tissue": 9},
 	"find.ash_letter": {"name": "A scorched note: light is memory", "scene": "scene.ash_letter", "tissue": 15},
 	"find.names": {"name": "The wall of names", "scene": "scene.wall_of_names", "tissue": 19},
+	"find.dawnstone": {"name": "A shard of dawnstone", "scene": "scene.dawnstone", "tissue": 21},
 	"find.staff_photo": {"name": "Photograph of the EDEN staff", "scene": "scene.staff_photo", "tissue": 12},
 }
 
@@ -567,6 +637,8 @@ const DEEDS := {
 	"hid_the_truth": {"text": "You smashed the song before I could hear it."},
 	"gave_me_away": {"text": "You let them take me."},
 	"ended_me": {"text": "You ended me among the white halls."},
+	"made_a_deal": {"text": "You made a deal with me. A fire at the end."},
+	"turned_me_away": {"text": "You sent me back to my drill."},
 	"promised_me_a_body": {"text": "You promised me a body. After everything."},
 	"kept_me_as_record": {"text": "You kept my confession in the Archive."},
 	"erased_me": {"text": "You erased me."},

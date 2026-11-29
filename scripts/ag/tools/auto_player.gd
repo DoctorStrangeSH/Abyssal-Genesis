@@ -84,6 +84,15 @@ func play(sp) -> void:
 				for q in [c, c + Vector2i(1, 0), c + Vector2i(-1, 0), c + Vector2i(0, 1), c + Vector2i(0, -1)]:
 					if g.on_fire(q) and sp.economy.amount("resource.energy") > 30.0:
 						sp.fire.player_quench(q)
+	# Dawn's Drill: plug a breach close to the Core with a cheap structure
+	if sp.drill != null and sp.drill.active() and str(sp.state.phase) == "prep" and sp.drill.breach().x >= 0 \
+			and sp.drill.pluggers().is_empty() and sp.economy.amount("resource.biomass") > 60.0:
+		var b: Vector2i = sp.drill.breach()
+		var placed := false
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				if not placed and sp.organs.can_place("organ.nerve_node", b + Vector2i(dx, dy))["ok"]:
+					placed = sp.organs.place("organ.nerve_node", b + Vector2i(dx, dy)) >= 0
 	# Nerve Labyrinth: name the voices in seized structures while mana lasts
 	if sp.chorus != null:
 		for uid in sp.state.organs.keys():

@@ -1609,6 +1609,13 @@ func _refresh_rule_chip() -> void:
 			txt = Loc.t("Notes of the lullaby: %d of 7") % sp.resonance.notes_found(sp.campaign)
 			if str(sp.state.phase) == "wave":
 				txt += "  ·  " + (Loc.t("THE SONG!") if bool(sp.state.song_warn) else Loc.t("song in %d s") % ceili(float(Defs.RESONANCE["period"]) - float(sp.state.song_t)))
+		"biome.drill":
+			var bc: Vector2i = sp.drill.breach()
+			if bc.x >= 0:
+				txt = Loc.t("The drills break through next wave") + "  ·  " + (Loc.t("JAMMED by a structure") if not sp.drill.pluggers().is_empty() else Loc.t("plug the breach with a structure"))
+			else:
+				txt = Loc.t("Breaches: %d, jammed: %d") % [int(sp.state.stats.get("drill_breaches", 0)), int(sp.state.stats.get("drill_jams", 0))]
+			txt += "  ·  " + Loc.t("allies: %d") % sp.story.allies_count()
 		"biome.nerve":
 			txt = Loc.t("Seized: %d") % sp.chorus.seized_count()
 			if str(sp.state.phase) == "wave":
@@ -1651,6 +1658,9 @@ func _jump_to_rule() -> void:
 			cells = sp.fire.vents()
 		"biome.crystal":
 			cells = sp.resonance.crystals()
+		"biome.drill":
+			if sp.drill.breach().x >= 0:
+				cells = [sp.drill.breach()]
 		"biome.nerve":
 			for o in sp.state.organs:
 				if sp.chorus.is_seized(int(o)) or int(o) == int(sp.state.chorus_target):
@@ -1788,6 +1798,12 @@ func _process(delta: float) -> void:
 		text = Loc.t("%s. Click to look closer.") % Loc.t(str(Story.FINDS[_find_at(c)]["name"]))
 	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_SING:
 		text = Loc.t("Singing crystal. Every %d s of a wave it sings: invaders nearby fall asleep, your structures with runes shine brighter (wider aura), structures without runes doze off.") % int(Defs.RESONANCE["period"])
+	elif g.in_bounds(c) and sp.drill.active() and sp.drill.breach().x >= 0 and absi(c.x - sp.drill.breach().x) <= 1 and absi(c.y - sp.drill.breach().y) <= 1:
+		text = Loc.t("The breach. Next wave the Order's drill comes out here and opens a new entrance; half of the wave will use it. A structure within one cell of this spot jams the drill (it loses %d%% of its health) and the tunnel stays shut.") % int(Defs.DRILL["jam_damage"] * 100.0)
+	elif g.in_bounds(c) and sp.drill.active() and sp.drill.planned_cell(c):
+		text = Loc.t("The drills will bore through this rock when the wave starts.")
+	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_BORE:
+		text = Loc.t("A tunnel bored by the Order's drills.")
 	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_THREAD:
 		text = Loc.t("A living thread of memory. Invaders walking on it are slowed. During waves the Chorus reaches up through the threads and seizes structures within %d cells of them.") % int(Defs.CHORUS["reach"])
 	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_NOTE:

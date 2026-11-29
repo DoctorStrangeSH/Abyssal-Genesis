@@ -695,6 +695,24 @@ SPRITES.update({
 "................",
 "................",
 ],
+"tile.dawn": [  # a shard of dawnstone: warm white-gold light in a cracked crystal
+"................",
+"................",
+"................",
+"........kk......",
+".......kGGk.....",
+"......kGWWgk....",
+".....kGWWGgok...",
+".....kgWGggok...",
+"......kggook....",
+".....kkkookkk...",
+"....kwwkkkkwek..",
+"....keeeeeeeek..",
+".....kkkkkkkk...",
+"................",
+"................",
+"................",
+],
 "tile.note": [  # one note of the lullaby: a tiny glowing shard
 "................",
 "................",
@@ -1048,6 +1066,33 @@ GUARDIAN_HALF = [
 "............",
 ]
 
+DRILL_HALF = [  # The Great Drill "Morning Star": an iron furnace on treads with a dawnstone drill head
+"..........kk",
+".........kWG",
+".........kGg",
+"........kGgo",
+"........kggo",
+".......kkgoo",
+"......kttkok",
+".....kStSSkk",
+"....kStsssSt",
+"...kStsfffsS",
+"...ktsfFFFfs",
+"...kSsfFrFfs",
+"...ktsfffffs",
+"...kSssssssS",
+"..kttttttttt",
+"..kSkSkSkSkS",
+"..kssssssssr",
+"..kSsrrsSsrr",
+"..ksSsssSsss",
+"..kkkkkkkkkk",
+"..kakakakaka",
+"..kkkkkkkkkk",
+"............",
+"............",
+]
+
 CHORUS_HALF = [  # Chorus of Six Hundred: a tall veil of faces, each one a pale mask in violet threads
 "............",
 "..........kk",
@@ -1077,6 +1122,7 @@ CHORUS_HALF = [  # Chorus of Six Hundred: a tall veil of faces, each one a pale 
 
 BOSS = {
 "boss.chorus": _mirror(CHORUS_HALF),
+"boss.drill": _mirror(DRILL_HALF),
 "boss.guardian": _mirror(GUARDIAN_HALF),
 "boss.colossus": [r.translate(str.maketrans({"S": "u", "s": "a"})) for r in _mirror(COLOSSUS_HALF)],
 "boss.tessen": _mirror(TESSEN_HALF),
@@ -1754,6 +1800,23 @@ def nerve_tiles(made):
         made["tile.nerve." + k[5:]] = img
 
 
+def drill_tiles(made):
+    """Dawn's Drill fallback tiles: the Catacombs stone heated to rust and orange."""
+    for k in list(made):
+        if not (k.startswith("tile.floor") or k.startswith("tile.rock") or k == "tile.corridor"):
+            continue
+        img = made[k].copy()
+        px = img.load()
+        for y in range(img.height):
+            for x in range(img.width):
+                r, g, b, a = px[x, y]
+                if a == 0:
+                    continue
+                lum = (r + g + b) / 3
+                px[x, y] = (int(min(255, lum * 1.35 + 10)), int(lum * 0.85), int(lum * 0.6), a)
+        made["tile.drill." + k[5:]] = img
+
+
 def ash_tiles(made):
     """Ash Depths fallback tiles: the Catacombs stone burned dark with a red glow in the cracks."""
     for k in list(made):
@@ -1827,6 +1890,7 @@ def main():
     ash_tiles(made)
     crystal_tiles(made)
     nerve_tiles(made)
+    drill_tiles(made)
     for k, img in made.items():
         img.save(os.path.join(OUT, k + ".png"))
     # preview sheet

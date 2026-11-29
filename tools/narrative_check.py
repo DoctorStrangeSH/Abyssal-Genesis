@@ -48,6 +48,7 @@ DECISIONS = {
 ALLIES = {
     "IV": ["ally", "refuse"],               # Ivara's people (Act II): the Children of the Spore defend the Core in Act V
     "CH": ["voice", "suppress"],            # the Chorus (Act IV): a named Chorus is weaker as a boss and stands by the Core in Act V
+    "VA": ["deal", "refuse"],               # Vael (Act V): with a deal she breaks the Great Drill from inside; refused, she pilots it
 }
 
 

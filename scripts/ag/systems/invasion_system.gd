@@ -19,6 +19,7 @@ var roots = null    # RootSystem (Root Passages rule)
 var spores = null   # SporeSystem (Mushroom Depths rule)
 var water = null    # WaterSystem (Flooded Mines rule)
 var quarantine = null   # QuarantineSystem (White Labs rule)
+var drill = null    # DrillSystem (Dawn's Drill rule)
 
 
 func setup(state, organ_system, creature_system, rune_system, economy_system) -> void:
@@ -167,6 +168,8 @@ func start_wave() -> void:
 		water.apply()
 	if quarantine != null:
 		quarantine.apply()
+	if drill != null:
+		drill.apply()
 	s.spawn_queue = (s.next_wave["queue"] as Array).duplicate(true)
 	s.phase = "wave"
 	s.phase_t = 0.0
@@ -238,6 +241,8 @@ func choose(index: int) -> bool:
 		water.plan()
 	if quarantine != null:
 		quarantine.plan()
+	if drill != null:
+		drill.plan()
 	return true
 
 

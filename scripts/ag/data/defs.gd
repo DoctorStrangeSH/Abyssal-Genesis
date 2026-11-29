@@ -504,6 +504,24 @@ const BOSSES := {
 		"voice_hp": 0.7, "suppress_hp": 1.3,   # decision CH: given a voice it is weaker, suppressed it is stronger
 		"escort": ["enemy.echo", "enemy.echo", "enemy.echo", "enemy.echo", "enemy.brood", "enemy.brood", "enemy.knight", "enemy.burner"],
 	},
+	"boss.drill": {
+		"name": "The Morning Star", "desc": "The Order's siege engine: a walking furnace with a dawnstone at its tip. It does not follow the passages: it makes them.",
+		"faction": "faction.order", "biome": "biome.drill", "stats": {"hp": 2600, "atk": 24, "armor": 6, "speed": 0.45, "sight": 6.0},
+		"damage": "fire", "sentient": false, "goal": "heart", "fireproof": true,
+		"phases": [
+			{"hp_below": 1.0, "abilities": ["bore"], "telegraph": 2.0, "title": "Boring",
+				"hint": "It cuts a new tunnel straight towards the Core. The marked rock turns to passage: meet it where it comes out."},
+			{"hp_below": 0.66, "abilities": ["bore", "dawnlight"], "telegraph": 2.0, "title": "Dawnlight",
+				"hint": "The dawnstone on its tip flares up and burns every structure close to it. Keep your structures away from its path, or kill it fast."},
+			{"hp_below": 0.33, "abilities": ["overheat"], "telegraph": 0.0, "title": "Overheat",
+				"hint": "The engine runs red-hot: it moves and strikes faster, but its plates are open and it takes more damage. Throw everything at it."},
+		],
+		"bore": {"cooldown": 10.0, "length": 6},
+		"dawnlight": {"cooldown": 9.0, "radius": 3.0, "damage": 0.18},
+		"overheat": {"speed": 1.4, "atk": 1.2, "vuln": 1.3},
+		"vael_deal_hp": 0.65, "vael_pilot_hp": 1.2, "kassian_armor": 3.0,
+		"escort": ["enemy.knight", "enemy.knight", "enemy.zealot", "enemy.zealot", "enemy.burner", "enemy.archivist", "enemy.pilgrim"],
+	},
 	"boss.colossus": {
 		"name": "Ash Colossus", "desc": "The walking remains of Garden-1, burned for its memory until only heat was left. What the Abyss becomes if it is mined out.",
 		"faction": "faction.brood", "biome": "biome.ash", "stats": {"hp": 2400, "atk": 22, "armor": 4, "speed": 0.6, "sight": 6.0},
@@ -600,6 +618,14 @@ const BIOMES := {
 			"from_wave": {"enemy.echo": 1, "enemy.brood": 1, "enemy.pilgrim": 1, "enemy.burner": 2, "enemy.knight": 2},
 			"budget_base": 38.0, "budget_per_wave": 48.0,
 		}},
+	"biome.drill": {"name": "Dawn's Drill", "desc": "Red-hot iron and light from above. Before every wave the Order's drills choose where to break through; plug the breach with a structure or defend the new tunnel. Old allies may stand with you.",
+		"act": 5, "boss_id": "boss.drill", "factions": ["faction.order", "faction.pure_flame", "faction.archivists"], "tiles": "drill", "rule": "drill",
+		"requires": "biome.nerve",
+		"waves": {
+			"cost": {"enemy.pilgrim": 6.0, "enemy.archivist": 9.0, "enemy.zealot": 10.0, "enemy.burner": 11.0, "enemy.knight": 14.0},
+			"from_wave": {"enemy.pilgrim": 1, "enemy.zealot": 2, "enemy.archivist": 2, "enemy.burner": 2, "enemy.knight": 3},
+			"budget_base": 36.0, "budget_per_wave": 53.0,
+		}},
 	"biome.ash": {"name": "Ash Depths", "desc": "Hot ash and red light. Fire runs over the floor and burns friend and foe alike; quench it for mana, or let it eat the invaders.",
 		"act": 3, "boss_id": "boss.colossus", "factions": ["faction.brood", "faction.order"], "tiles": "ash", "rule": "fire",
 		"requires": "biome.labs",
@@ -633,6 +659,16 @@ const RESONANCE := {
 const CHORUS := {
 	"period": 12.0, "telegraph": 2.0, "reach": 2.0, "hold": 8.0, "name_cost": 12.0, "slow": 0.6,
 	"voice_upkeep": 0.6, "voice_hold": 0.5, "suppress_period": 1.6,
+}
+
+## Dawn's Drill rule (drill_system.gd): in preparation the drills plan a straight tunnel (at most `max_len` rock cells)
+## from the map edge to the hall nearest the Core (random among the `choices` best). At the wave it opens as a new
+## entrance and half the wave uses it, unless a structure stands within one cell of the breach: then it jams and that
+## structure loses `jam_damage` of its health. Allies: Ivara heals your creatures (`ivara_regen` of max hp per s),
+## Brann's Seekers bring `brann_essence` each wave, the named Chorus stuns the strongest invader every `chorus_period` s.
+const DRILL := {
+	"max_len": 9, "choices": 3, "jam_damage": 0.4,
+	"ivara_regen": 0.01, "brann_essence": 35.0, "chorus_period": 15.0, "chorus_stun": 3.0,
 }
 
 ## Ash Depths rule (fire_spread.gd): fire on the floor (grid.fire = seconds left) spreads to neighbours and
@@ -704,6 +740,9 @@ const STORY := {
 	"v3_archive_memory": 2,
 	"v3_erase": {"resource.genome": 35.0},
 	"nora_after_wave": 4,         # Nerve Labyrinth: Nora Kane speaks for the Chorus after this wave (CH)
+	"vael_after_wave": 2,         # Dawn's Drill: Vael offers her deal in the preparation after this wave (VA)
+	"allies_after_wave": 3,       # Dawn's Drill: who came to the siege (shown once)
+	"vael_refuse": {"resource.genome": 30.0},
 	"z3_door_memory": 2,
 	"z3_recording": {"resource.genome": 30.0},
 	"a3_gentle_memory": 3,           # allied: the Order sends this many more Burner Priests per wave to purge the heretics
@@ -745,6 +784,7 @@ const DECISIONS := {
 	"decision.A3": {"name": "How Aurelia learns the truth", "act": 4, "options": ["gentle", "crystal", "hide"]},
 	"decision.V3": {"name": "Voss after her confession", "act": 4, "options": ["body", "archive", "erase"]},
 	"decision.CH": {"name": "The Chorus", "act": 4, "options": ["voice", "suppress"]},
+	"decision.VA": {"name": "Vael's deal", "act": 5, "options": ["deal", "refuse"]},
 	"decision.Z3": {"name": "How Ren learns the truth", "act": 4, "options": ["door", "recording", "lie"]},
 	"decision.E3": {"name": "Magister Tessen", "act": 3, "options": ["spare", "kill"]},
 	"decision.E2": {"name": "Kassian's mind", "act": 1, "options": ["archive", "digest"]},

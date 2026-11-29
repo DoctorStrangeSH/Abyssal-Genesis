@@ -365,6 +365,8 @@ func _timers(u: Dictionary, dt: float) -> void:
 		u["last_hit"] = {"by": str(u.get("burn_by", "")), "reason": "burning", "kind": "fire"}
 		if float(u["burn_t"]) == 0.0:
 			u["burn_dps"] = 0.0
+	if str(u["team"]) == ABYSS and int(s.mods.get("ally_ivara", 0)) > 0 and float(u["hp"]) > 0.0:   # Ivara's spores at the siege
+		_heal_unit(u, float(Defs.DRILL["ivara_regen"]) * float(u["max_hp"]) * dt)
 	if float(u.get("rune_regen", 0.0)) > 0.0 and float(u["hp"]) > 0.0:
 		_heal_unit(u, float(u["rune_regen"]) * float(u["max_hp"]) * dt)
 	if Rules.has_trait(u, "trait.stealth") and not bool(u["hidden"]):

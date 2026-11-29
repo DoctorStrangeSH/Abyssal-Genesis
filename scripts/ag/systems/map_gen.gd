@@ -155,6 +155,9 @@ static func _decorate(g, r: RandomNumberGenerator, biome_id: String) -> void:
 	if biome_id == "biome.ash":
 		_decorate_ash(g, r)
 		return
+	if biome_id == "biome.drill":
+		_decorate_drill(g, r)
+		return
 	if biome_id == "biome.nerve":
 		_decorate_nerve(g, r)
 		return
@@ -370,6 +373,15 @@ static func _decorate_nerve(g, r: RandomNumberGenerator) -> void:
 			var nc: Vector2i = Vector2i(rect.end.x - 1, rect.position.y)
 			g.tissue[g.idx(nc)] = Grid.T_NAMES
 		k += 1
+
+
+## Dawn's Drill: one shard of dawnstone, fallen from a broken drill head, lies in a corner of a far hall.
+static func _decorate_drill(g, r: RandomNumberGenerator) -> void:
+	if g.rooms.size() < 2:
+		return
+	var ri: int = r.randi_range(1, g.rooms.size() - 1)
+	var rect: Rect2i = g.rooms[ri]
+	g.tissue[g.idx(Vector2i(rect.position.x, rect.position.y))] = Grid.T_DAWN
 
 
 ## Stable fingerprint of a generated map (determinism tests).

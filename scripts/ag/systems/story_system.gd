@@ -48,6 +48,11 @@ func begin() -> void:
 		queue("scene.nerve_arrive")
 	if str(s.biome_id) == "biome.nerve":
 		_chorus_mods()
+	if str(s.biome_id) == "biome.drill" and not c.flags.has("drill_arrive"):
+		queue("scene.drill_arrive")
+	if str(s.biome_id) == "biome.drill":
+		_siege_allies()
+		_vael_mods()
 	if str(s.biome_id) == "biome.ash" and not c.flags.has("ash_arrive"):
 		queue("scene.ash_arrive")
 	if str(s.biome_id) == "biome.labs" and not c.flags.has("labs_arrive"):
@@ -259,6 +264,9 @@ func surrendered(def_id: String) -> void:
 
 ## The boss fell: Kassian's mind becomes a scene (decision E2) instead of an ordinary mind.
 func boss_fell(def_id: String) -> bool:
+	if def_id == "boss.drill" and not c.flags.has("drill_fall"):
+		queue("scene.drill_fall")
+		return false
 	if def_id == "boss.chorus" and not c.decisions.has("Z3"):
 		queue("scene.ren_truth")
 		return false
@@ -289,6 +297,10 @@ func _triggers() -> void:
 		queue("scene.ivara")
 	if str(s.biome_id) == "biome.labs" and s.phase == "prep" and s.wave >= int(Defs.STORY["voss_beta_after_wave"]) and not c.decisions.has("V2"):
 		queue("scene.voss_beta")
+	if str(s.biome_id) == "biome.drill" and s.phase == "prep" and s.wave >= int(Defs.STORY["vael_after_wave"]) and not c.decisions.has("VA"):
+		queue("scene.vael")
+	if str(s.biome_id) == "biome.drill" and s.phase == "prep" and s.wave >= int(Defs.STORY["allies_after_wave"]) and not c.flags.has("allies_seen"):
+		queue("scene.allies")
 	if str(s.biome_id) == "biome.nerve" and s.phase == "prep" and s.wave >= int(Defs.STORY["voss_omega_after_wave"]) and not c.decisions.has("V3"):
 		queue("scene.voss_omega")
 	if str(s.biome_id) == "biome.nerve" and s.phase == "prep" and s.wave >= int(Defs.STORY["nora_after_wave"]) and not c.decisions.has("CH"):
@@ -355,6 +367,13 @@ func _finish() -> void:
 		"scene.crystal_arrive":
 			c.flags["crystal_arrive"] = true
 			c.act = maxi(c.act, 4)
+		"scene.drill_arrive":
+			c.flags["drill_arrive"] = true
+			c.act = maxi(c.act, 5)
+		"scene.allies":
+			c.flags["allies_seen"] = true
+		"scene.drill_fall":
+			c.flags["drill_fall"] = true
 		"scene.nerve_arrive":
 			c.flags["nerve_arrive"] = true
 			c.act = maxi(c.act, 4)
@@ -447,6 +466,13 @@ func _apply(key: String, option: String) -> void:
 		"CH=suppress":
 			c.add_deed("nora", "silenced_us")
 			_chorus_mods()
+		"VA=deal":
+			c.add_deed("vael", "made_a_deal")
+			_vael_mods()
+		"VA=refuse":
+			c.add_deed("vael", "turned_me_away")
+			_vael_mods()
+			_gain(Defs.STORY["vael_refuse"], "Vael's map of the drill shafts")
 		"Z3=door":
 			c.add_deed("ren", "let_go_of_the_door")
 			c.flags["ren_knows"] = true
@@ -496,6 +522,33 @@ func _apply(key: String, option: String) -> void:
 			keys.sort()
 			for r in keys:
 				economy.apply(str(r), float(y[r]), "Kassian's mind")
+
+
+## Old allies stand with you at the siege (Narrative Bible, Act V), each by an earlier decision.
+func _siege_allies() -> void:
+	if str(c.decisions.get("IV", "")) == "ally":
+		s.mods["ally_ivara"] = 1
+	if str(c.decisions.get("E1", "")) == "spare":
+		s.mods["ally_brann"] = 1
+	if str(c.decisions.get("CH", "")) == "voice":
+		s.mods["ally_chorus"] = 1
+	if str(c.decisions.get("E2", "")) == "archive":
+		s.mods["ally_kassian"] = 1
+
+
+func allies_count() -> int:
+	var n := 0
+	for k in ["ally_ivara", "ally_brann", "ally_chorus", "ally_kassian"]:
+		n += 1 if int(s.mods.get(k, 0)) > 0 else 0
+	return n
+
+
+func _vael_mods() -> void:
+	match str(c.decisions.get("VA", "")):
+		"deal":
+			s.mods["vael_deal"] = 1
+		"refuse":
+			s.mods["vael_pilot"] = 1
 
 
 ## The Chorus decision lasts for every later sprout of the Nerve Labyrinth.
@@ -560,6 +613,8 @@ func _cond(cond: String) -> bool:
 	var want := parts[1] if parts.size() > 1 else ""
 	if key == "biome":
 		return str(s.biome_id) == want
+	if key == "allies":
+		return str(allies_count()) == want
 	return str(c.decisions.get(key, "")) == want
 
 
