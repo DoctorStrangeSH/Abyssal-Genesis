@@ -72,7 +72,46 @@ func can_place(def_id: String, at: Vector2i) -> Dictionary:
 			return {"ok": false, "reason": "Structures cannot stand in water."}
 		if g.is_entrance(c):
 			return {"ok": false, "reason": "Entrances cannot be blocked by structures."}
+		if _invader_at(c):
+			return {"ok": false, "reason": "An invader stands there."}
 	return _afford(d.get("cost", {}))
+
+
+func _unit_cell(u: Dictionary) -> Vector2i:
+	return Vector2i(roundi(float(u["pos"][0])), roundi(float(u["pos"][1])))
+
+
+func _invader_at(c: Vector2i) -> bool:
+	for uid in s.units:
+		var u: Dictionary = s.units[uid]
+		if str(u["team"]) != "abyss" and _unit_cell(u) == c:
+			return true
+	return false
+
+
+## Own creatures step aside when a structure grows where they stand (never left inside a wall).
+func _push_aside(cells: Array) -> void:
+	var keys: Array = s.units.keys()
+	keys.sort()
+	for uid in keys:
+		var u: Dictionary = s.units[uid]
+		var c := _unit_cell(u)
+		if not cells.has(c):
+			continue
+		var best := c
+		var queue: Array = [c]
+		var seen := {c: true}
+		while not queue.is_empty():
+			var q: Vector2i = queue.pop_front()
+			if s.grid.walkable(q):
+				best = q
+				break
+			for n in s.grid.neighbors(q):
+				if not seen.has(n) and s.grid.is_floor(n):
+					seen[n] = true
+					queue.append(n)
+		u["pos"] = [float(best.x), float(best.y)]
+		u["path"] = []
 
 
 func _afford(cost: Dictionary) -> Dictionary:
@@ -121,6 +160,7 @@ func place(def_id: String, at: Vector2i) -> int:
 		var i: int = s.grid.idx(c)
 		s.grid.organ[i] = uid
 		s.grid.channel[i] = 0   # the organ itself carries the signal now
+	_push_aside(footprint_cells(def_id, at))
 	s.grid_version += 1
 	if genetics != null:
 		genetics.on_organ_placed(uid)

@@ -15,6 +15,7 @@ const RuneSystem = preload("res://scripts/ag/systems/rune_system.gd")
 const InvasionSystem = preload("res://scripts/ag/systems/invasion_system.gd")
 const BossSystem = preload("res://scripts/ag/systems/boss_system.gd")
 const StorySystem = preload("res://scripts/ag/systems/story_system.gd")
+const RootSystem = preload("res://scripts/ag/systems/root_system.gd")
 const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
 
@@ -34,6 +35,7 @@ var runes: RuneSystem
 var invasions: InvasionSystem
 var bosses: BossSystem
 var story: StorySystem
+var roots: RootSystem
 var campaign = null         # CampaignState: decisions and story flags (a fresh one when none is given)
 var speed := 1.0
 var _acc := 0.0
@@ -70,6 +72,9 @@ func _init() -> void:
 	bosses = BossSystem.new()
 	bosses.name = "Bosses"
 	add_child(bosses)
+	roots = RootSystem.new()
+	roots.name = "Roots"
+	add_child(roots)
 	story = StorySystem.new()
 	story.name = "Story"
 	add_child(story)
@@ -157,6 +162,8 @@ func _wire() -> void:
 	invasions.setup(state, organs, creatures, runes, economy)
 	bosses.setup(state, organs, creatures)
 	invasions.bosses = bosses
+	roots.setup(state, organs, creatures)
+	invasions.roots = roots
 	runes.bosses = bosses
 	story.setup(state, campaign, organs, creatures, economy, bosses)
 	creatures.story = story

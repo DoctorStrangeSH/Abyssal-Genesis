@@ -59,6 +59,7 @@ var spawn_queue: Array = []
 var reward := {}            # {"options": [{"rune", "level"}], "essence"}
 var combat_log: Array = []  # last deaths and destroyed organs, each with its cause
 var ledger := {}            # res -> {source: total change}; explains every change of the stock
+var roots_plan := {}        # root_system.gd: {"grow": [[x, y]], "wither": [[x, y]], "wave"} for the next wave
 var mods := {}              # gifts of the Sleep applied to this sprout: first_rune_level, reward_extra
 var story := {}             # story_system.gd: scene queue, current scene, whisper (decisions live in the campaign)
 
@@ -89,7 +90,7 @@ func to_dict() -> Dictionary:
 		"runes": runes.values(), "next_rune": next_rune, "book": book.duplicate(), "rune_timers": rune_timers.duplicate(),
 		"rebirths": rebirths.duplicate(true),
 		"phase": phase, "phase_t": phase_t, "wave": wave, "next_wave": next_wave.duplicate(true),
-		"spawn_queue": spawn_queue.duplicate(true), "reward": reward.duplicate(true), "story": story.duplicate(true), "mods": mods.duplicate(),
+		"spawn_queue": spawn_queue.duplicate(true), "reward": reward.duplicate(true), "story": story.duplicate(true), "mods": mods.duplicate(), "roots_plan": roots_plan.duplicate(true),
 	}
 
 
@@ -218,6 +219,9 @@ static func from_dict(d: Dictionary):
 	s.next_wave = (d.get("next_wave", {}) as Dictionary).duplicate(true)
 	s.spawn_queue = (d.get("spawn_queue", []) as Array).duplicate(true)
 	s.reward = (d.get("reward", {}) as Dictionary).duplicate(true)
+	var rp = d.get("roots_plan", {})
+	if rp is Dictionary:
+		s.roots_plan = (rp as Dictionary).duplicate(true)
 	var md = d.get("mods", {})
 	if md is Dictionary:
 		for k in md:

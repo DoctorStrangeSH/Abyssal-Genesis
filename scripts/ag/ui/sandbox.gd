@@ -22,6 +22,7 @@ const FX_SOUND := {
 	"mind_archive": "level", "mind_zero": "devour", "cmd_focus": "click", "cmd_protect": "click", "cmd_seal": "quench",
 	"cmd_regen": "ability", "spores": "ignite", "invader_arrives": "escape", "zero_fell": "boss", "organ_sleep": "click",
 	"boss_arrives": "boss", "boss_phase": "nightfall", "brand_warn": "ignite", "brand_hit": "blast", "boss_slain": "level",
+	"loot_stolen": "loot", "loot_back": "combo", "loot_escaped": "escape", "roots_shift": "place", "hunger_swell": "ignite", "offshoots": "devour",
 	"wave_started": "escape", "wave_cleared": "combo", "sprout_rooted": "level", "lightning": "ability", "rebirth": "level",
 }
 
@@ -29,6 +30,7 @@ const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.s
 const AutoPlayer = preload("res://scripts/ag/tools/auto_player.gd")
 const Story = preload("res://scripts/ag/data/story.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
+const Grid = preload("res://scripts/ag/run/grid_state.gd")
 const FirstSteps = preload("res://scripts/ag/ui/first_steps.gd")
 const AlertOverlay = preload("res://scripts/ag/ui/alert_overlay.gd")
 const CMD_ICONS := {"command.focus": "ui.focus", "command.protect": "ui.protect", "command.seal": "ui.seal", "command.regen": "ui.regen"}
@@ -106,6 +108,7 @@ var seed_given := false
 var idle_play := false
 var open_def := ""
 var until_reward := -1
+var biome_arg := ""
 var pause_panel: Control
 var dock: PanelContainer
 var zero_btn: Button
@@ -145,6 +148,8 @@ func _ready() -> void:
 		elif a.begins_with("--until_reward="):
 			until_reward = int(a.substr(15))
 			autoplay = 30000
+		elif a.begins_with("--biome="):
+			biome_arg = a.substr(8)
 		elif a == "--idle":
 			idle_play = true
 		elif a == "--run":
@@ -212,7 +217,8 @@ func _ready() -> void:
 func _new_map(sd: int) -> void:
 	seed_value = sd
 	if run_mode:
-		sp.start_run(sd, "biome.catacombs", campaign)
+		var biome := biome_arg if biome_arg != "" else (Saves.next_biome if Saves.next_biome != "" else "biome.catacombs")
+		sp.start_run(sd, biome, campaign)
 		_show_banner(Loc.t(str(Story.STAGES[Narrative.menu_stage(campaign)]["title"])))
 	else:
 		sp.start(sd)
@@ -242,10 +248,16 @@ func _on_fx(kind: String, target, amount: float) -> void:
 	view.add_fx(kind, target, amount)
 	match kind:
 		"boss_arrives":
-			_show_banner(Loc.t("The Iron Executioner descends") + "\n" + Loc.t(str(Defs.BOSSES["boss.iron_executioner"]["phases"][0]["hint"])))
+			var bd0: Dictionary = Defs.BOSSES.get(str(sp.state.units.get(int(target), {}).get("def", "")), Defs.BOSSES["boss.iron_executioner"])
+			_show_banner(Loc.t("%s descends") % Loc.t(str(bd0["name"])) + "\n" + Loc.t(str(bd0["phases"][0]["hint"])))
 		"boss_phase":
-			var ph: Dictionary = Defs.BOSSES["boss.iron_executioner"]["phases"][int(amount) - 1]
+			var bd1: Dictionary = Defs.BOSSES.get(str(sp.state.units.get(int(target), {}).get("def", "")), Defs.BOSSES["boss.iron_executioner"])
+			var ph: Dictionary = bd1["phases"][int(amount) - 1]
 			_show_banner(Loc.t(str(ph["title"])) + "\n" + Loc.t(str(ph["hint"])))
+		"loot_stolen":
+			_show_banner(Loc.t("A Seeker grabbed %d essence! Catch them before they reach an entrance.") % int(amount))
+		"roots_shift":
+			_show_banner(Loc.t("The roots moved: passages changed."))
 		"wave_started":
 			if not sp.invasions.is_boss_wave(int(amount)):
 				_show_banner(Loc.t("Wave %d") % int(amount))
@@ -402,10 +414,25 @@ func _show_banner(text: String) -> void:
 	var long := text.length() > 40
 	banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if long else TextServer.AUTOWRAP_OFF
 	banner.custom_minimum_size = Vector2(700 if long else 0, 0)
-	banner.size = Vector2.ZERO
+	banner.size = Vector2(700 if long else 0, 0)
 	banner.reset_size()
+	_fit_banner.call_deferred()
+
+
+func _fit_banner() -> void:
+	var w := banner.size.x
+	banner.size = Vector2(w, banner.get_combined_minimum_size().y)
 	banner.position = Vector2(floorf((1280.0 - banner.size.x) * 0.5), 120)
 	banner_t = 3.5
+
+
+func _in_plan(c: Vector2i, key: String) -> bool:
+	if str(sp.state.phase) != "prep":
+		return false
+	for p in sp.state.roots_plan.get(key, []):
+		if int(p[0]) == c.x and int(p[1]) == c.y:
+			return true
+	return false
 
 
 func _toggle_speed() -> void:
@@ -1080,7 +1107,7 @@ func _refresh_run() -> void:
 		var f: Dictionary = sp.invasions.forecast()
 		if int(f["size"]) > 0 and int(f["number"]) > sp.state.wave:
 			if str(f.get("boss", "")) != "":
-				forecast_label.text = Loc.t("Next wave: the Iron Executioner and his escort. Prepare.")
+				forecast_label.text = Loc.t("Next wave: %s and the escort. Prepare.") % Loc.t(str(Defs.BOSSES[str(f["boss"])]["name"]))
 			elif f["full"]:
 				var parts: Array = []
 				for k in f["counts"]:
@@ -1089,6 +1116,9 @@ func _refresh_run() -> void:
 				view.forecast_cells = f["entrances"]
 			else:
 				forecast_label.text = Loc.t("Next wave: %d invaders. A Seer's Orb would show who and from where.") % int(f["size"])
+		var rp: Dictionary = sp.state.roots_plan
+		if not rp.is_empty() and sp.state.phase == "prep":
+			forecast_label.text += "  ·  " + Loc.t("Roots: %d passages close, %d open (marked)") % [(rp["grow"] as Array).size(), (rp["wither"] as Array).size()]
 	var sig := str(sp.state.phase) + str(sp.state.reward) + str(sp.state.wave) + str(sp.story.active())
 	if sig != modal_sig:
 		modal_sig = sig
@@ -1515,10 +1545,19 @@ func _process(delta: float) -> void:
 		var d := Reg.get_def(tool)
 		text = Loc.t(str(d["desc"])) + "\n" + Loc.t("Cost: %s · upkeep: %s") % [_cost_text(d.get("cost", {})), _cost_text(d.get("upkeep", {}), true)] if ok["ok"] else _reason(ok)
 		if ok["ok"] and d.has("vein_bonus"):
-			var on_vein := false
+			var vt := int(d.get("vein_tissue", 1))
+			var vein_here := false
+			var any_vein := false
 			for fc in sp.organs.footprint_cells(tool, c):
-				on_vein = on_vein or (g.in_bounds(fc) and g.tissue_at(fc) == 1)
-			text += "\n" + (Loc.t("On a crystal vein: +%s mana per second.") % str(d["vein_bonus"]["resource.energy"]) if on_vein else Loc.t("Tip: on a crystal vein it would give more mana."))
+				vein_here = vein_here or (g.in_bounds(fc) and g.tissue_at(fc) == vt)
+			for i in g.tissue.size():
+				if g.tissue[i] == vt and g.is_floor(Vector2i(i % g.w, i / g.w)):
+					any_vein = true
+					break
+			if vt == 1 and (vein_here or any_vein):
+				text += "\n" + (Loc.t("On a crystal vein: +%s mana per second.") % str(d["vein_bonus"]["resource.energy"]) if vein_here else Loc.t("Tip: on a crystal vein it would give more mana."))
+			elif vein_here or any_vein:
+				text += "\n" + (Loc.t("On an essence vein: +%s essence per second.") % str(d["vein_bonus"]["resource.biomass"]) if vein_here else Loc.t("Tip: on an essence vein it would also make essence."))
 	elif view.hover_uid >= 0:
 		var o: Dictionary = sp.state.organs[view.hover_uid]
 		var d := Reg.get_def(str(o["def"]))
@@ -1534,6 +1573,14 @@ func _process(delta: float) -> void:
 		text += "\n" + Loc.t("[G] evolution of this structure type")
 	elif g.is_entrance(c):
 		text = Loc.t("Entrance. Invaders come down here.")
+	elif _in_plan(c, "grow"):
+		text = Loc.t("Roots will grow over this passage when the next wave starts.")
+	elif _in_plan(c, "wither"):
+		text = Loc.t("These roots will wither when the next wave starts: a new passage opens here.")
+	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_VEIN:
+		text = Loc.t("Essence vein. An Altar of Transmutation [1] built on it gives +%s essence per second. Seekers come for that essence.") % str(Defs.ORGANS["organ.stomach"]["vein_bonus"]["resource.biomass"])
+	elif g.in_bounds(c) and not g.is_floor(c) and g.tissue_at(c) == Grid.T_ROOT:
+		text = Loc.t("Living roots grew over this passage.")
 	elif g.in_bounds(c) and g.tissue_at(c) == 1:
 		text = Loc.t("Crystal vein. The old bones of the catacombs turned to crystal: a Mana Crystal [6] built here gives +%s mana per second. Reach it with a rune channel.") % str(Defs.ORGANS["organ.mana_crystal"]["vein_bonus"]["resource.energy"])
 	if text == "" and tool == "":

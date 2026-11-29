@@ -15,6 +15,7 @@ var creatures
 var runes
 var economy
 var bosses = null
+var roots = null    # RootSystem (Root Passages rule)
 
 
 func setup(state, organ_system, creature_system, rune_system, economy_system) -> void:
@@ -25,8 +26,13 @@ func setup(state, organ_system, creature_system, rune_system, economy_system) ->
 	economy = economy_system
 
 
-static func w(key: String):
-	return Defs.WAVES[key]
+## Wave numbers: Defs.WAVES, overridden per biome (BIOMES[...]["waves"]); the boss is the biome's boss.
+func w(key: String):
+	var b: Dictionary = Defs.BIOMES.get(str(s.biome_id), {})
+	if key == "boss" and b.has("boss_id"):
+		return str(b["boss_id"]) if Defs.BOSSES.has(str(b["boss_id"])) else ""
+	var o: Dictionary = b.get("waves", {})
+	return o[key] if o.has(key) else Defs.WAVES[key]
 
 
 ## Begins the run: the first decision is a starting rune (1 of 3), then the first preparation.
@@ -67,7 +73,10 @@ func _plan_next() -> void:
 			pool.append(e)
 	var squad: Array = []
 	var guard := 0
-	while budget >= float(w("cost")["enemy.pilgrim"]) and guard < 64:
+	var cheapest := 1e9
+	for e in pool:
+		cheapest = minf(cheapest, float(w("cost")[e]))
+	while budget >= cheapest and guard < 64:
 		guard += 1
 		var affordable: Array = pool.filter(func(e): return float(w("cost")[e]) <= budget)
 		if affordable.is_empty():
@@ -141,6 +150,8 @@ func start_wave() -> void:
 	if str(s.phase) != "prep":
 		return
 	s.wave = int(s.next_wave["number"])
+	if roots != null:
+		roots.apply()
 	s.spawn_queue = (s.next_wave["queue"] as Array).duplicate(true)
 	s.phase = "wave"
 	s.phase_t = 0.0
@@ -202,6 +213,8 @@ func choose(index: int) -> bool:
 	else:
 		s.phase_t = float(w("prep"))
 		_plan_next()
+	if roots != null:
+		roots.plan()
 	return true
 
 

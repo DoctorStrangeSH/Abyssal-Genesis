@@ -509,6 +509,9 @@ func _nearest_alert(from: Vector2) -> int:
 
 func _think_invader(u: Dictionary) -> void:
 	var me := pos_of(u)
+	if float(u.get("loot", 0.0)) > 0.0:
+		u["state"] = "flee"   # a Seeker with essence only runs for the exit
+		return
 	var attacker := int(u["aggro"])
 	if float(u["aggro_t"]) > 0.0 and s.units.has(attacker) and not bool(s.units[attacker].get("hidden", false)) \
 			and pos_of(s.units[attacker]).distance_to(me) <= 2.0:
@@ -531,14 +534,32 @@ func _think_invader(u: Dictionary) -> void:
 
 func _invader_goal(u: Dictionary) -> int:
 	var d := Reg.get_def(str(u["def"]))
-	if str(d.get("goal", "organ")) == "heart":
+	if str(d.get("goal", "organ")) == "heart" or bool(u.get("goal_heart", false)):
 		return organs.heart_uid()
 	var me := cell_of(u)
+	var skip_core: bool = bool(u.get("avoid_core", false)) and s.organs.size() > 1
+	if str(d.get("goal", "")) == "loot":
+		# the nearest Altar of Transmutation, otherwise the Core itself
+		var alt := -1
+		var ad := 1 << 30
+		var ks: Array = s.organs.keys()
+		ks.sort()
+		for o in ks:
+			if str(s.organs[o]["def"]) != "organ.stomach":
+				continue
+			var cc: Vector2i = organs.cells_of(o)[0]
+			var dd2: int = absi(cc.x - me.x) + absi(cc.y - me.y)
+			if dd2 < ad:
+				ad = dd2
+				alt = o
+		return alt if alt >= 0 else organs.heart_uid()
 	var best := -1
 	var bd := 1 << 30
 	var keys: Array = s.organs.keys()
 	keys.sort()
 	for o in keys:
+		if skip_core and o == organs.heart_uid():
+			continue
 		var c: Vector2i = organs.cells_of(o)[0]
 		var dd: int = absi(c.x - me.x) + absi(c.y - me.y)
 		if dd < bd:
@@ -583,6 +604,15 @@ func _act(u: Dictionary, dt: float) -> void:
 				u["still_t"] = 0.0
 			else:
 				_move_to_any(u, stand, dt)
+		"flee":
+			var exit := _nearest_entrance(cell_of(u))
+			if cell_of(u) == exit:
+				var loot := float(u.get("loot", 0.0))
+				s.count("loot_lost", int(loot))
+				s.fx.emit("loot_escaped", exit, loot)
+				s.units.erase(int(u["uid"]))
+				return
+			_move_to(u, exit, dt)
 		"engage":
 			if str(u["target_kind"]) == "unit":
 				var t := int(u["target"])
@@ -772,6 +802,8 @@ func _strike_unit(att_uid: int, def_uid: int) -> void:
 		return
 	if Rules.has_trait(a, "trait.drain"):
 		_heal_unit(a, float(r["amount"]) * ai("drain"))
+	if float(a.get("devour", 0.0)) > 0.0:   # First Hunger feeds on everything it bites
+		a["hp"] = minf(float(a["max_hp"]), float(a["hp"]) + float(r["amount"]) * float(a["devour"]))
 	if runes != null and str(a["team"]) == ABYSS:
 		runes.on_hit(att_uid, def_uid, float(r["amount"]), victim_pos)
 	if Rules.has_trait(a, "trait.infect") and s.units.has(def_uid):
@@ -779,11 +811,37 @@ func _strike_unit(att_uid: int, def_uid: int) -> void:
 		s.units[def_uid]["infect_by"] = str(a["def"])
 
 
+func _nearest_entrance(from: Vector2i) -> Vector2i:
+	var best: Vector2i = from
+	var bd := 1 << 30
+	for e in s.grid.entrances:
+		var d: int = absi(e.x - from.x) + absi(e.y - from.y)
+		if d < bd:
+			bd = d
+			best = e
+	return best
+
+
 func _strike_organ(u: Dictionary, organ_uid: int) -> void:
+	var ud := Reg.get_def(str(u["def"]))
+	if str(ud.get("goal", "")) == "loot" and float(u.get("loot", 0.0)) <= 0.0:
+		var take := minf(float(ud.get("loot", 20.0)), economy.amount("resource.biomass"))
+		if take >= 1.0:
+			economy.apply("resource.biomass", -take, "Stolen by Seekers")
+			u["loot"] = take
+			u["state"] = "flee"
+			u["cd"] = ai("attack_period")
+			_reveal(u)
+			s.fx.emit("loot_stolen", organ_uid, take)
+			return
 	var r: Dictionary = Rules.unit_vs_organ(u)
 	u["cd"] = ai("attack_period") / float(u.get("rune_speed", 1.0))
 	_reveal(u)
 	organs.damage(organ_uid, float(r["amount"]), str(r["kind"]), str(u["def"]))
+	if float(u.get("devour", 0.0)) > 0.0:   # First Hunger heals from every bite of a structure
+		var heal := float(r["amount"]) * float(u["devour"])
+		u["hp"] = minf(float(u["max_hp"]), float(u["hp"]) + heal)
+		s.fx.emit("devour", int(u["uid"]), heal)
 
 
 func _reveal(u: Dictionary) -> void:
@@ -796,6 +854,7 @@ func _hurt_unit(att_uid: int, def_uid: int, amount: float, reason: String, kind:
 	if not s.units.has(def_uid):
 		return
 	var d: Dictionary = s.units[def_uid]
+	amount *= float(d.get("vuln", 1.0))
 	var sh := float(d.get("shield", 0.0))
 	if sh > 0.0:
 		var absorbed := minf(sh, amount)
@@ -828,6 +887,9 @@ func _die(uid: int, killer: int) -> void:
 	s.units.erase(uid)
 	if team == ORDER:
 		s.count("invaders_killed")
+		if float(u.get("loot", 0.0)) > 0.0:
+			economy.apply("resource.biomass", float(u["loot"]), "Recovered from Seekers")
+			s.fx.emit("loot_back", cell_of(u), float(u["loot"]))
 		var d := Reg.get_def(def_id)
 		if d.has("body"):
 			economy.add_body(str(d["body"]))

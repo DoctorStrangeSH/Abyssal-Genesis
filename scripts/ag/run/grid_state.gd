@@ -10,6 +10,8 @@ const T_FLESH := 0
 const T_BONE := 1     # Catacombs: old bones, a mineral deposit
 const T_WATER := 2    # walkable, organs cannot grow on it
 const T_RUIN := 3     # EDEN ruins: tiles and plaques
+const T_VEIN := 4     # Root Passages: an essence vein (an Altar on it gives essence)
+const T_ROOT := 5     # Root Passages: a wall of living roots (may wither; grown roots are marked with it)
 
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 

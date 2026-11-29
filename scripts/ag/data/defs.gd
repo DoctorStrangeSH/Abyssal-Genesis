@@ -27,6 +27,7 @@ const BODIES := {
 	"body.pilgrim": {"name": "Pilgrim's remains", "mass": 30.0, "yield": {"resource.biomass": 30.0, "resource.genome": 6.0}},
 	"body.knight": {"name": "Knight's remains", "mass": 45.0, "yield": {"resource.biomass": 40.0, "resource.genome": 8.0}},
 	"body.burner": {"name": "Burner Priest's remains", "mass": 35.0, "yield": {"resource.biomass": 28.0, "resource.genome": 10.0}},
+	"body.seeker": {"name": "Seeker's remains", "mass": 25.0, "yield": {"resource.biomass": 22.0, "resource.genome": 8.0}},
 }
 
 const RESOURCES := {
@@ -48,6 +49,7 @@ const ORGANS := {
 		"category": "digestive", "footprint": [Vector2i(0, 0), Vector2i(1, 0)],
 		"cost": {"resource.biomass": 20}, "hp": 120, "upkeep": {"resource.energy": 0.5}, "produces": {},
 		"needs_channel": true, "ability": "rapid_digest", "slots": 1, "rune_slots": 1, "resist": {"poison": 0.5}, "weak": {"fire": 0.25},
+		"vein_bonus": {"resource.biomass": 0.6}, "vein_tissue": 4,   # Root Passages: an essence vein feeds the altar
 	},
 	"organ.incubator": {
 		"name": "Summoning Gate", "desc": "Calls creatures out of essence and shards. Shows the likely traits of each summon.",
@@ -72,7 +74,7 @@ const ORGANS := {
 		"name": "Mana Crystal", "desc": "Draws mana from the deep. Grows half as strong again on a crystal vein.",
 		"category": "energy", "footprint": [Vector2i(0, 0)],
 		"cost": {"resource.biomass": 40}, "hp": 70, "upkeep": {}, "produces": {"resource.energy": 1.6},
-		"vein_bonus": {"resource.energy": 0.8},
+		"vein_bonus": {"resource.energy": 0.8}, "vein_tissue": 1,   # Catacombs: crystal vein
 		"needs_channel": true, "ability": "", "slots": 1, "rune_slots": 0, "resist": {}, "weak": {"physical": 0.25},
 	},
 	"organ.regen_tissue": {
@@ -321,6 +323,8 @@ const DEFECTS := {
 
 const FACTIONS := {
 	"faction.order": {"name": "Order of Dawn", "desc": "They burn what they cannot understand and carry the light down into the dark."},
+	"faction.seekers": {"name": "Free Seekers", "desc": "Treasure hunters from the town above. They do not come for faith: they come for your essence."},
+	"faction.wild": {"name": "Wild Offshoots", "desc": "Parts of the Abyss that grew without a mind. Hungry, and they do not know you."},
 }
 
 const ENEMIES := {
@@ -333,6 +337,12 @@ const ENEMIES := {
 	"enemy.burner": {"name": "Burner Priest", "desc": "Sets organs alight. Sees what hides in the dark.",
 		"faction": "faction.order", "goal": "organ", "stats": {"hp": 60, "atk": 8, "armor": 1, "speed": 0.8, "sight": 6.0}, "damage": "fire", "body": "body.burner",
 		"counters": ["fire"], "sees_hidden": true, "sentient": true},
+	"enemy.seeker": {"name": "Seeker", "desc": "Runs for your altar or the Core, grabs essence and flees for the exit. Catch them and the essence comes back.",
+		"faction": "faction.seekers", "goal": "loot", "loot": 25.0, "stats": {"hp": 45, "atk": 4, "armor": 0, "speed": 1.25, "sight": 5.0}, "damage": "physical", "body": "body.seeker",
+		"counters": [], "sees_hidden": false, "sentient": true},
+	"enemy.offshoot": {"name": "Wild Offshoot", "desc": "A mindless sprout of the Abyss. Fast, frail, gnaws at structures. Leaves no mind and no remains.",
+		"faction": "faction.wild", "goal": "organ", "stats": {"hp": 30, "atk": 6, "armor": 0, "speed": 1.35, "sight": 4.0}, "damage": "physical",
+		"counters": [], "sees_hidden": false, "sentient": false},
 }
 
 const BOSSES := {
@@ -354,11 +364,43 @@ const BOSSES := {
 		"escort": ["enemy.knight", "enemy.knight", "enemy.burner", "enemy.burner", "enemy.pilgrim", "enemy.pilgrim"],
 		"decision": "decision.E2",
 	},
+	"boss.first_hunger": {
+		"name": "First Hunger", "desc": "A wild knot of roots and hunger that never grew a mind. It is what you would be without one.",
+		"faction": "faction.wild", "biome": "biome.roots", "stats": {"hp": 1800, "atk": 24, "armor": 4, "speed": 0.75, "sight": 5.0},
+		"damage": "physical", "sentient": false, "goal": "organ",
+		"phases": [
+			{"hp_below": 1.0, "abilities": ["devour"], "telegraph": 0.0, "title": "Gnawing",
+				"hint": "It heals from every bite, of creatures and structures alike, and its roots lash everyone around. Strike it from many sides at once, or with fire and frost."},
+			{"hp_below": 0.66, "abilities": ["devour", "sprout_offshoots"], "telegraph": 1.5, "title": "Offshoots",
+				"hint": "It swells and sheds Wild Offshoots. Kill them before they reach your structures."},
+			{"hp_below": 0.33, "abilities": ["starving"], "telegraph": 0.0, "title": "Starving",
+				"hint": "It stops healing and rushes for the Core: faster, but easier to wound. Stand between it and the Core."},
+		],
+		"devour": {"heal": 0.2},
+		"lash": 0.4,
+		"offshoots": {"cooldown": 8.0, "count": 3},
+		"starving": {"speed": 1.5, "atk": 1.3, "vuln": 1.35},
+		"escort": ["enemy.offshoot", "enemy.offshoot", "enemy.offshoot", "enemy.offshoot", "enemy.seeker", "enemy.seeker", "enemy.knight", "enemy.knight", "enemy.burner"],
+	},
 }
 
 const BIOMES := {
 	"biome.catacombs": {"name": "Forgotten Catacombs", "desc": "Bone, candles and narrow passages. The old bones are minerals.",
-		"act": 1, "boss_id": "boss.iron_executioner", "factions": ["faction.order"]},
+		"act": 1, "boss_id": "boss.iron_executioner", "factions": ["faction.order"], "tiles": "", "rule": "veins"},
+	"biome.roots": {"name": "Root Passages", "desc": "Living tunnels of glowing roots. The walls grow: passages close and open between waves.",
+		"act": 1, "boss_id": "boss.first_hunger", "factions": ["faction.order", "faction.seekers", "faction.wild"], "tiles": "roots", "rule": "roots",
+		"requires": "biome.catacombs",
+		"waves": {
+			"cost": {"enemy.offshoot": 3.0, "enemy.pilgrim": 6.0, "enemy.seeker": 7.0, "enemy.burner": 11.0, "enemy.knight": 14.0},
+			"from_wave": {"enemy.offshoot": 1, "enemy.pilgrim": 1, "enemy.seeker": 1, "enemy.burner": 2, "enemy.knight": 2},
+			"budget_base": 36.0, "budget_per_wave": 23.0,
+		}},
+}
+
+## Root Passages rule: between waves roots grow over some passages and wither away from others.
+## The plan for the next wave is shown during preparation; it happens when the wave starts.
+const ROOTS := {
+	"grow_base": 2, "grow_per_wave": 0.5, "wither": 2,
 }
 
 ## Key story decisions (Narrative Bible 14.1). Options must match tools/narrative_check.py.

@@ -139,7 +139,10 @@ static func _add_entrances(g, r: RandomNumberGenerator) -> void:
 		g.entrances.append(target)
 
 
-static func _decorate(g, r: RandomNumberGenerator, _biome_id: String) -> void:
+static func _decorate(g, r: RandomNumberGenerator, biome_id: String) -> void:
+	if biome_id == "biome.roots":
+		_decorate_roots(g, r)
+		return
 	# Forgotten Catacombs: bone deposits in a few rooms, one flooded room, one EDEN ruin
 	var others: Array = range(1, g.rooms.size())
 	for i in range(others.size() - 1, 0, -1):
@@ -165,6 +168,31 @@ static func _decorate(g, r: RandomNumberGenerator, _biome_id: String) -> void:
 			for y in range(rect.position.y, rect.end.y):
 				for x in range(rect.position.x, rect.end.x):
 					g.tissue[g.idx(Vector2i(x, y))] = Grid.T_RUIN
+		k += 1
+
+
+## Root Passages: essence veins in four rooms (pairs of cells, so a two-cell Altar fits), one flooded hollow.
+static func _decorate_roots(g, r: RandomNumberGenerator) -> void:
+	var others: Array = range(1, g.rooms.size())
+	for i in range(others.size() - 1, 0, -1):
+		var j := r.randi_range(0, i)
+		var tmp = others[i]
+		others[i] = others[j]
+		others[j] = tmp
+	var k := 0
+	for ri in others:
+		var rect: Rect2i = g.rooms[ri]
+		if k < 4:
+			for c in r.randi_range(1, 2):
+				var p := Vector2i(r.randi_range(rect.position.x, rect.end.x - 2), r.randi_range(rect.position.y, rect.end.y - 1))
+				for q in [p, p + Vector2i(1, 0)]:
+					if g.is_floor(q) and g.room[g.idx(q)] == ri:
+						g.tissue[g.idx(q)] = Grid.T_VEIN
+		elif k == 4:
+			var pool := Rect2i(rect.position + Vector2i(1, 1), Vector2i(maxi(1, rect.size.x / 3), maxi(1, rect.size.y / 2)))
+			for y in range(pool.position.y, pool.end.y):
+				for x in range(pool.position.x, pool.end.x):
+					g.tissue[g.idx(Vector2i(x, y))] = Grid.T_WATER
 		k += 1
 
 

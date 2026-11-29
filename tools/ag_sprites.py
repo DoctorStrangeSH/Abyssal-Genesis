@@ -149,6 +149,42 @@ SPRITES = {
 "................",
 ],
 # --- invaders (16x16) ------------------------------------------------------
+"enemy.seeker": [  # Free Seeker: hood, lantern, sack of stolen essence
+"................",
+"......kkkk......",
+".....kvvvvk.....",
+"....kvnnnnvk....",
+"....kvkWWkvk....",
+"....kvwwwwvk..k.",
+".....kvvvvk..kgk",
+"....kuvnnvukkGFk",
+"...kuUuvvuUukgk.",
+"..kmkuUUUUuk.k..",
+".kmMmkuUUuk.....",
+".kmmmkuUUuk.....",
+"..kmk.kuuk......",
+"......kukuk.....",
+"......kk.kk.....",
+"................",
+],
+"enemy.offshoot": [  # Wild Offshoot: a little root sprite with glowing eyes
+"................",
+"................",
+".......kk.......",
+"......knnk..k...",
+".....knNnk.knk..",
+"..k..kvnnvkknk..",
+".knk.kuUUukkvk..",
+".kvkkuUUUUuvk...",
+"..kvuUfUUfUuk...",
+"...kuUUUUUUuk...",
+"...kuUuUUuUuk...",
+"..kuukUuuUkuuk..",
+".kuk.kukkuk.kuk.",
+".kk..kk..kk..kk.",
+"................",
+"................",
+],
 "enemy.pilgrim": [
 "................",
 "......kkkk......",
@@ -320,6 +356,32 @@ WIDE = {
 
 # 24x24 bosses
 BOSS = {
+"boss.first_hunger": [  # a knot of roots and hunger with amber eyes
+"........................",
+"..........kkkk..........",
+"....kk...kuUUuk...kk....",
+"...kuuk.kuUUUUuk.kuuk...",
+"...kuUukuUuuuuUukuUuk...",
+"....kuUuUuvnnvuUuUuk....",
+".....kuUuvnNNnvuUuk.....",
+"...kkkuUvnnnnnnvUukkk...",
+"..kuuuUvnFFnnFFnvUuuuk..",
+".kuUUUuvnfFnnfFnvuUUUuk.",
+"kuUuuuuvnnnnnnnnvuuuuUuk",
+"kuUk.kuuvnnkkknnvuuk.kUk",
+".kk..kuUUvnfffnvUUuk..k.",
+".....kuUUUvnnnvUUUuk....",
+"....kuUuuUUvvvUUuuUuk...",
+"...kuUk.kuUUUUUUuk.kUuk.",
+"..kuUk..kuUuuuuUuk..kUuk",
+"..kuk..kuUk....kUuk..kuk",
+".kuk..kuUk......kUuk..k.",
+".kk..kuUk........kUuk...",
+".....kuk..........kuk...",
+"....kuk............kuk..",
+"....kk..............kk..",
+"........................",
+],
 "boss.iron_executioner": [
 "...........kkkk.........",
 ".........kktttStkk......",
@@ -761,6 +823,69 @@ def tiles():
     for (x, y) in [(7, 4), (8, 4), (6, 5), (9, 5), (7, 6), (8, 6), (7, 7), (8, 7), (5, 8), (10, 8), (7, 9), (8, 9), (7, 10), (8, 10), (6, 11), (9, 11)]:
         px[x, y] = (231, 184, 95, 200)
     out["tile.ruin"] = img
+
+    # --- Root Passages: warm floor with root fibres, living root walls, essence vein, a fresh root ---
+    for v in range(4):
+        base = [(52, 50, 74), (49, 47, 70), (55, 52, 78), (50, 48, 72)][v]
+        img = Image.new("RGBA", (16, 16), base + (255,))
+        px = img.load()
+        for i in range(16):
+            px[i, 0] = (66, 62, 92, 255)
+            px[0, i] = (62, 58, 88, 255)
+            px[i, 15] = (32, 30, 48, 255)
+            px[15, i] = (35, 33, 52, 255)
+        for i in range(7):
+            x, y = r.randrange(2, 14), r.randrange(2, 14)
+            px[x, y] = (base[0] - 8, base[1] - 8, base[2] - 10, 255)
+        # a thin root fibre across the slab
+        x = r.randrange(3, 12)
+        for y in range(2, 14):
+            if r.random() < 0.8:
+                px[x, y] = (92, 72, 58, 255)
+            x = max(2, min(13, x + r.choice([-1, 0, 0, 1])))
+        out["tile.roots.floor%d" % v] = img
+    img = Image.new("RGBA", (16, 16), (44, 42, 64, 255))
+    px = img.load()
+    for i in range(16):
+        px[i, 0] = (56, 53, 80, 255)
+        px[i, 15] = (30, 28, 45, 255)
+    for i in range(6):
+        px[r.randrange(16), r.randrange(1, 15)] = (92, 72, 58, 255)
+    out["tile.roots.corridor"] = img
+    for v in range(2):
+        # calm dark earth; every other tile has one short, soft root (no stripes when tiled)
+        img = Image.new("RGBA", (16, 16), (20, 17, 28, 255))
+        px = img.load()
+        for i in range(4):
+            px[r.randrange(16), r.randrange(16)] = (26, 22, 34, 255)
+        if v == 1:
+            x, y = r.randrange(3, 8), r.randrange(3, 6)
+            for k in range(7):
+                px[x, y] = (46, 35, 34, 255)
+                px[x + 1, y] = (58, 44, 40, 255)
+                x += 1 if k % 2 else 0
+                y += 1
+            px[x + 2, y - 3] = (52, 96, 72, 255)
+        out["tile.roots.rock%d" % v] = img
+    img = Image.new("RGBA", (16, 16), (52, 50, 74, 255))
+    px = img.load()
+    for (x, y) in [(3, 4), (4, 5), (5, 5), (6, 6), (7, 7), (8, 7), (9, 8), (10, 9), (11, 9), (12, 10), (6, 11), (7, 10), (5, 12)]:
+        px[x, y] = (231, 184, 95, 255)
+        if y + 1 < 16:
+            px[x, y + 1] = (160, 112, 44, 255)
+    for (x, y) in [(7, 7), (11, 9)]:
+        px[x, y] = (250, 226, 165, 255)
+    out["tile.vein"] = img
+    img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    px = img.load()
+    for k in range(4):
+        x = 2 + k * 4
+        for y in range(16):
+            px[x % 16, y] = (92, 72, 58, 255)
+            if y % 5 == 2:
+                px[(x + 1) % 16, y] = (115, 185, 138, 255)
+            x += r.choice([-1, 0, 1])
+    out["tile.root_growth"] = img
     return out
 
 

@@ -99,10 +99,11 @@ func _uids() -> Array:
 	return out
 
 
-## A structure standing on a crystal vein (Catacombs deposit).
+## A structure standing on its vein: crystal (Catacombs, tissue 1) or essence (Root Passages, tissue 4).
 func on_vein(uid: int) -> bool:
+	var want := int(Reg.get_def(str(s.organs[uid]["def"])).get("vein_tissue", 1))
 	for c in organs.cells_of(uid):
-		if s.grid.tissue_at(c) == 1:   # GridState.T_BONE: the crystal deposit
+		if s.grid.tissue_at(c) == want:
 			return true
 	return false
 
@@ -133,7 +134,7 @@ func rates(dt: float = 0.0) -> Array:
 		var vb: Dictionary = d.get("vein_bonus", {})
 		if not vb.is_empty() and on_vein(uid):
 			for r in vb:
-				out.append({"res": str(r), "amount": float(vb[r]), "source": "Crystal vein"})
+				out.append({"res": str(r), "amount": float(vb[r]), "source": "Crystal vein" if int(d.get("vein_tissue", 1)) == 1 else "Essence vein"})
 		var up: Dictionary = d.get("upkeep", {})
 		for r in up:
 			out.append({"res": str(r), "amount": -float(up[r]), "source": name})

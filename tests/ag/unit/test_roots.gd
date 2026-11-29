@@ -1,0 +1,170 @@
+extends "res://tests/ag/unit_case.gd"
+## Act I, second biome: Root Passages - essence veins, growing roots, Seekers, Wild Offshoots.
+
+const SproutRoot = preload("res://scripts/ag/run/sprout.gd")
+const Sprout = preload("res://scripts/ag/run/sprout_state.gd")
+const Grid = preload("res://scripts/ag/run/grid_state.gd")
+const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
+const Defs = preload("res://scripts/ag/data/defs.gd")
+
+
+func _run(seed_value: int):
+	var c = Campaign.new()
+	c.flags["prologue"] = true
+	var sp = SproutRoot.new()
+	sp.start_run(seed_value, "biome.roots", c)
+	sp.story.skip()
+	return sp
+
+
+func test_map_has_essence_veins() -> void:
+	for sd in [1, 2, 3]:
+		var sp = _run(sd)
+		var veins := 0
+		for i in sp.state.grid.tissue.size():
+			if sp.state.grid.tissue[i] == Grid.T_VEIN:
+				veins += 1
+		check(veins >= 2, "seed %d: essence veins (%d)" % [sd, veins])
+		sp.free()
+
+
+func test_catacombs_unchanged() -> void:
+	var sp = SproutRoot.new()
+	sp.start_run(5, "biome.catacombs", Campaign.new())
+	check(sp.state.roots_plan.is_empty(), "no root plan in the Catacombs")
+	eq(sp.invasions.w("boss"), "boss.iron_executioner", "Catacombs boss")
+	sp.free()
+
+
+func test_roots_plan_and_apply_keep_routes() -> void:
+	for sd in [11, 12, 13, 14]:
+		var sp = _run(sd)
+		sp.invasions.choose(-1)
+		var plan: Dictionary = sp.state.roots_plan
+		check(not plan.is_empty(), "seed %d: a plan in preparation" % sd)
+		check((plan["grow"] as Array).size() >= 1, "seed %d: roots will grow" % sd)
+		var v: int = sp.state.grid_version
+		sp.invasions.start_wave()
+		check(sp.state.roots_plan.is_empty(), "plan used")
+		check(sp.state.grid_version > v, "the grid changed")
+		var heart: Vector2i = sp.organs.cells_of(sp.organs.heart_uid())[0]
+		var reach: Dictionary = sp.state.grid.flood_floor(heart)
+		for e in sp.state.grid.entrances:
+			check(reach.has(e), "seed %d: entrance %s still reaches the Core" % [sd, e])
+		for p in plan["grow"]:
+			var c := Vector2i(int(p[0]), int(p[1]))
+			if not sp.state.grid.is_floor(c):
+				eq(sp.state.grid.tissue_at(c), Grid.T_ROOT, "grown cells are roots")
+		sp.free()
+
+
+func test_roots_deterministic_and_saved() -> void:
+	var a = _run(21)
+	var b = _run(21)
+	a.invasions.choose(-1)
+	b.invasions.choose(-1)
+	eq(a.state.roots_plan, b.state.roots_plan, "same seed, same roots")
+	var loaded = Sprout.unpack(a.state.pack())
+	eq(loaded.roots_plan, a.state.roots_plan, "plan survives a save")
+	a.free()
+	b.free()
+
+
+func test_seeker_steals_flees_and_returns_loot() -> void:
+	var sp = _run(31)
+	sp.invasions.choose(-1)
+	sp.state.phase = "wave"
+	var hu: int = sp.organs.heart_uid()
+	var stand: Array = sp.creatures.paths.stand_cells(sp.organs.cells_of(hu))
+	var uid: int = sp.creatures.spawn_enemy("enemy.seeker", stand[0])
+	var before: float = sp.economy.amount("resource.biomass")
+	for i in 60:
+		sp.step()
+		if float(sp.state.units.get(uid, {}).get("loot", 0.0)) > 0.0:
+			break
+	check(sp.state.units.has(uid), "the Seeker lives")
+	var loot := float(sp.state.units[uid].get("loot", 0.0))
+	check(loot > 0.0, "it stole essence")
+	check(sp.economy.amount("resource.biomass") < before + 5.0, "the stock went down")
+	eq(str(sp.state.units[uid]["state"]), "flee", "and runs")
+	var mid: float = sp.economy.amount("resource.biomass")
+	sp.creatures.hurt(-1, uid, 999.0, "test")
+	check(sp.economy.amount("resource.biomass") >= mid + loot - 0.01, "killed: the essence comes back")
+	# one that reaches the exit keeps it
+	var e: Vector2i = sp.state.grid.entrances[0]
+	var u2: int = sp.creatures.spawn_enemy("enemy.seeker", e)
+	sp.state.units[u2]["loot"] = 10.0
+	sp.step()
+	check(not sp.state.units.has(u2), "escaped through the entrance")
+	eq(int(sp.state.stats.get("loot_lost", 0)), 10, "loss counted")
+	sp.free()
+
+
+func test_root_waves_and_vein_altar() -> void:
+	var sp = _run(41)
+	var kinds := {}
+	for n in range(1, 4):
+		sp.state.wave = n - 1
+		sp.invasions._plan_next()
+		for q in sp.state.next_wave["queue"]:
+			kinds[str(q["enemy"])] = true
+	check(kinds.has("enemy.offshoot") or kinds.has("enemy.seeker"), "new enemies in the Root Passages")
+	eq(sp.invasions.w("boss"), "boss.first_hunger" if Defs.BOSSES.has("boss.first_hunger") else "", "biome boss")
+	# an Altar on an essence vein gives essence
+	var placed := -1
+	for i in sp.state.grid.tissue.size():
+		if sp.state.grid.tissue[i] == Grid.T_VEIN:
+			var c := Vector2i(i % sp.state.grid.w, i / sp.state.grid.w)
+			for off in [Vector2i(0, 0), Vector2i(-1, 0)]:
+				if placed < 0 and sp.organs.can_place("organ.stomach", c + off)["ok"]:
+					placed = sp.organs.place("organ.stomach", c + off)
+	if placed >= 0:
+		check(sp.economy.on_vein(placed), "on the vein")
+		sp.state.organs[placed]["state"] = "normal"
+		var found := false
+		for f in sp.economy.rates():
+			if str(f["source"]) == "Essence vein":
+				found = true
+		check(found, "the vein feeds essence")
+	sp.free()
+
+
+## First Hunger: heals from bites, sheds offshoots after a telegraph, then rushes the Core and takes more damage.
+func test_first_hunger_phases() -> void:
+	var sp = _run(51)
+	sp.invasions.choose(-1)
+	sp.state.phase = "wave"
+	var hu: int = sp.organs.heart_uid()
+	var cell: Vector2i = sp.creatures.paths.stand_cells(sp.organs.cells_of(hu))[0]
+	var b: int = sp.bosses.spawn("boss.first_hunger", cell)
+	check(b >= 0, "spawned")
+	var u: Dictionary = sp.state.units[b]
+	check(float(u["devour"]) > 0.0, "phase 1 devours")
+	# a bite of a structure heals it
+	u["hp"] = float(u["max_hp"]) * 0.8
+	var hp0 := float(u["hp"])
+	u["cd"] = 0.0
+	sp.creatures._strike_organ(u, hu)
+	check(float(u["hp"]) > hp0, "healed from the bite")
+	# phase 2: swell, then offshoots
+	u["hp"] = float(u["max_hp"]) * 0.6
+	sp.bosses.tick(0.1)
+	eq(int(u["phase"]), 2, "phase 2")
+	u["spawn_cd"] = 0.0
+	var before: int = sp.creatures.team_units("order").size()
+	sp.bosses.tick(0.1)
+	check(float(u["swell_t"]) > 0.0, "telegraphed swell")
+	eq(sp.creatures.team_units("order").size(), before, "nothing yet")
+	for i in 20:
+		sp.bosses.tick(0.1)
+	check(sp.creatures.team_units("order").size() >= before + 2, "offshoots shed")
+	# phase 3: starving
+	u["hp"] = float(u["max_hp"]) * 0.3
+	sp.bosses.tick(0.1)
+	eq(int(u["phase"]), 3, "phase 3")
+	eq(float(u["devour"]), 0.0, "no more healing")
+	eq(sp.creatures._invader_goal(u), hu, "goes for the Core")
+	var hp1 := float(u["hp"])
+	sp.creatures.hurt(-1, b, 10.0, "test")
+	check(hp1 - float(u["hp"]) > 10.0, "takes extra damage")
+	sp.free()

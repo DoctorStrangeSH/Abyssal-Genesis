@@ -8,6 +8,7 @@ const Defs = preload("res://scripts/ag/data/defs.gd")
 const Story = preload("res://scripts/ag/data/story.gd")
 const Narrative = preload("res://scripts/ag/story/narrative_rules.gd")
 const ArchiveText = preload("res://scripts/ag/ui/archive_text.gd")
+const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 
 const BG := Color("171b2e")
 const MAGIC := Color("8969d1")
@@ -33,6 +34,8 @@ func _ready() -> void:
 			Saves.last_summary = {"won": true, "waves": 7, "total": 7, "kills": 74, "born": 41, "lost": 12, "fusions": 3, "minutes": 24, "memory": 11}
 		elif a == "--nosave":
 			Saves.disabled = true
+		elif a == "--biomes":
+			Saves.next_screen = "biomes"
 	campaign = Saves.load_campaign()
 	if Saves.disabled and Saves.next_screen == "sleep":
 		campaign.memory = 11
@@ -47,7 +50,12 @@ func _ready() -> void:
 	for i in 46:
 		motes.append([Vector2(r.randf() * 1280.0, r.randf() * 720.0), r.randf_range(6.0, 22.0), r.randf() * TAU, r.randi() % 3])
 	Music.play("menu")
-	if Saves.next_screen == "sleep":
+	if Saves.next_screen == "biomes":
+		Saves.next_screen = ""
+		if Saves.disabled:
+			campaign.rooted = ["biome.catacombs"]
+		_show_biomes()
+	elif Saves.next_screen == "sleep":
 		Saves.next_screen = ""
 		_show_sleep(Saves.last_summary)
 	else:
@@ -135,11 +143,67 @@ func _gap(h: float) -> Control:
 	return g
 
 
+## Biomes the next sprout may grow into: the first one, and any whose "requires" biome has taken root.
+func unlocked_biomes() -> Array:
+	var out: Array = []
+	for id in Defs.BIOMES:
+		var need := str(Defs.BIOMES[id].get("requires", ""))
+		if need == "" or campaign.rooted.has(need):
+			out.append(str(id))
+	return out
+
+
 func _start(mode: String) -> void:
+	if mode == "new" and unlocked_biomes().size() > 1:
+		_show_biomes()
+		return
+	_go(mode, "biome.catacombs")
+
+
+func _go(mode: String, biome: String) -> void:
 	if mode == "new" and Saves.has_sprout():
 		Saves.discard_sprout()
+	Saves.next_biome = biome
 	Saves.next_run = mode
 	get_tree().change_scene_to_file("res://scenes/ag/run.tscn")
+
+
+## Where to grow: one card per unlocked biome (rooted ones are marked; growing there again is allowed).
+func _show_biomes() -> void:
+	_clear()
+	var v := VBoxContainer.new()
+	v.position = Vector2(110, 90)
+	v.add_theme_constant_override("separation", 14)
+	screen.add_child(v)
+	v.add_child(UI.title(Loc.t("Where will the sprout grow?"), 30))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	v.add_child(row)
+	for id in unlocked_biomes():
+		var b: Dictionary = Defs.BIOMES[id]
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", Kit.box(Color(0.06, 0.06, 0.12, 0.94), Color(Kit.GOLD, 0.45) if not campaign.rooted.has(id) else Color(Kit.EDGE), 10, 14))
+		var col := VBoxContainer.new()
+		col.custom_minimum_size = Vector2(330, 0)
+		col.add_theme_constant_override("separation", 8)
+		card.add_child(col)
+		col.add_child(UI.label(Loc.t(str(b["name"])), 22, UI.GOLD))
+		col.add_child(UI.label(Loc.t("Act %d") % int(b["act"]) + ("  ·  " + Loc.t("taken root") if campaign.rooted.has(id) else "  ·  " + Loc.t("new")), 13, UI.MUTED))
+		var d := UI.label(Loc.t(str(b["desc"])), 14, PAPER)
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d.custom_minimum_size = Vector2(330, 0)
+		col.add_child(d)
+		var boss: Dictionary = Defs.BOSSES.get(str(b.get("boss_id", "")), {})
+		if not boss.is_empty():
+			col.add_child(UI.label(Loc.t("Boss: %s") % Loc.t(str(boss["name"])), 13, Color(1.0, 0.7, 0.55)))
+		var go := UI.primary(Loc.t("Grow here"), Vector2(330, 46))
+		var bid: String = id
+		go.pressed.connect(func(): _go("new", bid))
+		col.add_child(go)
+		row.add_child(card)
+	var back := UI.button(Loc.t("Back"), Vector2(200, 40))
+	back.pressed.connect(_show_main)
+	v.add_child(back)
 
 
 func _open_settings() -> void:

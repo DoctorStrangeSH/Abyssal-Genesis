@@ -26,8 +26,13 @@ func spawn(boss_id: String, cell: Vector2i) -> int:
 	var u: Dictionary = s.units[uid]
 	u["boss"] = true
 	u["phase"] = 1
-	u["brand_cd"] = float(Reg.get_def(boss_id)["brand"]["cooldown"]) * 0.5
+	var d := Reg.get_def(boss_id)
+	u["brand_cd"] = float(d["brand"]["cooldown"]) * 0.5 if d.has("brand") else 0.0
 	u["brand"] = {}
+	u["swell_t"] = 0.0
+	u["cleave"] = float(d.get("lash", 0.0))   # First Hunger: its roots lash everyone around the target
+	u["spawn_cd"] = float(d.get("offshoots", {}).get("cooldown", 0.0)) * 0.5
+	_abilities(u, d, 1)
 	s.count("bosses")
 	s.fx.emit("boss_arrives", uid, 0.0)
 	return uid
@@ -57,8 +62,9 @@ func dampers() -> Array:
 	var out: Array = []
 	for uid in bosses():
 		var u: Dictionary = s.units[uid]
-		if int(u["phase"]) >= 2:
-			out.append([creatures.pos_of(u), float(Reg.get_def(str(u["def"]))["dampen_radius"])])
+		var d := Reg.get_def(str(u["def"]))
+		if d.has("dampen_radius") and int(u["phase"]) >= 2:
+			out.append([creatures.pos_of(u), float(d["dampen_radius"])])
 	return out
 
 
@@ -74,6 +80,41 @@ func tick(dt: float) -> void:
 		var abilities: Array = d["phases"][ph - 1]["abilities"]
 		if abilities.has("brand_organ"):
 			_brand(u, d, dt)
+		if abilities.has("sprout_offshoots"):
+			_sprout(u, d, dt)
+
+
+## First Hunger: passive parts of a phase (set on spawn and on every phase change).
+func _abilities(u: Dictionary, d: Dictionary, ph: int) -> void:
+	var ab: Array = d["phases"][ph - 1]["abilities"]
+	u["devour"] = float(d["devour"]["heal"]) if ab.has("devour") else 0.0
+	u["avoid_core"] = ab.has("devour")
+	if ab.has("starving"):
+		var st: Dictionary = d["starving"]
+		u["goal_heart"] = true
+		u["rune_speed"] = float(st["speed"])
+		u["rune_atk"] = float(st["atk"])
+		u["vuln"] = float(st["vuln"])
+		u["swell_t"] = 0.0
+
+
+## First Hunger, phase 2: it swells (telegraph), then sheds Wild Offshoots around itself.
+func _sprout(u: Dictionary, d: Dictionary, dt: float) -> void:
+	var o: Dictionary = d["offshoots"]
+	if float(u["swell_t"]) > 0.0:
+		u["swell_t"] = float(u["swell_t"]) - dt
+		if float(u["swell_t"]) <= 0.0:
+			var c: Vector2i = creatures.cell_of(u)
+			for i in int(o["count"]):
+				creatures.spawn_enemy("enemy.offshoot", c)
+			s.count("offshoots_shed", int(o["count"]))
+			s.fx.emit("offshoots", int(u["uid"]), float(o["count"]))
+		return
+	u["spawn_cd"] = float(u["spawn_cd"]) - dt
+	if float(u["spawn_cd"]) <= 0.0:
+		u["spawn_cd"] = float(o["cooldown"])
+		u["swell_t"] = float(d["phases"][int(u["phase"]) - 1]["telegraph"])
+		s.fx.emit("hunger_swell", int(u["uid"]), 0.0)
 
 
 func _enter_phase(u: Dictionary, d: Dictionary, ph: int) -> void:
@@ -82,6 +123,7 @@ func _enter_phase(u: Dictionary, d: Dictionary, ph: int) -> void:
 	if bus:
 		bus.boss_phase.emit(str(u["def"]), ph)
 	s.fx.emit("boss_phase", int(u["uid"]), float(ph))
+	_abilities(u, d, ph)
 	if (d["phases"][ph - 1]["abilities"] as Array).has("unhelmed_fury"):
 		var f: Dictionary = d["fury"]
 		u["armor"] = float(f["armor"])

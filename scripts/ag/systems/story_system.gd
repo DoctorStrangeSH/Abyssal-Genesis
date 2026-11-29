@@ -38,6 +38,8 @@ func setup(state, campaign, organ_system, creature_system, economy_system, boss_
 func begin() -> void:
 	if c.act <= 0 and not c.flags.has("prologue"):
 		queue("scene.prologue")
+	if str(s.biome_id) == "biome.roots" and not c.flags.has("roots_arrive"):
+		queue("scene.roots_arrive")
 
 
 func queue(id: String) -> void:
@@ -216,6 +218,8 @@ func _finish() -> void:
 			c.act = maxi(c.act, 1)
 		"scene.ren_version":
 			c.flags["ren_version"] = true
+		"scene.roots_arrive":
+			c.flags["roots_arrive"] = true
 	s.fx.emit("scene_finished", -1, 0.0)
 	campaign_changed.emit()
 
@@ -287,6 +291,8 @@ func _cond(cond: String) -> bool:
 	var parts := cond.split("=")
 	var key := parts[0]
 	var want := parts[1] if parts.size() > 1 else ""
+	if key == "biome":
+		return str(s.biome_id) == want
 	return str(c.decisions.get(key, "")) == want
 
 
@@ -297,6 +303,8 @@ func _on_fx(kind: String, target, _amount: float) -> void:
 	for id in Story.WHISPERS:
 		var w: Dictionary = Story.WHISPERS[id]
 		if str(w["on"]) != on or c.flags.has(id):
+			continue
+		if w.has("biome") and str(w["biome"]) != str(s.biome_id):
 			continue
 		if s.tick < int(s.story["next_whisper"]):
 			return

@@ -210,6 +210,7 @@ func _draw() -> void:
 			draw_arc(fp, 12.0 + 2.0 * sin(t * 5.0), 0.0, TAU, 24, Color(FIRE, 0.9), 1.0)
 			draw_arc(fp, 16.0 + 2.0 * sin(t * 5.0), 0.0, TAU, 24, Color(FIRE, 0.4), 1.0)
 	_draw_channels(g)
+	_draw_roots_plan()
 	# structures and units sorted by depth so lower ones overlap upper ones (3/4 view)
 	var items: Array = []
 	for uid in sp.state.organs:
@@ -249,18 +250,30 @@ func _tile(id: String, r: Rect2, mod := Color.WHITE) -> void:
 		draw_rect(r, STONE)
 
 
+## Tile set prefix of the current biome ("" = Catacombs stone, "roots." = Root Passages).
+func _tiles() -> String:
+	var p := str(Defs.BIOMES.get(str(sp.state.biome_id), {}).get("tiles", ""))
+	return "" if p == "" else p + "."
+
+
 func _draw_cell(g, c: Vector2i) -> void:
 	var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS))
 	var n := _shade(c)
+	var ts := _tiles()
 	if not g.is_floor(c) or g.is_sealed(c):
-		_tile("tile.rock%d" % (n % 2), r)
+		_tile("tile.%srock%d" % [ts, n % 2], r)
+		if g.tissue_at(c) == Grid.T_ROOT and not g.is_sealed(c):
+			_tile("tile.root_growth", r)
 		return
-	var id := "tile.floor%d" % (n % 4) if g.room[g.idx(c)] >= 0 else "tile.corridor"
+	var id := "tile.%sfloor%d" % [ts, n % 4] if g.room[g.idx(c)] >= 0 else "tile.%scorridor" % ts
 	match g.tissue_at(c):
 		Grid.T_BONE: id = "tile.crystal"
 		Grid.T_WATER: id = "tile.water"
 		Grid.T_RUIN: id = "tile.ruin"
+		Grid.T_VEIN: id = "tile.vein"
 	_tile(id, r)
+	if g.tissue_at(c) == Grid.T_VEIN:
+		draw_circle(r.get_center(), 9.0, Color(TREASURE, 0.07 + 0.04 * sin(t * 2.5 + n)))
 	if g.tissue_at(c) == Grid.T_WATER:
 		var k := int(t * 3.0 + n) % 16
 		draw_rect(Rect2(r.position + Vector2(k, (n / 16) % 14 + 1), Vector2(2, 1)), Color(SOULS, 0.8))
@@ -487,6 +500,9 @@ func _draw_unit(u: Dictionary) -> void:
 	else:
 		draw_circle(p, 5.0, MAGIC if str(u["team"]) == "abyss" else TREASURE)
 	var ratio := float(u["hp"]) / maxf(1.0, float(u["max_hp"]))
+	if float(u.get("loot", 0.0)) > 0.0:   # a Seeker carrying your essence
+		draw_circle((p + Vector2(0, -15 + bob)).floor(), 3.0, Color(TREASURE, 0.85))
+		draw_circle((p + Vector2(0, -15 + bob)).floor(), 5.0 + sin(t * 8.0), Color(TREASURE, 0.2))
 	if ratio < 1.0 and not hidden and not is_boss:
 		var bar := Rect2((p + Vector2(-6, -14)).floor(), Vector2(12, 2))
 		draw_rect(bar, Color(0, 0, 0, 0.75))
@@ -524,10 +540,27 @@ func _draw_unit(u: Dictionary) -> void:
 		draw_string(ThemeDB.fallback_font, (p + Vector2(6, -10)).floor(), str(int(u["level"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SOULS)
 
 
+## Root Passages: the roots that will grow (thorny overlay) and wither (cracks of light) when the wave starts.
+func _draw_roots_plan() -> void:
+	var plan: Dictionary = sp.state.roots_plan
+	if plan.is_empty() or str(sp.state.phase) != "prep":
+		return
+	var k := 0.5 + 0.5 * sin(t * 4.0)
+	for p in plan.get("grow", []):
+		var r := Rect2(ORIGIN + Vector2(int(p[0]), int(p[1])) * CS, Vector2(CS, CS))
+		_tile("tile.root_growth", r, Color(1, 1, 1, 0.45 + 0.4 * k))
+		draw_rect(r.grow(-1), Color(NATURE, 0.5 + 0.4 * k), false, 1.0)
+	for p in plan.get("wither", []):
+		var r := Rect2(ORIGIN + Vector2(int(p[0]), int(p[1])) * CS, Vector2(CS, CS))
+		draw_rect(r.grow(-1), Color(TREASURE, 0.4 + 0.4 * k), false, 1.0)
+		draw_line(r.position + Vector2(4, 3), r.position + Vector2(8, 8), Color(TREASURE, 0.7 * k), 1.0)
+		draw_line(r.position + Vector2(8, 8), r.position + Vector2(12, 13), Color(TREASURE, 0.7 * k), 1.0)
+
+
 ## The boss: Dampening zone (phase 2+) and the Brand warning line to its target.
 func _draw_boss_marks(u: Dictionary, p: Vector2) -> void:
 	var d: Dictionary = Defs.BOSSES[str(u["def"])]
-	if int(u.get("phase", 1)) >= 2:
+	if d.has("dampen_radius") and int(u.get("phase", 1)) >= 2:
 		var rad := float(d["dampen_radius"]) * CS
 		draw_circle(p, rad, Color(0.1, 0.08, 0.2, 0.22))
 		draw_arc(p, rad, t, t + TAU, 48, Color(MAGIC, 0.5), 1.0)
@@ -540,6 +573,10 @@ func _draw_boss_marks(u: Dictionary, p: Vector2) -> void:
 		draw_arc(c, r.size.x * 0.6 + 2.0, 0.0, TAU, 24, Color(FIRE, 0.6 + 0.4 * k), 2.0)
 		draw_circle(c, r.size.x * 0.5, Color(FIRE, 0.12 + 0.12 * k))
 	draw_circle(p, 14.0, Color(FIRE, 0.05 + 0.03 * sin(t * 3.0)))
+	if float(u.get("swell_t", 0.0)) > 0.0:   # First Hunger is about to shed offshoots
+		var sw := 1.0 - float(u["swell_t"]) / 1.5
+		draw_arc(p, 10.0 + 14.0 * sw, 0.0, TAU, 32, Color(NATURE, 0.9), 2.0)
+		draw_circle(p, 10.0 + 14.0 * sw, Color(NATURE, 0.08))
 
 
 ## Freed minds wait as soul lights until the player (or the stance) decides.

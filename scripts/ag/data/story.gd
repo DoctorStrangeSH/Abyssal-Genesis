@@ -30,6 +30,15 @@ const SCENES := {
 			{"who": "ren", "text": "Listen. They are coming down with fire and bells. Grow. Build. Keep the Core alive: it is your heartbeat. I'll be close."},
 		],
 	},
+	"scene.roots_arrive": {
+		"kind": "major",
+		"lines": [
+			{"who": "narrator", "text": "Below the catacombs the stone turns warm. Roots glow in the walls like veins of honey."},
+			{"who": "ren", "text": "I know this place. I used to dream about it: a garden under the mountain. Somebody sang here."},
+			{"who": "ren", "text": "Careful. Not everything down here is you. Some of it grew hungry all on its own."},
+			{"who": "narrator", "text": "Far above, lanterns sway. Free Seekers have smelled your essence."},
+		],
+	},
 	"scene.ren_version": {
 		"kind": "major",
 		"lines": [
@@ -91,7 +100,8 @@ const SCENES := {
 	"scene.rooted": {
 		"kind": "mandatory",
 		"lines": [
-			{"who": "narrator", "text": "The bells above fall silent. Your roots go down into the catacombs, and the stone remembers you now."},
+			{"who": "narrator", "text": "The bells above fall silent. Your roots go down into the catacombs, and the stone remembers you now.", "if": "biome=biome.catacombs"},
+			{"who": "narrator", "text": "The First Hunger comes apart into quiet roots. They do not fight you any more: they grow along with you.", "if": "biome=biome.roots"},
 			{"who": "ren", "text": "She heard me. Lia heard me. ...Next time let's go deeper. Together.", "if": "Z1=let_speak"},
 			{"who": "ren", "text": "You stopped me at the wall. ...I understand. I think I understand.", "if": "Z1=silence"},
 			{"who": "ren", "text": "We did it. This place is ours now. Let's go deeper.", "if": "Z1="},
@@ -112,7 +122,10 @@ const WHISPERS := {
 	"whisper.first_wave": {"on": "wave_started", "who": "ren", "text": "They're here. Keep them away from the Core!"},
 	"whisper.first_mind": {"on": "mind_released", "who": "ren", "text": "Someone's thoughts are drifting loose. Keep them, absorb them, give them to me... You decide."},
 	"whisper.first_rune": {"on": "rune_socketed", "who": "ren", "text": "Runes! Lia used to draw them on my hands with soot. For luck."},
-	"whisper.boss": {"on": "boss_arrives", "who": "ren", "text": "That one doesn't feel anything. Not pain, not fear. Be careful."},
+	"whisper.boss": {"on": "boss_arrives", "biome": "biome.catacombs", "who": "ren", "text": "That one doesn't feel anything. Not pain, not fear. Be careful."},
+	"whisper.hunger": {"on": "boss_arrives", "biome": "biome.roots", "who": "ren", "text": "Is that... us? No. It's what we would be without a mind. Don't let it near the Core."},
+	"whisper.first_theft": {"on": "loot_stolen", "who": "ren", "text": "They're stealing from us! Don't let them reach the surface!"},
+	"whisper.roots_move": {"on": "roots_shift", "who": "ren", "text": "Did you feel that? The walls are breathing."},
 	"whisper.core_hit": {"on": "core_hit", "who": "ren", "text": "They're at the Core! I can feel it. It hurts!"},
 	"whisper.zero_fell": {"on": "zero_fell", "who": "ren", "text": "Ow... It's all right. I'll come back. I always come back."},
 	"whisper.first_clear": {"on": "wave_cleared", "who": "ren", "text": "They ran! ...Well. Some of them."},
