@@ -185,58 +185,64 @@ func _show_biomes() -> void:
 	_clear()
 	hide_core = true
 	var v := VBoxContainer.new()
-	v.position = Vector2(90, 40)
-	v.add_theme_constant_override("separation", 12)
+	v.position = Vector2(76, 28)
+	v.add_theme_constant_override("separation", 10)
 	screen.add_child(v)
 	v.add_child(Kit.title(Loc.t("Where will the sprout grow?"), 32))
 	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 12)
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 10)
 	v.add_child(grid)
 	var open := unlocked_biomes()
-	for id in Defs.BIOMES:
+	# by act, keeping the order of the data within an act
+	var order: Array = []
+	for a in range(1, 6):
+		for bid0 in Defs.BIOMES:
+			if int(Defs.BIOMES[bid0]["act"]) == a:
+				order.append(bid0)
+	for id in order:
 		var b: Dictionary = Defs.BIOMES[id]
 		var unlocked: bool = open.has(id)
 		var rooted: bool = campaign.rooted.has(id)
 		var card := PanelContainer.new()
 		var rim := Color(Kit.GOLD, 0.5) if unlocked and not rooted else (Color(0.42, 0.36, 0.52) if unlocked else Color(0.22, 0.2, 0.28))
 		card.add_theme_stylebox_override("panel", Kit.box(Color(0.07, 0.06, 0.11, 0.95), rim, 0, 12))
-		card.custom_minimum_size = Vector2(354, 0)
+		card.custom_minimum_size = Vector2(271, 0)
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
+		row.add_theme_constant_override("separation", 8)
 		card.add_child(row)
 		# the boss of the biome, as its face
 		var boss_id := str(b.get("boss_id", ""))
 		var face := TextureRect.new()
 		var ft := Kit.tex(boss_id)
 		face.texture = ft
-		face.custom_minimum_size = Vector2(72, 72)
+		face.custom_minimum_size = Vector2(48, 48)
 		face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		face.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		face.modulate = Color.WHITE if unlocked else Color(0.15, 0.13, 0.2)
 		row.add_child(face)
 		var col := VBoxContainer.new()
-		col.custom_minimum_size = Vector2(250, 0)
-		col.add_theme_constant_override("separation", 6)
+		col.custom_minimum_size = Vector2(190, 0)
+		col.add_theme_constant_override("separation", 4)
 		row.add_child(col)
-		var name_l := UI.label(Loc.t(str(b["name"])), 20, UI.GOLD if unlocked else UI.MUTED)
+		var name_l := UI.label(Loc.t(str(b["name"])), 17, UI.GOLD if unlocked else UI.MUTED)
 		col.add_child(name_l)
 		var status := Loc.t("taken root") if rooted else (Loc.t("new") if unlocked else Loc.t("locked"))
 		col.add_child(UI.label(Loc.t("Act %d") % int(b["act"]) + "  ·  " + status, 12, UI.MUTED))
 		var need_names: Array = []
 		for n in str(b.get("requires", "")).split("|", false):
 			need_names.append(Loc.t(str(Defs.BIOMES[n]["name"])))
-		var d := UI.label(Loc.t(str(b["desc"])) if unlocked else Loc.t("Opens when the sprout takes root in: %s") % (" " + Loc.t("or") + " ").join(need_names), 13, PAPER if unlocked else UI.MUTED)
+		var d := UI.label(Loc.t(str(b["desc"])) if unlocked else Loc.t("Opens when the sprout takes root in: %s") % (" " + Loc.t("or") + " ").join(need_names), 12, PAPER if unlocked else UI.MUTED)
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		d.custom_minimum_size = Vector2(250, 0)
+		d.custom_minimum_size = Vector2(190, 0)
 		col.add_child(d)
 		if unlocked:
 			var boss: Dictionary = Defs.BOSSES.get(boss_id, {})
 			if not boss.is_empty():
 				col.add_child(UI.label(Loc.t("Boss: %s") % Loc.t(str(boss["name"])), 12, Color(1.0, 0.7, 0.55)))
-			var go := Kit.primary(Loc.t("Grow here"), Vector2(250, 36))
+			var go := Kit.primary(Loc.t("Grow here"), Vector2(190, 32))
 			var bid: String = id
 			go.pressed.connect(func(): _go("new", bid))
 			col.add_child(go)

@@ -16,6 +16,7 @@ var water = null    # WaterSystem: Keeper-7 floods halls and sends current
 var quarantine = null   # QuarantineSystem: the Collector seals halls
 var fire = null     # FireSpread: the Ash Colossus burns the floor
 var resonance = null   # ResonanceSystem: the Guardian's lullaby
+var chorus = null   # ChorusSystem: the Chorus of Six Hundred seizes structures
 
 
 func setup(state, organ_system, creature_system) -> void:
@@ -56,6 +57,17 @@ func spawn(boss_id: String, cell: Vector2i) -> int:
 	u["rain_cd"] = 0.0
 	u["erupt_cd"] = float(d.get("eruption", {}).get("cooldown", 0.0)) * 0.5
 	u["erupt_t"] = 0.0
+	if d.has("voice_hp"):   # decision CH: a Chorus with a voice is weaker, a suppressed one stronger
+		var mult := 1.0
+		if int(s.mods.get("chorus_voice", 0)) > 0:
+			mult = float(d["voice_hp"])
+		elif int(s.mods.get("chorus_suppressed", 0)) > 0:
+			mult = float(d["suppress_hp"])
+		u["max_hp"] = float(u["max_hp"]) * mult
+		u["hp"] = float(u["max_hp"])
+	u["seize_cd"] = float(d.get("mass_seize", {}).get("cooldown", 0.0)) * 0.5
+	u["seize_t"] = 0.0
+	u["echo_cd"] = float(d.get("echoes", {}).get("cooldown", 0.0)) * 0.5
 	u["hp_seen"] = float(u["hp"])
 	_abilities(u, d, 1)
 	s.count("bosses")
@@ -134,6 +146,14 @@ func tick(dt: float) -> void:
 		if abilities.has("last_minutes"):
 			_last_minutes(u, d, dt)
 		u["shield_mult"] = (1.0 - float(d["note_shields"]["reduce"])) if d.has("note_shields") and _notes_of(int(u["uid"])) > 0 else 1.0
+		if abilities.has("mass_seize"):
+			_mass_seize(u, d, dt)
+		if abilities.has("echoes"):
+			_echoes(u, d, dt)
+		if abilities.has("hunger_for_names") and chorus != null:
+			var held: int = chorus.seized_count()
+			if held > 0:
+				u["hp"] = minf(float(u["max_hp"]), float(u["hp"]) + float(u["max_hp"]) * float(d["hunger_for_names"]["heal"]) * float(held) * dt)
 		if abilities.has("ash_rain"):
 			_ash_rain(u, d, dt)
 		if abilities.has("burning_trail") and fire != null:
@@ -488,6 +508,42 @@ func _last_minutes(u: Dictionary, d: Dictionary, dt: float) -> void:
 		u["last_cd"] = float(lm["cooldown"])
 		u["last_t"] = float(d["phases"][int(u["phase"]) - 1]["telegraph"])
 		s.fx.emit("song_warn", int(u["uid"]), 1.0)
+
+
+## Chorus of Six Hundred: it reaches (telegraph) for the structures nearest to it and seizes them.
+func _mass_seize(u: Dictionary, d: Dictionary, dt: float) -> void:
+	if chorus == null:
+		return
+	var ms: Dictionary = d["mass_seize"]
+	if float(u["seize_t"]) > 0.0:
+		u["seize_t"] = float(u["seize_t"]) - dt
+		if float(u["seize_t"]) <= 0.0:
+			var n := 0
+			for o in chorus.nearest(creatures.pos_of(u), int(ms["count"]), float(ms["range"])):
+				if chorus.seize(int(o), float(ms["time"])):
+					n += 1
+			s.fx.emit("mass_seize", int(u["uid"]), float(n))
+		return
+	u["seize_cd"] = float(u["seize_cd"]) - dt
+	if float(u["seize_cd"]) <= 0.0:
+		u["seize_cd"] = float(ms["cooldown"])
+		var targets: Array = chorus.nearest(creatures.pos_of(u), int(ms["count"]), float(ms["range"]))
+		if targets.is_empty():
+			return
+		u["seize_t"] = float(d["phases"][int(u["phase"]) - 1]["telegraph"])
+		for o in targets:
+			s.fx.emit("chorus_warn", int(o), 1.0)
+
+
+## Chorus of Six Hundred, phase 2: memory echoes break away from it.
+func _echoes(u: Dictionary, d: Dictionary, dt: float) -> void:
+	u["echo_cd"] = float(u["echo_cd"]) - dt
+	if float(u["echo_cd"]) > 0.0:
+		return
+	u["echo_cd"] = float(d["echoes"]["cooldown"])
+	for i in int(d["echoes"]["count"]):
+		creatures.spawn_enemy("enemy.echo", creatures.cell_of(u))
+	s.fx.emit("echoes", int(u["uid"]), float(d["echoes"]["count"]))
 
 
 ## Ash Colossus: each blow it takes shakes off ash that crawls away as Brood (at most one per cooldown).

@@ -44,6 +44,10 @@ func begin() -> void:
 		queue("scene.fungal_arrive")
 	if str(s.biome_id) == "biome.crystal" and not c.flags.has("crystal_arrive"):
 		queue("scene.crystal_arrive")
+	if str(s.biome_id) == "biome.nerve" and not c.flags.has("nerve_arrive"):
+		queue("scene.nerve_arrive")
+	if str(s.biome_id) == "biome.nerve":
+		_chorus_mods()
 	if str(s.biome_id) == "biome.ash" and not c.flags.has("ash_arrive"):
 		queue("scene.ash_arrive")
 	if str(s.biome_id) == "biome.labs" and not c.flags.has("labs_arrive"):
@@ -255,6 +259,9 @@ func surrendered(def_id: String) -> void:
 
 ## The boss fell: Kassian's mind becomes a scene (decision E2) instead of an ordinary mind.
 func boss_fell(def_id: String) -> bool:
+	if def_id == "boss.chorus" and not c.decisions.has("Z3"):
+		queue("scene.ren_truth")
+		return false
 	if def_id == "boss.guardian" and not c.decisions.has("A3"):
 		queue("scene.guardian")
 		return false
@@ -282,6 +289,10 @@ func _triggers() -> void:
 		queue("scene.ivara")
 	if str(s.biome_id) == "biome.labs" and s.phase == "prep" and s.wave >= int(Defs.STORY["voss_beta_after_wave"]) and not c.decisions.has("V2"):
 		queue("scene.voss_beta")
+	if str(s.biome_id) == "biome.nerve" and s.phase == "prep" and s.wave >= int(Defs.STORY["voss_omega_after_wave"]) and not c.decisions.has("V3"):
+		queue("scene.voss_omega")
+	if str(s.biome_id) == "biome.nerve" and s.phase == "prep" and s.wave >= int(Defs.STORY["nora_after_wave"]) and not c.decisions.has("CH"):
+		queue("scene.nora")
 	if str(s.biome_id) == "biome.mines" and s.phase == "prep" and s.wave >= int(Defs.STORY["voss_after_wave"]) and not c.decisions.has("V1"):
 		queue("scene.voss_alpha")
 	# Brann leads one wave of the Root Passages while E1 is open
@@ -343,6 +354,9 @@ func _finish() -> void:
 			c.act = maxi(c.act, 2)
 		"scene.crystal_arrive":
 			c.flags["crystal_arrive"] = true
+			c.act = maxi(c.act, 4)
+		"scene.nerve_arrive":
+			c.flags["nerve_arrive"] = true
 			c.act = maxi(c.act, 4)
 		"scene.ash_arrive":
 			c.flags["ash_arrive"] = true
@@ -416,6 +430,33 @@ func _apply(key: String, option: String) -> void:
 				economy.apply(str(r), float(yc[r]), "Lia's crystal")
 		"A3=hide":
 			c.add_deed("aurelia", "hid_the_truth")
+		"V3=body":
+			c.add_deed("voss", "promised_me_a_body")
+			s.mods["voss_recipes"] = 1   # she works for you again in this sprout: runes come a level higher
+		"V3=archive":
+			c.add_deed("voss", "kept_me_as_record")
+			c.minds_archived += 1
+			c.memory += int(Defs.STORY["v3_archive_memory"])
+		"V3=erase":
+			c.add_deed("voss", "erased_me")
+			_gain(Defs.STORY["v3_erase"], "Voss-omega's erased interface")
+		"CH=voice":
+			c.add_deed("nora", "named_us")
+			c.flags["chorus_named"] = true
+			_chorus_mods()
+		"CH=suppress":
+			c.add_deed("nora", "silenced_us")
+			_chorus_mods()
+		"Z3=door":
+			c.add_deed("ren", "let_go_of_the_door")
+			c.flags["ren_knows"] = true
+			c.memory += int(Defs.STORY["z3_door_memory"])
+		"Z3=recording":
+			c.add_deed("ren", "heard_it_from_voss")
+			c.flags["ren_knows"] = true
+			_gain(Defs.STORY["z3_recording"], "Voss-omega's recording")
+		"Z3=lie":
+			c.add_deed("ren", "still_holding_the_door")
 		"E3=spare":
 			c.add_deed("tessen", "let_me_go")
 			c.flags["evidence_ledgers"] = true
@@ -455,6 +496,22 @@ func _apply(key: String, option: String) -> void:
 			keys.sort()
 			for r in keys:
 				economy.apply(str(r), float(y[r]), "Kassian's mind")
+
+
+## The Chorus decision lasts for every later sprout of the Nerve Labyrinth.
+func _chorus_mods() -> void:
+	match str(c.decisions.get("CH", "")):
+		"voice":
+			s.mods["chorus_voice"] = 1
+		"suppress":
+			s.mods["chorus_suppressed"] = 1
+
+
+func _gain(y: Dictionary, source: String) -> void:
+	var ks: Array = y.keys()
+	ks.sort()
+	for r in ks:
+		economy.apply(str(r), float(y[r]), source)
 
 
 ## Sheltering Ivara's people: spores heal your creatures, her Children leave, the Order sends Burners.

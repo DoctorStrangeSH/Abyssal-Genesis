@@ -1565,6 +1565,10 @@ func _unhandled_input(e: InputEvent) -> void:
 					var fid := _find_at(c)
 					if ou < 0 and fid != "" and run_mode and sp.story.find(fid):
 						return
+					if ou >= 0 and run_mode and sp.chorus.is_seized(ou):
+						if not sp.chorus.name_voice(ou):
+							_show_banner(Loc.t("Not enough mana to name the voice (%d).") % int(sp.chorus.name_cost()))
+						return
 					if run_mode and sp.state.grid.in_bounds(c) and sp.state.grid.tissue_at(c) == Grid.T_NOTE:
 						if sp.story.take_note():
 							sp.state.grid.tissue[sp.state.grid.idx(c)] = Grid.T_FLESH
@@ -1605,6 +1609,12 @@ func _refresh_rule_chip() -> void:
 			txt = Loc.t("Notes of the lullaby: %d of 7") % sp.resonance.notes_found(sp.campaign)
 			if str(sp.state.phase) == "wave":
 				txt += "  ·  " + (Loc.t("THE SONG!") if bool(sp.state.song_warn) else Loc.t("song in %d s") % ceili(float(Defs.RESONANCE["period"]) - float(sp.state.song_t)))
+		"biome.nerve":
+			txt = Loc.t("Seized: %d") % sp.chorus.seized_count()
+			if str(sp.state.phase) == "wave":
+				var cl := ceili(sp.chorus.period() - float(sp.state.chorus_t))
+				txt += "  ·  " + (Loc.t("THE CHORUS REACHES!") if int(sp.state.chorus_target) >= 0 else Loc.t("the Chorus in %d s") % cl)
+			txt += "  ·  " + (Loc.t("names are free") if sp.chorus.voiced() else Loc.t("click seized: name (%d mana)") % int(sp.chorus.name_cost()))
 		"biome.ash":
 			txt = Loc.t("Fire: %d cells") % sp.fire.burning_count()
 			if str(sp.state.phase) == "wave":
@@ -1626,7 +1636,7 @@ func _refresh_rule_chip() -> void:
 		rule_chip.reset_size()
 		rule_chip.position.x = 1272.0 - rule_chip.size.x
 	rule_chip.tooltip_text = tipt
-	var hot: bool = (b == "biome.mines" and bool(sp.state.water_warn)) or (b == "biome.ash" and bool(sp.state.vent_warn)) or (b == "biome.crystal" and bool(sp.state.song_warn))
+	var hot: bool = (b == "biome.mines" and bool(sp.state.water_warn)) or (b == "biome.ash" and bool(sp.state.vent_warn)) or (b == "biome.crystal" and bool(sp.state.song_warn)) or (b == "biome.nerve" and int(sp.state.chorus_target) >= 0)
 	rule_chip.modulate = Color(1.3, 1.3, 1.3) if hot and int(Time.get_ticks_msec() / 150) % 2 == 0 else Color.WHITE
 
 
@@ -1641,6 +1651,14 @@ func _jump_to_rule() -> void:
 			cells = sp.fire.vents()
 		"biome.crystal":
 			cells = sp.resonance.crystals()
+		"biome.nerve":
+			for o in sp.state.organs:
+				if sp.chorus.is_seized(int(o)) or int(o) == int(sp.state.chorus_target):
+					cells.append(sp.organs.cells_of(int(o))[0])
+			if cells.is_empty():
+				var ts: Array = sp.chorus.threads()
+				for i in range(0, ts.size(), 6):
+					cells.append(ts[i])
 		"biome.roots":
 			for p in sp.state.roots_plan.get("grow", []):
 				cells.append(Vector2i(int(p[0]), int(p[1])))
@@ -1761,6 +1779,8 @@ func _process(delta: float) -> void:
 			og.append(Loc.t(str(Reg.get_def(str(m)).get("name", m))))
 		if not og.is_empty():
 			text += "\n" + Loc.t("Traits: %s") % ", ".join(og)
+		if float(o.get("seized_t", 0.0)) > 0.0:
+			text += "\n" + Loc.t("Seized by the Chorus: does not work for %d s. Click to name the voice and free it (%d mana).") % [ceili(float(o["seized_t"])), int(sp.chorus.name_cost())]
 		text += "\n" + Loc.t("[G] evolution of this structure type")
 	elif g.is_entrance(c):
 		text = Loc.t("Entrance. Invaders come down here.")
@@ -1768,6 +1788,8 @@ func _process(delta: float) -> void:
 		text = Loc.t("%s. Click to look closer.") % Loc.t(str(Story.FINDS[_find_at(c)]["name"]))
 	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_SING:
 		text = Loc.t("Singing crystal. Every %d s of a wave it sings: invaders nearby fall asleep, your structures with runes shine brighter (wider aura), structures without runes doze off.") % int(Defs.RESONANCE["period"])
+	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_THREAD:
+		text = Loc.t("A living thread of memory. Invaders walking on it are slowed. During waves the Chorus reaches up through the threads and seizes structures within %d cells of them.") % int(Defs.CHORUS["reach"])
 	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_NOTE:
 		var have: int = sp.resonance.notes_found(sp.campaign)
 		text = (Loc.t("A note of the lullaby. Click to keep it (%d of 7).") % (have + 1)) if have < 7 else Loc.t("The lullaby is whole.")

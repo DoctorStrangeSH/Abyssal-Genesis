@@ -30,6 +30,7 @@ const BODIES := {
 	"body.spore": {"name": "Spore-grown remains", "mass": 30.0, "yield": {"resource.biomass": 18.0, "resource.genome": 14.0}},
 	"body.note": {"name": "Crystal shard", "mass": 5.0, "yield": {"resource.genome": 6.0}},
 	"body.zealot": {"name": "Zealot's robe and hymnal", "mass": 30.0, "yield": {"resource.biomass": 22.0, "resource.genome": 12.0}},
+	"body.echo": {"name": "A fading memory", "mass": 5.0, "yield": {"resource.genome": 8.0}},
 	"body.brood": {"name": "Warm ash", "mass": 15.0, "yield": {"resource.biomass": 26.0, "resource.genome": 2.0}},
 	"body.archivist": {"name": "Archivist's notes and robe", "mass": 30.0, "yield": {"resource.biomass": 20.0, "resource.genome": 14.0}},
 	"body.sentinel": {"name": "Sentinel's brass shell", "mass": 40.0, "yield": {"resource.biomass": 20.0, "resource.genome": 16.0}},
@@ -364,6 +365,7 @@ const FACTIONS := {
 	"faction.pure_flame": {"name": "Pure Flame", "desc": "The Order's zealots. They stop their ears with wax and sing hymns so they never hear the song of the deep."},
 	"faction.brood": {"name": "Ash Brood", "desc": "Small hot things that crawl out of the ash. What the Abyss becomes when its memory is burned for fuel.",},
 	"faction.archivists": {"name": "Archivists", "desc": "Scholars of the old EDEN records. They do not burn the Abyss: they take samples of it, and your runes are the finest samples of all."},
+	"faction.chorus": {"name": "The Chorus", "desc": "Six hundred minds kept in the Archive of the deep. They remember everything, and they want to be heard."},
 	"faction.protocol": {"name": "Protocol Wardens", "desc": "EDEN's old guardians of brass and runes. They still keep the last order: let no one out."},
 }
 
@@ -395,6 +397,9 @@ const ENEMIES := {
 	"enemy.note": {"name": "Crystal Note", "desc": "A ringing shard of the lullaby. While it stands, the Guardian is shielded.",
 		"faction": "faction.pure_flame", "goal": "none", "stats": {"hp": 45, "atk": 0, "armor": 0, "speed": 0.0, "sight": 0.0}, "damage": "holy", "body": "body.note",
 		"counters": [], "sees_hidden": false, "sentient": false, "deaf": true},
+	"enemy.echo": {"name": "Memory Echo", "desc": "A memory that walked out of the Archive on its own. Fast and frail; when it fades, it clings to the nearest structure and seizes it for a few seconds.",
+		"faction": "faction.chorus", "goal": "organ", "stats": {"hp": 38, "atk": 6, "armor": 0, "speed": 1.4, "sight": 5.0}, "damage": "physical", "body": "body.echo",
+		"counters": [], "sees_hidden": true, "sentient": false, "haunt": {"range": 3.0, "time": 4.0}},
 	"enemy.zealot": {"name": "Pure Flame Zealot", "desc": "Wax in the ears, a hymn on the lips: the song of the caves does not lull it. Fast and fierce.",
 		"faction": "faction.pure_flame", "goal": "organ", "stats": {"hp": 75, "atk": 10, "armor": 1, "speed": 1.2, "sight": 5.0}, "damage": "holy", "body": "body.zealot",
 		"counters": [], "sees_hidden": true, "sentient": true, "deaf": true},
@@ -480,6 +485,24 @@ const BOSSES := {
 		"note_shields": {"cooldown": 14.0, "notes": 3, "reduce": 0.85},
 		"last_minutes": {"cooldown": 8.0, "range": 4.0, "stun": 2.0},
 		"escort": ["enemy.zealot", "enemy.zealot", "enemy.zealot", "enemy.knight", "enemy.knight", "enemy.pilgrim", "enemy.burner"],
+	},
+	"boss.chorus": {
+		"name": "Chorus of Six Hundred", "desc": "Every mind the Abyss ever kept, singing at once. It does not want the Core: it wants your structures to remember them.",
+		"faction": "faction.chorus", "biome": "biome.nerve", "stats": {"hp": 2350, "atk": 16, "armor": 4, "speed": 0.55, "sight": 6.0},
+		"damage": "physical", "sentient": false, "goal": "organ",
+		"phases": [
+			{"hp_below": 1.0, "abilities": ["mass_seize"], "telegraph": 2.0, "title": "Six Hundred Hands",
+				"hint": "It reaches for the structures nearest to it and seizes them. Click a seized structure to name the voice inside it and set it free."},
+			{"hp_below": 0.66, "abilities": ["mass_seize", "echoes"], "telegraph": 2.0, "title": "Echoes",
+				"hint": "Memory echoes break away from it. When an echo fades it seizes the structure next to it: kill them away from your halls."},
+			{"hp_below": 0.33, "abilities": ["mass_seize", "hunger_for_names"], "telegraph": 1.5, "title": "Hunger for Names",
+				"hint": "Every structure it holds heals it. Name the seized structures, or it will never fall."},
+		],
+		"mass_seize": {"cooldown": 9.0, "range": 7.0, "count": 2, "time": 8.0},
+		"echoes": {"cooldown": 10.0, "count": 3},
+		"hunger_for_names": {"heal": 0.006},   # share of max health per second for each seized structure
+		"voice_hp": 0.7, "suppress_hp": 1.3,   # decision CH: given a voice it is weaker, suppressed it is stronger
+		"escort": ["enemy.echo", "enemy.echo", "enemy.echo", "enemy.echo", "enemy.brood", "enemy.brood", "enemy.knight", "enemy.burner"],
 	},
 	"boss.colossus": {
 		"name": "Ash Colossus", "desc": "The walking remains of Garden-1, burned for its memory until only heat was left. What the Abyss becomes if it is mined out.",
@@ -569,6 +592,14 @@ const BIOMES := {
 			"from_wave": {"enemy.pilgrim": 1, "enemy.zealot": 1, "enemy.burner": 2, "enemy.knight": 2},
 			"budget_base": 40.0, "budget_per_wave": 52.0,
 		}},
+	"biome.nerve": {"name": "Nerve Labyrinth", "desc": "Violet halls threaded with living memory. The Chorus of minds you keep reaches up through the threads and seizes structures; name them, or build away from the threads.",
+		"act": 4, "boss_id": "boss.chorus", "factions": ["faction.chorus", "faction.brood", "faction.order"], "tiles": "nerve", "rule": "chorus",
+		"requires": "biome.crystal",
+		"waves": {
+			"cost": {"enemy.echo": 4.0, "enemy.brood": 3.0, "enemy.pilgrim": 6.0, "enemy.burner": 11.0, "enemy.knight": 14.0},
+			"from_wave": {"enemy.echo": 1, "enemy.brood": 1, "enemy.pilgrim": 1, "enemy.burner": 2, "enemy.knight": 2},
+			"budget_base": 38.0, "budget_per_wave": 48.0,
+		}},
 	"biome.ash": {"name": "Ash Depths", "desc": "Hot ash and red light. Fire runs over the floor and burns friend and foe alike; quench it for mana, or let it eat the invaders.",
 		"act": 3, "boss_id": "boss.colossus", "factions": ["faction.brood", "faction.order"], "tiles": "ash", "rule": "fire",
 		"requires": "biome.labs",
@@ -593,6 +624,15 @@ const BIOMES := {
 ## One of the seven notes of the lullaby (T_NOTE) lies in every sprout's map: click it to keep it.
 const RESONANCE := {
 	"period": 10.0, "telegraph": 1.5, "radius": 3.0, "lull": 1.5, "tune": 5.0, "tune_aura": 2.0, "sleep": 3.0, "notes": 7,
+}
+
+## Nerve Labyrinth rule (chorus_system.gd): during waves, every `period` s (after `telegraph`) the Chorus seizes one
+## structure within `reach` of a living thread for `hold` s; clicking it names the voice (`name_cost` mana) and frees it.
+## Invaders on a thread move at `slow`. Decision CH: voice = holds x`voice_hold`, free naming, -`voice_upkeep` mana/s;
+## suppress = the period x`suppress_period`.
+const CHORUS := {
+	"period": 12.0, "telegraph": 2.0, "reach": 2.0, "hold": 8.0, "name_cost": 12.0, "slow": 0.6,
+	"voice_upkeep": 0.6, "voice_hold": 0.5, "suppress_period": 1.6,
 }
 
 ## Ash Depths rule (fire_spread.gd): fire on the floor (grid.fire = seconds left) spreads to neighbours and
@@ -660,6 +700,12 @@ const STORY := {
 	"voss_beta_after_wave": 1,    # White Labs: Voss-beta asks for shelter in the preparation after this wave (V2)
 	"voss_abandon": {"resource.genome": 15.0},
 	"a3_crystal": {"resource.genome": 40.0},
+	"voss_omega_after_wave": 2,   # Nerve Labyrinth: Voss-omega's confession in the preparation after this wave (V3)
+	"v3_archive_memory": 2,
+	"v3_erase": {"resource.genome": 35.0},
+	"nora_after_wave": 4,         # Nerve Labyrinth: Nora Kane speaks for the Chorus after this wave (CH)
+	"z3_door_memory": 2,
+	"z3_recording": {"resource.genome": 30.0},
 	"a3_gentle_memory": 3,           # allied: the Order sends this many more Burner Priests per wave to purge the heretics
 	"brann_wave": 3,              # Brann leads this wave of the Root Passages (while E1 is open)
 	"brann_devour": {"resource.biomass": 40.0, "resource.genome": 20.0},
@@ -697,6 +743,9 @@ const DECISIONS := {
 	"decision.V1": {"name": "Voss's recipes", "act": 2, "options": ["accept", "refuse"]},
 	"decision.V2": {"name": "Voss-beta's fragment", "act": 3, "options": ["protect", "abandon"]},
 	"decision.A3": {"name": "How Aurelia learns the truth", "act": 4, "options": ["gentle", "crystal", "hide"]},
+	"decision.V3": {"name": "Voss after her confession", "act": 4, "options": ["body", "archive", "erase"]},
+	"decision.CH": {"name": "The Chorus", "act": 4, "options": ["voice", "suppress"]},
+	"decision.Z3": {"name": "How Ren learns the truth", "act": 4, "options": ["door", "recording", "lie"]},
 	"decision.E3": {"name": "Magister Tessen", "act": 3, "options": ["spare", "kill"]},
 	"decision.E2": {"name": "Kassian's mind", "act": 1, "options": ["archive", "digest"]},
 }

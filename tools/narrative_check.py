@@ -47,6 +47,7 @@ DECISIONS = {
 # Decisions that shape allies in Act V but do not open or close endings (not enumerated below).
 ALLIES = {
     "IV": ["ally", "refuse"],               # Ivara's people (Act II): the Children of the Spore defend the Core in Act V
+    "CH": ["voice", "suppress"],            # the Chorus (Act IV): a named Chorus is weaker as a boss and stands by the Core in Act V
 }
 
 

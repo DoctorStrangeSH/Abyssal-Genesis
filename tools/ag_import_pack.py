@@ -58,7 +58,7 @@ def tint(img, rgb, amount):
     return out
 
 
-VOID = {"stone": (24, 18, 28, 255), "roots": (28, 18, 22, 255), "fungal": (10, 22, 26, 255), "mines": (10, 14, 24, 255), "labs": (24, 26, 34, 255), "ash": (20, 10, 10, 255), "crystal": (10, 18, 32, 255)}
+VOID = {"stone": (24, 18, 28, 255), "roots": (28, 18, 22, 255), "fungal": (10, 22, 26, 255), "mines": (10, 14, 24, 255), "labs": (24, 26, 34, 255), "ash": (20, 10, 10, 255), "crystal": (10, 18, 32, 255), "nerve": (22, 12, 30, 255)}
 
 
 def overlay(img, keep_sat=0.18):
@@ -129,6 +129,8 @@ def main(packs):
     tileset(tint(hue_shift(a_tiles, 0.60, min_sat=0.03, sat_mult=1.1), (52, 86, 122), 0.32), "mines", made)
     # Crystal Caves: pale icy blue stone
     tileset(tint(hue_shift(a_tiles, 0.56, min_sat=0.05, sat_mult=1.3), (150, 200, 235), 0.35), "crystal", made)
+    # Nerve Labyrinth: deep violet stone
+    tileset(tint(hue_shift(a_tiles, 0.78, min_sat=0.05, sat_mult=1.3), (120, 80, 170), 0.35), "nerve", made)
     # Ash Depths: charred stone with a red cast
     tileset(tint(hue_shift(a_tiles, 0.02, min_sat=0.02, sat_mult=1.6), (70, 30, 26), 0.45), "ash", made)
     # White Labs: clinical, bleached stone

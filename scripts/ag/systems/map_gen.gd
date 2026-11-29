@@ -155,6 +155,9 @@ static func _decorate(g, r: RandomNumberGenerator, biome_id: String) -> void:
 	if biome_id == "biome.ash":
 		_decorate_ash(g, r)
 		return
+	if biome_id == "biome.nerve":
+		_decorate_nerve(g, r)
+		return
 	if biome_id == "biome.crystal":
 		_decorate_crystal(g, r)
 		return
@@ -334,6 +337,38 @@ static func _decorate_crystal(g, r: RandomNumberGenerator) -> void:
 		elif k == 4:
 			var nc: Vector2i = Vector2i(rect.position.x, rect.end.y - 1)
 			g.tissue[g.idx(nc)] = Grid.T_NOTE
+		k += 1
+
+
+## Nerve Labyrinth: living threads of memory cross five halls (one row or column through the middle),
+## the wall of names stands in a corner of another.
+static func _decorate_nerve(g, r: RandomNumberGenerator) -> void:
+	# one thread runs along the far wall of the Core's own hall: the choice starts at home
+	var hr: Rect2i = g.rooms[g.heart_room]
+	for x in range(hr.position.x, hr.end.x):
+		var q0 := Vector2i(x, hr.end.y - 1)
+		if g.room[g.idx(q0)] == g.heart_room and g.tissue[g.idx(q0)] == 0 and not g.is_entrance(q0):
+			g.tissue[g.idx(q0)] = Grid.T_THREAD
+	var others: Array = range(1, g.rooms.size())
+	for i in range(others.size() - 1, 0, -1):
+		var j := r.randi_range(0, i)
+		var tmp = others[i]
+		others[i] = others[j]
+		others[j] = tmp
+	var k := 0
+	for ri in others:
+		var rect: Rect2i = g.rooms[ri]
+		if k < 5:
+			var c: Vector2i = g.room_center(ri)
+			var across := r.randf() < 0.5
+			var n: int = rect.size.x if across else rect.size.y
+			for t in n:
+				var q: Vector2i = Vector2i(rect.position.x + t, c.y) if across else Vector2i(c.x, rect.position.y + t)
+				if g.in_bounds(q) and g.room[g.idx(q)] == ri and g.tissue[g.idx(q)] == 0 and not g.is_entrance(q):
+					g.tissue[g.idx(q)] = Grid.T_THREAD
+		elif k == 5:
+			var nc: Vector2i = Vector2i(rect.end.x - 1, rect.position.y)
+			g.tissue[g.idx(nc)] = Grid.T_NAMES
 		k += 1
 
 

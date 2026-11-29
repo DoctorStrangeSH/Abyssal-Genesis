@@ -27,6 +27,7 @@ var story = null      # StorySystem (the boss mind becomes a scene)
 var spores = null     # SporeSystem (Mushroom Depths)
 var water = null      # WaterSystem (Flooded Mines)
 var fire = null       # FireSpread (Ash Depths)
+var chorus = null     # ChorusSystem (Nerve Labyrinth): threads slow invaders, echoes haunt structures
 
 
 func setup(state, organ_system, economy_system) -> void:
@@ -787,7 +788,7 @@ func _slide(u: Dictionary, to: Vector2, dt: float) -> bool:
 		return false
 	var me := pos_of(u)
 	var step: float = float(u["speed"]) * float(u.get("rune_speed", 1.0)) * ai("move_speed") * dt * (0.5 if float(u.get("slow_t", 0.0)) > 0.0 else 1.0) \
-		* (water.speed_mult(u) if water != null else 1.0)
+		* (water.speed_mult(u) if water != null else 1.0) * (chorus.speed_mult(u) if chorus != null else 1.0)
 	var d := me.distance_to(to)
 	var np := to if d <= step else me + (to - me) / d * step
 	u["pos"] = [np.x, np.y]
@@ -1004,6 +1005,8 @@ func _die(uid: int, killer: int) -> void:
 	_give_back(u)
 	if fire != null:
 		fire.on_death(u)
+	if chorus != null:
+		chorus.on_death(u)
 	if spores != null:
 		spores.on_death(u)
 	if runes != null:

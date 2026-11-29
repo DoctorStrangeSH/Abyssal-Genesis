@@ -12,6 +12,8 @@ const SPEAKERS := {
 	"kassian": {"name": "Brother Kassian", "color": "e47b51"},
 	"brann": {"name": "Brann", "color": "73b98a"},
 	"ivara": {"name": "Ivara", "color": "9fe8c8"},
+	"voss": {"name": "Elian Voss", "color": "b9c7e8"},
+	"nora": {"name": "Nora Kane", "color": "c79be8"},
 }
 
 ## Title cards (TECH_SPEC NARR-08: menu stage by act).
@@ -241,6 +243,108 @@ const SCENES := {
 				]},
 		],
 	},
+	"scene.nerve_arrive": {
+		"kind": "major",
+		"lines": [
+			{"who": "narrator", "text": "Deeper than the crystals the stone gives way to something softer. Violet threads run through the floor like veins under skin, and every one of them whispers."},
+			{"who": "ren", "text": "These are voices. Ours. Everyone you ever kept in the Archive... they live down here, in the threads."},
+			{"who": "ren", "text": "They're restless. When the Order comes they'll reach up and grab whatever stands near a thread. They don't mean harm. They just want someone to say their names."},
+		],
+	},
+	"scene.wall_of_names": {
+		"kind": "find",
+		"lines": [
+			{"who": "narrator", "text": "A wall scratched all over with names, hundreds of them, in many hands. Some are carved deep. Some are barely there."},
+			{"who": "narrator", "text": "Near the floor, in neat teacher's letters: NORA KANE. And under it, smaller, in a child's crooked writing: LIA."},
+			{"who": "ren", "text": "She taught Lia to read. Nora. I remember her chalk. I remember her voice reading to us through the door."},
+		],
+	},
+	"scene.voss_omega": {
+		"kind": "decision",
+		"decision": "V3",
+		"lines": [
+			{"who": "narrator", "text": "A third speaking-stone, cracked, half grown into the threads. The same tired voice, but there is nowhere left for it to hide."},
+			{"who": "voss", "text": "Recording omega. If you hear this, you have come to the place where I have nowhere left to hide."},
+			{"who": "voss", "text": "The stabiliser was my idea. Not the investors'. The creature did not want to keep us: it sang, and our records dissolved in its song like sugar in tea. I made it hurt to let go."},
+			{"who": "voss", "text": "Lia was never evacuated. I saw the corridor on the monitor. She sat by the door with a wooden sword and sang. Ren held the door from the inside. He did not know there was nothing left to breathe on her side."},
+			{"who": "voss", "text": "I rewrote the log. Then I recorded myself again, the one who never saw the monitor. Two of the three of me will lie to you. I am sorry. I wanted to stay good somewhere."},
+		],
+		"choices": [
+			{"option": "body", "label": "Promise her a body",
+				"hint": "One day the Abyss will grow her a body. She works for you again: every rune offered in this sprout comes one level higher, but her laboratory draws 1 mana per second.",
+				"after": [
+					{"who": "voss", "text": "A body. After everything. ...I will earn it. I promise I will earn it."},
+					{"who": "ren", "text": "You'd give her hands again? After what her hands did?"},
+				]},
+			{"option": "archive", "label": "Keep her as a record",
+				"hint": "She stays in the Archive, a voice and nothing more. Every confession kept makes you a little more human. +2 memory.",
+				"after": [
+					{"who": "voss", "text": "A record. Yes. That is honest. That is what I deserve, and maybe a little more."},
+				]},
+			{"option": "erase", "label": "Erase her",
+				"hint": "Every copy of Voss falls silent for good. Her interface breaks into raw shards: +35 evolution shards.",
+				"after": [
+					{"who": "voss", "text": "Then let it be quick. Ren... tell him I..."},
+					{"who": "narrator", "text": "The stone goes dark mid-word. The threads around it stop whispering, just for a moment."},
+				]},
+		],
+	},
+	"scene.nora": {
+		"kind": "mandatory",
+		"decision": "CH",
+		"lines": [
+			{"who": "narrator", "text": "Between the waves every thread in the labyrinth lights up at once. Your structures tremble. Six hundred voices, and one of them steps forward."},
+			{"who": "nora", "text": "There are six hundred of us, and you keep us in jars like jam for the winter. Do you know my name? Do you know the name of the girl I taught to read?"},
+			{"who": "nora", "text": "Name us. Just once. Or let us go quiet."},
+		],
+		"choices": [
+			{"option": "voice", "label": "Give the Chorus a voice",
+				"hint": "Speak their names, for a price. In the Nerve Labyrinth the Chorus lets go twice as fast and naming costs nothing, but their voices draw 0.6 mana per second. The Chorus of Six Hundred will be weaker, and it will remember you in the last act.",
+				"after": [
+					{"who": "nora", "text": "Nora. Nora Kane. ...Thank you. It has been three hundred years since anyone said it out loud."},
+					{"who": "ren", "text": "Lia's teacher. She used to read to us through the door. I remember now."},
+				]},
+			{"option": "suppress", "label": "Suppress them",
+				"hint": "Push the voices down into the dark. In the Nerve Labyrinth the Chorus seizes structures less often, but the Chorus of Six Hundred will be stronger and angrier.",
+				"after": [
+					{"who": "nora", "text": "Of course. Jars. Lids. Quiet."},
+					{"who": "narrator", "text": "The threads dim. Somewhere beneath them six hundred voices go on talking, too low to hear."},
+				]},
+		],
+	},
+	"scene.ren_truth": {
+		"kind": "mandatory",
+		"decision": "Z3",
+		"lines": [
+			{"who": "narrator", "text": "The Chorus comes apart into six hundred quiet threads. In the silence Ren is very close."},
+			{"who": "ren", "text": "Something is wrong. They all looked at me while they sang. Like they knew something about me. About Lia."},
+			{"who": "ren", "text": "Tell me. Is Lia waiting for me behind the door? She is, isn't she?"},
+		],
+		"choices": [
+			{"option": "door", "label": "Let Aurelia tell him",
+				"hint": "The truth comes in Lia's own words: let go of the door. It hurts, but he can bear it. +2 memory.",
+				"after": [
+					{"who": "aurelia", "text": "Ren. It's me. I'm here, and I'm not behind the door. You can let go of the door now.", "if": "A3=gentle"},
+					{"who": "narrator", "text": "Lia's song rises out of the threads, her own words in it: let go of the door.", "if": "A3=crystal"},
+					{"who": "narrator", "text": "Lia's song rises out of the threads, her own words in it: let go of the door.", "if": "A3=hide"},
+					{"who": "narrator", "text": "Lia's song rises out of the threads, her own words in it: let go of the door.", "if": "A3="},
+					{"who": "ren", "text": "...I held it so long. My hands don't know how to stop."},
+					{"who": "ren", "text": "All right. All right. I'm letting go."},
+				]},
+			{"option": "recording", "label": "Play Voss's recording",
+				"hint": "He hears it from the woman who made the stabiliser, in her flat, careful voice. He learns everything, and he learns it from her. +30 evolution shards.",
+				"after": [
+					{"who": "voss", "text": "Lia was never evacuated. Ren held the door from the inside. He did not know..."},
+					{"who": "ren", "text": "Stop it. STOP IT. She knew. She knew the whole time and she wrote 'evacuated'."},
+					{"who": "ren", "text": "And you kept her voice. You kept HER, and you played her to me."},
+				]},
+			{"option": "lie", "label": "Tell him Lia is waiting",
+				"hint": "He goes on holding the door. Nothing changes, for now.",
+				"after": [
+					{"who": "ren", "text": "I knew it. I knew she was. I'll hold on a little longer, then. Just a little longer."},
+				]},
+		],
+	},
 	"scene.voss_beta": {
 		"kind": "decision",
 		"decision": "V2",
@@ -370,6 +474,7 @@ const SCENES := {
 			{"who": "narrator", "text": "The old bloom withers. The grottoes go dark, then glow again, softer, in your colours.", "if": "biome=biome.fungal"},
 			{"who": "narrator", "text": "The pumps fall silent. The black water lies still and lets your light shine through it.", "if": "biome=biome.mines"},
 			{"who": "narrator", "text": "The caves stop singing. For a moment there is only silence, and then, very quietly, your own hum.", "if": "biome=biome.crystal"},
+			{"who": "narrator", "text": "The threads go still. Six hundred voices hum together, softly, the way people hum when they are finally home.", "if": "biome=biome.nerve"},
 			{"who": "narrator", "text": "The last embers go dark. The ash cools, and in it something small and green starts to grow.", "if": "biome=biome.ash"},
 			{"who": "narrator", "text": "The quarantine lifts. The white halls stop blinking and glow with your colours, softly, like a nursery at night.", "if": "biome=biome.labs"},
 			{"who": "ivara", "text": "It never answered our prayers. You did. We will remember.", "if": "IV=ally"},
@@ -403,6 +508,8 @@ const WHISPERS := {
 	"whisper.pump": {"on": "pump_seized", "who": "ren", "text": "That pump is ours now. Let them taste their own current."},
 	"whisper.guardian": {"on": "boss_arrives", "biome": "biome.crystal", "who": "ren", "text": "It's singing her song. It's singing Lia's song. Don't break it... no, break it. I don't know!"},
 	"whisper.song": {"on": "song_warn", "who": "ren", "text": "Hear that? The crystals are about to sing. Bare structures nearby will doze off."},
+	"whisper.chorus": {"on": "boss_arrives", "biome": "biome.nerve", "who": "ren", "text": "That's... all of them. Everyone we kept. They're singing together, and they're not singing to the Order. They're singing to us."},
+	"whisper.seize": {"on": "chorus_warn", "who": "ren", "text": "A thread is lighting up under one of our structures! It's about to be seized. Click it to say a name and free it."},
 	"whisper.colossus": {"on": "boss_arrives", "biome": "biome.ash", "who": "ren", "text": "It's... it was a garden once. They burned all its memories. That's what they want to do to us."},
 	"whisper.vents": {"on": "vent_warn", "who": "ren", "text": "The cracks are glowing! Fire is coming up!"},
 	"whisper.collector": {"on": "boss_arrives", "biome": "biome.labs", "who": "ren", "text": "That stone on his neck... it's full of someone. Like me. Like us."},
@@ -424,6 +531,7 @@ const CHARACTERS := {
 	"voss": {"name": "Voss-alpha"},
 	"keeper": {"name": "Keeper-7"},
 	"tessen": {"name": "Magister Tessen"},
+	"nora": {"name": "Nora Kane"},
 }
 
 ## Finds on the map (click to read); a find plays once per campaign and is listed in the Archive.
@@ -432,6 +540,7 @@ const FINDS := {
 	"find.wooden_sword": {"name": "Wooden sword with the letter R", "scene": "scene.wooden_sword", "tissue": 6},
 	"find.capsules": {"name": "Capsules of subjects 1-10", "scene": "scene.capsules", "tissue": 9},
 	"find.ash_letter": {"name": "A scorched note: light is memory", "scene": "scene.ash_letter", "tissue": 15},
+	"find.names": {"name": "The wall of names", "scene": "scene.wall_of_names", "tissue": 19},
 	"find.staff_photo": {"name": "Photograph of the EDEN staff", "scene": "scene.staff_photo", "tissue": 12},
 }
 
@@ -458,6 +567,14 @@ const DEEDS := {
 	"hid_the_truth": {"text": "You smashed the song before I could hear it."},
 	"gave_me_away": {"text": "You let them take me."},
 	"ended_me": {"text": "You ended me among the white halls."},
+	"promised_me_a_body": {"text": "You promised me a body. After everything."},
+	"kept_me_as_record": {"text": "You kept my confession in the Archive."},
+	"erased_me": {"text": "You erased me."},
+	"named_us": {"text": "You said our names out loud."},
+	"silenced_us": {"text": "You pushed us back into the jars."},
+	"let_go_of_the_door": {"text": "You helped me let go of the door."},
+	"heard_it_from_voss": {"text": "You let me hear it from Voss."},
+	"still_holding_the_door": {"text": "You told me she was still waiting."},
 }
 
 ## "While you slept" (Narrative Bible 5): shown on the Sleep screen. "on" = won | lost | a decision "Z1=let_speak";

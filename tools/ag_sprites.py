@@ -659,6 +659,42 @@ SPRITES.update({
 "................",
 "................",
 ],
+"enemy.echo": [  # Memory Echo: a pale violet figure that frays into threads below the waist
+"................",
+"......kkkk......",
+".....kMMMMk.....",
+"....kMmmmmMk....",
+"....kmkMMkmk....",
+"....kmMMMMmk....",
+".....kmmmmk.....",
+"...kkMMmmMMkk...",
+"..kMmkMmmMkmMk..",
+"..kmdkmmmmkdmk..",
+"..kdk.kmmk.kdk..",
+"......kmdk......",
+".....kmk.kmk....",
+"....kdk...kdk...",
+"...kk..kdk..kk..",
+"........k.......",
+],
+"tile.names": [  # the wall of names: a stone slab scratched with hundreds of names
+"................",
+"..kkkkkkkkkkkk..",
+".kSttttttttttSk.",
+".ktekeekeekeetk.",
+".ktSSSSSSSSSStk.",
+".ktekeekekeeetk.",
+".ktSSSSSSSSSStk.",
+".kteeekekeekeSk.",
+".ktSSSSSSSSSStk.",
+".ktekekeemMmeSk.",
+".kSSSSSSSSSSSSk.",
+".kssssssssssssk.",
+"..kkkkkkkkkkkk..",
+"................",
+"................",
+"................",
+],
 "tile.note": [  # one note of the lullaby: a tiny glowing shard
 "................",
 "................",
@@ -1012,7 +1048,35 @@ GUARDIAN_HALF = [
 "............",
 ]
 
+CHORUS_HALF = [  # Chorus of Six Hundred: a tall veil of faces, each one a pale mask in violet threads
+"............",
+"..........kk",
+"........kkMM",
+".......kMMmm",
+"......kMmkMM",
+"......kmMMMm",
+".....kMmmmmd",
+".....kmkMMkm",
+"....kMmMMMMm",
+"....kmmmmmmd",
+"...kMkMMkmMM",
+"...kmMMMMmmm",
+"...kmmmmmddm",
+"..kMMkMMkmkM",
+"..kmMMMMmmMM",
+"..kdmmmmdmmm",
+"..kmkMMkmkMM",
+"..kdMMMMmmMM",
+"...kdmmdmdmm",
+"...kdkdkdkdd",
+"....kdkdkkdk",
+"....k.k.k.kk",
+"......k...k.",
+"............",
+]
+
 BOSS = {
+"boss.chorus": _mirror(CHORUS_HALF),
 "boss.guardian": _mirror(GUARDIAN_HALF),
 "boss.colossus": [r.translate(str.maketrans({"S": "u", "s": "a"})) for r in _mirror(COLOSSUS_HALF)],
 "boss.tessen": _mirror(TESSEN_HALF),
@@ -1673,6 +1737,23 @@ def crystal_tiles(made):
         made["tile.crystal." + k[5:]] = img
 
 
+def nerve_tiles(made):
+    """Nerve Labyrinth fallback tiles: the Catacombs stone in deep violet."""
+    for k in list(made):
+        if not (k.startswith("tile.floor") or k.startswith("tile.rock") or k == "tile.corridor"):
+            continue
+        img = made[k].copy()
+        px = img.load()
+        for y in range(img.height):
+            for x in range(img.width):
+                r, g, b, a = px[x, y]
+                if a == 0:
+                    continue
+                lum = (r + g + b) / 3
+                px[x, y] = (int(lum * 1.0), int(lum * 0.72), int(min(255, lum * 1.25 + 8)), a)
+        made["tile.nerve." + k[5:]] = img
+
+
 def ash_tiles(made):
     """Ash Depths fallback tiles: the Catacombs stone burned dark with a red glow in the cracks."""
     for k in list(made):
@@ -1745,6 +1826,7 @@ def main():
     labs_tiles(made)
     ash_tiles(made)
     crystal_tiles(made)
+    nerve_tiles(made)
     for k, img in made.items():
         img.save(os.path.join(OUT, k + ".png"))
     # preview sheet

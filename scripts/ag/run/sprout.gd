@@ -21,6 +21,7 @@ const WaterSystem = preload("res://scripts/ag/systems/water_system.gd")
 const QuarantineSystem = preload("res://scripts/ag/systems/quarantine_system.gd")
 const FireSpread = preload("res://scripts/ag/systems/fire_spread.gd")
 const ResonanceSystem = preload("res://scripts/ag/systems/resonance_system.gd")
+const ChorusSystem = preload("res://scripts/ag/systems/chorus_system.gd")
 const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
 
@@ -46,6 +47,7 @@ var water: WaterSystem
 var quarantine: QuarantineSystem
 var fire: FireSpread
 var resonance: ResonanceSystem
+var chorus: ChorusSystem
 var campaign = null         # CampaignState: decisions and story flags (a fresh one when none is given)
 var speed := 1.0
 var _acc := 0.0
@@ -85,6 +87,9 @@ func _init() -> void:
 	spores = SporeSystem.new()
 	spores.name = "Spores"
 	add_child(spores)
+	chorus = ChorusSystem.new()
+	chorus.name = "Chorus"
+	add_child(chorus)
 	resonance = ResonanceSystem.new()
 	resonance.name = "Resonance"
 	add_child(resonance)
@@ -230,6 +235,9 @@ func _wire() -> void:
 	resonance.setup(state, organs, creatures)
 	resonance.runes = runes
 	bosses.resonance = resonance
+	chorus.setup(state, organs, creatures, economy)
+	creatures.chorus = chorus
+	bosses.chorus = chorus
 	fire.runes = runes
 	creatures.fire = fire
 	bosses.fire = fire
@@ -271,5 +279,6 @@ func step() -> void:
 	quarantine.tick(TICK)
 	fire.tick(TICK)
 	resonance.tick(TICK)
+	chorus.tick(TICK)
 	if state.phase != "sandbox":
 		story.tick(TICK)

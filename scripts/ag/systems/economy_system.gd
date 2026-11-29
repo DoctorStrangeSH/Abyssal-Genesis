@@ -110,7 +110,8 @@ func on_vein(uid: int) -> bool:
 
 
 func is_working(uid: int) -> bool:
-	return WORKING.has(str(s.organs[uid]["state"])) and float(s.organs[uid].get("lull_t", 0.0)) <= 0.0
+	return WORKING.has(str(s.organs[uid]["state"])) and float(s.organs[uid].get("lull_t", 0.0)) <= 0.0 \
+		and float(s.organs[uid].get("seized_t", 0.0)) <= 0.0
 
 
 func organ_name(uid: int) -> String:
@@ -178,6 +179,8 @@ func rates(dt: float = 0.0) -> Array:
 		out.append({"res": "resource.energy", "amount": float(s.mods["mana_bonus_x10"]) / 10.0, "source": "Gift: Mana Well"})
 	if int(s.mods.get("voss_recipes", 0)) > 0:
 		out.append({"res": "resource.energy", "amount": -float(Defs.STORY["voss_upkeep"]), "source": "Voss's laboratory"})
+	if int(s.mods.get("chorus_voice", 0)) > 0 and str(s.biome_id) == "biome.nerve":
+		out.append({"res": "resource.energy", "amount": -float(Defs.CHORUS["voice_upkeep"]), "source": "Voices of the Chorus"})
 	if int(s.mods.get("spore_ally", 0)) > 0:
 		out.append({"res": "resource.energy", "amount": -float(Defs.STORY["ivara_upkeep"]), "source": "Ivara's people"})
 	return out

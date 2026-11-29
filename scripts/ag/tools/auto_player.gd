@@ -84,6 +84,11 @@ func play(sp) -> void:
 				for q in [c, c + Vector2i(1, 0), c + Vector2i(-1, 0), c + Vector2i(0, 1), c + Vector2i(0, -1)]:
 					if g.on_fire(q) and sp.economy.amount("resource.energy") > 30.0:
 						sp.fire.player_quench(q)
+	# Nerve Labyrinth: name the voices in seized structures while mana lasts
+	if sp.chorus != null:
+		for uid in sp.state.organs.keys():
+			if sp.chorus.is_seized(int(uid)) and (sp.chorus.name_cost() <= 0.0 or sp.economy.amount("resource.energy") > 35.0):
+				sp.chorus.name_voice(int(uid))
 	# build order, then a Mana Crystal whenever mana is the limit and essence is plenty
 	var built := false
 	for def_id in ["organ.incubator", "organ.stomach", "organ.nerve_node", "organ.sensor"]:

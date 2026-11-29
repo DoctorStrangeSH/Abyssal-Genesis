@@ -44,6 +44,7 @@ var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
 var _anim = null
 var _charged := {}           # water cells about to carry current (Flooded Mines telegraph)
 var shots: Array = []        # {"a", "b", "age"}: bolts of ranged creatures
+var chorus_marks := {}       # organ uid -> t0: the Chorus is reaching for this structure
 var flood_marks: Array = []  # {"cell", "t0"}: the Keeper is about to flood here             # art/ag/ext/anim.json (pack animation strips) or {}
 var _tex := {}
 var bolts: Array = []        # lightning: {"p", "age"}
@@ -107,14 +108,14 @@ const MATERIAL := {
 	"species.nerve_stalker": "wood", "species.zero": "body", "enemy.knight": "metal", "enemy.brann": "metal",
 	"enemy.offshoot": "wood", "enemy.spore_child": "slime", "enemy.spore_bearer": "slime",
 	"boss.iron_executioner": "metal", "boss.first_hunger": "wood", "boss.plague_mother": "slime",
-	"enemy.sentinel": "metal", "boss.keeper": "metal", "enemy.archivist": "body", "boss.tessen": "metal", "enemy.brood": "stone", "boss.colossus": "stone", "enemy.zealot": "body", "enemy.note": "wisp", "boss.guardian": "wisp", "species.skull": "bone", "species.reaper": "bone", "species.thrall": "metal",
+	"enemy.sentinel": "metal", "boss.keeper": "metal", "enemy.archivist": "body", "boss.tessen": "metal", "enemy.brood": "stone", "boss.colossus": "stone", "enemy.zealot": "body", "enemy.note": "wisp", "boss.guardian": "wisp", "enemy.echo": "wisp", "boss.chorus": "wisp", "species.skull": "bone", "species.reaper": "bone", "species.thrall": "metal",
 }
 const SWING := {
 	"species.bone_crawler": "swing_heavy", "enemy.knight": "swing_heavy", "enemy.brann": "swing_heavy",
 	"boss.iron_executioner": "swing_heavy", "boss.first_hunger": "swing_heavy", "boss.plague_mother": "swing_magic",
 	"species.lymphatic": "swing_magic", "enemy.burner": "swing_magic", "enemy.sentinel": "swing_heavy", "boss.keeper": "swing_heavy",
 	"species.skull": "swing_magic", "species.reaper": "swing_heavy", "species.thrall": "swing_heavy",
-	"enemy.brood": "bite", "boss.colossus": "swing_heavy", "enemy.zealot": "swing_light", "boss.guardian": "swing_magic",
+	"enemy.brood": "bite", "boss.colossus": "swing_heavy", "enemy.zealot": "swing_light", "boss.guardian": "swing_magic", "enemy.echo": "swing_light", "boss.chorus": "swing_magic",
 	"species.blood_tick": "bite", "species.nerve_stalker": "bite", "enemy.offshoot": "bite", "enemy.spore_child": "bite", "enemy.spore_bearer": "bite",
 }
 var _steps := {}             # uid -> last step phase
@@ -318,6 +319,21 @@ func add_fx(kind: String, target, amount: float) -> void:
 		"song":
 			_burst(p, SOULS, 18)
 			Sfx.play_at("ag/hit_wisp", p if p.x >= 0.0 else cell_center(sp.organs.cells_of(sp.organs.heart_uid())[0]), 0.0, 0.3)
+		"chorus_warn":
+			if target is int:
+				chorus_marks[target] = t
+		"seized":
+			_burst(p, MAGIC, 14)
+			Sfx.play_at("ag/death_wisp", p, -6.0, 0.15)
+		"named":
+			_burst(p, Color("f0e4ff"), 16)
+			floaters.append({"p": p + Vector2(0, -14), "text": "+", "col": Color("f0e4ff"), "age": 0.0})
+			Sfx.play_at("ag/hit_wisp", p, -2.0, 0.1)
+		"released":
+			_burst(p, MAGIC, 6)
+		"mass_seize", "echoes":
+			_burst(p, MAGIC, 20)
+			Sfx.play_at("ag/death_wisp", p, -2.0, 0.3)
 		"note_taken", "notes_ring":
 			_burst(p, SOULS, 12)
 			Sfx.play_at("ag/death_wisp", p, -2.0, 0.2)
@@ -506,6 +522,8 @@ func _pack_set() -> String:
 		name = "ash"
 	elif b == "biome.crystal":
 		name = "crystal"
+	elif b == "biome.nerve":
+		name = "nerve"
 	return name if tex("tile.%s.wall_top0" % name) != null else ""
 
 
@@ -582,7 +600,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 		Grid.T_VEIN: id = "tile.vein"
 		Grid.T_RELIC: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
 		Grid.T_CAP: id = "tile.cap"
-		Grid.T_PUMP, Grid.T_CAPSULE, Grid.T_BATTERY, Grid.T_TERMINAL, Grid.T_PHOTO, Grid.T_ASH, Grid.T_EMBER, Grid.T_LETTER, Grid.T_SING, Grid.T_NOTE: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
+		Grid.T_PUMP, Grid.T_CAPSULE, Grid.T_BATTERY, Grid.T_TERMINAL, Grid.T_PHOTO, Grid.T_ASH, Grid.T_EMBER, Grid.T_LETTER, Grid.T_SING, Grid.T_NOTE, Grid.T_THREAD, Grid.T_NAMES: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
 	var ov := ""
 	if pk != "" and id in ["tile.crystal", "tile.vein", "tile.cap"] and tex(id + "_ov") != null:
 		ov = id + "_ov"   # pack floor with our deposit on top
@@ -620,6 +638,12 @@ func _draw_cell(g, c: Vector2i) -> void:
 			sg = 0.22 + 0.2 * absf(sin(t * 10.0))
 			draw_arc(r.get_center(), 16.0 * float(Defs.RESONANCE["radius"]) * (fmod(t, 0.6) / 0.6), 0.0, TAU, 40, Color(SOULS, 0.4), 1.0)
 		draw_circle(r.get_center(), 12.0, Color(SOULS, sg))
+	elif g.tissue_at(c) == Grid.T_THREAD:
+		_draw_thread(g, c, r, n)
+	elif g.tissue_at(c) == Grid.T_NAMES:
+		_tile("tile.names", r)
+		if sp.campaign != null and not sp.campaign.flags.has("find.names"):
+			draw_circle(r.get_center(), 10.0, Color(MAGIC, 0.10 + 0.06 * sin(t * 2.0 + n)))
 	elif g.tissue_at(c) == Grid.T_NOTE:
 		_tile("tile.note", r)
 		draw_circle(r.get_center(), 9.0, Color(SOULS, 0.12 + 0.1 * sin(t * 3.0 + n)))
@@ -825,6 +849,11 @@ func _draw_organ(uid: int) -> void:
 	var pr := int(o.get("priority", 1))
 	if pr != 1:
 		draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(2, 2)), TREASURE if pr == 2 else Color("6a7290"))
+	if float(o.get("seized_t", 0.0)) > 0.0:   # Nerve Labyrinth: a voice of the Chorus holds this structure
+		_draw_seized(r, float(o["seized_t"]))
+	elif chorus_marks.has(uid) and t - float(chorus_marks[uid]) < 2.5:
+		draw_rect(r.grow(1), Color("c79be8", 0.25 + 0.35 * absf(sin(t * 9.0))), false, 1.0)
+		draw_rect(r, Color(MAGIC, 0.10 + 0.12 * absf(sin(t * 9.0))))
 	if float(o.get("tuned_t", 0.0)) > 0.0:   # Crystal Caves: the song tunes a runed structure
 		draw_rect(r.grow(1), Color(SOULS, 0.35 + 0.3 * sin(t * 8.0)), false, 1.0)
 	if st == "asleep" or st == "dormant" or float(o.get("lull_t", 0.0)) > 0.0:
@@ -835,6 +864,42 @@ func _draw_organ(uid: int) -> void:
 		for k in range(-3, 4):
 			draw_rect(Rect2(c + Vector2(k, k), Vector2(1, 1)), ANCIENT)
 			draw_rect(Rect2(c + Vector2(k, -k), Vector2(1, 1)), ANCIENT)
+
+
+## A living thread of memory: a violet strand joining the neighbouring thread cells, with a slow pulse running along it.
+func _draw_thread(g, c: Vector2i, r: Rect2, n: int) -> void:
+	var ctr := r.get_center()
+	var col := Color("ffd2ff")
+	var pulse := 0.55 + 0.4 * sin(t * 2.2 - float(c.x + c.y) * 0.6)
+	var any := false
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if g.in_bounds(c + d) and g.tissue_at(c + d) == Grid.T_THREAD:
+			any = true
+			var e := ctr + Vector2(d) * (CS * 0.5)
+			var wob := Vector2(d.y, d.x) * sin(t * 1.5 + n) * 1.0
+			draw_line(ctr + Vector2(0, 1), e + wob + Vector2(0, 1), Color("1a0f24", 0.6), 3.0)
+			draw_line(ctr, e + wob, Color("d06cf0", 0.95), 3.0)
+			draw_line(ctr, e + wob, Color(col, pulse), 1.0)
+	if not any:
+		draw_circle(ctr, 2.0, Color(col, pulse))
+	draw_circle(ctr, 7.0, Color("d06cf0", 0.08 + 0.07 * pulse))
+	if (n * 7 + int(t * 2.0)) % 11 == 0:
+		draw_rect(Rect2(ctr + Vector2(-1, -1), Vector2(2, 2)), Color("f0e4ff", 0.9))
+
+
+## A seized structure: violet threads wrap it and a pale mask looks out of it.
+func _draw_seized(r: Rect2, left: float) -> void:
+	var col := Color("c79be8")
+	draw_rect(r, Color(MAGIC, 0.18 + 0.08 * sin(t * 4.0)))
+	for i in 3:
+		var y := r.position.y + 3.0 + float(i) * (r.size.y - 6.0) / 2.0 + sin(t * 3.0 + i) * 1.5
+		draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y + 2.0), Color(col, 0.75), 1.0)
+	var m := r.get_center().floor() + Vector2(0, -2)
+	draw_rect(Rect2(m + Vector2(-3, -3), Vector2(6, 6)), Color("f0e4ff", 0.85))
+	draw_rect(Rect2(m + Vector2(-2, -1), Vector2(1, 1)), Color("2b1a3a"))
+	draw_rect(Rect2(m + Vector2(1, -1), Vector2(1, 1)), Color("2b1a3a"))
+	draw_rect(Rect2(m + Vector2(-1, 1), Vector2(2, 1)), Color("2b1a3a"))
+	draw_string(Kit.pixel_font(), r.position + Vector2(1, r.size.y + 7), "%d" % ceili(left), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, col)
 
 
 func _draw_summon_portal(uid: int, r: Rect2) -> void:
