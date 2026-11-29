@@ -605,6 +605,78 @@ SPRITES.update({
 "...kwk.kwk......",
 "..kkkk.kkkk.....",
 ],
+"enemy.zealot": [  # Pure Flame Zealot: white hood, wax-stopped ears, a burning censer
+"................",
+".....kkkkkk.....",
+"....kWWWWWWk....",
+"...kWwwwwwwek...",
+"...kwkkwwkkek...",
+"..kgkkFkkFkkgk..",
+"...kwwwwwwwek...",
+"...kewwkkwwek...",
+"..kkkWWWWWWkkk..",
+".kWwkwWggWwkwek.",
+".kwwkwggggwkwek.",
+".kewkwwggwwkkfk.",
+"..kkkwwwwwwkkFk.",
+"....kwwwwwwk.k..",
+"....kwwkkwwk....",
+"....kkkkkkkk....",
+],
+"enemy.note": [  # a ringing crystal note
+"................",
+"................",
+".......kk.......",
+"......kCck......",
+".....kCWcbk.....",
+".....kCccbk.....",
+"....kCcCcbbk....",
+"....kCccccbk....",
+"....kccCcbbk....",
+".....kcccbk.....",
+".....kccbbk.....",
+"......kcbk......",
+"......kbbk......",
+".......kk.......",
+"................",
+"................",
+],
+"tile.sing": [  # a singing crystal cluster
+"................",
+"......kk........",
+".....kCck...kk..",
+"..kk.kCcbk.kCck.",
+".kCck.kCcbkkCcbk",
+".kCcbkkCccbkcbk.",
+".kccbkCWccbkcbk.",
+"..kbbkcCccbkbk..",
+"..kcbkccccbkk...",
+"..kbbkcccbbk....",
+"...kkkkkkkkk....",
+"................",
+"................",
+"................",
+"................",
+"................",
+],
+"tile.note": [  # one note of the lullaby: a tiny glowing shard
+"................",
+"................",
+"................",
+"................",
+"................",
+".......kk.......",
+"......kCck......",
+"......kWcbk.....",
+"......kCcbk.....",
+".......kbk......",
+"........k.......",
+"................",
+"................",
+"................",
+"................",
+"................",
+],
 "organ.voss_shard": [  # Voss-beta: a speaking-stone on a small plinth
 "................",
 "......kkkk......",
@@ -913,7 +985,35 @@ COLOSSUS_HALF = [
 "............",
 ]
 
+GUARDIAN_HALF = [
+"..........kk",
+".........kCC",
+"........kCCW",
+"........kCcC",
+".......kCccc",
+".......kCccc",
+"......kCcccc",
+"......kCccwW",
+".....kCcccwW",
+".....kCcccWw",
+"....kCcccccw",
+"....kCccccWw",
+"...kCcccccww",
+"...kCccccccw",
+"...kCcccccbc",
+"..kCccccbbcc",
+"..kCcccbbccc",
+"..kCccbbcccc",
+"...kcbbccccc",
+"...kkbbbcccc",
+"....kkbbbbbb",
+"......kkkkkk",
+"............",
+"............",
+]
+
 BOSS = {
+"boss.guardian": _mirror(GUARDIAN_HALF),
 "boss.colossus": [r.translate(str.maketrans({"S": "u", "s": "a"})) for r in _mirror(COLOSSUS_HALF)],
 "boss.tessen": _mirror(TESSEN_HALF),
 "boss.keeper": _mirror(KEEPER_HALF),
@@ -1556,6 +1656,23 @@ def tiles():
     return out
 
 
+def crystal_tiles(made):
+    """Crystal Caves fallback tiles: the Catacombs stone in pale icy blue."""
+    for k in list(made):
+        if not (k.startswith("tile.floor") or k.startswith("tile.rock") or k == "tile.corridor"):
+            continue
+        img = made[k].copy()
+        px = img.load()
+        for y in range(img.height):
+            for x in range(img.width):
+                r, g, b, a = px[x, y]
+                if a == 0:
+                    continue
+                lum = (r + g + b) / 3
+                px[x, y] = (int(lum * 0.7), int(lum * 0.95), int(min(255, lum * 1.3 + 12)), a)
+        made["tile.crystal." + k[5:]] = img
+
+
 def ash_tiles(made):
     """Ash Depths fallback tiles: the Catacombs stone burned dark with a red glow in the cracks."""
     for k in list(made):
@@ -1627,6 +1744,7 @@ def main():
     mines_tiles(made)
     labs_tiles(made)
     ash_tiles(made)
+    crystal_tiles(made)
     for k, img in made.items():
         img.save(os.path.join(OUT, k + ".png"))
     # preview sheet

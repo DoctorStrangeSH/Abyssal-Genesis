@@ -21,6 +21,8 @@ const T_PHOTO := 12   # White Labs: a staff photograph (a find)
 const T_ASH := 13     # Ash Depths: an ash heap (fire burns longer and spreads faster here)
 const T_EMBER := 14   # Ash Depths: an ember vent (flares up during waves)
 const T_LETTER := 15  # Ash Depths: a scorched note (a find)
+const T_SING := 16    # Crystal Caves: a singing crystal
+const T_NOTE := 17    # Crystal Caves: one of the seven notes of the lullaby (a find)
 const T_ROOT := 5     # Root Passages: a wall of living roots (may wither; grown roots are marked with it)
 
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]

@@ -264,6 +264,10 @@ func mirror_source(organ_uid: int) -> Array:
 	return best
 
 
+func mark_dirty() -> void:
+	_dirty = true
+
+
 func aura_radius(organ_uid: int) -> float:
 	var aura: Dictionary = rules("aura")
 	var def_id := str(s.organs[organ_uid]["def"])
@@ -271,6 +275,8 @@ func aura_radius(organ_uid: int) -> float:
 	for rid in socketed(organ_uid):
 		if str(s.runes[rid]["rune"]) == "rune.resonance" and bool(s.runes[rid]["active"]):
 			r += float(rules("resonance_aura"))
+	if float(s.organs[organ_uid].get("tuned_t", 0.0)) > 0.0:
+		r += float(Defs.RESONANCE["tune_aura"])   # Crystal Caves: the song widens a runed structure's aura
 	return r
 
 

@@ -1565,6 +1565,10 @@ func _unhandled_input(e: InputEvent) -> void:
 					var fid := _find_at(c)
 					if ou < 0 and fid != "" and run_mode and sp.story.find(fid):
 						return
+					if run_mode and sp.state.grid.in_bounds(c) and sp.state.grid.tissue_at(c) == Grid.T_NOTE:
+						if sp.story.take_note():
+							sp.state.grid.tissue[sp.state.grid.idx(c)] = Grid.T_FLESH
+						return
 					if run_mode and sp.fire.active() and sp.state.grid.on_fire(c):
 						var fwhy: String = sp.fire.player_quench(c)
 						if fwhy != "":
@@ -1597,6 +1601,10 @@ func _refresh_rule_chip() -> void:
 				txt += "  ·  " + (Loc.t("CURRENT!") if bool(sp.state.water_warn) else Loc.t("current in %d s") % left)
 			elif not (sp.state.water_plan as Array).is_empty():
 				txt += "  ·  " + Loc.t("water rises: %d cells") % (sp.state.water_plan as Array).size()
+		"biome.crystal":
+			txt = Loc.t("Notes of the lullaby: %d of 7") % sp.resonance.notes_found(sp.campaign)
+			if str(sp.state.phase) == "wave":
+				txt += "  ·  " + (Loc.t("THE SONG!") if bool(sp.state.song_warn) else Loc.t("song in %d s") % ceili(float(Defs.RESONANCE["period"]) - float(sp.state.song_t)))
 		"biome.ash":
 			txt = Loc.t("Fire: %d cells") % sp.fire.burning_count()
 			if str(sp.state.phase) == "wave":
@@ -1618,7 +1626,7 @@ func _refresh_rule_chip() -> void:
 		rule_chip.reset_size()
 		rule_chip.position.x = 1272.0 - rule_chip.size.x
 	rule_chip.tooltip_text = tipt
-	var hot: bool = (b == "biome.mines" and bool(sp.state.water_warn)) or (b == "biome.ash" and bool(sp.state.vent_warn))
+	var hot: bool = (b == "biome.mines" and bool(sp.state.water_warn)) or (b == "biome.ash" and bool(sp.state.vent_warn)) or (b == "biome.crystal" and bool(sp.state.song_warn))
 	rule_chip.modulate = Color(1.3, 1.3, 1.3) if hot and int(Time.get_ticks_msec() / 150) % 2 == 0 else Color.WHITE
 
 
@@ -1631,6 +1639,8 @@ func _jump_to_rule() -> void:
 			cells = sp.quarantine.terminals()
 		"biome.ash":
 			cells = sp.fire.vents()
+		"biome.crystal":
+			cells = sp.resonance.crystals()
 		"biome.roots":
 			for p in sp.state.roots_plan.get("grow", []):
 				cells.append(Vector2i(int(p[0]), int(p[1])))
@@ -1756,6 +1766,11 @@ func _process(delta: float) -> void:
 		text = Loc.t("Entrance. Invaders come down here.")
 	elif run_mode and _find_at(c) != "":
 		text = Loc.t("%s. Click to look closer.") % Loc.t(str(Story.FINDS[_find_at(c)]["name"]))
+	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_SING:
+		text = Loc.t("Singing crystal. Every %d s of a wave it sings: invaders nearby fall asleep, your structures with runes shine brighter (wider aura), structures without runes doze off.") % int(Defs.RESONANCE["period"])
+	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_NOTE:
+		var have: int = sp.resonance.notes_found(sp.campaign)
+		text = (Loc.t("A note of the lullaby. Click to keep it (%d of 7).") % (have + 1)) if have < 7 else Loc.t("The lullaby is whole.")
 	elif g.in_bounds(c) and g.on_fire(c) and sp.fire.active():
 		text = Loc.t("Fire. Burns everyone standing in it (not Brood, Burner Priests or the Colossus) and structures on it. Click to quench it for %d mana; an Ice rune in a structure quenches fire in its aura.") % int(Defs.FIRE["quench_cost"])
 	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_EMBER:

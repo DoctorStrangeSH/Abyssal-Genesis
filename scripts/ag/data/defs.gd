@@ -28,6 +28,8 @@ const BODIES := {
 	"body.knight": {"name": "Knight's remains", "mass": 45.0, "yield": {"resource.biomass": 40.0, "resource.genome": 8.0}},
 	"body.burner": {"name": "Burner Priest's remains", "mass": 35.0, "yield": {"resource.biomass": 28.0, "resource.genome": 10.0}},
 	"body.spore": {"name": "Spore-grown remains", "mass": 30.0, "yield": {"resource.biomass": 18.0, "resource.genome": 14.0}},
+	"body.note": {"name": "Crystal shard", "mass": 5.0, "yield": {"resource.genome": 6.0}},
+	"body.zealot": {"name": "Zealot's robe and hymnal", "mass": 30.0, "yield": {"resource.biomass": 22.0, "resource.genome": 12.0}},
 	"body.brood": {"name": "Warm ash", "mass": 15.0, "yield": {"resource.biomass": 26.0, "resource.genome": 2.0}},
 	"body.archivist": {"name": "Archivist's notes and robe", "mass": 30.0, "yield": {"resource.biomass": 20.0, "resource.genome": 14.0}},
 	"body.sentinel": {"name": "Sentinel's brass shell", "mass": 40.0, "yield": {"resource.biomass": 20.0, "resource.genome": 16.0}},
@@ -359,6 +361,7 @@ const FACTIONS := {
 	"faction.seekers": {"name": "Free Seekers", "desc": "Treasure hunters from the town above. They do not come for faith: they come for your essence."},
 	"faction.spore": {"name": "Children of the Spore", "desc": "Ivara's people. They let the spores in so they would never become light. They want to join the Abyss, not to burn it."},
 	"faction.wild": {"name": "Wild Offshoots", "desc": "Parts of the Abyss that grew without a mind. Hungry, and they do not know you."},
+	"faction.pure_flame": {"name": "Pure Flame", "desc": "The Order's zealots. They stop their ears with wax and sing hymns so they never hear the song of the deep."},
 	"faction.brood": {"name": "Ash Brood", "desc": "Small hot things that crawl out of the ash. What the Abyss becomes when its memory is burned for fuel.",},
 	"faction.archivists": {"name": "Archivists", "desc": "Scholars of the old EDEN records. They do not burn the Abyss: they take samples of it, and your runes are the finest samples of all."},
 	"faction.protocol": {"name": "Protocol Wardens", "desc": "EDEN's old guardians of brass and runes. They still keep the last order: let no one out."},
@@ -389,6 +392,12 @@ const ENEMIES := {
 	"enemy.offshoot": {"name": "Wild Offshoot", "desc": "A mindless sprout of the Abyss. Fast, frail, gnaws at structures. Leaves no mind and no remains.",
 		"faction": "faction.wild", "goal": "organ", "stats": {"hp": 30, "atk": 6, "armor": 0, "speed": 1.35, "sight": 4.0}, "damage": "physical",
 		"counters": [], "sees_hidden": false, "sentient": false},
+	"enemy.note": {"name": "Crystal Note", "desc": "A ringing shard of the lullaby. While it stands, the Guardian is shielded.",
+		"faction": "faction.pure_flame", "goal": "none", "stats": {"hp": 45, "atk": 0, "armor": 0, "speed": 0.0, "sight": 0.0}, "damage": "holy", "body": "body.note",
+		"counters": [], "sees_hidden": false, "sentient": false, "deaf": true},
+	"enemy.zealot": {"name": "Pure Flame Zealot", "desc": "Wax in the ears, a hymn on the lips: the song of the caves does not lull it. Fast and fierce.",
+		"faction": "faction.pure_flame", "goal": "organ", "stats": {"hp": 75, "atk": 10, "armor": 1, "speed": 1.2, "sight": 5.0}, "damage": "holy", "body": "body.zealot",
+		"counters": [], "sees_hidden": true, "sentient": true, "deaf": true},
 	"enemy.brood": {"name": "Ash Brood", "desc": "A fast, frail thing of hot ash. Fire does not hurt it; when it falls, its cell bursts into flame.",
 		"faction": "faction.brood", "goal": "organ", "stats": {"hp": 28, "atk": 5, "armor": 0, "speed": 1.4, "sight": 4.0}, "damage": "fire", "body": "body.brood",
 		"counters": [], "sees_hidden": false, "sentient": false, "fireproof": true, "ignite_on_death": true},
@@ -454,6 +463,23 @@ const BOSSES := {
 		"false_order": {"cooldown": 10.0, "range": 6.0, "stun": 2.5},
 		"cancel_order": 0.25,
 		"escort": ["enemy.sentinel", "enemy.sentinel", "enemy.sentinel", "enemy.seeker", "enemy.seeker", "enemy.knight", "enemy.burner"],
+	},
+	"boss.guardian": {
+		"name": "Resonance Guardian", "desc": "A giant crystal that holds the last minutes of a little girl at a door. It sings her lullaby, and the song puts the deep to sleep.",
+		"faction": "faction.pure_flame", "biome": "biome.crystal", "stats": {"hp": 2300, "atk": 18, "armor": 6, "speed": 0.5, "sight": 6.0},
+		"damage": "holy", "sentient": false, "goal": "organ", "deaf": true,
+		"phases": [
+			{"hp_below": 1.0, "abilities": ["lullaby"], "telegraph": 2.0, "title": "Lullaby",
+				"hint": "It sings: structures near it without runes fall asleep. Runed structures resist the song."},
+			{"hp_below": 0.66, "abilities": ["lullaby", "note_shields"], "telegraph": 2.0, "title": "Note Shields",
+				"hint": "Crystal notes ring around it: while any note stands, it takes almost no damage. Break the notes first."},
+			{"hp_below": 0.33, "abilities": ["last_minutes"], "telegraph": 1.5, "title": "The Last Minutes",
+				"hint": "The girl at the door is calling. Your creatures near it freeze to listen; strike between the verses."},
+		],
+		"lullaby": {"cooldown": 9.0, "range": 6.0, "sleep": 4.0},
+		"note_shields": {"cooldown": 14.0, "notes": 3, "reduce": 0.85},
+		"last_minutes": {"cooldown": 8.0, "range": 4.0, "stun": 2.0},
+		"escort": ["enemy.zealot", "enemy.zealot", "enemy.zealot", "enemy.knight", "enemy.knight", "enemy.pilgrim", "enemy.burner"],
 	},
 	"boss.colossus": {
 		"name": "Ash Colossus", "desc": "The walking remains of Garden-1, burned for its memory until only heat was left. What the Abyss becomes if it is mined out.",
@@ -535,6 +561,14 @@ const BIOMES := {
 			"from_wave": {"enemy.pilgrim": 1, "enemy.seeker": 1, "enemy.sentinel": 2, "enemy.burner": 2, "enemy.knight": 3},
 			"budget_base": 34.0, "budget_per_wave": 40.0,
 		}},
+	"biome.crystal": {"name": "Crystal Caves", "desc": "Pale blue caves that hum. In every wave the crystals sing: invaders fall asleep, runed structures shine brighter, bare ones doze off.",
+		"act": 4, "boss_id": "boss.guardian", "factions": ["faction.pure_flame", "faction.order"], "tiles": "crystal", "rule": "resonance",
+		"requires": "biome.labs|biome.ash",
+		"waves": {
+			"cost": {"enemy.pilgrim": 6.0, "enemy.zealot": 10.0, "enemy.burner": 11.0, "enemy.knight": 14.0},
+			"from_wave": {"enemy.pilgrim": 1, "enemy.zealot": 1, "enemy.burner": 2, "enemy.knight": 2},
+			"budget_base": 40.0, "budget_per_wave": 52.0,
+		}},
 	"biome.ash": {"name": "Ash Depths", "desc": "Hot ash and red light. Fire runs over the floor and burns friend and foe alike; quench it for mana, or let it eat the invaders.",
 		"act": 3, "boss_id": "boss.colossus", "factions": ["faction.brood", "faction.order"], "tiles": "ash", "rule": "fire",
 		"requires": "biome.labs",
@@ -551,6 +585,14 @@ const BIOMES := {
 			"from_wave": {"enemy.pilgrim": 1, "enemy.archivist": 1, "enemy.sentinel": 2, "enemy.burner": 2, "enemy.knight": 3},
 			"budget_base": 36.0, "budget_per_wave": 42.0,
 		}},
+}
+
+## Crystal Caves rule (resonance_system.gd): singing crystals (T_SING) sing during waves (telegraphed). Around
+## each one: invaders are lulled (stunned) unless deaf; your structures with runes are tuned (rune aura +2);
+## your structures without runes fall asleep for a few seconds. Your creatures belong to the deep and only listen.
+## One of the seven notes of the lullaby (T_NOTE) lies in every sprout's map: click it to keep it.
+const RESONANCE := {
+	"period": 10.0, "telegraph": 1.5, "radius": 3.0, "lull": 1.5, "tune": 5.0, "tune_aura": 2.0, "sleep": 3.0, "notes": 7,
 }
 
 ## Ash Depths rule (fire_spread.gd): fire on the floor (grid.fire = seconds left) spreads to neighbours and
@@ -616,7 +658,9 @@ const STORY := {
 	"voss_refuse": {"resource.genome": 20.0},
 	"tessen_kill": {"resource.biomass": 50.0, "resource.genome": 25.0},
 	"voss_beta_after_wave": 1,    # White Labs: Voss-beta asks for shelter in the preparation after this wave (V2)
-	"voss_abandon": {"resource.genome": 15.0},           # allied: the Order sends this many more Burner Priests per wave to purge the heretics
+	"voss_abandon": {"resource.genome": 15.0},
+	"a3_crystal": {"resource.genome": 40.0},
+	"a3_gentle_memory": 3,           # allied: the Order sends this many more Burner Priests per wave to purge the heretics
 	"brann_wave": 3,              # Brann leads this wave of the Root Passages (while E1 is open)
 	"brann_devour": {"resource.biomass": 40.0, "resource.genome": 20.0},
 	"tendency": {"h_mid": 0.25, "h_high": 0.6, "zf_balanced": 0.1, "zf_gorged": 0.4},
@@ -652,6 +696,7 @@ const DECISIONS := {
 	"decision.IV": {"name": "Ivara's people", "act": 2, "options": ["ally", "refuse"]},
 	"decision.V1": {"name": "Voss's recipes", "act": 2, "options": ["accept", "refuse"]},
 	"decision.V2": {"name": "Voss-beta's fragment", "act": 3, "options": ["protect", "abandon"]},
+	"decision.A3": {"name": "How Aurelia learns the truth", "act": 4, "options": ["gentle", "crystal", "hide"]},
 	"decision.E3": {"name": "Magister Tessen", "act": 3, "options": ["spare", "kill"]},
 	"decision.E2": {"name": "Kassian's mind", "act": 1, "options": ["archive", "digest"]},
 }

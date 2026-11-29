@@ -59,6 +59,8 @@ var spawn_queue: Array = []
 var reward := {}            # {"options": [{"rune", "level"}], "essence"}
 var combat_log: Array = []  # last deaths and destroyed organs, each with its cause
 var ledger := {}            # res -> {source: total change}; explains every change of the stock
+var song_t := 0.0           # resonance_system.gd: seconds since the crystals last sang
+var song_warn := false
 var vent_t := 0.0           # fire_spread.gd: seconds since the ember vents last flared
 var vent_warn := false
 var quarantine_plan := []  # quarantine_system.gd: hall indices sealed when the next wave starts
@@ -100,7 +102,7 @@ func to_dict() -> Dictionary:
 		"rebirths": rebirths.duplicate(true),
 		"phase": phase, "phase_t": phase_t, "wave": wave, "next_wave": next_wave.duplicate(true),
 		"spawn_queue": spawn_queue.duplicate(true), "reward": reward.duplicate(true), "story": story.duplicate(true), "mods": mods.duplicate(true), "roots_plan": roots_plan.duplicate(true), "spores_plan": spores_plan.duplicate(true), "water_plan": water_plan.duplicate(true), "water_t": water_t, "quarantine_plan": quarantine_plan.duplicate(),
-		"lockdown_cells": lockdown_cells.duplicate(true), "lockdown_t": lockdown_t, "vent_t": vent_t,
+		"lockdown_cells": lockdown_cells.duplicate(true), "lockdown_t": lockdown_t, "vent_t": vent_t, "song_t": song_t,
 	}
 
 
@@ -238,6 +240,7 @@ static func from_dict(d: Dictionary):
 		s.lockdown_cells = (lc as Array).duplicate(true)
 	s.lockdown_t = float(d.get("lockdown_t", 0.0))
 	s.vent_t = float(d.get("vent_t", 0.0))
+	s.song_t = float(d.get("song_t", 0.0))
 	var wp = d.get("water_plan", [])
 	if wp is Array:
 		s.water_plan = (wp as Array).duplicate(true)

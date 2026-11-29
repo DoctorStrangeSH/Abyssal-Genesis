@@ -110,7 +110,7 @@ func on_vein(uid: int) -> bool:
 
 
 func is_working(uid: int) -> bool:
-	return WORKING.has(str(s.organs[uid]["state"]))
+	return WORKING.has(str(s.organs[uid]["state"])) and float(s.organs[uid].get("lull_t", 0.0)) <= 0.0
 
 
 func organ_name(uid: int) -> String:

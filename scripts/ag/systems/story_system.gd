@@ -42,6 +42,8 @@ func begin() -> void:
 		queue("scene.roots_arrive")
 	if str(s.biome_id) == "biome.fungal" and not c.flags.has("fungal_arrive"):
 		queue("scene.fungal_arrive")
+	if str(s.biome_id) == "biome.crystal" and not c.flags.has("crystal_arrive"):
+		queue("scene.crystal_arrive")
 	if str(s.biome_id) == "biome.ash" and not c.flags.has("ash_arrive"):
 		queue("scene.ash_arrive")
 	if str(s.biome_id) == "biome.labs" and not c.flags.has("labs_arrive"):
@@ -197,6 +199,23 @@ func find(find_id: String) -> bool:
 	return true
 
 
+## Crystal Caves: the player touched a note of the lullaby. Keeps the next of seven; true if one was taken.
+func take_note() -> bool:
+	var Res = load("res://scripts/ag/systems/resonance_system.gd")
+	var n: int = Res.notes_found(c) + 1
+	if n > int(Defs.RESONANCE["notes"]):
+		return false
+	c.flags["note_%d" % n] = true
+	s.fx.emit("note_taken", -1, float(n))
+	if n == 1:
+		queue("scene.note_first")
+	elif n == int(Defs.RESONANCE["notes"]):
+		c.flags["lullaby"] = true
+		queue("scene.lullaby")
+	campaign_changed.emit()
+	return true
+
+
 ## Voss-beta's fragment next to the Core (V2 = protect).
 func sprout_place_shard() -> void:
 	if organs == null:
@@ -236,6 +255,9 @@ func surrendered(def_id: String) -> void:
 
 ## The boss fell: Kassian's mind becomes a scene (decision E2) instead of an ordinary mind.
 func boss_fell(def_id: String) -> bool:
+	if def_id == "boss.guardian" and not c.decisions.has("A3"):
+		queue("scene.guardian")
+		return false
 	if def_id == "boss.keeper" and not c.flags.has("keeper_released"):
 		c.flags["keeper_broken"] = true
 		c.add_deed("keeper", "broke_me")
@@ -319,6 +341,9 @@ func _finish() -> void:
 		"scene.mines_arrive":
 			c.flags["mines_arrive"] = true
 			c.act = maxi(c.act, 2)
+		"scene.crystal_arrive":
+			c.flags["crystal_arrive"] = true
+			c.act = maxi(c.act, 4)
 		"scene.ash_arrive":
 			c.flags["ash_arrive"] = true
 			c.act = maxi(c.act, 3)
@@ -379,6 +404,18 @@ func _apply(key: String, option: String) -> void:
 			var ya: Dictionary = Defs.STORY["voss_abandon"]
 			for r in ya:
 				economy.apply(str(r), float(ya[r]), "Voss-beta's loose notes")
+		"A3=gentle":
+			c.add_deed("aurelia", "told_me_gently")
+			c.memory += int(Defs.STORY["a3_gentle_memory"])
+			c.flags["aurelia_knows"] = true
+		"A3=crystal":
+			c.add_deed("aurelia", "forced_the_truth")
+			c.flags["aurelia_knows"] = true
+			var yc: Dictionary = Defs.STORY["a3_crystal"]
+			for r in yc:
+				economy.apply(str(r), float(yc[r]), "Lia's crystal")
+		"A3=hide":
+			c.add_deed("aurelia", "hid_the_truth")
 		"E3=spare":
 			c.add_deed("tessen", "let_me_go")
 			c.flags["evidence_ledgers"] = true

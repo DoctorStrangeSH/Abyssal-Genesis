@@ -155,6 +155,9 @@ static func _decorate(g, r: RandomNumberGenerator, biome_id: String) -> void:
 	if biome_id == "biome.ash":
 		_decorate_ash(g, r)
 		return
+	if biome_id == "biome.crystal":
+		_decorate_crystal(g, r)
+		return
 	# Forgotten Catacombs: bone deposits in a few rooms, one flooded room, one EDEN ruin
 	var others: Array = range(1, g.rooms.size())
 	for i in range(others.size() - 1, 0, -1):
@@ -308,6 +311,29 @@ static func _decorate_ash(g, r: RandomNumberGenerator) -> void:
 			g.tissue[g.idx(v)] = Grid.T_EMBER
 		elif k == 4:
 			g.tissue[g.idx(g.room_center(ri))] = Grid.T_LETTER
+		k += 1
+
+
+## Crystal Caves: singing crystal clusters in four halls, one note of the lullaby in another.
+static func _decorate_crystal(g, r: RandomNumberGenerator) -> void:
+	var others: Array = range(1, g.rooms.size())
+	for i in range(others.size() - 1, 0, -1):
+		var j := r.randi_range(0, i)
+		var tmp = others[i]
+		others[i] = others[j]
+		others[j] = tmp
+	var k := 0
+	for ri in others:
+		var rect: Rect2i = g.rooms[ri]
+		if k < 4:
+			var c: Vector2i = g.room_center(ri)
+			for d in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1)]:
+				var q: Vector2i = c + d
+				if g.in_bounds(q) and g.room[g.idx(q)] == ri:
+					g.tissue[g.idx(q)] = Grid.T_SING
+		elif k == 4:
+			var nc: Vector2i = Vector2i(rect.position.x, rect.end.y - 1)
+			g.tissue[g.idx(nc)] = Grid.T_NOTE
 		k += 1
 
 

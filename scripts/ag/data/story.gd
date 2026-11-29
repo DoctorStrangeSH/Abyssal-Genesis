@@ -20,6 +20,7 @@ const STAGES := {
 	"act1": {"title": "Act I · Awakening"},
 	"act2": {"title": "Act II · Legacy"},
 	"act3": {"title": "Act III · The Makers"},
+	"act4": {"title": "Act IV · Resonance"},
 }
 
 const SCENES := {
@@ -186,6 +187,60 @@ const SCENES := {
 			{"who": "ren", "text": "I know him. I know that stone. It glowed when he came to see us at night."},
 		],
 	},
+	"scene.crystal_arrive": {
+		"kind": "major",
+		"lines": [
+			{"who": "narrator", "text": "The stone turns to glass. Pale blue caves, and everything in them hums, softly, like a held note."},
+			{"who": "ren", "text": "I know this tune. I... I don't know where from. It's stuck in my head like a splinter."},
+			{"who": "ren", "text": "When the crystals sing, the Order's people fall asleep. Ours don't. We're from here."},
+		],
+	},
+	"scene.note_first": {
+		"kind": "find",
+		"lines": [
+			{"who": "narrator", "text": "A sliver of crystal rings when you touch it. One clear note, and then it falls silent and waits."},
+			{"who": "ren", "text": "That's the first note. There are seven. I don't know how I know. Someone used to sing them to me. Or I sang them to someone."},
+		],
+	},
+	"scene.lullaby": {
+		"kind": "major",
+		"lines": [
+			{"who": "narrator", "text": "The seventh note finds the other six. Together they become a song: a lullaby in D, sung in a little voice at a door."},
+			{"who": "ren", "text": "Lia. That was Lia's song. She sang it so I wouldn't be scared. Then I sang it to her when she was."},
+			{"who": "ren", "text": "Wait for me, she said. I told her to wait..."},
+		],
+	},
+	"scene.guardian": {
+		"kind": "mandatory",
+		"decision": "A3",
+		"lines": [
+			{"who": "narrator", "text": "The Guardian shatters. In its heart lies a small warm crystal. Inside it, a girl at a door is singing."},
+			{"who": "narrator", "text": "On the far side of the cave the Order's expedition has stopped. A woman in white steps forward, alone. Aurelia."},
+			{"who": "aurelia", "text": "That is my song. I sang it when they found me. ...Why do I hear it here?"},
+		],
+		"choices": [
+			{"option": "gentle", "label": "Let Ren tell her",
+				"hint": "Ren speaks through the crystal, gently, the way a brother would. It will hurt less. +3 memory.",
+				"after": [
+					{"who": "ren", "text": "You were at the door. I told you to wait. I'm sorry I took so long."},
+					{"who": "aurelia", "text": "Why do I see her from above? In my own childhood I look down at myself... I was never behind that door. I am what you remembered."},
+					{"who": "aurelia", "text": "Then you are my brother. Somehow. Let me think. Please, let me think."},
+				]},
+			{"option": "crystal", "label": "Put the crystal in her hands",
+				"hint": "The crystal shows her everything at once, raw. It will break something in her. You keep the shattered Guardian's crystal: +40 evolution shards.",
+				"after": [
+					{"who": "narrator", "text": "Aurelia takes the crystal. Her eyes go wide, then empty. She screams without a sound."},
+					{"who": "aurelia", "text": "No. No, no, no. I'm not real. I am a story someone told the dark."},
+				]},
+			{"option": "hide", "label": "Smash the crystal",
+				"hint": "The truth stays hidden. Aurelia leaves with the Order, still their saint. Nothing changes, for now.",
+				"after": [
+					{"who": "narrator", "text": "The crystal bursts into dust. The song stops mid-note."},
+					{"who": "aurelia", "text": "...It's gone. I must have imagined it. Come, brothers. The Archon is waiting."},
+					{"who": "ren", "text": "Why did you do that? Why?"},
+				]},
+		],
+	},
 	"scene.voss_beta": {
 		"kind": "decision",
 		"decision": "V2",
@@ -314,6 +369,7 @@ const SCENES := {
 			{"who": "narrator", "text": "The First Hunger comes apart into quiet roots. They do not fight you any more: they grow along with you.", "if": "biome=biome.roots"},
 			{"who": "narrator", "text": "The old bloom withers. The grottoes go dark, then glow again, softer, in your colours.", "if": "biome=biome.fungal"},
 			{"who": "narrator", "text": "The pumps fall silent. The black water lies still and lets your light shine through it.", "if": "biome=biome.mines"},
+			{"who": "narrator", "text": "The caves stop singing. For a moment there is only silence, and then, very quietly, your own hum.", "if": "biome=biome.crystal"},
 			{"who": "narrator", "text": "The last embers go dark. The ash cools, and in it something small and green starts to grow.", "if": "biome=biome.ash"},
 			{"who": "narrator", "text": "The quarantine lifts. The white halls stop blinking and glow with your colours, softly, like a nursery at night.", "if": "biome=biome.labs"},
 			{"who": "ivara", "text": "It never answered our prayers. You did. We will remember.", "if": "IV=ally"},
@@ -345,6 +401,8 @@ const WHISPERS := {
 	"whisper.keeper": {"on": "boss_arrives", "biome": "biome.mines", "who": "ren", "text": "The Keeper. It used to walk the corridors at night and count us. It still counts."},
 	"whisper.first_pulse": {"on": "water_warn", "who": "ren", "text": "The water is humming! Get out of it, quick!"},
 	"whisper.pump": {"on": "pump_seized", "who": "ren", "text": "That pump is ours now. Let them taste their own current."},
+	"whisper.guardian": {"on": "boss_arrives", "biome": "biome.crystal", "who": "ren", "text": "It's singing her song. It's singing Lia's song. Don't break it... no, break it. I don't know!"},
+	"whisper.song": {"on": "song_warn", "who": "ren", "text": "Hear that? The crystals are about to sing. Bare structures nearby will doze off."},
 	"whisper.colossus": {"on": "boss_arrives", "biome": "biome.ash", "who": "ren", "text": "It's... it was a garden once. They burned all its memories. That's what they want to do to us."},
 	"whisper.vents": {"on": "vent_warn", "who": "ren", "text": "The cracks are glowing! Fire is coming up!"},
 	"whisper.collector": {"on": "boss_arrives", "biome": "biome.labs", "who": "ren", "text": "That stone on his neck... it's full of someone. Like me. Like us."},
@@ -395,6 +453,9 @@ const DEEDS := {
 	"broke_me": {"text": "DATA NOT FOUND."},
 	"let_me_go": {"text": "You let me go. Mara stays with you."},
 	"hid_me": {"text": "You hid me by your Core."},
+	"told_me_gently": {"text": "You let him tell me. Gently."},
+	"forced_the_truth": {"text": "You put my whole life in my hands at once."},
+	"hid_the_truth": {"text": "You smashed the song before I could hear it."},
 	"gave_me_away": {"text": "You let them take me."},
 	"ended_me": {"text": "You ended me among the white halls."},
 }

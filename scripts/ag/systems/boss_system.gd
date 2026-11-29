@@ -15,6 +15,7 @@ var spores = null   # SporeSystem: the Mother of Plague plants and stands on spo
 var water = null    # WaterSystem: Keeper-7 floods halls and sends current
 var quarantine = null   # QuarantineSystem: the Collector seals halls
 var fire = null     # FireSpread: the Ash Colossus burns the floor
+var resonance = null   # ResonanceSystem: the Guardian's lullaby
 
 
 func setup(state, organ_system, creature_system) -> void:
@@ -47,6 +48,11 @@ func spawn(boss_id: String, cell: Vector2i) -> int:
 	u["sample_cd"] = float(d.get("sample", {}).get("cooldown", 0.0)) * 0.5
 	u["sample"] = {}
 	u["lock_cd"] = float(d.get("lockdown", {}).get("cooldown", 0.0)) * 0.5
+	u["song_cd"] = float(d.get("lullaby", {}).get("cooldown", 0.0)) * 0.5
+	u["song_t"] = 0.0
+	u["notes_cd"] = 0.0
+	u["last_cd"] = float(d.get("last_minutes", {}).get("cooldown", 0.0)) * 0.5
+	u["last_t"] = 0.0
 	u["rain_cd"] = 0.0
 	u["erupt_cd"] = float(d.get("eruption", {}).get("cooldown", 0.0)) * 0.5
 	u["erupt_t"] = 0.0
@@ -88,6 +94,10 @@ func dampers() -> Array:
 
 
 func tick(dt: float) -> void:
+	# crystal notes shatter when their Guardian falls
+	for nid in s.units.keys():
+		if s.units.has(nid) and str(s.units[nid]["def"]) == "enemy.note" and not s.units.has(int(s.units[nid].get("note_of", -1))):
+			creatures.hurt(-1, int(nid), 9999.0, "its song ended")
 	for uid in bosses():
 		var u: Dictionary = s.units[uid]
 		var d := Reg.get_def(str(u["def"]))
@@ -117,6 +127,13 @@ func tick(dt: float) -> void:
 			_sample(u, d, dt)
 		if abilities.has("lockdown"):
 			_lockdown(u, d, dt)
+		if abilities.has("lullaby"):
+			_lullaby(u, d, dt)
+		if abilities.has("note_shields"):
+			_note_shields(u, d, dt)
+		if abilities.has("last_minutes"):
+			_last_minutes(u, d, dt)
+		u["shield_mult"] = (1.0 - float(d["note_shields"]["reduce"])) if d.has("note_shields") and _notes_of(int(u["uid"])) > 0 else 1.0
 		if abilities.has("ash_rain"):
 			_ash_rain(u, d, dt)
 		if abilities.has("burning_trail") and fire != null:
@@ -390,6 +407,87 @@ func _lockdown(u: Dictionary, d: Dictionary, dt: float) -> void:
 		s.fx.emit("lockdown", int(u["uid"]), float(bn))
 	for i in int(ld["archivists"]):
 		creatures.spawn_enemy("enemy.archivist", creatures.cell_of(u))
+
+
+## Resonance Guardian: the lullaby puts bare structures near it to sleep (runed ones are tuned instead).
+func _lullaby(u: Dictionary, d: Dictionary, dt: float) -> void:
+	if resonance == null:
+		return
+	var ly: Dictionary = d["lullaby"]
+	if float(u["song_t"]) > 0.0:
+		u["song_t"] = float(u["song_t"]) - dt
+		if float(u["song_t"]) <= 0.0:
+			var me: Vector2 = creatures.pos_of(u)
+			for o in s.organs.keys():
+				if int(o) == organs.heart_uid():
+					continue
+				for c in organs.cells_of(int(o)):
+					if Vector2(c).distance_to(me) <= float(ly["range"]):
+						var od: Dictionary = s.organs[o]
+						if (od.get("runes", []) as Array).is_empty():
+							od["lull_t"] = float(ly["sleep"])
+						break
+			s.fx.emit("song", int(u["uid"]), 0.0)
+		return
+	u["song_cd"] = float(u["song_cd"]) - dt
+	if float(u["song_cd"]) <= 0.0:
+		u["song_cd"] = float(ly["cooldown"])
+		u["song_t"] = float(d["phases"][int(u["phase"]) - 1]["telegraph"])
+		s.fx.emit("song_warn", int(u["uid"]), 0.0)
+
+
+func _notes_of(boss_uid: int) -> int:
+	var n := 0
+	for uid in s.units:
+		if str(s.units[uid]["def"]) == "enemy.note" and int(s.units[uid].get("note_of", -1)) == boss_uid:
+			n += 1
+	return n
+
+
+## Resonance Guardian, phase 2: crystal notes ring around it; while any stands it is shielded.
+func _note_shields(u: Dictionary, d: Dictionary, dt: float) -> void:
+	u["notes_cd"] = float(u["notes_cd"]) - dt
+	if float(u["notes_cd"]) > 0.0 or _notes_of(int(u["uid"])) > 0:
+		return
+	var ns: Dictionary = d["note_shields"]
+	u["notes_cd"] = float(ns["cooldown"])
+	var c: Vector2i = creatures.cell_of(u)
+	var placed := 0
+	var spots: Array = []
+	for rr in [2, 1, 3]:
+		for dy in range(-rr, rr + 1):
+			for dx in range(-rr, rr + 1):
+				if maxi(absi(dx), absi(dy)) == rr:
+					spots.append(c + Vector2i(dx, dy))
+	for q in spots:
+		if placed >= int(ns["notes"]):
+			break
+		if s.grid.in_bounds(q) and s.grid.walkable(q):
+			var n: int = creatures.spawn_enemy("enemy.note", q)
+			if n >= 0:
+				s.units[n]["note_of"] = int(u["uid"])
+				placed += 1
+	if placed > 0:
+		s.fx.emit("notes_ring", int(u["uid"]), float(placed))
+
+
+## Resonance Guardian, phase 3: the girl at the door calls; your creatures near it stop to listen.
+func _last_minutes(u: Dictionary, d: Dictionary, dt: float) -> void:
+	var lm: Dictionary = d["last_minutes"]
+	if float(u["last_t"]) > 0.0:
+		u["last_t"] = float(u["last_t"]) - dt
+		if float(u["last_t"]) <= 0.0:
+			var me: Vector2 = creatures.pos_of(u)
+			for a in creatures.team_units("abyss"):
+				if creatures.pos_of(s.units[a]).distance_to(me) <= float(lm["range"]):
+					s.units[a]["stun_t"] = maxf(float(s.units[a].get("stun_t", 0.0)), float(lm["stun"]))
+			s.fx.emit("song", int(u["uid"]), 1.0)
+		return
+	u["last_cd"] = float(u["last_cd"]) - dt
+	if float(u["last_cd"]) <= 0.0:
+		u["last_cd"] = float(lm["cooldown"])
+		u["last_t"] = float(d["phases"][int(u["phase"]) - 1]["telegraph"])
+		s.fx.emit("song_warn", int(u["uid"]), 1.0)
 
 
 ## Ash Colossus: each blow it takes shakes off ash that crawls away as Brood (at most one per cooldown).

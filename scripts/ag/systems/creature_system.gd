@@ -954,7 +954,7 @@ func _hurt_unit(att_uid: int, def_uid: int, amount: float, reason: String, kind:
 	if not s.units.has(def_uid):
 		return
 	var d: Dictionary = s.units[def_uid]
-	amount *= float(d.get("vuln", 1.0))
+	amount *= float(d.get("vuln", 1.0)) * float(d.get("shield_mult", 1.0))
 	var sh := float(d.get("shield", 0.0))
 	if sh > 0.0:
 		var absorbed := minf(sh, amount)
