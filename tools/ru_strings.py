@@ -1391,7 +1391,7 @@ RU = {
 "Already at its fullest.": "Уже в полную силу.",
 "Not enough memory.": "Не хватает памяти.",
 "Unknown gift.": "Неизвестный дар.",
-"1–6 build · 7 rune channel · 8 cut · click a structure: runes and summoning\n[I] runes · [M] archive · [L] log · [Z] summon Ren · [Q] his storm\nF V T H commands · Space pause · wheel zoom · middle button / arrows move": "1–6 строить · 7 рунный канал · 8 перерезать · щелчок по сооружению: руны и призыв\n[I] руны · [M] архив · [L] журнал · [Z] призвать Рена · [Q] его буря\nF V T H команды · Пробел пауза · колесо зум · средняя кнопка / стрелки двигают",
+"1–6 build · 7 rune channel · 8 cut · click a structure: runes and summoning\n[I] runes · [M] archive · [L] log · [Z] summon Ren · [Q] his storm\nF V T H commands · Space pause · wheel zoom · middle button / arrows move · Home: to the Core": "1–6 строить · 7 рунный канал · 8 перерезать · щелчок по сооружению: руны и призыв\n[I] руны · [M] архив · [L] журнал · [Z] призвать Рена · [Q] его буря\nF V T H команды · Пробел пауза · колесо зум · средняя кнопка / стрелки двигают · Home: к Ядру",
 # HUD pass (hud_kit.gd)
 "Creatures: %d": "Существ: %d",
 "Runes: your bag, merging and the Rune Book": "Руны: сумка, слияние и Книга рун",
@@ -1405,4 +1405,16 @@ RU = {
 "Minds: %d · if you wait: %s": "Разумов: %d · если ждать: %s",
 "Minds of fallen invaders wait for your choice. Click to change what happens when time runs out.": "Разумы павших захватчиков ждут твоего решения. Щёлкни, чтобы выбрать, что будет, когда время выйдет.",
 "+%d more": "ещё %d",
+# first steps (first_steps.gd)
+"First steps": "Первые шаги",
+"Build a Summoning Gate [2] next to the Core": "Построй Врата призыва [2] рядом с Ядром",
+"Click the Gate and summon a creature": "Щёлкни по Вратам и призови существо",
+"Build an Altar of Transmutation [1]: remains become essence": "Построй Алтарь преобразования [1]: останки станут эссенцией",
+"Click a structure and set a rune into it": "Щёлкни по сооружению и вставь в него руну",
+"Hold the first wave": "Выдержи первую волну",
+# crystal veins (Catacombs rule)
+"On a crystal vein: +%s mana per second.": "На кристальной жиле: +%s маны в секунду.",
+"Tip: on a crystal vein it would give more mana.": "Совет: на кристальной жиле он дал бы больше маны.",
+"Crystal vein. The old bones of the catacombs turned to crystal: a Mana Crystal [6] built here gives +%s mana per second. Reach it with a rune channel.": "Кристальная жила. Старые кости катакомб стали кристаллом: Кристалл маны [6] здесь даёт +%s маны в секунду. Дотянись до жилы рунным каналом.",
+"The Core is under attack!": "Ядро атакуют!",
 }

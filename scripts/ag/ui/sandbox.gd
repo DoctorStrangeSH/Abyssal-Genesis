@@ -29,6 +29,8 @@ const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.s
 const AutoPlayer = preload("res://scripts/ag/tools/auto_player.gd")
 const Story = preload("res://scripts/ag/data/story.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
+const FirstSteps = preload("res://scripts/ag/ui/first_steps.gd")
+const AlertOverlay = preload("res://scripts/ag/ui/alert_overlay.gd")
 const CMD_ICONS := {"command.focus": "ui.focus", "command.protect": "ui.protect", "command.seal": "ui.seal", "command.regen": "ui.regen"}
 const Narrative = preload("res://scripts/ag/story/narrative_rules.gd")
 const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
@@ -100,12 +102,15 @@ var autoplay := 0
 var until_boss := -1
 var until_scene := ""
 var seed_given := false
+var idle_play := false
 var pause_panel: Control
 var dock: PanelContainer
 var zero_btn: Button
 var phase_pill: PanelContainer
 var count_label: Label
 var mind_more := 0
+var first_steps
+var alert
 var autosave_t := 0.0
 var music_track := ""
 var settings_open: Control = null
@@ -131,6 +136,8 @@ func _ready() -> void:
 		elif a.begins_with("--until_scene="):
 			until_scene = a.substr(14)
 			autoplay = 30000
+		elif a == "--idle":
+			idle_play = true
 		elif a == "--run":
 			run_mode = true
 		elif a.begins_with("--zoom="):
@@ -210,6 +217,8 @@ func _after_start() -> void:
 	bar.economy = sp.economy
 	sp.state.fx.connect(_on_fx)
 	modal_sig = ""
+	if first_steps != null:
+		first_steps.campaign = sp.campaign if run_mode else null
 	# sandbox: a handful of runes to play with (a run starts with a choice instead)
 	if not run_mode:
 		for r in ["rune.fire", "rune.lightning", "rune.ice", "rune.ward", "rune.ward", "rune.rebirth"]:
@@ -424,6 +433,11 @@ func _draw_boss_bar() -> void:
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	alert = AlertOverlay.new()
+	alert.sp = sp
+	alert.view = view
+	alert.cam = cam
+	layer.add_child(alert)
 	# --- top strip: resources left, creature count, panel buttons right
 	var strip := Panel.new()
 	strip.position = Vector2.ZERO
@@ -487,6 +501,10 @@ func _build_hud() -> void:
 		b.mouse_exited.connect(func(): hover_text = "")
 		tools.add_child(b)
 		buttons[id] = b
+	first_steps = FirstSteps.new()
+	first_steps.sp = sp
+	first_steps.buttons = buttons
+	layer.add_child(first_steps)
 	breed_panel = Kit.panel(10)
 	breed_panel.position = Vector2(1010, 46)
 	breed_panel.visible = false
@@ -626,7 +644,7 @@ func _build_hud() -> void:
 	var b3 := UI.button(Loc.t("Save and exit to menu"), Vector2(300, 40))
 	b3.pressed.connect(_save_and_exit)
 	pv.add_child(b3)
-	var keys := UI.label(Loc.t("1–6 build · 7 rune channel · 8 cut · click a structure: runes and summoning\n[I] runes · [M] archive · [L] log · [Z] summon Ren · [Q] his storm\nF V T H commands · Space pause · wheel zoom · middle button / arrows move"), 12, UI.MUTED)
+	var keys := UI.label(Loc.t("1–6 build · 7 rune channel · 8 cut · click a structure: runes and summoning\n[I] runes · [M] archive · [L] log · [Z] summon Ren · [Q] his storm\nF V T H commands · Space pause · wheel zoom · middle button / arrows move · Home: to the Core"), 12, UI.MUTED)
 	pv.add_child(keys)
 	var dim := ColorRect.new()
 	dim.color = Color(0.03, 0.03, 0.08, 0.55)
@@ -1010,6 +1028,8 @@ func _refresh_run() -> void:
 			phase_label.text = Loc.t("Preparation · wave %d of %d in %d s") % [int(sp.state.next_wave["number"]), total, ceili(float(sp.state.phase_t))]
 		"wave":
 			phase_label.text = Loc.t("Wave %d of %d · invaders: %d") % [sp.state.wave, total, sp.creatures.team_units("order").size() + sp.state.spawn_queue.size()]
+			if alert.core_attacked():
+				phase_label.text += "  ·  " + Loc.t("The Core is under attack!")
 		"reward":
 			phase_label.text = Loc.t("Choose a reward")
 		"won":
@@ -1130,7 +1150,10 @@ func _autoplay_shot() -> void:
 		if sp.state.phase == "reward" and t < autoplay - 1:
 			ap.pick(sp)
 		if t % 10 == 0:
-			ap.play(sp)
+			if idle_play:
+				ap.story(sp)
+			else:
+				ap.play(sp)
 		if sp.invasions.is_over():
 			if until_scene != "":
 				sp.story.tick(0.0)
@@ -1257,6 +1280,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		match k:
 			KEY_C: _select("channel")
 			KEY_X: _select("cut")
+			KEY_HOME, KEY_BACKSPACE:
+				if sp.organs.heart_uid() >= 0:
+					cam.position = view.cell_center(sp.organs.cells_of(sp.organs.heart_uid())[0])
+					_clamp_cam()
 			KEY_ESCAPE:
 				if run_mode and tool == "":
 					_toggle_pause_menu()
@@ -1333,6 +1360,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			else:
 				sp.organs.cut_channel(c)
 		elif e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed and alert.click(e.position):
+				_clamp_cam()
+				return
 			painting = e.pressed
 			if e.pressed:
 				if tool == "":
@@ -1418,6 +1448,11 @@ func _process(delta: float) -> void:
 		view.ghost_ok = ok["ok"]
 		var d := Reg.get_def(tool)
 		text = Loc.t(str(d["desc"])) + "\n" + Loc.t("Cost: %s · upkeep: %s") % [_cost_text(d.get("cost", {})), _cost_text(d.get("upkeep", {}), true)] if ok["ok"] else _reason(ok)
+		if ok["ok"] and d.has("vein_bonus"):
+			var on_vein := false
+			for fc in sp.organs.footprint_cells(tool, c):
+				on_vein = on_vein or (g.in_bounds(fc) and g.tissue_at(fc) == 1)
+			text += "\n" + (Loc.t("On a crystal vein: +%s mana per second.") % str(d["vein_bonus"]["resource.energy"]) if on_vein else Loc.t("Tip: on a crystal vein it would give more mana."))
 	elif view.hover_uid >= 0:
 		var o: Dictionary = sp.state.organs[view.hover_uid]
 		var d := Reg.get_def(str(o["def"]))
@@ -1433,6 +1468,8 @@ func _process(delta: float) -> void:
 		text += "\n" + Loc.t("[G] evolution of this structure type")
 	elif g.is_entrance(c):
 		text = Loc.t("Entrance. Invaders come down here.")
+	elif g.in_bounds(c) and g.tissue_at(c) == 1:
+		text = Loc.t("Crystal vein. The old bones of the catacombs turned to crystal: a Mana Crystal [6] built here gives +%s mana per second. Reach it with a rune channel.") % str(Defs.ORGANS["organ.mana_crystal"]["vein_bonus"]["resource.energy"])
 	if text == "" and tool == "":
 		var near := _unit_under(world)
 		if near >= 0:
@@ -1486,6 +1523,7 @@ func _process(delta: float) -> void:
 			Loc.t("Paused") if sp.state.paused else Loc.t("Running")]
 	if view.selected_uid >= 0 and not sp.state.organs.has(view.selected_uid):
 		_open_breeding(-1)
+	first_steps.refresh(delta, sp.story.active() or bag_panel.visible or gene_panel.visible or modal.visible)
 	_refresh_offers()
 	_refresh_commands()
 	_refresh_minds()
