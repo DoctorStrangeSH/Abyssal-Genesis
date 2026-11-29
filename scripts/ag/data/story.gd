@@ -186,6 +186,29 @@ const SCENES := {
 			{"who": "ren", "text": "I know him. I know that stone. It glowed when he came to see us at night."},
 		],
 	},
+	"scene.voss_beta": {
+		"kind": "decision",
+		"decision": "V2",
+		"lines": [
+			{"who": "narrator", "text": "A speaking-stone rolls out of a broken cabinet and stops against your Core. It is warm. It is afraid."},
+			{"who": "voss", "text": "Recording beta. They are coming for me. The Archivists. Tessen wants my notes to start EDEN on his own."},
+			{"who": "voss", "text": "I am a small piece of her. The part that remembers how it all went wrong. Hide me. Or let them have me. I will understand either."},
+		],
+		"choices": [
+			{"option": "protect", "label": "Hide her by the Core",
+				"hint": "Her fragment stands beside your Core and hums 0.7 mana a second. The Archivists go for her before any rune; if they break her, she is lost for this sprout. In every later sprout of the White Labs she comes back to you.",
+				"after": [
+					{"who": "voss", "text": "Thank you. I'll be quiet. Mostly."},
+					{"who": "ren", "text": "She hums. Like the night nurse used to."},
+				]},
+			{"option": "abandon", "label": "Let them take her",
+				"hint": "+15 evolution shards from her loose notes. The Archivists get what they came for: in the White Labs they stop cutting runes out of your structures. Someone else will have her now.",
+				"after": [
+					{"who": "voss", "text": "Of course. You have your own to save."},
+					{"who": "narrator", "text": "Hours later the Archivists carry the stone away, wrapped in white cloth, like something precious. Or something dangerous."},
+				]},
+		],
+	},
 	"scene.tessen": {
 		"kind": "mandatory",
 		"decision": "E3",
@@ -371,6 +394,8 @@ const DEEDS := {
 	"cancelled_my_order": {"text": "You cancelled my order. The children are out."},
 	"broke_me": {"text": "DATA NOT FOUND."},
 	"let_me_go": {"text": "You let me go. Mara stays with you."},
+	"hid_me": {"text": "You hid me by your Core."},
+	"gave_me_away": {"text": "You let them take me."},
 	"ended_me": {"text": "You ended me among the white halls."},
 }
 

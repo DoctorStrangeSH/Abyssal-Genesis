@@ -10,7 +10,7 @@ func test_data_is_consistent() -> void:
 
 func test_slice_counts_match_gdd() -> void:
 	# GDD 14: Heart + 5 organs, 5 species, 10 mutations, 3 Order enemies, 1 boss, 3 resources
-	eq(Reg.ids("organ").size(), 7, "structures (Core + 6)")
+	eq(Reg.ids("organ").size(), 8, "structures (Core + 6 + Voss-beta fragment)")
 	eq(Reg.ids("species").size(), 9, "species (5 bred + 3 opened by rooted biomes + Zero)")
 	eq(Reg.ids("mutation").size(), 10, "mutations")
 	eq(Reg.ids("enemy").size(), 11, "enemies (Order 3, Seeker, Brann, Wild Offshoot, Spore Child, Spore Bearer, Protocol Sentinel, Archivist, Ash Brood)")

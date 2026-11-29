@@ -48,6 +48,10 @@ func begin() -> void:
 		queue("scene.labs_arrive")
 	if str(s.biome_id) == "biome.mines" and not c.flags.has("mines_arrive"):
 		queue("scene.mines_arrive")
+	if str(s.biome_id) == "biome.labs" and str(c.decisions.get("V2", "")) == "protect":
+		sprout_place_shard()   # she comes back to you in every White Labs sprout
+	if str(s.biome_id) == "biome.labs" and str(c.decisions.get("V2", "")) == "abandon":
+		s.mods["archivists_sated"] = 1
 	if str(s.biome_id) == "biome.mines" and str(c.decisions.get("V1", "")) == "accept":
 		s.mods["voss_recipes"] = 1   # her laboratory stays open in every later sprout of the Flooded Mines
 	if str(s.biome_id) == "biome.fungal" and str(c.decisions.get("IV", "")) == "ally":
@@ -193,6 +197,26 @@ func find(find_id: String) -> bool:
 	return true
 
 
+## Voss-beta's fragment next to the Core (V2 = protect).
+func sprout_place_shard() -> void:
+	if organs == null:
+		return
+	for uid in s.organs:
+		if str(s.organs[uid]["def"]) == "organ.voss_shard":
+			return
+	var hu: int = organs.heart_uid()
+	if hu < 0:
+		return
+	var cells: Array = organs.cells_of(hu)
+	for c in cells:
+		for dy in [-2, -1, 0, 1, 2]:
+			for dx in [-2, -1, 0, 1, 2]:
+				var q: Vector2i = c + Vector2i(dx, dy)
+				if organs.can_place("organ.voss_shard", q)["ok"] and organs.place("organ.voss_shard", q) >= 0:
+					s.fx.emit("voss_shard", q, 0.0)
+					return
+
+
 ## A beaten boss may kneel instead of dying while its decision is open (Tessen, E3).
 func can_spare(def_id: String) -> bool:
 	return def_id == "boss.tessen" and not c.decisions.has("E3")
@@ -234,6 +258,8 @@ func _triggers() -> void:
 		queue("scene.aurelia_wall")
 	if str(s.biome_id) == "biome.fungal" and s.phase == "prep" and s.wave >= int(Defs.STORY["ivara_after_wave"]) and not c.decisions.has("IV"):
 		queue("scene.ivara")
+	if str(s.biome_id) == "biome.labs" and s.phase == "prep" and s.wave >= int(Defs.STORY["voss_beta_after_wave"]) and not c.decisions.has("V2"):
+		queue("scene.voss_beta")
 	if str(s.biome_id) == "biome.mines" and s.phase == "prep" and s.wave >= int(Defs.STORY["voss_after_wave"]) and not c.decisions.has("V1"):
 		queue("scene.voss_alpha")
 	# Brann leads one wave of the Root Passages while E1 is open
@@ -255,6 +281,10 @@ func _end_sprout(won: bool) -> void:
 	gain += int(Defs.SLEEP["gifts"]["sleep.deep_memory"]["memory"]) * c.gift_level("sleep.deep_memory")
 	c.memory += gain
 	s.story["memory"] = gain
+	if won and str(c.decisions.get("V2", "")) == "protect":
+		for uid in s.organs:
+			if str(s.organs[uid]["def"]) == "organ.voss_shard":
+				c.flags["voss_beta_safe"] = true
 	if won:
 		var opened: Array = []
 		if not c.rooted.has(s.biome_id):
@@ -340,6 +370,15 @@ func _apply(key: String, option: String) -> void:
 			var yv: Dictionary = Defs.STORY["voss_refuse"]
 			for r in yv:
 				economy.apply(str(r), float(yv[r]), "Voss's burnt notes")
+		"V2=protect":
+			c.add_deed("voss", "hid_me")
+			sprout_place_shard()
+		"V2=abandon":
+			c.add_deed("voss", "gave_me_away")
+			s.mods["archivists_sated"] = 1
+			var ya: Dictionary = Defs.STORY["voss_abandon"]
+			for r in ya:
+				economy.apply(str(r), float(ya[r]), "Voss-beta's loose notes")
 		"E3=spare":
 			c.add_deed("tessen", "let_me_go")
 			c.flags["evidence_ledgers"] = true

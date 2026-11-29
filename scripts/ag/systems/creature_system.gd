@@ -587,7 +587,10 @@ func _invader_goal(u: Dictionary) -> int:
 				ad = dd2
 				alt = o
 		return alt if alt >= 0 else organs.heart_uid()
-	if str(d.get("goal", "")) == "sample":
+	if str(d.get("goal", "")) == "sample" and int(s.mods.get("archivists_sated", 0)) == 0:
+		for o in s.organs:   # Voss-beta's fragment comes before any rune (V2)
+			if str(s.organs[o]["def"]) == "organ.voss_shard":
+				return int(o)
 		# the nearest structure with runes in it
 		var rs := -1
 		var rd := 1 << 30
@@ -916,7 +919,7 @@ func _give_back(u: Dictionary) -> void:
 
 func _strike_organ(u: Dictionary, organ_uid: int) -> void:
 	var ud := Reg.get_def(str(u["def"]))
-	if str(ud.get("goal", "")) == "sample" and (u.get("stolen", []) as Array).is_empty() and steal_rune(u, organ_uid):
+	if str(ud.get("goal", "")) == "sample" and int(s.mods.get("archivists_sated", 0)) == 0 and (u.get("stolen", []) as Array).is_empty() and steal_rune(u, organ_uid):
 		u["state"] = "flee"
 		u["cd"] = ai("attack_period")
 		_reveal(u)

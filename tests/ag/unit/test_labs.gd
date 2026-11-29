@@ -145,3 +145,54 @@ func test_collector_samples_locks_and_kneels() -> void:
 	eq(str(c.decisions["E3"]), "spare", "E3 saved")
 	check(c.flags.has("evidence_ledgers"), "the ledgers are evidence")
 	sp.free()
+
+
+func _decide_v2(sp, option: String) -> void:
+	sp.state.wave = int(Defs.STORY["voss_beta_after_wave"])
+	sp.state.phase = "prep"
+	sp.state.alerts.clear()
+	sp.story.tick(0.1)
+	eq(str(sp.state.story["current"].get("id", "")), "scene.voss_beta", "Voss-beta asks for shelter")
+	var guard := 0
+	while sp.story.active() and not sp.story.at_choice() and guard < 20:
+		sp.story.advance()
+		guard += 1
+	sp.story.choose(option)
+
+
+func _shard(sp) -> int:
+	for o in sp.state.organs:
+		if str(sp.state.organs[o]["def"]) == "organ.voss_shard":
+			return int(o)
+	return -1
+
+
+func test_voss_beta_protect() -> void:
+	var sp = _run(8)
+	sp.invasions.choose(-1)
+	_decide_v2(sp, "protect")
+	eq(str(sp.campaign.decisions["V2"]), "protect", "V2 saved")
+	var sh := _shard(sp)
+	check(sh >= 0, "her fragment stands by the Core")
+	var a: int = sp.creatures.spawn_enemy("enemy.archivist", _near_core(sp))
+	eq(sp.creatures._invader_goal(sp.state.units[a]), sh, "the Archivists go for her first")
+	var sp2 = _run(9, sp.campaign)
+	check(_shard(sp2) >= 0, "she comes back in the next White Labs sprout")
+	sp2.free()
+	sp.free()
+
+
+func test_voss_beta_abandon() -> void:
+	var sp = _run(10)
+	sp.invasions.choose(-1)
+	_decide_v2(sp, "abandon")
+	eq(_shard(sp), -1, "no fragment")
+	sp.state.phase = "wave"
+	var hu: int = sp.organs.heart_uid()
+	var rid: int = sp.runes.add_rune("rune.fire", 1)
+	sp.runes.socket(rid, hu)
+	var a: int = sp.creatures.spawn_enemy("enemy.archivist", _near_core(sp))
+	sp.creatures._strike_organ(sp.state.units[a], hu)
+	check(sp.state.runes.has(rid), "sated Archivists no longer cut runes")
+	sp.free()
+

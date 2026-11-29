@@ -75,6 +75,12 @@ const ORGANS := {
 		"cost": {"resource.biomass": 15}, "hp": 60, "upkeep": {"resource.energy": 0.5}, "produces": {},
 		"needs_channel": true, "ability": "call", "slots": 1, "rune_slots": 1, "resist": {}, "weak": {"physical": 0.25},
 	},
+	"organ.voss_shard": {
+		"name": "Voss-beta's fragment", "desc": "A speaking-stone with a piece of Elian Voss in it. It hums her notes and gives you mana. The Archivists want it more than any rune.",
+		"category": "relic", "footprint": [Vector2i(0, 0)],
+		"cost": {}, "hp": 220, "upkeep": {}, "produces": {"resource.energy": 0.7},
+		"needs_channel": false, "slots": 0, "rune_slots": 0, "resist": {}, "weak": {},
+	},
 	"organ.mana_crystal": {
 		"name": "Mana Crystal", "desc": "Draws mana from the deep. Grows half as strong again on a crystal vein.",
 		"category": "energy", "footprint": [Vector2i(0, 0)],
@@ -608,7 +614,9 @@ const STORY := {
 	"voss_after_wave": 2,         # Voss-alpha speaks in the preparation after this wave of the Flooded Mines
 	"voss_upkeep": 1.0,           # accepted: mana per second her laboratory draws
 	"voss_refuse": {"resource.genome": 20.0},
-	"tessen_kill": {"resource.biomass": 50.0, "resource.genome": 25.0},           # allied: the Order sends this many more Burner Priests per wave to purge the heretics
+	"tessen_kill": {"resource.biomass": 50.0, "resource.genome": 25.0},
+	"voss_beta_after_wave": 1,    # White Labs: Voss-beta asks for shelter in the preparation after this wave (V2)
+	"voss_abandon": {"resource.genome": 15.0},           # allied: the Order sends this many more Burner Priests per wave to purge the heretics
 	"brann_wave": 3,              # Brann leads this wave of the Root Passages (while E1 is open)
 	"brann_devour": {"resource.biomass": 40.0, "resource.genome": 20.0},
 	"tendency": {"h_mid": 0.25, "h_high": 0.6, "zf_balanced": 0.1, "zf_gorged": 0.4},
@@ -643,6 +651,7 @@ const DECISIONS := {
 	"decision.E1": {"name": "Brann's surrender", "act": 1, "options": ["spare", "devour"]},
 	"decision.IV": {"name": "Ivara's people", "act": 2, "options": ["ally", "refuse"]},
 	"decision.V1": {"name": "Voss's recipes", "act": 2, "options": ["accept", "refuse"]},
+	"decision.V2": {"name": "Voss-beta's fragment", "act": 3, "options": ["protect", "abandon"]},
 	"decision.E3": {"name": "Magister Tessen", "act": 3, "options": ["spare", "kill"]},
 	"decision.E2": {"name": "Kassian's mind", "act": 1, "options": ["archive", "digest"]},
 }
