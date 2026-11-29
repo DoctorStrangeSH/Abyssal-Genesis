@@ -98,6 +98,36 @@ func _draw_anim(def_id: String, state: String, frame: int, p: Vector2, face: int
 	return true
 
 
+## Foley by what a creature is made of (sounds from tools/ag_sfx.py, played on the map by Sfx.play_at).
+const MATERIAL := {
+	"species.devourer": "bone", "species.bone_crawler": "stone", "species.blood_tick": "slime", "species.lymphatic": "wisp",
+	"species.nerve_stalker": "wood", "species.zero": "body", "enemy.knight": "metal", "enemy.brann": "metal",
+	"enemy.offshoot": "wood", "enemy.spore_child": "slime", "enemy.spore_bearer": "slime",
+	"boss.iron_executioner": "metal", "boss.first_hunger": "wood", "boss.plague_mother": "slime",
+}
+const SWING := {
+	"species.bone_crawler": "swing_heavy", "enemy.knight": "swing_heavy", "enemy.brann": "swing_heavy",
+	"boss.iron_executioner": "swing_heavy", "boss.first_hunger": "swing_heavy", "boss.plague_mother": "swing_magic",
+	"species.lymphatic": "swing_magic", "enemy.burner": "swing_magic",
+	"species.blood_tick": "bite", "species.nerve_stalker": "bite", "enemy.offshoot": "bite", "enemy.spore_child": "bite", "enemy.spore_bearer": "bite",
+}
+var _steps := {}             # uid -> last step phase
+
+
+func _foley(kind: String, def_id: String, p: Vector2) -> void:
+	var m := str(MATERIAL.get(def_id, "body"))
+	var boss := def_id.begins_with("boss.")
+	match kind:
+		"swing":
+			Sfx.play_at("ag/" + str(SWING.get(def_id, "swing_light")), p, 2.0 if boss else -4.0, 0.06)
+		"hit":
+			Sfx.play_at("ag/hit_" + m, p, -2.0 if boss else -5.0, 0.05)
+		"death":
+			Sfx.play_at("ag/death_" + m, p, 2.0 if boss else -2.0, 0.08)
+		"step":
+			Sfx.play_at("ag/step_metal" if m == "metal" else "ag/step", p, -16.0, 0.07)
+
+
 const PROC_LEN := {"attack": 0.32, "hurt": 0.22, "death": 0.4}
 
 
@@ -203,6 +233,10 @@ func add_fx(kind: String, target, amount: float) -> void:
 				flash[target] = 0.12
 				if kind == "unit_hit" and not (acts.has(target) and str(acts[target]["k"]) == "attack"):
 					acts[target] = {"k": "hurt", "t0": t}
+				if kind == "unit_hit" and sp.state.units.has(target):
+					_foley("hit", str(sp.state.units[target]["def"]), p)
+				elif kind == "organ_hit":
+					Sfx.play_at("ag/hit_stone", p, -7.0, 0.08)
 			if amount >= 1.0:
 				floaters.append({"p": p + Vector2(0, -8), "text": str(int(round(amount))), "col": ANCIENT if kind == "unit_hit" else FIRE, "age": 0.0})
 			_burst(p, ANCIENT if kind == "unit_hit" else FIRE, 3)
@@ -223,6 +257,8 @@ func add_fx(kind: String, target, amount: float) -> void:
 				_burst(p, MAGIC, 8)
 		"unit_died", "organ_destroyed":
 			_burst(p, STONE_L, 10)
+			if kind == "unit_died" and target is int and last_def.has(target):
+				_foley("death", str(last_def[target]), p)
 			if kind == "unit_died" and target is int and last_def.has(target) and _anim_len(str(last_def[target]), "death") > 0.0:
 				corpses.append({"def": last_def[target], "p": p, "face": int(facing.get(target, 1)), "t0": t})
 		"cmd_seal", "unsealed":
@@ -292,6 +328,12 @@ func _process(delta: float) -> void:
 			var cdv := float(u["cd"])
 			if cdv > float(last_cd.get(uid, 0.0)) + 0.2:
 				acts[uid] = {"k": "attack", "t0": t}
+				_foley("swing", str(u["def"]), p)
+			if not (u["path"] as Array).is_empty() and MATERIAL.get(str(u["def"]), "") not in ["slime", "wisp"]:
+				var ph := int(t * 3.0 + float(uid) * 0.5)   # a footstep every ~1/3 s while walking
+				if ph != int(_steps.get(uid, ph)):
+					_foley("step", str(u["def"]), p)
+				_steps[uid] = ph
 			last_cd[uid] = cdv
 		for uid in acts.keys():
 			if not sp.state.units.has(uid) or t - float(acts[uid]["t0"]) > _anim_len(str(last_def.get(uid, "")), str(acts[uid]["k"])):

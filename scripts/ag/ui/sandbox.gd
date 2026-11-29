@@ -16,7 +16,7 @@ const Defs = preload("res://scripts/ag/data/defs.gd")
 const CombatLog = preload("res://scripts/ag/systems/combat_log.gd")
 const COMMAND_KEYS := {"command.focus": "F", "command.protect": "V", "command.seal": "T", "command.regen": "H"}
 const FX_SOUND := {
-	"unit_hit": "hit", "organ_hit": "hit", "unit_died": "death", "organ_destroyed": "blast", "creature_born": "place",
+	"organ_destroyed": "blast", "creature_born": "place",
 	"organ_grow": "place", "channel_grow": "click", "zero_embodied": "ability", "bone_storm": "blast", "zero_level": "level",
 	"mutation": "combo", "recipe_found": "combo", "adaptation_offered": "ability", "mind_released": "loot", "mind_digest": "devour",
 	"mind_archive": "level", "mind_zero": "devour", "cmd_focus": "click", "cmd_protect": "click", "cmd_seal": "quench",
@@ -123,6 +123,7 @@ var music_track := ""
 var settings_open: Control = null
 var cam: Camera2D
 var shot_zoom := 2.0
+var ambience_on := false
 var shot_frames := 0   # --frames=N: after the shot, N more frames (20 fps, sim at 10 Hz) as <shot>_NNN.png for GIF previews
 var panning := false
 
@@ -401,6 +402,9 @@ func _update_music(delta: float) -> void:
 	if not run_mode or shot_path != "":
 		return
 	Music.set_suite("ag")
+	if not ambience_on:
+		ambience_on = true
+		Sfx.ambience("ag/amb_dungeon", -14.0)
 	if sp.state.phase == "won" or sp.state.phase == "lost":
 		var sting := "victory" if sp.state.phase == "won" else "defeat"
 		if music_track != sting:
@@ -1908,3 +1912,6 @@ func _demo_layout() -> void:
 	bag_panel.visible = true
 	_open_structure(hu)
 
+
+func _exit_tree() -> void:
+	Sfx.ambience("")

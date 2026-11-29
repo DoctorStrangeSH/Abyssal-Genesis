@@ -50,6 +50,7 @@ func _ready() -> void:
 	for i in 46:
 		motes.append([Vector2(r.randf() * 1280.0, r.randf() * 720.0), r.randf_range(6.0, 22.0), r.randf() * TAU, r.randi() % 3])
 	Music.set_suite("ag")
+	Sfx.ambience("")
 	Music.play("menu")
 	if Saves.next_screen == "biomes":
 		Saves.next_screen = ""
