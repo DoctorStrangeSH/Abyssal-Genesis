@@ -1546,4 +1546,5 @@ RU = {
 "Your creatures standing on spores fall under her spell and fight for her for a while. Ivara's allies are immune.": "Твои существа, стоящие на спорах, попадают под её чары и какое-то время сражаются за неё. Союзников Ивары это не берёт.",
 "Spores": "Споры",
 "Ivara's samples": "Образцы Ивары",
+"Dungeon art: pixel_poem": "Графика подземелий: pixel_poem",
 }

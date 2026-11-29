@@ -52,10 +52,12 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
+## Licensed pack art (art/ag/ext/, imported by tools/ag_import_pack.py) wins over the hand-made sprites.
 func tex(id: String) -> Texture2D:
 	if not _tex.has(id):
+		var ext := "res://art/ag/ext/%s.png" % id
 		var path := ART % id
-		_tex[id] = load(path) if ResourceLoader.exists(path) else null
+		_tex[id] = load(ext) if ResourceLoader.exists(ext) else (load(path) if ResourceLoader.exists(path) else null)
 	return _tex[id]
 
 
@@ -203,6 +205,7 @@ func _draw() -> void:
 	for y in g.h:
 		for x in g.w:
 			_draw_wall_face(g, Vector2i(x, y))
+	_draw_decor(g)
 	for e in g.entrances:
 		_draw_entrance(e)
 		if forecast_cells.has(e):
@@ -257,24 +260,97 @@ func _tiles() -> String:
 	return "" if p == "" else p + "."
 
 
+## Pack tile set for this biome ("" when the pack art is not imported).
+func _pack_set() -> String:
+	var b := str(sp.state.biome_id)
+	var name := "stone"
+	if b == "biome.roots":
+		name = "roots"
+	elif b == "biome.fungal":
+		name = "fungal"
+	return name if tex("tile.%s.wall_top0" % name) != null else ""
+
+
+func _solid(g, c: Vector2i) -> bool:
+	return not g.in_bounds(c) or not g.is_floor(c)
+
+
+## Walls from the pack: each rock cell picks its piece from the floor around it (3/4 view).
+func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void:
+	var s := _solid(g, c + Vector2i(0, 1)) == false
+	var nn := _solid(g, c + Vector2i(0, -1)) == false
+	var e := _solid(g, c + Vector2i(1, 0)) == false
+	var w := _solid(g, c + Vector2i(-1, 0)) == false
+	var id := ""
+	if s:
+		id = "wall_topdec%d" % (n % 4) if (n % 11 == 0 and set_name != "roots") else "wall_top%d" % (n % 4)
+	elif nn:
+		id = "wall_bottom%d" % (n % 4)
+	elif e:
+		id = "wall_left%d" % (n % 3)
+	elif w:
+		id = "wall_right%d" % (n % 3)
+	elif not _solid(g, c + Vector2i(1, 1)):
+		id = "corner_tl"
+	elif not _solid(g, c + Vector2i(-1, 1)):
+		id = "corner_tr"
+	elif not _solid(g, c + Vector2i(1, -1)):
+		id = "corner_bl"
+	elif not _solid(g, c + Vector2i(-1, -1)):
+		id = "corner_br"
+	else:
+		id = "void"
+	_tile("tile.%s.%s" % [set_name, id], r)
+
+
+func _pack_floor(g, c: Vector2i, set_name: String, n: int) -> String:
+	var wn := _solid(g, c + Vector2i(0, -1))
+	var ww := _solid(g, c + Vector2i(-1, 0))
+	if wn and ww:
+		return "tile.%s.floor_nw" % set_name
+	if wn:
+		return "tile.%s.floor_n%d" % [set_name, n % 2]
+	if ww:
+		return "tile.%s.floor_w" % set_name
+	return "tile.%s.floor%d" % [set_name, n % 4]
+
+
 func _draw_cell(g, c: Vector2i) -> void:
 	var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS))
 	var n := _shade(c)
 	var ts := _tiles()
+	var pk := _pack_set()
+	if pk != "" and (not g.is_floor(c)):
+		_draw_pack_rock(g, c, r, pk, n)
+		if g.tissue_at(c) == Grid.T_ROOT:
+			_tile("tile.root_growth", r)
+		return
+	if pk != "" and g.is_sealed(c):
+		_tile(_pack_floor(g, c, pk, n), r)
+		draw_rect(r, Color(MAGIC, 0.55))
+		return
 	if not g.is_floor(c) or g.is_sealed(c):
 		_tile("tile.%srock%d" % [ts, n % 2], r)
 		if g.tissue_at(c) == Grid.T_ROOT and not g.is_sealed(c):
 			_tile("tile.root_growth", r)
 		return
 	var id := "tile.%sfloor%d" % [ts, n % 4] if g.room[g.idx(c)] >= 0 else "tile.%scorridor" % ts
+	if pk != "":
+		id = _pack_floor(g, c, pk, n)
 	match g.tissue_at(c):
 		Grid.T_BONE: id = "tile.crystal"
 		Grid.T_WATER: id = "tile.water"
 		Grid.T_RUIN: id = "tile.ruin"
 		Grid.T_VEIN: id = "tile.vein"
-		Grid.T_RELIC: id = "tile.%sfloor0" % ts
+		Grid.T_RELIC: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
 		Grid.T_CAP: id = "tile.cap"
+	var ov := ""
+	if pk != "" and id in ["tile.crystal", "tile.vein", "tile.cap"] and tex(id + "_ov") != null:
+		ov = id + "_ov"   # pack floor with our deposit on top
+		id = _pack_floor(g, c, pk, n)
 	_tile(id, r)
+	if ov != "":
+		_tile(ov, r)
 	if g.spore.size() == g.w * g.h and g.spore[g.idx(c)] == 1:
 		_tile("tile.spore", r, Color(1, 1, 1, 0.75 + 0.25 * sin(t * 1.5 + n * 0.37)))
 		draw_rect(r, Color(SOULS, 0.06))
@@ -298,8 +374,42 @@ func _draw_cell(g, c: Vector2i) -> void:
 		draw_line(r.position + Vector2(9, 9), r.position + Vector2(8, 13), Color(0, 0, 0, 0.6 * sc), 1.0)
 
 
+## Pack decoration (purely visual, never on structures or channels): torches on walls, bones and barrels on floors.
+func _draw_decor(g) -> void:
+	if _pack_set() == "":
+		return
+	var torch_frame := int(t * 8.0) % 6
+	var catacombs := str(sp.state.biome_id) == "biome.catacombs"
+	for y in g.h:
+		for x in g.w:
+			var c := Vector2i(x, y)
+			var n := _shade(c)
+			var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS))
+			if not g.is_floor(c):
+				# a torch on every few walls that face a hall
+				if n % 9 == 0 and not _solid(g, c + Vector2i(0, 1)) and str(sp.state.biome_id) != "biome.fungal":
+					var tx := tex("deco.torch%d" % ((torch_frame + n) % 6))
+					if tx != null:
+						draw_circle(r.get_center() + Vector2(0, 2), 18.0, Color(1.0, 0.6, 0.3, 0.07 + 0.02 * sin(t * 7.0 + n)))
+						draw_texture_rect(tx, Rect2(r.position + Vector2(0, -12), Vector2(16, 28)), false)
+				continue
+			if g.organ_at(c) >= 0 or g.has_channel(c) or g.is_entrance(c) or g.tissue_at(c) != Grid.T_FLESH or g.room[g.idx(c)] < 0:
+				continue
+			var deco := ""
+			if catacombs and n % 29 == 0:
+				deco = "deco.skull" if n % 2 == 0 else "deco.bones"
+			elif n % 53 == 0 and _solid(g, c + Vector2i(0, -1)):
+				deco = "deco.barrel" if n % 3 else "deco.crate"
+			if deco != "":
+				var dt := tex(deco)
+				if dt != null:
+					draw_texture_rect(dt, r, false)
+
+
 ## Rock (or a sealed passage) directly above floor shows its front face: the 3/4 depth cue.
 func _draw_wall_face(g, c: Vector2i) -> void:
+	if _pack_set() != "":
+		return   # the pack's top-wall tiles already carry the front face
 	var below := c + Vector2i(0, 1)
 	var solid: bool = not g.is_floor(c) or g.is_sealed(c)
 	if not solid or not g.in_bounds(below) or not g.is_floor(below) or g.is_sealed(below):
@@ -494,6 +604,10 @@ func _draw_unit(u: Dictionary) -> void:
 	if is_boss:
 		_draw_boss_marks(u, p)
 	var tx := tex(def_id + (".unhelmed" if bool(u.get("unhelmed", false)) else ""))
+	if int(t * 2.0 + uid * 0.37) % 2 == 1:   # pack characters breathe: two idle frames
+		var f2 := tex(def_id + ".1")
+		if f2 != null:
+			tx = f2
 	var mod := Color.WHITE
 	if hidden:
 		mod = Color(1, 1, 1, 0.55)

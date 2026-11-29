@@ -133,7 +133,8 @@ func _show_main() -> void:
 	v.add_child(qb)
 	if Saves.last_notice != "":
 		v.add_child(UI.label(Loc.t(Saves.last_notice), 13, Color(1.0, 0.7, 0.5)))
-	var ver := UI.label(Loc.t("Prototype · vertical slice"), 12, UI.MUTED)
+	var credit := " · " + Loc.t("Dungeon art: pixel_poem") if ResourceLoader.exists("res://art/ag/ext/tile.stone.wall_top0.png") else ""
+	var ver := UI.label(Loc.t("Prototype · vertical slice") + credit, 12, UI.MUTED)
 	ver.position = Vector2(20, 690)
 	screen.add_child(ver)
 
