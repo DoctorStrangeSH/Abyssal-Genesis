@@ -167,6 +167,24 @@ SPRITES = {
 "......kk.kk.....",
 "................",
 ],
+"enemy.brann": [  # Brann, captain of the Seekers: broad hat, red beard, pick
+"................",
+".....kkkkkk.....",
+"...kkuuUUuukk...",
+"..kuuuUUUUuuuk..",
+"....kwwwwwwk....",
+"....kwkwwkwk....",
+"....kfrffrfk..k.",
+".....kfffffk.kek",
+"....kvvnnvvkkek.",
+"...kvnnvvnnvkk..",
+"..kvnvkuuknvnk..",
+"..kvnkuUUuknvk..",
+"...kkvuUUuvkk...",
+"....kvvkkvvk....",
+"....kuk..kuk....",
+"....kk....kk....",
+],
 "enemy.offshoot": [  # Wild Offshoot: a little root sprite with glowing eyes
 "................",
 "................",
@@ -886,6 +904,17 @@ def tiles():
                 px[(x + 1) % 16, y] = (115, 185, 138, 255)
             x += r.choice([-1, 0, 1])
     out["tile.root_growth"] = img
+
+    # a find: a little wooden sword lying on the floor (transparent tile overlay)
+    img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    px = img.load()
+    for k in range(8):
+        px[4 + k, 11 - k] = (130, 102, 78, 255)
+        px[5 + k, 11 - k] = (92, 72, 58, 255)
+    for (x, y) in [(3, 10), (4, 9), (5, 12), (6, 11), (2, 12), (3, 13)]:
+        px[x, y] = (160, 112, 44, 255)
+    px[7, 8] = (231, 184, 95, 255)
+    out["tile.relic"] = img
     return out
 
 

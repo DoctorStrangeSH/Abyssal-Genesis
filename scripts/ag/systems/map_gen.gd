@@ -188,6 +188,8 @@ static func _decorate_roots(g, r: RandomNumberGenerator) -> void:
 				for q in [p, p + Vector2i(1, 0)]:
 					if g.is_floor(q) and g.room[g.idx(q)] == ri:
 						g.tissue[g.idx(q)] = Grid.T_VEIN
+		elif k == 5:
+			g.tissue[g.idx(g.room_center(ri))] = Grid.T_RELIC
 		elif k == 4:
 			var pool := Rect2i(rect.position + Vector2i(1, 1), Vector2i(maxi(1, rect.size.x / 3), maxi(1, rect.size.y / 2)))
 			for y in range(pool.position.y, pool.end.y):

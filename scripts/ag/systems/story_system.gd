@@ -10,7 +10,7 @@ const Defs = preload("res://scripts/ag/data/defs.gd")
 
 signal campaign_changed
 
-const PRIORITY := {"intro": 0, "mandatory": 1, "decision": 2, "major": 3}
+const PRIORITY := {"intro": 0, "mandatory": 1, "find": 1, "decision": 2, "major": 3}
 const CALM_PHASES := ["prep", "reward", "won", "lost", "sandbox"]
 
 var s
@@ -171,6 +171,20 @@ func calm() -> bool:
 	return hu < 0 or not s.alerts.has(hu) or s.lost
 
 
+## The player clicked a find on the map (Story.FINDS). Plays once per campaign.
+func find(find_id: String) -> bool:
+	if not Story.FINDS.has(find_id) or c.flags.has(find_id):
+		return false
+	queue(str(Story.FINDS[find_id]["scene"]))
+	return true
+
+
+## Brann surrendered (enemy "surrender" threshold): his scene, if E1 is still open.
+func surrendered(def_id: String) -> void:
+	if def_id == "enemy.brann" and not c.decisions.has("E1"):
+		queue("scene.brann")
+
+
 ## The boss fell: Kassian's mind becomes a scene (decision E2) instead of an ordinary mind.
 func boss_fell(def_id: String) -> bool:
 	if def_id != "boss.iron_executioner" or c.decisions.has("E2"):
@@ -188,6 +202,14 @@ func _triggers() -> void:
 		queue("scene.ren_version")
 	if s.phase == "prep" and s.wave >= int(Defs.STORY["aurelia_after_wave"]) and not c.decisions.has("Z1"):
 		queue("scene.aurelia_wall")
+	# Brann leads one wave of the Root Passages while E1 is open
+	if str(s.biome_id) == "biome.roots" and s.phase == "prep" and s.wave == int(Defs.STORY["brann_wave"]) - 1 \
+			and not c.decisions.has("E1") and not bool(s.story.get("brann", false)):
+		var q: Array = s.next_wave.get("queue", [])
+		if not q.is_empty():
+			var cell: Array = q[0]["cell"]
+			q.append({"enemy": "enemy.brann", "cell": [int(cell[0]), int(cell[1])]})
+			s.story["brann"] = true
 	if s.story["ended"] == "" and (s.phase == "won" or s.phase == "lost" or s.lost):
 		_end_sprout(s.phase == "won")
 
@@ -220,6 +242,11 @@ func _finish() -> void:
 			c.flags["ren_version"] = true
 		"scene.roots_arrive":
 			c.flags["roots_arrive"] = true
+	for fid in Story.FINDS:
+		if str(Story.FINDS[fid]["scene"]) == id:
+			c.flags[fid] = true
+			if fid == "find.wooden_sword":
+				c.add_deed("ren", "found_my_sword")
 	s.fx.emit("scene_finished", -1, 0.0)
 	campaign_changed.emit()
 
@@ -243,6 +270,22 @@ func _apply(key: String, option: String) -> void:
 				o["hp"] = maxf(1.0, float(o["hp"]) - dmg)
 				o["last_hit"] = {"by": "", "reason": "silenced Ren", "kind": "story"}
 				s.fx.emit("organ_hit", uid, dmg)
+		"E1=spare":
+			c.add_deed("brann", "spared_me")
+			c.flags["evidence_photo"] = true
+			s.mods["no_seekers"] = 1
+			var nq: Array = s.next_wave.get("queue", [])
+			for i in range(nq.size() - 1, -1, -1):
+				if str(nq[i]["enemy"]) == "enemy.seeker":
+					nq.remove_at(i)
+		"E1=devour":
+			c.add_deed("ren", "absorbed_brann")
+			c.minds_digested += 1
+			var yb: Dictionary = Defs.STORY["brann_devour"]
+			var kb: Array = yb.keys()
+			kb.sort()
+			for r in kb:
+				economy.apply(str(r), float(yb[r]), "Brann's mind")
 		"E2=archive":
 			c.add_deed("kassian", "kept_my_mind")
 			c.minds_archived += 1

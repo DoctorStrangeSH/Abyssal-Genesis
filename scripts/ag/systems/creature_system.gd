@@ -869,8 +869,24 @@ func _hurt_unit(att_uid: int, def_uid: int, amount: float, reason: String, kind:
 		d["aggro_t"] = 3.0
 	d["hide_t"] = 0.0
 	s.fx.emit("unit_hit", def_uid, amount)
+	var dd := Reg.get_def(str(d["def"]))
+	if dd.has("surrender") and float(d["hp"]) > 0.0 and float(d["hp"]) <= float(d["max_hp"]) * float(dd["surrender"]):
+		_surrender(def_uid)
+		return
 	if float(d["hp"]) <= 0.0:
 		_die(def_uid, att_uid)
+
+
+## A beaten captain lays down his weapon and leaves the fight (no death, no remains, no ordinary mind).
+func _surrender(uid: int) -> void:
+	var u: Dictionary = s.units[uid]
+	if float(u.get("loot", 0.0)) > 0.0:
+		economy.apply("resource.biomass", float(u["loot"]), "Recovered from Seekers")
+	s.units.erase(uid)
+	s.count("surrenders")
+	s.fx.emit("surrender", cell_of(u), 0.0)
+	if story != null:
+		story.surrendered(str(u["def"]))
 
 
 func _die(uid: int, killer: int) -> void:

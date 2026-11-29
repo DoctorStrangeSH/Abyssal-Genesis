@@ -10,6 +10,7 @@ const SPEAKERS := {
 	"ren": {"name": "Ren", "color": "51c8d6"},
 	"aurelia": {"name": "Aurelia", "color": "e7b85f"},
 	"kassian": {"name": "Brother Kassian", "color": "e47b51"},
+	"brann": {"name": "Brann", "color": "73b98a"},
 }
 
 ## Title cards (TECH_SPEC NARR-08: menu stage by act).
@@ -37,6 +38,45 @@ const SCENES := {
 			{"who": "ren", "text": "I know this place. I used to dream about it: a garden under the mountain. Somebody sang here."},
 			{"who": "ren", "text": "Careful. Not everything down here is you. Some of it grew hungry all on its own."},
 			{"who": "narrator", "text": "Far above, lanterns sway. Free Seekers have smelled your essence."},
+		],
+	},
+	"scene.eden_plaque": {
+		"kind": "find",
+		"lines": [
+			{"who": "narrator", "text": "Under the dust lies a plate of white metal. The letters are older than the Order."},
+			{"who": "narrator", "text": "PROJECT EDEN · SECTOR 1 · AUTHORISED STAFF ONLY"},
+			{"who": "ren", "text": "Eden... I know that word. They said it at night, behind the door. Like a prayer, only colder."},
+		],
+	},
+	"scene.wooden_sword": {
+		"kind": "find",
+		"lines": [
+			{"who": "narrator", "text": "Between the roots lies a small wooden sword. Someone carved a crooked letter on the hilt: R."},
+			{"who": "ren", "text": "That's mine. That's MINE. I gave it to Lia... how is it here?"},
+			{"who": "ren", "text": "If the sword came down here, then she did too. Didn't she?"},
+		],
+	},
+	"scene.brann": {
+		"kind": "mandatory",
+		"decision": "E1",
+		"lines": [
+			{"who": "narrator", "text": "The Seekers' captain drops his pick and raises empty hands. His lantern shakes."},
+			{"who": "brann", "text": "Enough! I'm no knight. I came for essence, not for your heart."},
+			{"who": "brann", "text": "The Order pays us to bring things up from here. They never say what they do with them. My lads died in the mines for that money."},
+			{"who": "brann", "text": "Let me go, and I'll give you what I found down here. Or don't. Either way, I'm done running."},
+		],
+		"choices": [
+			{"option": "spare", "label": "Let him go",
+				"hint": "He leaves you a photograph from the mines: evidence against the Order. No more Seekers come in this sprout.",
+				"after": [
+					{"who": "brann", "text": "...An old photograph. Faces in white coats, and one of them wears the Archon's ring. Keep it. I don't want it any more."},
+					{"who": "narrator", "text": "He climbs into the dark, and the lanterns above go out one by one."},
+				]},
+			{"option": "devour", "label": "Absorb him",
+				"hint": "+40 essence and +20 evolution shards right now. His Seekers keep coming.",
+				"after": [
+					{"who": "narrator", "text": "His mind tastes of coal dust and debts. For a moment you know the names of eleven miners. Then you don't."},
+				]},
 		],
 	},
 	"scene.ren_version": {
@@ -136,6 +176,13 @@ const CHARACTERS := {
 	"ren": {"name": "Ren"},
 	"aurelia": {"name": "Aurelia"},
 	"kassian": {"name": "Brother Kassian"},
+	"brann": {"name": "Brann"},
+}
+
+## Finds on the map (click to read); a find plays once per campaign and is listed in the Archive.
+const FINDS := {
+	"find.eden_plaque": {"name": "PROJECT EDEN plaque", "scene": "scene.eden_plaque", "tissue": 3},
+	"find.wooden_sword": {"name": "Wooden sword with the letter R", "scene": "scene.wooden_sword", "tissue": 6},
 }
 
 const DEEDS := {
@@ -145,6 +192,9 @@ const DEEDS := {
 	"screaming_wall": {"text": "She heard something scream inside the wall."},
 	"kept_my_mind": {"text": "You kept his mind in the Archive."},
 	"absorbed_kassian": {"text": "You absorbed Kassian's mind."},
+	"spared_me": {"text": "You let him walk out of the Abyss."},
+	"absorbed_brann": {"text": "You absorbed Brann, the Seekers' captain."},
+	"found_my_sword": {"text": "You found my wooden sword."},
 }
 
 ## "While you slept" (Narrative Bible 5): shown on the Sleep screen. "on" = won | lost | a decision "Z1=let_speak";

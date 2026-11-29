@@ -28,6 +28,15 @@ static func build(c) -> String:
 		lines.append("  %s: %s" % [Loc.t(str(Defs.DECISIONS[key]["name"])), label])
 	if not any:
 		lines.append("  " + Loc.t("None yet."))
+	var finds: Array = []
+	for fid in Story.FINDS:
+		if c.flags.has(fid):
+			finds.append(Loc.t(str(Story.FINDS[fid]["name"])))
+	if not finds.is_empty():
+		lines.append("")
+		lines.append(Loc.t("Finds"))
+		for f in finds:
+			lines.append("  · " + f)
 	lines.append("")
 	lines.append(Loc.t("What they remember about you"))
 	any = false

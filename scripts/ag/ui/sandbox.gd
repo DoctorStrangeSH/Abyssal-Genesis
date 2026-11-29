@@ -22,7 +22,7 @@ const FX_SOUND := {
 	"mind_archive": "level", "mind_zero": "devour", "cmd_focus": "click", "cmd_protect": "click", "cmd_seal": "quench",
 	"cmd_regen": "ability", "spores": "ignite", "invader_arrives": "escape", "zero_fell": "boss", "organ_sleep": "click",
 	"boss_arrives": "boss", "boss_phase": "nightfall", "brand_warn": "ignite", "brand_hit": "blast", "boss_slain": "level",
-	"loot_stolen": "loot", "loot_back": "combo", "loot_escaped": "escape", "roots_shift": "place", "hunger_swell": "ignite", "offshoots": "devour",
+	"loot_stolen": "loot", "loot_back": "combo", "loot_escaped": "escape", "roots_shift": "place", "hunger_swell": "ignite", "offshoots": "devour", "surrender": "combo",
 	"wave_started": "escape", "wave_cleared": "combo", "sprout_rooted": "level", "lightning": "ability", "rebirth": "level",
 }
 
@@ -258,6 +258,8 @@ func _on_fx(kind: String, target, amount: float) -> void:
 			_show_banner(Loc.t("A Seeker grabbed %d essence! Catch them before they reach an entrance.") % int(amount))
 		"roots_shift":
 			_show_banner(Loc.t("The roots moved: passages changed."))
+		"surrender":
+			_show_banner(Loc.t("Brann surrenders!"))
 		"wave_started":
 			if not sp.invasions.is_boss_wave(int(amount)):
 				_show_banner(Loc.t("Wave %d") % int(amount))
@@ -424,6 +426,17 @@ func _fit_banner() -> void:
 	banner.size = Vector2(w, banner.get_combined_minimum_size().y)
 	banner.position = Vector2(floorf((1280.0 - banner.size.x) * 0.5), 120)
 	banner_t = 3.5
+
+
+## A find under the cell that the campaign has not read yet ("" if none).
+func _find_at(c: Vector2i) -> String:
+	if not sp.state.grid.in_bounds(c) or not sp.state.grid.is_floor(c):
+		return ""
+	var tis: int = sp.state.grid.tissue_at(c)
+	for fid in Story.FINDS:
+		if int(Story.FINDS[fid]["tissue"]) == tis and not sp.campaign.flags.has(fid):
+			return fid
+	return ""
 
 
 func _in_plan(c: Vector2i, key: String) -> bool:
@@ -1463,6 +1476,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			if e.pressed:
 				if tool == "":
 					var ou: int = sp.state.grid.organ_at(c) if sp.state.grid.in_bounds(c) else -1
+					var fid := _find_at(c)
+					if ou < 0 and fid != "" and run_mode and sp.story.find(fid):
+						return
 					_open_structure(ou)
 				_apply(c, e.shift_pressed)
 	elif e is InputEventMouseMotion:
@@ -1573,6 +1589,8 @@ func _process(delta: float) -> void:
 		text += "\n" + Loc.t("[G] evolution of this structure type")
 	elif g.is_entrance(c):
 		text = Loc.t("Entrance. Invaders come down here.")
+	elif run_mode and _find_at(c) != "":
+		text = Loc.t("%s. Click to look closer.") % Loc.t(str(Story.FINDS[_find_at(c)]["name"]))
 	elif _in_plan(c, "grow"):
 		text = Loc.t("Roots will grow over this passage when the next wave starts.")
 	elif _in_plan(c, "wither"):

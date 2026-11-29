@@ -13,7 +13,9 @@ func _run(seed_value: int):
 	c.flags["prologue"] = true
 	var sp = SproutRoot.new()
 	sp.start_run(seed_value, "biome.roots", c)
-	sp.story.skip()
+	for i in 3:
+		sp.story.poll()
+		sp.story.skip()
 	return sp
 
 
@@ -167,4 +169,72 @@ func test_first_hunger_phases() -> void:
 	var hp1 := float(u["hp"])
 	sp.creatures.hurt(-1, b, 10.0, "test")
 	check(hp1 - float(u["hp"]) > 10.0, "takes extra damage")
+	sp.free()
+
+
+## Brann leads a Root Passages wave, surrenders when beaten, and E1 is decided in his scene.
+func test_brann_surrender_and_e1() -> void:
+	for option in ["spare", "devour"]:
+		var sp = _run(61)
+		var c = sp.campaign
+		sp.invasions.choose(-1)
+		sp.state.wave = int(Defs.STORY["brann_wave"]) - 1
+		sp.state.phase = "prep"
+		sp.invasions._plan_next()
+		sp.story.tick(0.1)
+		var has := false
+		for q in sp.state.next_wave["queue"]:
+			has = has or str(q["enemy"]) == "enemy.brann"
+		check(has, "Brann leads the wave")
+		sp.story.tick(0.1)
+		var count := 0
+		for q in sp.state.next_wave["queue"]:
+			if str(q["enemy"]) == "enemy.brann":
+				count += 1
+		eq(count, 1, "only once")
+		sp.state.phase = "wave"
+		var b: int = sp.creatures.spawn_enemy("enemy.brann", sp.state.grid.entrances[0])
+		sp.creatures.hurt(-1, b, float(sp.state.units[b]["max_hp"]) * 0.7, "test")
+		check(not sp.state.units.has(b), "he surrendered")
+		eq(int(sp.state.stats.get("surrenders", 0)), 1, "counted")
+		check((sp.state.story["queue"] as Array).has("scene.brann"), "his scene waits")
+		sp.state.phase = "prep"
+		sp.state.alerts.clear()
+		sp.story.poll()
+		eq(str(sp.state.story["current"].get("id", "")), "scene.brann", "plays when calm")
+		var guard := 0
+		while sp.story.active() and not sp.story.at_choice() and guard < 20:
+			sp.story.advance()
+			guard += 1
+		var ess: float = sp.economy.amount("resource.biomass")
+		sp.story.choose(option)
+		eq(str(c.decisions["E1"]), option, "E1 saved")
+		if option == "spare":
+			check(c.flags.has("evidence_photo"), "evidence")
+			sp.state.wave = 4
+			sp.invasions._plan_next()
+			for q in sp.state.next_wave["queue"]:
+				check(str(q["enemy"]) != "enemy.seeker", "no more Seekers")
+		else:
+			check(sp.economy.amount("resource.biomass") > ess or sp.economy.amount("resource.biomass") >= 299.0, "absorbed")
+		sp.free()
+
+
+## Finds: click to read once per campaign; listed in the Archive.
+func test_finds() -> void:
+	var sp = _run(71)
+	var relic := -1
+	for i in sp.state.grid.tissue.size():
+		if sp.state.grid.tissue[i] == Grid.T_RELIC:
+			relic = i
+	check(relic >= 0, "the wooden sword lies somewhere in the roots")
+	sp.invasions.choose(-1)
+	check(sp.story.find("find.wooden_sword"), "found")
+	sp.story.poll()
+	eq(str(sp.state.story["current"].get("id", "")), "scene.wooden_sword", "its scene")
+	sp.story.skip()
+	check(sp.campaign.flags.has("find.wooden_sword"), "remembered")
+	check(not sp.story.find("find.wooden_sword"), "only once")
+	var text: String = load("res://scripts/ag/ui/archive_text.gd").build(sp.campaign)
+	check(text.contains("Wooden sword") or text.contains("Деревянный"), "in the Archive")
 	sp.free()

@@ -69,7 +69,7 @@ func _plan_next() -> void:
 	var budget := float(w("budget_base")) + float(w("budget_per_wave")) * float(n - 1)
 	var pool: Array = []
 	for e in _sorted(w("cost")):
-		if int(w("from_wave")[e]) <= n:
+		if int(w("from_wave")[e]) <= n and not (e == "enemy.seeker" and int(s.mods.get("no_seekers", 0)) > 0):
 			pool.append(e)
 	var squad: Array = []
 	var guard := 0

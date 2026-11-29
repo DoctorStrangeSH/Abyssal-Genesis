@@ -271,7 +271,13 @@ func _draw_cell(g, c: Vector2i) -> void:
 		Grid.T_WATER: id = "tile.water"
 		Grid.T_RUIN: id = "tile.ruin"
 		Grid.T_VEIN: id = "tile.vein"
+		Grid.T_RELIC: id = "tile.%sfloor0" % ts
 	_tile(id, r)
+	if g.tissue_at(c) == Grid.T_RELIC:
+		_tile("tile.relic", r)
+		draw_circle(r.get_center(), 10.0, Color(SOULS, 0.08 + 0.06 * sin(t * 3.0)))
+	elif g.tissue_at(c) == Grid.T_RUIN and sp.campaign != null and not sp.campaign.flags.has("find.eden_plaque"):
+		draw_rect(r.grow(-2), Color(SOULS, 0.10 + 0.08 * sin(t * 2.0 + n * 0.1)), false, 1.0)
 	if g.tissue_at(c) == Grid.T_VEIN:
 		draw_circle(r.get_center(), 9.0, Color(TREASURE, 0.07 + 0.04 * sin(t * 2.5 + n)))
 	if g.tissue_at(c) == Grid.T_WATER:

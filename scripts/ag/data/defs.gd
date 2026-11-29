@@ -340,6 +340,9 @@ const ENEMIES := {
 	"enemy.seeker": {"name": "Seeker", "desc": "Runs for your altar or the Core, grabs essence and flees for the exit. Catch them and the essence comes back.",
 		"faction": "faction.seekers", "goal": "loot", "loot": 25.0, "stats": {"hp": 45, "atk": 4, "armor": 0, "speed": 1.25, "sight": 5.0}, "damage": "physical", "body": "body.seeker",
 		"counters": [], "sees_hidden": false, "sentient": true},
+	"enemy.brann": {"name": "Brann", "desc": "Captain of the Free Seekers. He does not fight to the death: beaten, he surrenders.",
+		"faction": "faction.seekers", "goal": "loot", "loot": 40.0, "surrender": 0.35, "stats": {"hp": 180, "atk": 9, "armor": 2, "speed": 1.05, "sight": 5.0},
+		"damage": "physical", "body": "body.seeker", "counters": [], "sees_hidden": false, "sentient": true},
 	"enemy.offshoot": {"name": "Wild Offshoot", "desc": "A mindless sprout of the Abyss. Fast, frail, gnaws at structures. Leaves no mind and no remains.",
 		"faction": "faction.wild", "goal": "organ", "stats": {"hp": 30, "atk": 6, "armor": 0, "speed": 1.35, "sight": 4.0}, "damage": "physical",
 		"counters": [], "sees_hidden": false, "sentient": false},
@@ -413,6 +416,8 @@ const STORY := {
 	"let_speak_extra": ["enemy.pilgrim", "enemy.pilgrim"],
 	"silence_damage": 0.4,        # share of max health lost by the two structures nearest the Core
 	"kassian_digest": {"resource.biomass": 60.0, "resource.genome": 15.0},
+	"brann_wave": 3,              # Brann leads this wave of the Root Passages (while E1 is open)
+	"brann_devour": {"resource.biomass": 40.0, "resource.genome": 20.0},
 	"tendency": {"h_mid": 0.25, "h_high": 0.6, "zf_balanced": 0.1, "zf_gorged": 0.4},
 }
 
@@ -432,5 +437,6 @@ const SLEEP := {
 
 const DECISIONS := {
 	"decision.Z1": {"name": "Aurelia at the wall", "act": 1, "options": ["let_speak", "silence"]},
+	"decision.E1": {"name": "Brann's surrender", "act": 1, "options": ["spare", "devour"]},
 	"decision.E2": {"name": "Kassian's mind", "act": 1, "options": ["archive", "digest"]},
 }

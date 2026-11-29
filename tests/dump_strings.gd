@@ -49,7 +49,7 @@ func _init() -> void:
 	for c in ["RESOURCES", "ORGANS", "SPECIES", "TRAITS", "MUTATIONS", "FACTIONS", "ENEMIES", "BOSSES", "BIOMES", "DECISIONS", "BODIES", "ZERO", "DEFECTS", "COMMANDS", "RUNES", "RECIPES", "SLEEP"]:
 		_walk(AG.new().get(c))
 	var story = load("res://scripts/ag/data/story.gd").new()
-	for c in ["SPEAKERS", "STAGES", "SCENES", "WHISPERS", "CHARACTERS", "DEEDS", "SLEEP_LINES"]:
+	for c in ["SPEAKERS", "STAGES", "SCENES", "WHISPERS", "CHARACTERS", "DEEDS", "SLEEP_LINES", "FINDS"]:
 		_walk_story(story.get(c))
 	print("JSONSTART" + JSON.stringify(out.keys()) + "JSONEND")
 	quit()
