@@ -94,7 +94,7 @@ func to_dict() -> Dictionary:
 		"runes": runes.values(), "next_rune": next_rune, "book": book.duplicate(), "rune_timers": rune_timers.duplicate(),
 		"rebirths": rebirths.duplicate(true),
 		"phase": phase, "phase_t": phase_t, "wave": wave, "next_wave": next_wave.duplicate(true),
-		"spawn_queue": spawn_queue.duplicate(true), "reward": reward.duplicate(true), "story": story.duplicate(true), "mods": mods.duplicate(), "roots_plan": roots_plan.duplicate(true), "spores_plan": spores_plan.duplicate(true), "water_plan": water_plan.duplicate(true), "water_t": water_t,
+		"spawn_queue": spawn_queue.duplicate(true), "reward": reward.duplicate(true), "story": story.duplicate(true), "mods": mods.duplicate(true), "roots_plan": roots_plan.duplicate(true), "spores_plan": spores_plan.duplicate(true), "water_plan": water_plan.duplicate(true), "water_t": water_t,
 	}
 
 
@@ -236,7 +236,7 @@ static func from_dict(d: Dictionary):
 	var md = d.get("mods", {})
 	if md is Dictionary:
 		for k in md:
-			s.mods[str(k)] = int(md[k])
+			s.mods[str(k)] = (md[k] as Array).duplicate() if md[k] is Array else int(md[k])
 	var sto = d.get("story", {})
 	if sto is Dictionary and not (sto as Dictionary).is_empty():
 		s.story = (sto as Dictionary).duplicate(true)

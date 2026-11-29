@@ -107,6 +107,9 @@ ANIMS = {
     "species.devourer": {"idle": ("enemies-skeleton1_idle.png", 6), "move": ("enemies-skeleton1_movement.png", 12),
                          "attack": ("enemies-skeleton1_attack.png", 18), "hurt": ("enemies-skeleton1_take_damage.png", 15),
                          "death": ("enemies-skeleton1_death.png", 14)},
+    "species.reaper": {"idle": ("enemies-skeleton2_idle.png", 6), "move": ("enemies-skeleton2_movemen.png", 12),
+                       "attack": ("enemies-skeleton2_attack.png", 20), "hurt": ("enemies-skeleton2_take_damage.png", 15),
+                       "death": ("enemies-skeleton2_death.png", 14)},
     "enemy.burner": {"idle": ("enemies-vampire_idle.png", 6), "move": ("enemies-vampire_movement.png", 10),
                      "attack": ("enemies-vampire_attack.png", 20), "hurt": ("enemies-vampire_take_damage.png", 15),
                      "death": ("enemies-vampire_death.png", 12)},
@@ -151,6 +154,11 @@ def main(packs):
     made["enemy.brann.1"] = hue_shift(made["enemy.seeker.1"], 0.36, min_sat=0.25)
     en = load(packs, "dungeon_v5.2/character and tileset/Dungeon_Enemy_v2.png")
     made["enemy.burner"] = cell(en, 0, 0)            # hooded priest with burning eyes
+
+    # Wailing Skull: the pack's floating skull, two idle frames
+    sk = "pixel_dungeon_v2.0/Character_animation/monsters_idle/skull/v2/skull_v2_%d.png"
+    made["species.skull"] = load(packs, sk % 1)
+    made["species.skull.1"] = load(packs, sk % 3)
 
     # Enemy_Animations_Set: 32x32 frame strips (character ~16 px, feet on row 28, centre x 15)
     anims = {}

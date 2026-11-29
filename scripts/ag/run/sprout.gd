@@ -131,6 +131,13 @@ func start_run(seed_value: int, biome_id: String = "biome.catacombs", campaign_i
 
 ## Gifts of the Sleep bought with memory (Defs.SLEEP).
 func _apply_gifts() -> void:
+	# creatures opened by rooted biomes
+	var opened: Array = []
+	for sid in Defs.SPECIES:
+		var unlock := str(Defs.SPECIES[sid].get("unlock", ""))
+		if unlock != "" and campaign.rooted.has(unlock):
+			opened.append(str(sid))
+	state.mods["species"] = opened
 	var g: Dictionary = Defs.SLEEP["gifts"]
 	var lv: int = campaign.gift_level("sleep.deep_roots")
 	if lv > 0:

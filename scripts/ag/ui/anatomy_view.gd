@@ -43,6 +43,7 @@ var acts := {}               # uid -> {"k": "attack"|"hurt", "t0"}: one-shot ani
 var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
 var _anim = null
 var _charged := {}           # water cells about to carry current (Flooded Mines telegraph)
+var shots: Array = []        # {"a", "b", "age"}: bolts of ranged creatures
 var flood_marks: Array = []  # {"cell", "t0"}: the Keeper is about to flood here             # art/ag/ext/anim.json (pack animation strips) or {}
 var _tex := {}
 var bolts: Array = []        # lightning: {"p", "age"}
@@ -106,12 +107,13 @@ const MATERIAL := {
 	"species.nerve_stalker": "wood", "species.zero": "body", "enemy.knight": "metal", "enemy.brann": "metal",
 	"enemy.offshoot": "wood", "enemy.spore_child": "slime", "enemy.spore_bearer": "slime",
 	"boss.iron_executioner": "metal", "boss.first_hunger": "wood", "boss.plague_mother": "slime",
-	"enemy.sentinel": "metal", "boss.keeper": "metal",
+	"enemy.sentinel": "metal", "boss.keeper": "metal", "species.skull": "bone", "species.reaper": "bone", "species.thrall": "metal",
 }
 const SWING := {
 	"species.bone_crawler": "swing_heavy", "enemy.knight": "swing_heavy", "enemy.brann": "swing_heavy",
 	"boss.iron_executioner": "swing_heavy", "boss.first_hunger": "swing_heavy", "boss.plague_mother": "swing_magic",
 	"species.lymphatic": "swing_magic", "enemy.burner": "swing_magic", "enemy.sentinel": "swing_heavy", "boss.keeper": "swing_heavy",
+	"species.skull": "swing_magic", "species.reaper": "swing_heavy", "species.thrall": "swing_heavy",
 	"species.blood_tick": "bite", "species.nerve_stalker": "bite", "enemy.offshoot": "bite", "enemy.spore_child": "bite", "enemy.spore_bearer": "bite",
 }
 var _steps := {}             # uid -> last step phase
@@ -286,6 +288,10 @@ func add_fx(kind: String, target, amount: float) -> void:
 			_burst(p, MAGIC, 10)
 		"brand_hit":
 			_burst(p, FIRE, 20)
+		"shot":
+			var to_uid := int(amount)
+			if sp.state.units.has(to_uid):
+				shots.append({"a": p + Vector2(0, -6), "b": unit_screen_pos(sp.state.units[to_uid]) + Vector2(0, -5), "age": 0.0})
 		"water_pulse":
 			bolts.append({"p": p, "age": 0.0})
 			_burst(p, Color("c9f6fb"), 14)
@@ -327,6 +333,9 @@ func _process(delta: float) -> void:
 		s["age"] = float(s["age"]) + delta
 		s["p"] = (s["p"] as Vector2) + (s["v"] as Vector2) * delta
 	sparks = sparks.filter(func(s): return float(s["age"]) < 0.45)
+	for sh in shots:
+		sh["age"] = float(sh["age"]) + delta
+	shots = shots.filter(func(sh): return float(sh["age"]) < 0.2)
 	for b in bolts:
 		b["age"] = float(b["age"]) + delta
 	bolts = bolts.filter(func(b): return float(b["age"]) < 0.2)
@@ -410,6 +419,14 @@ func _draw() -> void:
 			_draw_organ(int(it[2]))
 		else:
 			_draw_unit(sp.state.units[it[2]])
+	for sh in shots:   # a bolt of cold light with a short trail
+		var k := clampf(float(sh["age"]) / 0.18, 0.0, 1.0)
+		var a: Vector2 = sh["a"]
+		var b: Vector2 = sh["b"]
+		var head := a.lerp(b, k)
+		var tail := a.lerp(b, maxf(0.0, k - 0.25))
+		draw_line(tail.floor(), head.floor(), Color(SOULS, 0.55), 1.0)
+		draw_rect(Rect2(head.floor() - Vector2(1, 1), Vector2(2, 2)), Color("e8fbff"))
 	_draw_minds()
 	_draw_ghost(g)
 	for b in bolts:

@@ -1623,4 +1623,12 @@ RU = {
 "the Keeper's current": "ток Хранителя",
 "locked": "закрыт",
 "Opens when the sprout takes root in: %s": "Откроется, когда росток укоренится здесь: %s",
+"Wailing Skull": "Воющий череп",
+"A floating skull that wails bolts of cold light from afar. Frail; keep it behind a Golem. Floats over water.": "Парящий череп: издалека бьёт сгустками холодного света. Хрупкий — держи его за Големом. Парит над водой.",
+"Bone Reaper": "Костяной жнец",
+"A skeleton with a great scythe. Every swing cuts all invaders around its target. Slow.": "Скелет с огромной косой. Каждый взмах задевает всех захватчиков рядом с целью. Медлительный.",
+"Brass Thrall": "Латунный слуга",
+"A Protocol Sentinel that now keeps your order. Heavy armour, wades through water at full speed; its blows stun whoever stands in water.": "Страж Протокола, который теперь исполняет твой приказ. Тяжёлая броня, идёт по воде без замедления; его удары оглушают тех, кто стоит в воде.",
+"Opens when a sprout takes root in %s.": "Откроется, когда росток укоренится здесь: %s.",
+"New creature for your Gates: %s": "Новое существо для Врат: %s",
 }

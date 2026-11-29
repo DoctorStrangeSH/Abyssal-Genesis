@@ -114,6 +114,28 @@ const SPECIES := {
 		"role": "support", "stats": {"hp": 50, "atk": 2, "armor": 1, "speed": 0.8, "sight": 6.0, "upkeep": 0.2},
 		"traits": ["trait.heal_aura"], "breed": {"kind": "spore", "time": 18.0, "cost": {"resource.biomass": 15, "resource.genome": 3}},
 	},
+	# Opened by rooting a biome (campaign.rooted): each answers a problem that biome taught you.
+	"species.skull": {
+		"name": "Wailing Skull", "desc": "A floating skull that wails bolts of cold light from afar. Frail; keep it behind a Golem. Floats over water.",
+		"role": "hunter", "stats": {"hp": 26, "atk": 7, "armor": 0, "speed": 1.1, "sight": 7.0, "upkeep": 0.25},
+		"range": 3.5, "wades": true, "damage": "frost",
+		"traits": [], "breed": {"kind": "spore", "time": 16.0, "cost": {"resource.biomass": 14, "resource.genome": 4}},
+		"unlock": "biome.catacombs",
+	},
+	"species.reaper": {
+		"name": "Bone Reaper", "desc": "A skeleton with a great scythe. Every swing cuts all invaders around its target. Slow.",
+		"role": "hunter", "stats": {"hp": 75, "atk": 11, "armor": 2, "speed": 0.8, "sight": 6.0, "upkeep": 0.45},
+		"cleave": 0.6,
+		"traits": [], "breed": {"kind": "egg", "time": 26.0, "cost": {"resource.biomass": 28, "resource.genome": 8}},
+		"unlock": "biome.roots",
+	},
+	"species.thrall": {
+		"name": "Brass Thrall", "desc": "A Protocol Sentinel that now keeps your order. Heavy armour, wades through water at full speed; its blows stun whoever stands in water.",
+		"role": "defender", "stats": {"hp": 110, "atk": 8, "armor": 5, "speed": 0.75, "sight": 4.5, "upkeep": 0.4},
+		"wades": true, "shock_stun": 1.0, "damage": "lightning",
+		"traits": [], "breed": {"kind": "egg", "time": 28.0, "cost": {"resource.biomass": 30, "resource.genome": 10}},
+		"unlock": "biome.mines",
+	},
 }
 
 ## Zero (Ren): the unique avatar, not bred (Narrative Bible 6.2, GDD 6). Adapted from Fallen Below's Bone Warden:

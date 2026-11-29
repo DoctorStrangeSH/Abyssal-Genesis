@@ -108,8 +108,14 @@ func _new_unit(def_id: String, team: String, cell: Vector2i, d: Dictionary) -> i
 		"order": "", "order_target": -1, "order_t": 0.0, "last_hit": {}, "infect_by": "",
 		"runes": {}, "recipes": [], "rune_atk": 1.0, "rune_speed": 1.0, "rune_armor": 0.0, "rune_regen": 0.0,
 		"burn_t": 0.0, "burn_dps": 0.0, "burn_by": "", "stun_t": 0.0, "shield": 0.0, "gate": -1, "summoned_by": -1, "reborn": false,
+		"reach": float(d.get("range", ai("attack_range"))), "cleave": float(d.get("cleave", 0.0)),
 	}
 	return uid
+
+
+## How far a unit strikes from (ranged creatures shoot from afar; everyone else is in melee).
+func reach(u: Dictionary) -> float:
+	return float(u.get("reach", ai("attack_range")))
 
 
 func spawn_creature(species_id: String, cell: Vector2i) -> int:
@@ -144,6 +150,8 @@ func can_breed(incubator_uid: int, species_id: String) -> Dictionary:
 	var d := Reg.get_def(species_id)
 	if d.is_empty() or not d.has("breed"):
 		return {"ok": false, "reason": "This creature cannot be summoned."}
+	if d.has("unlock") and s.phase != "sandbox" and not (s.mods.get("species", []) as Array).has(species_id):
+		return {"ok": false, "reason": "Opens when a sprout takes root in %s.", "arg": str(Reg.get_def(str(d["unlock"])).get("name", ""))}
 	var cost: Dictionary = breed_cost(species_id)
 	var m: String = economy.missing(cost)
 	if m != "":
@@ -424,7 +432,7 @@ func _think_creature(u: Dictionary, dt: float) -> void:
 	if st == "recover":
 		_heal_unit(u, float(u["max_hp"]) * ai("recover_rate") * dt)
 		var attacker := int(u["aggro"])
-		if float(u["aggro_t"]) > 0.0 and s.units.has(attacker) and pos_of(s.units[attacker]).distance_to(me) <= ai("attack_range"):
+		if float(u["aggro_t"]) > 0.0 and s.units.has(attacker) and pos_of(s.units[attacker]).distance_to(me) <= reach(u):
 			_set_target(u, attacker, "unit", "engage")   # cornered: fight back
 		elif ratio >= ai("recover_hp"):
 			u["state"] = "idle"
@@ -633,7 +641,7 @@ func _act(u: Dictionary, dt: float) -> void:
 				if not s.units.has(t):
 					u["state"] = "idle"
 					return
-				if pos_of(s.units[t]).distance_to(me) <= ai("attack_range"):
+				if pos_of(s.units[t]).distance_to(me) <= reach(u):
 					u["path"] = []
 					u["still_t"] = 0.0
 					if float(u["cd"]) <= 0.0:
@@ -781,7 +789,7 @@ func _watch_stuck(u: Dictionary, dt: float) -> void:
 func _in_place(u: Dictionary) -> bool:
 	var st := str(u["state"])
 	if st == "engage" and str(u["target_kind"]) == "unit" and s.units.has(int(u["target"])):
-		return pos_of(s.units[int(u["target"])]).distance_to(pos_of(u)) <= ai("attack_range")
+		return pos_of(s.units[int(u["target"])]).distance_to(pos_of(u)) <= reach(u)
 	if st == "engage" and str(u["target_kind"]) == "organ" and s.organs.has(int(u["target"])):
 		for c in organs.cells_of(int(u["target"])):
 			if absi(c.x - cell_of(u).x) + absi(c.y - cell_of(u).y) == 1:
@@ -804,6 +812,8 @@ func _strike_unit(att_uid: int, def_uid: int) -> void:
 	if runes != null:
 		r["amount"] = float(r["amount"]) * runes.damage_mult(a, victim)
 	var victim_pos := pos_of(victim)
+	if reach(a) > ai("attack_range") + 0.1:
+		s.fx.emit("shot", att_uid, float(def_uid))   # a ranged creature: the view draws the bolt
 	if str(victim["team"]) == ABYSS and evolution != null:
 		evolution.record(str(r["kind"]), float(r["amount"]), str(a["def"]), str(victim["def"]))
 	var thorns := float(victim.get("thorns", 0.0))

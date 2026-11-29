@@ -104,7 +104,10 @@ func play(sp) -> void:
 	# summon while mana stays positive and essence allows
 	var gate := _has(sp, "organ.incubator")
 	if gate >= 0 and (sp.state.breeding.get(gate, {}).get("queue", []) as Array).size() < 2:
-		var sid: String = ARMY[army_i % ARMY.size()]
+		var army: Array = ARMY.duplicate()
+		for extra in sp.state.mods.get("species", []):   # creatures opened by rooted biomes join the rotation
+			army.append(str(extra))
+		var sid: String = army[army_i % army.size()]
 		if sp.economy.net("resource.energy") > 0.5 and sp.creatures.queue_breed(gate, sid):
 			army_i += 1
 	# minds: digest; emergency renewal when the Core is hurt

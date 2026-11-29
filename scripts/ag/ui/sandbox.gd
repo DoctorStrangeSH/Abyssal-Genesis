@@ -46,7 +46,8 @@ const STATE_NAMES := {
 	"dormant": "Put to sleep",
 }
 const PRIORITY_NAMES := ["Low priority", "Normal priority", "High priority"]
-const BREEDABLE := ["species.bone_crawler", "species.blood_tick", "species.devourer", "species.nerve_stalker", "species.lymphatic"]
+const BREEDABLE := ["species.bone_crawler", "species.blood_tick", "species.devourer", "species.nerve_stalker", "species.lymphatic",
+	"species.skull", "species.reaper", "species.thrall"]
 const INVADERS := ["enemy.pilgrim", "enemy.knight", "enemy.burner"]
 const UNIT_STATES := {
 	"idle": "Waiting", "engage": "Fighting", "protect": "Guarding a structure", "return": "Returning to its post",
@@ -178,6 +179,8 @@ func _ready() -> void:
 	if run_mode:
 		if autoplay > 0 or shot_path != "":
 			campaign = Campaign.new()
+			if OS.get_cmdline_user_args().has("--unlock"):   # screenshots: every biome rooted, every creature open
+				campaign.rooted = Defs.BIOMES.keys()
 			save_campaign = false
 		else:
 			campaign = Saves.load_campaign()
@@ -392,6 +395,7 @@ func _fall_asleep() -> void:
 		"won": sp.state.phase == "won", "waves": int(st.get("waves_cleared", 0)), "total": sp.invasions.total_waves(),
 		"kills": int(st.get("invaders_killed", 0)), "born": int(st.get("creatures_born", 0)), "lost": int(st.get("creatures_lost", 0)),
 		"fusions": sp.state.book.size(), "minutes": roundi(float(sp.state.tick) / 600.0), "memory": int(sp.state.story.get("memory", 0)),
+		"opened": (sp.state.story.get("opened", []) as Array).duplicate(),
 	}
 	Saves.next_screen = "sleep"
 	if save_campaign:
@@ -879,6 +883,10 @@ func _open_structure(uid: int) -> void:
 			sp.creatures.queue_breed(uid, id))
 		tip_bind(b, id)
 		row.add_child(b)
+		if d.has("unlock") and sp.state.phase != "sandbox" and not (sp.state.mods.get("species", []) as Array).has(id):
+			b.disabled = true   # a teaser: what rooting that biome will open
+			b.text = "%s  ·  %s" % [Loc.t(str(d["name"])), Loc.t("locked")]
+			b.mouse_entered.connect(func(): hover_text = Loc.t("Opens when a sprout takes root in %s.") % Loc.t(str(Defs.BIOMES[str(d["unlock"])]["name"])) + "\n" + Loc.t(str(d["desc"])))
 		var gb := Kit.small_button(Loc.t("Traits"), 64, 34)
 		gb.add_theme_font_size_override("font_size", 13)
 		gb.pressed.connect(func(): _open_genes(id))

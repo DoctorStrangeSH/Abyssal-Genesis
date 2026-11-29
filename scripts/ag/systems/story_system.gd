@@ -244,6 +244,12 @@ func _end_sprout(won: bool) -> void:
 	c.memory += gain
 	s.story["memory"] = gain
 	if won:
+		var opened: Array = []
+		if not c.rooted.has(s.biome_id):
+			for sid in Defs.SPECIES:
+				if str(Defs.SPECIES[sid].get("unlock", "")) == str(s.biome_id):
+					opened.append(str(sid))
+		s.story["opened"] = opened
 		c.sprouts_rooted += 1
 		if not c.rooted.has(s.biome_id):
 			c.rooted.append(s.biome_id)

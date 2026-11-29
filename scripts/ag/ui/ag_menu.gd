@@ -31,7 +31,7 @@ func _ready() -> void:
 			shot_path = a.substr(7)
 		elif a == "--sleep":
 			Saves.next_screen = "sleep"
-			Saves.last_summary = {"won": true, "waves": 7, "total": 7, "kills": 74, "born": 41, "lost": 12, "fusions": 3, "minutes": 24, "memory": 11}
+			Saves.last_summary = {"won": true, "waves": 7, "total": 7, "kills": 74, "born": 41, "lost": 12, "fusions": 3, "minutes": 24, "memory": 11, "opened": ["species.skull"]}
 		elif a == "--nosave":
 			Saves.disabled = true
 		elif a == "--biomes":
@@ -296,6 +296,19 @@ func _show_sleep(summary: Dictionary) -> void:
 		]:
 			left.add_child(UI.label(line, 14, PAPER))
 		left.add_child(UI.label(Loc.t("Memory gained: +%d") % int(summary.get("memory", 0)), 16, CYAN))
+		for sid in summary.get("opened", []):   # rooting a biome opens a creature for the Gates
+			var orow := HBoxContainer.new()
+			orow.add_theme_constant_override("separation", 8)
+			var ic := TextureRect.new()
+			ic.texture = Kit.tex(str(sid))
+			ic.custom_minimum_size = Vector2(32, 32)
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			orow.add_child(ic)
+			var ol := UI.label(Loc.t("New creature for your Gates: %s") % Loc.t(str(Defs.SPECIES[str(sid)]["name"])), 15, UI.GOLD)
+			ol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			orow.add_child(ol)
+			left.add_child(orow)
 		left.add_child(_gap(8))
 		left.add_child(UI.header(Loc.t("While you slept")))
 		for s in sleep_lines:
