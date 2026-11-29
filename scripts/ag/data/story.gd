@@ -210,6 +210,22 @@ const SCENES := {
 				]},
 		],
 	},
+	"scene.ash_arrive": {
+		"kind": "major",
+		"lines": [
+			{"who": "narrator", "text": "Below the white halls the stone turns black and warm. Ash lies in drifts, and under it something still glows."},
+			{"who": "ren", "text": "It's hot. Like a stove somebody forgot to put out. A very, very big stove."},
+			{"who": "ren", "text": "If the fire gets near the Core, put it out. Fire doesn't care whose side it's on."},
+		],
+	},
+	"scene.ash_letter": {
+		"kind": "find",
+		"lines": [
+			{"who": "narrator", "text": "A sheet of paper, scorched at the edges, held down by a stone. The ink has faded to brown."},
+			{"who": "narrator", "text": "\"The Order's lamps do not run on oil. Light is memory. Every lamp above is someone's childhood, burning. Garden-1 was the first well. It ran dry in a year.\""},
+			{"who": "ren", "text": "The lamps... the lamps in the town were always so bright. I thought it was pretty."},
+		],
+	},
 	"scene.ren_version": {
 		"kind": "major",
 		"lines": [
@@ -275,6 +291,7 @@ const SCENES := {
 			{"who": "narrator", "text": "The First Hunger comes apart into quiet roots. They do not fight you any more: they grow along with you.", "if": "biome=biome.roots"},
 			{"who": "narrator", "text": "The old bloom withers. The grottoes go dark, then glow again, softer, in your colours.", "if": "biome=biome.fungal"},
 			{"who": "narrator", "text": "The pumps fall silent. The black water lies still and lets your light shine through it.", "if": "biome=biome.mines"},
+			{"who": "narrator", "text": "The last embers go dark. The ash cools, and in it something small and green starts to grow.", "if": "biome=biome.ash"},
 			{"who": "narrator", "text": "The quarantine lifts. The white halls stop blinking and glow with your colours, softly, like a nursery at night.", "if": "biome=biome.labs"},
 			{"who": "ivara", "text": "It never answered our prayers. You did. We will remember.", "if": "IV=ally"},
 			{"who": "ren", "text": "She heard me. Lia heard me. ...Next time let's go deeper. Together.", "if": "Z1=let_speak"},
@@ -305,6 +322,8 @@ const WHISPERS := {
 	"whisper.keeper": {"on": "boss_arrives", "biome": "biome.mines", "who": "ren", "text": "The Keeper. It used to walk the corridors at night and count us. It still counts."},
 	"whisper.first_pulse": {"on": "water_warn", "who": "ren", "text": "The water is humming! Get out of it, quick!"},
 	"whisper.pump": {"on": "pump_seized", "who": "ren", "text": "That pump is ours now. Let them taste their own current."},
+	"whisper.colossus": {"on": "boss_arrives", "biome": "biome.ash", "who": "ren", "text": "It's... it was a garden once. They burned all its memories. That's what they want to do to us."},
+	"whisper.vents": {"on": "vent_warn", "who": "ren", "text": "The cracks are glowing! Fire is coming up!"},
 	"whisper.collector": {"on": "boss_arrives", "biome": "biome.labs", "who": "ren", "text": "That stone on his neck... it's full of someone. Like me. Like us."},
 	"whisper.stolen": {"on": "rune_stolen", "who": "ren", "text": "They cut a rune out! Catch the thief before it reaches the door!"},
 	"whisper.bulkheads": {"on": "bulkheads_closed", "who": "ren", "text": "The doors! They're locking the halls again. Check who's on which side."},
@@ -331,6 +350,7 @@ const FINDS := {
 	"find.eden_plaque": {"name": "PROJECT EDEN plaque", "scene": "scene.eden_plaque", "tissue": 3},
 	"find.wooden_sword": {"name": "Wooden sword with the letter R", "scene": "scene.wooden_sword", "tissue": 6},
 	"find.capsules": {"name": "Capsules of subjects 1-10", "scene": "scene.capsules", "tissue": 9},
+	"find.ash_letter": {"name": "A scorched note: light is memory", "scene": "scene.ash_letter", "tissue": 15},
 	"find.staff_photo": {"name": "Photograph of the EDEN staff", "scene": "scene.staff_photo", "tissue": 12},
 }
 

@@ -14,6 +14,7 @@ var creatures
 var spores = null   # SporeSystem: the Mother of Plague plants and stands on spores
 var water = null    # WaterSystem: Keeper-7 floods halls and sends current
 var quarantine = null   # QuarantineSystem: the Collector seals halls
+var fire = null     # FireSpread: the Ash Colossus burns the floor
 
 
 func setup(state, organ_system, creature_system) -> void:
@@ -46,6 +47,10 @@ func spawn(boss_id: String, cell: Vector2i) -> int:
 	u["sample_cd"] = float(d.get("sample", {}).get("cooldown", 0.0)) * 0.5
 	u["sample"] = {}
 	u["lock_cd"] = float(d.get("lockdown", {}).get("cooldown", 0.0)) * 0.5
+	u["rain_cd"] = 0.0
+	u["erupt_cd"] = float(d.get("eruption", {}).get("cooldown", 0.0)) * 0.5
+	u["erupt_t"] = 0.0
+	u["hp_seen"] = float(u["hp"])
 	_abilities(u, d, 1)
 	s.count("bosses")
 	s.fx.emit("boss_arrives", uid, 0.0)
@@ -112,6 +117,12 @@ func tick(dt: float) -> void:
 			_sample(u, d, dt)
 		if abilities.has("lockdown"):
 			_lockdown(u, d, dt)
+		if abilities.has("ash_rain"):
+			_ash_rain(u, d, dt)
+		if abilities.has("burning_trail") and fire != null:
+			fire.ignite(creatures.cell_of(u))
+		if abilities.has("eruption"):
+			_eruption(u, d, dt)
 		if abilities.has("shard"):
 			u["rune_atk"] = 1.0 + float(d["shard"]["atk_per_rune"]) * float((u.get("stolen", []) as Array).size())
 
@@ -379,6 +390,32 @@ func _lockdown(u: Dictionary, d: Dictionary, dt: float) -> void:
 		s.fx.emit("lockdown", int(u["uid"]), float(bn))
 	for i in int(ld["archivists"]):
 		creatures.spawn_enemy("enemy.archivist", creatures.cell_of(u))
+
+
+## Ash Colossus: each blow it takes shakes off ash that crawls away as Brood (at most one per cooldown).
+func _ash_rain(u: Dictionary, d: Dictionary, dt: float) -> void:
+	u["rain_cd"] = maxf(0.0, float(u["rain_cd"]) - dt)
+	var hp := float(u["hp"])
+	if hp < float(u["hp_seen"]) - 0.01 and float(u["rain_cd"]) <= 0.0:
+		u["rain_cd"] = float(d["ash_rain"]["cooldown"])
+		creatures.spawn_enemy("enemy.brood", creatures.cell_of(u))
+		s.count("brood_shed")
+	u["hp_seen"] = hp
+
+
+## Ash Colossus, phase 3: it glows (telegraph), then everything around it bursts into flame.
+func _eruption(u: Dictionary, d: Dictionary, dt: float) -> void:
+	if float(u["erupt_t"]) > 0.0:
+		u["erupt_t"] = float(u["erupt_t"]) - dt
+		if float(u["erupt_t"]) <= 0.0 and fire != null:
+			fire.ignite(creatures.cell_of(u), int(d["eruption"]["radius"]))
+			s.fx.emit("eruption", int(u["uid"]), 0.0)
+		return
+	u["erupt_cd"] = float(u["erupt_cd"]) - dt
+	if float(u["erupt_cd"]) <= 0.0:
+		u["erupt_cd"] = float(d["eruption"]["cooldown"])
+		u["erupt_t"] = float(d["phases"][int(u["phase"]) - 1]["telegraph"])
+		s.fx.emit("erupt_warn", int(u["uid"]), 0.0)
 
 
 ## First Hunger, phase 2: it swells (telegraph), then sheds Wild Offshoots around itself.

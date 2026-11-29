@@ -76,6 +76,14 @@ func _has(sp, def_id: String) -> int:
 
 func play(sp) -> void:
 	story(sp)
+	# Ash Depths: put out fire that touches a structure, while mana lasts
+	if sp.fire != null and sp.fire.active():
+		var g = sp.state.grid
+		for uid in sp.state.organs:
+			for c in sp.organs.cells_of(int(uid)):
+				for q in [c, c + Vector2i(1, 0), c + Vector2i(-1, 0), c + Vector2i(0, 1), c + Vector2i(0, -1)]:
+					if g.on_fire(q) and sp.economy.amount("resource.energy") > 30.0:
+						sp.fire.player_quench(q)
 	# build order, then a Mana Crystal whenever mana is the limit and essence is plenty
 	var built := false
 	for def_id in ["organ.incubator", "organ.stomach", "organ.nerve_node", "organ.sensor"]:

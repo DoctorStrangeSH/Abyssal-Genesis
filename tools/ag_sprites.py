@@ -695,7 +695,80 @@ SPRITES.update({
 "................",
 "................",
 ],
+"enemy.brood": [  # Ash Brood: a crawling lump of hot ash
+"................",
+"................",
+"................",
+"................",
+"......kkkk......",
+"....kkSSSSkk....",
+"...kSttSSSSSk...",
+"..kSSSSSSSSSsk..",
+"..kSkFkSSkFksk..",
+"..kSkkkSSkkksk..",
+".kSSSSSrrSSSSsk.",
+".ksSSSSSSSSSssk.",
+".kfsssfsssfsssk.",
+"..kkrkkkkkkrkk..",
+"...k..k..k..k...",
+"................",
+],
+"tile.ember": [  # an ember vent: a crack full of glowing coals
+"................",
+"................",
+"................",
+"....kk....kk....",
+"...ksskkkksSk...",
+"..kSkrffffrkSk..",
+"..kskfFFFFfksk..",
+"...krFFWWFFrk...",
+"...krFFWWFFrk...",
+"..kskfFFFFfksk..",
+"..kSkrffffrkSk..",
+"...ksskkkksSk...",
+"....kk....kk....",
+"................",
+"................",
+"................",
+],
+"tile.ashheap": [  # an ash heap on the floor
+"................",
+"................",
+"................",
+"................",
+"................",
+"................",
+"................",
+"......kkkk......",
+"....kkeeeekk....",
+"...keWeeeeeek...",
+"..keeeeeWeeeek..",
+"..keeeeeeeeeek..",
+"...kkkkkkkkkk...",
+"................",
+"................",
+"................",
+],
+"tile.letter": [  # a scorched sheet held down by a stone
+"................",
+"................",
+"................",
+"................",
+"...kkkkkkkkk....",
+"...kWWWWWWWok...",
+"...kWeeWeeWok...",
+"...kWWWWWkkkk...",
+"...kWeeWkSttk...",
+"...kWWWWkSSsk...",
+"...kooWWkkkkk...",
+"....kkkkkk......",
+"................",
+"................",
+"................",
+"................",
+],
 })
+SPRITES["enemy.brood"] = [r.translate(str.maketrans({"S": "e", "t": "w", "s": "u"})) for r in SPRITES["enemy.brood"]]
 SPRITES["species.thrall"] = [r.translate(str.maketrans({"g": "t", "G": "W", "o": "S", "c": "m", "C": "M"})) for r in SPRITES["enemy.sentinel"]]
 
 def _mirror(half):
@@ -795,7 +868,35 @@ TESSEN_HALF = [
 "............",
 ]
 
+COLOSSUS_HALF = [
+"............",
+"..........kk",
+".........kSS",
+"........kSkF",
+"........kSkk",
+"........kSSS",
+".........kkr",
+"....kkkkkkSS",
+"...kSSSSSkSr",
+"..kSSkSSSkSf",
+"..kSkkSSkkSF",
+"..kSk.kSSkSf",
+".kSSk.kSSkSr",
+".kSk..kSSSSS",
+".kfk..kSSkSS",
+".kFk..kSSkkS",
+"..k...kSSk.k",
+"......kSSk..",
+".....kSSSk..",
+".....kSrSk..",
+".....kSSSk..",
+"....kSSSSk..",
+"....kkkkkk..",
+"............",
+]
+
 BOSS = {
+"boss.colossus": [r.translate(str.maketrans({"S": "u", "s": "a"})) for r in _mirror(COLOSSUS_HALF)],
 "boss.tessen": _mirror(TESSEN_HALF),
 "boss.keeper": _mirror(KEEPER_HALF),
 "boss.first_hunger": [  # a knot of roots and hunger with amber eyes
@@ -1437,6 +1538,23 @@ def tiles():
     return out
 
 
+def ash_tiles(made):
+    """Ash Depths fallback tiles: the Catacombs stone burned dark with a red glow in the cracks."""
+    for k in list(made):
+        if not (k.startswith("tile.floor") or k.startswith("tile.rock") or k == "tile.corridor"):
+            continue
+        img = made[k].copy()
+        px = img.load()
+        for y in range(img.height):
+            for x in range(img.width):
+                r, g, b, a = px[x, y]
+                if a == 0:
+                    continue
+                lum = (r + g + b) / 3
+                px[x, y] = (int(lum * 0.85 + 10), int(lum * 0.55), int(lum * 0.5), a)
+        made["tile.ash." + k[5:]] = img
+
+
 def labs_tiles(made):
     """White Labs fallback tiles: the Catacombs stone bleached to clinical white."""
     for k in list(made):
@@ -1490,6 +1608,7 @@ def main():
     made.update(tiles())
     mines_tiles(made)
     labs_tiles(made)
+    ash_tiles(made)
     for k, img in made.items():
         img.save(os.path.join(OUT, k + ".png"))
     # preview sheet

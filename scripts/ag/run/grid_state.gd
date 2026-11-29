@@ -18,6 +18,9 @@ const T_CAPSULE := 9  # Flooded Mines: EDEN capsules of subjects 1-10 (a find)
 const T_BATTERY := 10 # White Labs: an old EDEN battery (a Mana Crystal on it gives more mana)
 const T_TERMINAL := 11 # White Labs: a quarantine terminal (seize it with a structure next to it)
 const T_PHOTO := 12   # White Labs: a staff photograph (a find)
+const T_ASH := 13     # Ash Depths: an ash heap (fire burns longer and spreads faster here)
+const T_EMBER := 14   # Ash Depths: an ember vent (flares up during waves)
+const T_LETTER := 15  # Ash Depths: a scorched note (a find)
 const T_ROOT := 5     # Root Passages: a wall of living roots (may wither; grown roots are marked with it)
 
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
@@ -32,6 +35,7 @@ var channel := PackedByteArray()     # 1 = living channel
 var scar := PackedFloat32Array()     # damage left on the cell (destroyed organs, burns)
 var sealed := PackedByteArray()      # 1 = a temporary muscle wall (command "Seal passage")
 var spore := PackedByteArray()       # 1 = spores on the floor (Mushroom Depths, spore_system.gd)
+var fire := PackedFloat32Array()     # seconds of fire left on the cell (Ash Depths, fire_spread.gd)
 var bulkhead := PackedByteArray()    # 1 = a sealed quarantine bulkhead (White Labs, quarantine_system.gd)
 
 var rooms: Array = []                # Array of Rect2i
@@ -56,6 +60,7 @@ func resize(width: int, height: int) -> void:
 	sealed = PackedByteArray(); sealed.resize(n); sealed.fill(0)
 	spore = PackedByteArray(); spore.resize(n); spore.fill(0)
 	bulkhead = PackedByteArray(); bulkhead.resize(n); bulkhead.fill(0)
+	fire = PackedFloat32Array(); fire.resize(n); fire.fill(0.0)
 	rooms = []
 	heart_room = -1
 	entrances = []
@@ -92,6 +97,17 @@ func is_entrance(c: Vector2i) -> bool:
 ## Creatures and invaders walk on floor that no organ occupies.
 func walkable(c: Vector2i) -> bool:
 	return is_floor(c) and organ[idx(c)] == -1 and sealed[idx(c)] == 0 and bulkhead[idx(c)] == 0
+
+
+func burning() -> bool:
+	for v in fire:
+		if v > 0.0:
+			return true
+	return false
+
+
+func on_fire(c: Vector2i) -> bool:
+	return in_bounds(c) and fire[idx(c)] > 0.0
 
 
 func is_sealed(c: Vector2i) -> bool:
@@ -141,7 +157,8 @@ func to_dict() -> Dictionary:
 		"channel": Marshalls.raw_to_base64(channel), "scar": Marshalls.raw_to_base64(scar.to_byte_array()),
 		"sealed": Marshalls.raw_to_base64(sealed),
 	}.merged({"spore": Marshalls.raw_to_base64(spore)} if spore.count(1) > 0 else {}).merged(
-		{"bulkhead": Marshalls.raw_to_base64(bulkhead)} if bulkhead.count(1) > 0 else {})
+		{"bulkhead": Marshalls.raw_to_base64(bulkhead)} if bulkhead.count(1) > 0 else {}).merged(
+		{"fire": Marshalls.raw_to_base64(fire.to_byte_array())} if burning() else {})
 
 
 static func from_dict(d: Dictionary):
@@ -162,6 +179,9 @@ static func from_dict(d: Dictionary):
 	var sp := Marshalls.base64_to_raw(str(d.get("spore", "")))
 	if sp.size() == n:
 		g.spore = sp
+	var fr := Marshalls.base64_to_raw(str(d.get("fire", ""))).to_float32_array()
+	if fr.size() == n:
+		g.fire = fr
 	var bh := Marshalls.base64_to_raw(str(d.get("bulkhead", "")))
 	if bh.size() == n:
 		g.bulkhead = bh

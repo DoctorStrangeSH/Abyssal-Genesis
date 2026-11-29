@@ -1565,6 +1565,11 @@ func _unhandled_input(e: InputEvent) -> void:
 					var fid := _find_at(c)
 					if ou < 0 and fid != "" and run_mode and sp.story.find(fid):
 						return
+					if run_mode and sp.fire.active() and sp.state.grid.on_fire(c):
+						var fwhy: String = sp.fire.player_quench(c)
+						if fwhy != "":
+							_show_banner(Loc.t(fwhy))
+						return
 					if ou < 0 and run_mode and sp.quarantine.active() and str(sp.state.phase) == "prep" and sp.quarantine.room_of_door(c) >= 0:
 						var why: String = sp.quarantine.toggle(sp.quarantine.room_of_door(c))
 						if why != "":
@@ -1592,6 +1597,11 @@ func _refresh_rule_chip() -> void:
 				txt += "  ·  " + (Loc.t("CURRENT!") if bool(sp.state.water_warn) else Loc.t("current in %d s") % left)
 			elif not (sp.state.water_plan as Array).is_empty():
 				txt += "  ·  " + Loc.t("water rises: %d cells") % (sp.state.water_plan as Array).size()
+		"biome.ash":
+			txt = Loc.t("Fire: %d cells") % sp.fire.burning_count()
+			if str(sp.state.phase) == "wave":
+				txt += "  ·  " + (Loc.t("VENTS!") if bool(sp.state.vent_warn) else Loc.t("vents in %d s") % ceili(float(Defs.FIRE["vent_period"]) - float(sp.state.vent_t)))
+			txt += "  ·  " + Loc.t("click fire: quench (%d mana)") % int(Defs.FIRE["quench_cost"])
 		"biome.labs":
 			txt = Loc.t("Quarantine: %d halls") % (sp.state.quarantine_plan as Array).size() + "  ·  " + Loc.t("terminals: %d of %d yours") % [sp.quarantine.seized_count(), sp.quarantine.terminals().size()]
 			if sp.state.grid.bulkhead.count(1) > 0:
@@ -1608,7 +1618,7 @@ func _refresh_rule_chip() -> void:
 		rule_chip.reset_size()
 		rule_chip.position.x = 1272.0 - rule_chip.size.x
 	rule_chip.tooltip_text = tipt
-	var hot: bool = b == "biome.mines" and bool(sp.state.water_warn)
+	var hot: bool = (b == "biome.mines" and bool(sp.state.water_warn)) or (b == "biome.ash" and bool(sp.state.vent_warn))
 	rule_chip.modulate = Color(1.3, 1.3, 1.3) if hot and int(Time.get_ticks_msec() / 150) % 2 == 0 else Color.WHITE
 
 
@@ -1619,6 +1629,8 @@ func _jump_to_rule() -> void:
 			cells = sp.water.pumps()
 		"biome.labs":
 			cells = sp.quarantine.terminals()
+		"biome.ash":
+			cells = sp.fire.vents()
 		"biome.roots":
 			for p in sp.state.roots_plan.get("grow", []):
 				cells.append(Vector2i(int(p[0]), int(p[1])))
@@ -1744,6 +1756,12 @@ func _process(delta: float) -> void:
 		text = Loc.t("Entrance. Invaders come down here.")
 	elif run_mode and _find_at(c) != "":
 		text = Loc.t("%s. Click to look closer.") % Loc.t(str(Story.FINDS[_find_at(c)]["name"]))
+	elif g.in_bounds(c) and g.on_fire(c) and sp.fire.active():
+		text = Loc.t("Fire. Burns everyone standing in it (not Brood, Burner Priests or the Colossus) and structures on it. Click to quench it for %d mana; an Ice rune in a structure quenches fire in its aura.") % int(Defs.FIRE["quench_cost"])
+	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_EMBER:
+		text = Loc.t("Ember vent. Every %d s of a wave it flares up and sets the floor around it alight; it glows first.") % int(Defs.FIRE["vent_period"])
+	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_ASH:
+		text = Loc.t("Ash heap. Fire spreads faster over it and burns longer.")
 	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_TERMINAL:
 		text = Loc.t("Your quarantine terminal. In preparation, click a hall's doorway to seal it or to keep it open.") if sp.quarantine.seized(c) else Loc.t("Quarantine terminal. Build any structure next to it to seize it: then you choose which halls the quarantine seals.")
 	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_BATTERY:

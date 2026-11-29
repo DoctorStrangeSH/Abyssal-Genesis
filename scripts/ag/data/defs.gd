@@ -28,6 +28,7 @@ const BODIES := {
 	"body.knight": {"name": "Knight's remains", "mass": 45.0, "yield": {"resource.biomass": 40.0, "resource.genome": 8.0}},
 	"body.burner": {"name": "Burner Priest's remains", "mass": 35.0, "yield": {"resource.biomass": 28.0, "resource.genome": 10.0}},
 	"body.spore": {"name": "Spore-grown remains", "mass": 30.0, "yield": {"resource.biomass": 18.0, "resource.genome": 14.0}},
+	"body.brood": {"name": "Warm ash", "mass": 15.0, "yield": {"resource.biomass": 26.0, "resource.genome": 2.0}},
 	"body.archivist": {"name": "Archivist's notes and robe", "mass": 30.0, "yield": {"resource.biomass": 20.0, "resource.genome": 14.0}},
 	"body.sentinel": {"name": "Sentinel's brass shell", "mass": 40.0, "yield": {"resource.biomass": 20.0, "resource.genome": 16.0}},
 	"body.seeker": {"name": "Seeker's remains", "mass": 25.0, "yield": {"resource.biomass": 22.0, "resource.genome": 8.0}},
@@ -352,6 +353,7 @@ const FACTIONS := {
 	"faction.seekers": {"name": "Free Seekers", "desc": "Treasure hunters from the town above. They do not come for faith: they come for your essence."},
 	"faction.spore": {"name": "Children of the Spore", "desc": "Ivara's people. They let the spores in so they would never become light. They want to join the Abyss, not to burn it."},
 	"faction.wild": {"name": "Wild Offshoots", "desc": "Parts of the Abyss that grew without a mind. Hungry, and they do not know you."},
+	"faction.brood": {"name": "Ash Brood", "desc": "Small hot things that crawl out of the ash. What the Abyss becomes when its memory is burned for fuel.",},
 	"faction.archivists": {"name": "Archivists", "desc": "Scholars of the old EDEN records. They do not burn the Abyss: they take samples of it, and your runes are the finest samples of all."},
 	"faction.protocol": {"name": "Protocol Wardens", "desc": "EDEN's old guardians of brass and runes. They still keep the last order: let no one out."},
 }
@@ -381,6 +383,9 @@ const ENEMIES := {
 	"enemy.offshoot": {"name": "Wild Offshoot", "desc": "A mindless sprout of the Abyss. Fast, frail, gnaws at structures. Leaves no mind and no remains.",
 		"faction": "faction.wild", "goal": "organ", "stats": {"hp": 30, "atk": 6, "armor": 0, "speed": 1.35, "sight": 4.0}, "damage": "physical",
 		"counters": [], "sees_hidden": false, "sentient": false},
+	"enemy.brood": {"name": "Ash Brood", "desc": "A fast, frail thing of hot ash. Fire does not hurt it; when it falls, its cell bursts into flame.",
+		"faction": "faction.brood", "goal": "organ", "stats": {"hp": 28, "atk": 5, "armor": 0, "speed": 1.4, "sight": 4.0}, "damage": "fire", "body": "body.brood",
+		"counters": [], "sees_hidden": false, "sentient": false, "fireproof": true, "ignite_on_death": true},
 	"enemy.archivist": {"name": "Archivist", "desc": "Goes for a structure with runes, cuts one rune out as a sample and runs for the exit with it. Kill it before it leaves and the rune comes back to your bag.",
 		"faction": "faction.archivists", "goal": "sample", "stats": {"hp": 60, "atk": 5, "armor": 1, "speed": 1.15, "sight": 5.0}, "damage": "physical", "body": "body.archivist",
 		"counters": [], "sees_hidden": true, "sentient": true},
@@ -443,6 +448,23 @@ const BOSSES := {
 		"false_order": {"cooldown": 10.0, "range": 6.0, "stun": 2.5},
 		"cancel_order": 0.25,
 		"escort": ["enemy.sentinel", "enemy.sentinel", "enemy.sentinel", "enemy.seeker", "enemy.seeker", "enemy.knight", "enemy.burner"],
+	},
+	"boss.colossus": {
+		"name": "Ash Colossus", "desc": "The walking remains of Garden-1, burned for its memory until only heat was left. What the Abyss becomes if it is mined out.",
+		"faction": "faction.brood", "biome": "biome.ash", "stats": {"hp": 2400, "atk": 22, "armor": 4, "speed": 0.6, "sight": 6.0},
+		"damage": "fire", "sentient": false, "goal": "organ", "fireproof": true,
+		"phases": [
+			{"hp_below": 1.0, "abilities": ["ash_rain"], "telegraph": 0.0, "title": "Ash Rain",
+				"hint": "Every blow you land shakes off ash that crawls away as Brood. Few strong hits beat many weak ones; frost slows it."},
+			{"hp_below": 0.66, "abilities": ["ash_rain", "burning_trail"], "telegraph": 0.0, "title": "Burning",
+				"hint": "It sets the floor alight wherever it walks. Quench the fire behind it, or fight it from the side."},
+			{"hp_below": 0.33, "abilities": ["eruption"], "telegraph": 2.0, "title": "Eruption",
+				"hint": "It glows and erupts: everything around it bursts into flame. Pull back when it glows, strike when it cools."},
+		],
+		"ash_rain": {"cooldown": 1.2},
+		"eruption": {"cooldown": 8.0, "radius": 2},
+		"weak": {"frost": 0.35},
+		"escort": ["enemy.brood", "enemy.brood", "enemy.brood", "enemy.brood", "enemy.burner", "enemy.burner", "enemy.knight"],
 	},
 	"boss.tessen": {
 		"name": "The Collector", "desc": "Magister Tessen of the Archivists in an EDEN exoskeleton. Around his neck, a shard of dawn-stone with his wife's memory. He wants one universe back, whatever it costs.",
@@ -507,6 +529,14 @@ const BIOMES := {
 			"from_wave": {"enemy.pilgrim": 1, "enemy.seeker": 1, "enemy.sentinel": 2, "enemy.burner": 2, "enemy.knight": 3},
 			"budget_base": 34.0, "budget_per_wave": 40.0,
 		}},
+	"biome.ash": {"name": "Ash Depths", "desc": "Hot ash and red light. Fire runs over the floor and burns friend and foe alike; quench it for mana, or let it eat the invaders.",
+		"act": 3, "boss_id": "boss.colossus", "factions": ["faction.brood", "faction.order"], "tiles": "ash", "rule": "fire",
+		"requires": "biome.labs",
+		"waves": {
+			"cost": {"enemy.brood": 3.0, "enemy.pilgrim": 6.0, "enemy.burner": 9.0, "enemy.knight": 14.0},
+			"from_wave": {"enemy.brood": 1, "enemy.pilgrim": 1, "enemy.burner": 1, "enemy.knight": 2},
+			"budget_base": 34.0, "budget_per_wave": 40.0,
+		}},
 	"biome.labs": {"name": "White Labs", "desc": "Clinical white halls of EDEN under flickering light. The old quarantine seals halls between waves; seize a terminal and you choose which.",
 		"act": 3, "boss_id": "boss.tessen", "factions": ["faction.archivists", "faction.protocol", "faction.order"], "tiles": "labs", "rule": "quarantine",
 		"requires": "biome.fungal|biome.mines",
@@ -515,6 +545,17 @@ const BIOMES := {
 			"from_wave": {"enemy.pilgrim": 1, "enemy.archivist": 1, "enemy.sentinel": 2, "enemy.burner": 2, "enemy.knight": 3},
 			"budget_base": 36.0, "budget_per_wave": 42.0,
 		}},
+}
+
+## Ash Depths rule (fire_spread.gd): fire on the floor (grid.fire = seconds left) spreads to neighbours and
+## burns everyone standing in it (not the fireproof Brood, Colossus and Burner Priests) and structures on it.
+## Ember vents flare up during waves (telegraphed); Burner Priests light the floor as they walk; Brood burst
+## into flame when they fall. Click a burning cell to quench it for mana; structures with an Ice rune quench
+## the fire in their aura. Ash heaps (T_ASH) burn longer.
+const FIRE := {
+	"burn_time": 6.0, "ash_burn_time": 10.0, "spread_chance": 0.035, "ash_spread_chance": 0.3,
+	"unit_dps": 4.0, "organ_dps": 6.0, "vent_period": 11.0, "vent_telegraph": 2.0, "vent_radius": 1,
+	"quench_cost": 4.0, "quench_radius": 1, "burner_every": 3,
 }
 
 ## White Labs rule (quarantine_system.gd): between waves the old quarantine plans to seal the bulkheads of a few

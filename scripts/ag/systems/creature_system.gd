@@ -26,6 +26,7 @@ var runes = null      # RuneSystem
 var story = null      # StorySystem (the boss mind becomes a scene)
 var spores = null     # SporeSystem (Mushroom Depths)
 var water = null      # WaterSystem (Flooded Mines)
+var fire = null       # FireSpread (Ash Depths)
 
 
 func setup(state, organ_system, economy_system) -> void:
@@ -102,7 +103,7 @@ func _new_unit(def_id: String, team: String, cell: Vector2i, d: Dictionary) -> i
 		"infect_t": 0.0, "still_t": 0.0, "last_cell": [cell.x, cell.y], "resets": 0,
 		"aggro": -1, "aggro_t": 0.0, "kills": 0, "xp": 0, "level": 1, "storm_cd": 0.0,
 		"sees_hidden": bool(d.get("sees_hidden", false)),
-		"mutations": [], "defects": [], "bonus_hp": 0.0, "bonus_atk": 0.0, "resist": {}, "weak": {},
+		"mutations": [], "defects": [], "bonus_hp": 0.0, "bonus_atk": 0.0, "resist": {}, "weak": (d.get("weak", {}) as Dictionary).duplicate(),
 		"heal_mult": 1.0, "thorns": 0.0, "regen": 0.0, "upkeep_extra": 0.0, "spores": false, "predator": 0.0,
 		"ignores_alarm": false, "impulse_cost": 0, "insulated": false, "slow_t": 0.0,
 		"order": "", "order_target": -1, "order_t": 0.0, "last_hit": {}, "infect_by": "",
@@ -987,6 +988,8 @@ func _die(uid: int, killer: int) -> void:
 	var def_id := str(u["def"])
 	var team := str(u.get("orig_team", u["team"]))   # an enthralled creature still dies as yours
 	_give_back(u)
+	if fire != null:
+		fire.on_death(u)
 	if spores != null:
 		spores.on_death(u)
 	if runes != null:

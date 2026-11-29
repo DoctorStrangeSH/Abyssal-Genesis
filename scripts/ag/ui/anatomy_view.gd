@@ -107,13 +107,14 @@ const MATERIAL := {
 	"species.nerve_stalker": "wood", "species.zero": "body", "enemy.knight": "metal", "enemy.brann": "metal",
 	"enemy.offshoot": "wood", "enemy.spore_child": "slime", "enemy.spore_bearer": "slime",
 	"boss.iron_executioner": "metal", "boss.first_hunger": "wood", "boss.plague_mother": "slime",
-	"enemy.sentinel": "metal", "boss.keeper": "metal", "enemy.archivist": "body", "boss.tessen": "metal", "species.skull": "bone", "species.reaper": "bone", "species.thrall": "metal",
+	"enemy.sentinel": "metal", "boss.keeper": "metal", "enemy.archivist": "body", "boss.tessen": "metal", "enemy.brood": "stone", "boss.colossus": "stone", "species.skull": "bone", "species.reaper": "bone", "species.thrall": "metal",
 }
 const SWING := {
 	"species.bone_crawler": "swing_heavy", "enemy.knight": "swing_heavy", "enemy.brann": "swing_heavy",
 	"boss.iron_executioner": "swing_heavy", "boss.first_hunger": "swing_heavy", "boss.plague_mother": "swing_magic",
 	"species.lymphatic": "swing_magic", "enemy.burner": "swing_magic", "enemy.sentinel": "swing_heavy", "boss.keeper": "swing_heavy",
 	"species.skull": "swing_magic", "species.reaper": "swing_heavy", "species.thrall": "swing_heavy",
+	"enemy.brood": "bite", "boss.colossus": "swing_heavy",
 	"species.blood_tick": "bite", "species.nerve_stalker": "bite", "enemy.offshoot": "bite", "enemy.spore_child": "bite", "enemy.spore_bearer": "bite",
 }
 var _steps := {}             # uid -> last step phase
@@ -314,6 +315,14 @@ func add_fx(kind: String, target, amount: float) -> void:
 			floaters.append({"p": p + Vector2(0, -14), "text": "+", "col": MAGIC, "age": 0.0})
 		"lockdown":
 			_burst(p, FIRE, 12)
+		"quenched":
+			_burst(p, SOULS, 12)
+			Sfx.play_at("ag/splash", p, -6.0, 0.1)
+		"vent_flare", "eruption":
+			_burst(p, FIRE, 16)
+			Sfx.play_at("ag/death_stone", p, -8.0, 0.2)
+		"erupt_warn":
+			_burst(p, FIRE, 10)
 		"pump_seized":
 			_burst(p, SOULS, 16)
 			floaters.append({"p": p + Vector2(0, -14), "text": "+", "col": SOULS, "age": 0.0})
@@ -416,6 +425,7 @@ func _draw() -> void:
 	_draw_spores_plan()
 	_draw_water_plan()
 	_draw_quarantine()
+	_draw_fire()
 	# structures and units sorted by depth so lower ones overlap upper ones (3/4 view)
 	_draw_corpses()
 	var items: Array = []
@@ -486,6 +496,8 @@ func _pack_set() -> String:
 		name = "mines"
 	elif b == "biome.labs":
 		name = "labs"
+	elif b == "biome.ash":
+		name = "ash"
 	return name if tex("tile.%s.wall_top0" % name) != null else ""
 
 
@@ -562,7 +574,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 		Grid.T_VEIN: id = "tile.vein"
 		Grid.T_RELIC: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
 		Grid.T_CAP: id = "tile.cap"
-		Grid.T_PUMP, Grid.T_CAPSULE, Grid.T_BATTERY, Grid.T_TERMINAL, Grid.T_PHOTO: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
+		Grid.T_PUMP, Grid.T_CAPSULE, Grid.T_BATTERY, Grid.T_TERMINAL, Grid.T_PHOTO, Grid.T_ASH, Grid.T_EMBER, Grid.T_LETTER: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
 	var ov := ""
 	if pk != "" and id in ["tile.crystal", "tile.vein", "tile.cap"] and tex(id + "_ov") != null:
 		ov = id + "_ov"   # pack floor with our deposit on top
@@ -593,6 +605,18 @@ func _draw_cell(g, c: Vector2i) -> void:
 		var lamp := SOULS if mine else Color("ff5a4a")
 		draw_rect(Rect2(r.position + Vector2(6, 11), Vector2(3, 1)), Color(lamp, 0.6 + 0.4 * sin(t * (3.0 if mine else 6.0))))
 		draw_circle(r.get_center() + Vector2(0, 3), 9.0, Color(lamp, 0.10 + 0.05 * sin(t * 3.0)))
+	elif g.tissue_at(c) == Grid.T_ASH:
+		_tile("tile.ashheap", r)
+	elif g.tissue_at(c) == Grid.T_EMBER:
+		_tile("tile.ember", r)
+		var glow := 0.12 + 0.06 * sin(t * 3.0 + n)
+		if bool(sp.state.vent_warn):
+			glow = 0.3 + 0.25 * absf(sin(t * 12.0))
+		draw_circle(r.get_center(), 12.0, Color(FIRE, glow))
+	elif g.tissue_at(c) == Grid.T_LETTER:
+		_tile("tile.letter", r)
+		if sp.campaign != null and not sp.campaign.flags.has("find.ash_letter"):
+			draw_circle(r.get_center(), 10.0, Color(SOULS, 0.08 + 0.06 * sin(t * 2.0 + n)))
 	elif g.tissue_at(c) == Grid.T_BATTERY:
 		_tile("tile.battery", r)
 		draw_circle(r.get_center(), 8.0, Color(MAGIC, 0.07 + 0.04 * sin(t * 2.0 + n)))
@@ -943,6 +967,30 @@ func _draw_unit(u: Dictionary) -> void:
 		draw_arc(p, 9.0, 0.0, TAU * fmod(t, 1.0), 10, Color(NATURE, 0.6), 1.0)
 	if def_id == "species.zero" and int(u.get("level", 1)) > 1:
 		draw_string(Kit.pixel_font(), (p + Vector2(6, -10)).floor(), str(int(u["level"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SOULS)
+
+
+## Ash Depths: flames on burning cells (animated, brighter when fresh).
+func _draw_fire() -> void:
+	var g = sp.state.grid
+	if not sp.fire.active():
+		return
+	for i in g.fire.size():
+		var left: float = g.fire[i]
+		if left <= 0.0:
+			continue
+		var c := Vector2i(i % g.w, i / g.w)
+		var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS))
+		var a := clampf(left / 4.0, 0.35, 1.0)
+		draw_rect(r, Color(FIRE, 0.16 * a))
+		for f in 3:   # three little tongues of flame flickering at different speeds
+			var ph := t * (7.0 + f * 2.3) + float(i) * 0.7 + f
+			var hgt := 4.0 + 3.0 * absf(sin(ph))
+			var x := r.position.x + 3.0 + f * 4.0 + (1.0 if sin(ph * 0.5) > 0.0 else 0.0)
+			var base := r.position.y + 13.0
+			draw_rect(Rect2(Vector2(x, base - hgt).floor(), Vector2(2, hgt)), Color(FIRE, a))
+			draw_rect(Rect2(Vector2(x, base - hgt * 0.5).floor(), Vector2(2, hgt * 0.5)), Color("ffd27a", a))
+		if (int(t * 6.0) + i) % 9 == 0:   # a rising spark
+			draw_rect(Rect2((r.position + Vector2(8, 2 - fmod(t * 20.0 + i, 8.0))).floor(), Vector2(1, 1)), Color("ffd27a", a))
 
 
 ## White Labs: sealed bulkheads, and in preparation the halls the quarantine will seal (red) / may seal.

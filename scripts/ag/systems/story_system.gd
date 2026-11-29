@@ -42,6 +42,8 @@ func begin() -> void:
 		queue("scene.roots_arrive")
 	if str(s.biome_id) == "biome.fungal" and not c.flags.has("fungal_arrive"):
 		queue("scene.fungal_arrive")
+	if str(s.biome_id) == "biome.ash" and not c.flags.has("ash_arrive"):
+		queue("scene.ash_arrive")
 	if str(s.biome_id) == "biome.labs" and not c.flags.has("labs_arrive"):
 		queue("scene.labs_arrive")
 	if str(s.biome_id) == "biome.mines" and not c.flags.has("mines_arrive"):
@@ -286,6 +288,9 @@ func _finish() -> void:
 		"scene.mines_arrive":
 			c.flags["mines_arrive"] = true
 			c.act = maxi(c.act, 2)
+		"scene.ash_arrive":
+			c.flags["ash_arrive"] = true
+			c.act = maxi(c.act, 3)
 		"scene.labs_arrive":
 			c.flags["labs_arrive"] = true
 			c.act = maxi(c.act, 3)
