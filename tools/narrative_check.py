@@ -44,6 +44,11 @@ DECISIONS = {
     "H": ["low", "mid", "high"],
 }
 
+# Decisions that shape allies in Act V but do not open or close endings (not enumerated below).
+ALLIES = {
+    "IV": ["ally", "refuse"],               # Ivara's people (Act II): the Children of the Spore defend the Core in Act V
+}
+
 
 def aurelia_state(d):
     if d["A3"] == "hide" or (d["A1"] == "use" and d["A2"] == "hide"):

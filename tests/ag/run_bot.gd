@@ -30,6 +30,7 @@ func _ready() -> void:
 		add_child(sp)
 		sp.start_run(5000 + i, biome)
 		var ap = AutoPlayer.new()
+		ap.last_choice = OS.get_cmdline_user_args().has("--choice=last")
 		for t in 20000:
 			if sp.invasions.is_over():
 				break

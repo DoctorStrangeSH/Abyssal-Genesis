@@ -16,6 +16,7 @@ var runes
 var economy
 var bosses = null
 var roots = null    # RootSystem (Root Passages rule)
+var spores = null   # SporeSystem (Mushroom Depths rule)
 
 
 func setup(state, organ_system, creature_system, rune_system, economy_system) -> void:
@@ -62,14 +63,18 @@ func _plan_next() -> void:
 		var e0: Vector2i = ents2[r.randi_range(0, ents2.size() - 1)]
 		var q2: Array = []
 		for esc in Reg.get_def(boss).get("escort", []):
-			q2.append({"enemy": str(esc), "cell": [e0.x, e0.y]})
+			var who := str(esc)
+			if int(s.mods.get("spore_ally", 0)) > 0 and str(Defs.ENEMIES.get(who, {}).get("faction", "")) == "faction.spore":
+				who = "enemy.burner"   # Ivara's people do not march with the bloom; the Order comes to burn it all
+			q2.append({"enemy": who, "cell": [e0.x, e0.y]})
 		q2.append({"enemy": boss, "cell": [e0.x, e0.y]})
 		s.next_wave = {"number": n, "queue": q2, "boss": boss}
 		return
 	var budget := float(w("budget_base")) + float(w("budget_per_wave")) * float(n - 1)
 	var pool: Array = []
 	for e in _sorted(w("cost")):
-		if int(w("from_wave")[e]) <= n and not (e == "enemy.seeker" and int(s.mods.get("no_seekers", 0)) > 0):
+		if int(w("from_wave")[e]) <= n and not (e == "enemy.seeker" and int(s.mods.get("no_seekers", 0)) > 0) \
+				and not (int(s.mods.get("spore_ally", 0)) > 0 and str(Defs.ENEMIES.get(e, {}).get("faction", "")) == "faction.spore"):
 			pool.append(e)
 	var squad: Array = []
 	var guard := 0
@@ -91,6 +96,8 @@ func _plan_next() -> void:
 		var e: Vector2i = all[r.randi_range(0, all.size() - 1)]
 		if not ents.has(e):
 			ents.append(e)
+	for i in int(s.mods.get("extra_burners", 0)):   # the Order purges the heretics you shelter
+		squad.append("enemy.burner")
 	var queue: Array = []
 	for i in squad.size():
 		var e: Vector2i = ents[i % ents.size()]
@@ -152,6 +159,8 @@ func start_wave() -> void:
 	s.wave = int(s.next_wave["number"])
 	if roots != null:
 		roots.apply()
+	if spores != null:
+		spores.apply()
 	s.spawn_queue = (s.next_wave["queue"] as Array).duplicate(true)
 	s.phase = "wave"
 	s.phase_t = 0.0
@@ -215,6 +224,8 @@ func choose(index: int) -> bool:
 		_plan_next()
 	if roots != null:
 		roots.plan()
+	if spores != null:
+		spores.plan()
 	return true
 
 

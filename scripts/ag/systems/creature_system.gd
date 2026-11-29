@@ -24,6 +24,7 @@ var evolution = null  # EvolutionSystem
 var minds = null      # MindSystem
 var runes = null      # RuneSystem
 var story = null      # StorySystem (the boss mind becomes a scene)
+var spores = null     # SporeSystem (Mushroom Depths)
 
 
 func setup(state, organ_system, economy_system) -> void:
@@ -328,6 +329,13 @@ func _timers(u: Dictionary, dt: float) -> void:
 	if float(u.get("regen", 0.0)) > 0.0 and float(u["hp"]) > 0.0:
 		_heal_unit(u, float(u["regen"]) * float(u["max_hp"]) * dt)
 	u["slow_t"] = maxf(0.0, float(u.get("slow_t", 0.0)) - dt)
+	if float(u.get("charmed_t", 0.0)) > 0.0:   # Mother of Plague's spell wears off
+		u["charmed_t"] = maxf(0.0, float(u["charmed_t"]) - dt)
+		if float(u["charmed_t"]) == 0.0 and u.has("orig_team"):
+			u["team"] = str(u["orig_team"])
+			u.erase("orig_team")
+			_set_target(u, -1, "", "idle")
+			s.fx.emit("charm_end", int(u["uid"]), 0.0)
 	u["stun_t"] = maxf(0.0, float(u.get("stun_t", 0.0)) - dt)
 	if float(u.get("burn_t", 0.0)) > 0.0:
 		u["burn_t"] = maxf(0.0, float(u["burn_t"]) - dt)
@@ -342,6 +350,11 @@ func _timers(u: Dictionary, dt: float) -> void:
 		if float(u["hide_t"]) >= ai("rehide_time"):
 			u["hidden"] = true
 			u["first_strike_ready"] = Rules.has_trait(u, "trait.first_strike")
+
+
+## Public healing entry for other systems (spores).
+func heal(u: Dictionary, amount: float) -> void:
+	_heal_unit(u, amount)
 
 
 func _heal_unit(u: Dictionary, amount: float) -> void:
@@ -727,6 +740,8 @@ func _follow(u: Dictionary, dt: float) -> void:
 
 ## Moves toward `to`; true when arrived.
 func _slide(u: Dictionary, to: Vector2, dt: float) -> bool:
+	if bool(u.get("rooted", false)):
+		return false
 	var me := pos_of(u)
 	var step := float(u["speed"]) * float(u.get("rune_speed", 1.0)) * ai("move_speed") * dt * (0.5 if float(u.get("slow_t", 0.0)) > 0.0 else 1.0)
 	var d := me.distance_to(to)
@@ -894,7 +909,9 @@ func _die(uid: int, killer: int) -> void:
 		return
 	var u: Dictionary = s.units[uid]
 	var def_id := str(u["def"])
-	var team := str(u["team"])
+	var team := str(u.get("orig_team", u["team"]))   # an enthralled creature still dies as yours
+	if spores != null:
+		spores.on_death(u)
 	if runes != null:
 		runes.on_death(u, killer)
 	var lh: Dictionary = u.get("last_hit", {})

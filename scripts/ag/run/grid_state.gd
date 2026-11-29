@@ -12,6 +12,7 @@ const T_WATER := 2    # walkable, organs cannot grow on it
 const T_RUIN := 3     # EDEN ruins: tiles and plaques
 const T_VEIN := 4     # Root Passages: an essence vein (an Altar on it gives essence)
 const T_RELIC := 6    # a find: click it to read (Ren's wooden sword in the Root Passages)
+const T_CAP := 7      # Mushroom Depths: spore caps (a Summoning Gate on them gives shards)
 const T_ROOT := 5     # Root Passages: a wall of living roots (may wither; grown roots are marked with it)
 
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
@@ -25,6 +26,7 @@ var organ := PackedInt32Array()      # organ uid or -1
 var channel := PackedByteArray()     # 1 = living channel
 var scar := PackedFloat32Array()     # damage left on the cell (destroyed organs, burns)
 var sealed := PackedByteArray()      # 1 = a temporary muscle wall (command "Seal passage")
+var spore := PackedByteArray()       # 1 = spores on the floor (Mushroom Depths, spore_system.gd)
 
 var rooms: Array = []                # Array of Rect2i
 var heart_room: int = -1
@@ -46,6 +48,7 @@ func resize(width: int, height: int) -> void:
 	channel = PackedByteArray(); channel.resize(n); channel.fill(0)
 	scar = PackedFloat32Array(); scar.resize(n); scar.fill(0.0)
 	sealed = PackedByteArray(); sealed.resize(n); sealed.fill(0)
+	spore = PackedByteArray(); spore.resize(n); spore.fill(0)
 	rooms = []
 	heart_room = -1
 	entrances = []
@@ -130,7 +133,7 @@ func to_dict() -> Dictionary:
 		"room": Marshalls.raw_to_base64(room.to_byte_array()), "organ": Marshalls.raw_to_base64(organ.to_byte_array()),
 		"channel": Marshalls.raw_to_base64(channel), "scar": Marshalls.raw_to_base64(scar.to_byte_array()),
 		"sealed": Marshalls.raw_to_base64(sealed),
-	}
+	}.merged({"spore": Marshalls.raw_to_base64(spore)} if spore.count(1) > 0 else {})
 
 
 static func from_dict(d: Dictionary):
@@ -148,6 +151,9 @@ static func from_dict(d: Dictionary):
 	var sl := Marshalls.base64_to_raw(str(d.get("sealed", "")))
 	if sl.size() == n:
 		g.sealed = sl
+	var sp := Marshalls.base64_to_raw(str(d.get("spore", "")))
+	if sp.size() == n:
+		g.spore = sp
 	for rr in d.get("rooms", []):
 		g.rooms.append(Rect2i(int(rr[0]), int(rr[1]), int(rr[2]), int(rr[3])))
 	g.heart_room = int(d.get("heart_room", -1))

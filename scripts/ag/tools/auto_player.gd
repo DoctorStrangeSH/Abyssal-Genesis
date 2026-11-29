@@ -12,9 +12,20 @@ var army_i := 0
 
 
 ## Story scenes: read through, take the first option of a decision.
+var last_choice := false   # run_bot --choice=last: take the last option of every decision
+
+
 func story(sp) -> void:
-	if sp.story != null and sp.story.active():
-		sp.story.skip()
+	if sp.story == null:
+		return
+	var guard := 0
+	while sp.story.active() and guard < 50:
+		guard += 1
+		if sp.story.at_choice():
+			var ch: Array = sp.story.choices()
+			sp.story.choose(str(ch[ch.size() - 1 if last_choice else 0]["option"]))
+		else:
+			sp.story.advance()
 
 
 func pick(sp, policy: String = "greedy") -> void:

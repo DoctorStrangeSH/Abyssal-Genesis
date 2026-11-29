@@ -22,7 +22,7 @@ const FX_SOUND := {
 	"mind_archive": "level", "mind_zero": "devour", "cmd_focus": "click", "cmd_protect": "click", "cmd_seal": "quench",
 	"cmd_regen": "ability", "spores": "ignite", "invader_arrives": "escape", "zero_fell": "boss", "organ_sleep": "click",
 	"boss_arrives": "boss", "boss_phase": "nightfall", "brand_warn": "ignite", "brand_hit": "blast", "boss_slain": "level",
-	"loot_stolen": "loot", "loot_back": "combo", "loot_escaped": "escape", "roots_shift": "place", "hunger_swell": "ignite", "offshoots": "devour", "surrender": "combo",
+	"loot_stolen": "loot", "loot_back": "combo", "loot_escaped": "escape", "roots_shift": "place", "hunger_swell": "ignite", "offshoots": "devour", "surrender": "combo", "cloud_warn": "ignite", "cloud_hit": "devour", "enthrall": "nightfall", "spores_spread": "place", "spores_burned": "ignite",
 	"wave_started": "escape", "wave_cleared": "combo", "sprout_rooted": "level", "lightning": "ability", "rebirth": "level",
 }
 
@@ -260,6 +260,8 @@ func _on_fx(kind: String, target, amount: float) -> void:
 			_show_banner(Loc.t("The roots moved: passages changed."))
 		"surrender":
 			_show_banner(Loc.t("Brann surrenders!"))
+		"enthrall":
+			_show_banner(Loc.t("%d of your creatures are enthralled!") % int(amount))
 		"wave_started":
 			if not sp.invasions.is_boss_wave(int(amount)):
 				_show_banner(Loc.t("Wave %d") % int(amount))
@@ -444,6 +446,13 @@ func _find_at(c: Vector2i) -> String:
 		if int(Story.FINDS[fid]["tissue"]) == tis and not sp.campaign.flags.has(fid):
 			return fid
 	return ""
+
+
+func _in_spore_plan(c: Vector2i) -> bool:
+	for p in sp.state.spores_plan:
+		if int(p[0]) == c.x and int(p[1]) == c.y:
+			return true
+	return false
 
 
 func _in_plan(c: Vector2i, key: String) -> bool:
@@ -1136,6 +1145,8 @@ func _refresh_run() -> void:
 				view.forecast_cells = f["entrances"]
 			else:
 				forecast_label.text = Loc.t("Next wave: %d invaders. A Seer's Orb would show who and from where.") % int(f["size"])
+		if not (sp.state.spores_plan as Array).is_empty() and sp.state.phase == "prep":
+			forecast_label.text += "  ·  " + Loc.t("Spores will spread to %d cells (marked)") % (sp.state.spores_plan as Array).size()
 		var rp: Dictionary = sp.state.roots_plan
 		if not rp.is_empty() and sp.state.phase == "prep":
 			forecast_label.text += "  ·  " + Loc.t("Roots: %d passages close, %d open (marked)") % [(rp["grow"] as Array).size(), (rp["wither"] as Array).size()]
@@ -1579,6 +1590,8 @@ func _process(delta: float) -> void:
 					break
 			if vt == 1 and (vein_here or any_vein):
 				text += "\n" + (Loc.t("On a crystal vein: +%s mana per second.") % str(d["vein_bonus"]["resource.energy"]) if vein_here else Loc.t("Tip: on a crystal vein it would give more mana."))
+			elif vt == Grid.T_CAP and (vein_here or any_vein):
+				text += "\n" + (Loc.t("On spore caps: +%s evolution shards per second.") % str(d["vein_bonus"]["resource.genome"]) if vein_here else Loc.t("Tip: on spore caps it would also make evolution shards."))
 			elif vein_here or any_vein:
 				text += "\n" + (Loc.t("On an essence vein: +%s essence per second.") % str(d["vein_bonus"]["resource.biomass"]) if vein_here else Loc.t("Tip: on an essence vein it would also make essence."))
 	elif view.hover_uid >= 0:
@@ -1598,6 +1611,12 @@ func _process(delta: float) -> void:
 		text = Loc.t("Entrance. Invaders come down here.")
 	elif run_mode and _find_at(c) != "":
 		text = Loc.t("%s. Click to look closer.") % Loc.t(str(Story.FINDS[_find_at(c)]["name"]))
+	elif str(sp.state.phase) == "prep" and _in_spore_plan(c):
+		text = Loc.t("Spores will spread here when the next wave starts.")
+	elif sp.spores.on_spore(c):
+		text = Loc.t("Spores. They poison and slow invaders, and poison your creatures too, unless Ivara's people are your allies (then they heal). Burner Priests burn them; invaders who die here give evolution shards.") if int(sp.state.mods.get("spore_ally", 0)) == 0 else Loc.t("Spores. Allied with Ivara's people: they heal your creatures and poison invaders.")
+	elif g.in_bounds(c) and g.is_floor(c) and g.tissue_at(c) == Grid.T_CAP:
+		text = Loc.t("Spore caps. A Summoning Gate [2] built on them gives +%s evolution shards per second.") % str(Defs.ORGANS["organ.incubator"]["vein_bonus"]["resource.genome"])
 	elif _in_plan(c, "grow"):
 		text = Loc.t("Roots will grow over this passage when the next wave starts.")
 	elif _in_plan(c, "wither"):

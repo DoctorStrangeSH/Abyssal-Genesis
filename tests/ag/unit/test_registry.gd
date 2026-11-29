@@ -13,8 +13,8 @@ func test_slice_counts_match_gdd() -> void:
 	eq(Reg.ids("organ").size(), 7, "structures (Core + 6)")
 	eq(Reg.ids("species").size(), 6, "species (5 bred + Zero)")
 	eq(Reg.ids("mutation").size(), 10, "mutations")
-	eq(Reg.ids("enemy").size(), 6, "enemies (Order 3, Seeker, Brann, Wild Offshoot)")
-	eq(Reg.ids("boss").size(), 2, "bosses (Act I)")
+	eq(Reg.ids("enemy").size(), 8, "enemies (Order 3, Seeker, Brann, Wild Offshoot, Spore Child, Spore Bearer)")
+	eq(Reg.ids("boss").size(), 3, "bosses (Act I + Mother of Plague)")
 	eq(Reg.ids("resource").size(), 3, "resources")
 	eq((Reg.get_def("boss.iron_executioner").get("phases", []) as Array).size(), 3, "executioner phases")
 

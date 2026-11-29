@@ -40,6 +40,12 @@ func begin() -> void:
 		queue("scene.prologue")
 	if str(s.biome_id) == "biome.roots" and not c.flags.has("roots_arrive"):
 		queue("scene.roots_arrive")
+	if str(s.biome_id) == "biome.fungal" and not c.flags.has("fungal_arrive"):
+		queue("scene.fungal_arrive")
+	if str(s.biome_id) == "biome.fungal" and str(c.decisions.get("IV", "")) == "ally":
+		_ally_ivara()   # the alliance holds in every later sprout of the Mushroom Depths
+	elif str(c.decisions.get("IV", "")) == "refuse":
+		s.mods["spore_immune"] = 1
 
 
 func queue(id: String) -> void:
@@ -202,6 +208,8 @@ func _triggers() -> void:
 		queue("scene.ren_version")
 	if s.phase == "prep" and s.wave >= int(Defs.STORY["aurelia_after_wave"]) and not c.decisions.has("Z1"):
 		queue("scene.aurelia_wall")
+	if str(s.biome_id) == "biome.fungal" and s.phase == "prep" and s.wave >= int(Defs.STORY["ivara_after_wave"]) and not c.decisions.has("IV"):
+		queue("scene.ivara")
 	# Brann leads one wave of the Root Passages while E1 is open
 	if str(s.biome_id) == "biome.roots" and s.phase == "prep" and s.wave == int(Defs.STORY["brann_wave"]) - 1 \
 			and not c.decisions.has("E1") and not bool(s.story.get("brann", false)):
@@ -242,6 +250,9 @@ func _finish() -> void:
 			c.flags["ren_version"] = true
 		"scene.roots_arrive":
 			c.flags["roots_arrive"] = true
+		"scene.fungal_arrive":
+			c.flags["fungal_arrive"] = true
+			c.act = maxi(c.act, 2)
 	for fid in Story.FINDS:
 		if str(Story.FINDS[fid]["scene"]) == id:
 			c.flags[fid] = true
@@ -270,6 +281,15 @@ func _apply(key: String, option: String) -> void:
 				o["hp"] = maxf(1.0, float(o["hp"]) - dmg)
 				o["last_hit"] = {"by": "", "reason": "silenced Ren", "kind": "story"}
 				s.fx.emit("organ_hit", uid, dmg)
+		"IV=ally":
+			c.add_deed("ivara", "sheltered_us")
+			_ally_ivara()
+		"IV=refuse":
+			c.add_deed("ivara", "sent_us_away")
+			s.mods["spore_immune"] = 1
+			var yi: Dictionary = Defs.STORY["ivara_refuse"]
+			for r in yi:
+				economy.apply(str(r), float(yi[r]), "Ivara's samples")
 		"E1=spare":
 			c.add_deed("brann", "spared_me")
 			c.flags["evidence_photo"] = true
@@ -298,6 +318,16 @@ func _apply(key: String, option: String) -> void:
 			keys.sort()
 			for r in keys:
 				economy.apply(str(r), float(y[r]), "Kassian's mind")
+
+
+## Sheltering Ivara's people: spores heal your creatures, her Children leave, the Order sends Burners.
+func _ally_ivara() -> void:
+	s.mods["spore_ally"] = 1
+	s.mods["extra_burners"] = int(Defs.STORY["ivara_burners"])
+	var q: Array = s.next_wave.get("queue", [])
+	for i in range(q.size() - 1, -1, -1):
+		if str(Defs.ENEMIES.get(str(q[i]["enemy"]), {}).get("faction", "")) == "faction.spore":
+			q.remove_at(i)
 
 
 ## The structures nearest the Core (not the Core), by distance then uid.

@@ -27,6 +27,7 @@ const BODIES := {
 	"body.pilgrim": {"name": "Pilgrim's remains", "mass": 30.0, "yield": {"resource.biomass": 30.0, "resource.genome": 6.0}},
 	"body.knight": {"name": "Knight's remains", "mass": 45.0, "yield": {"resource.biomass": 40.0, "resource.genome": 8.0}},
 	"body.burner": {"name": "Burner Priest's remains", "mass": 35.0, "yield": {"resource.biomass": 28.0, "resource.genome": 10.0}},
+	"body.spore": {"name": "Spore-grown remains", "mass": 30.0, "yield": {"resource.biomass": 18.0, "resource.genome": 14.0}},
 	"body.seeker": {"name": "Seeker's remains", "mass": 25.0, "yield": {"resource.biomass": 22.0, "resource.genome": 8.0}},
 }
 
@@ -56,6 +57,7 @@ const ORGANS := {
 		"category": "production", "footprint": [Vector2i(0, 0), Vector2i(1, 0)],
 		"cost": {"resource.biomass": 30}, "hp": 100, "upkeep": {"resource.energy": 1.0}, "produces": {},
 		"needs_channel": true, "ability": "urgent_brood", "slots": 1, "rune_slots": 2, "resist": {}, "weak": {"fire": 0.25},
+		"vein_bonus": {"resource.genome": 0.25}, "vein_tissue": 7,   # Mushroom Depths: spore caps feed the Gate
 	},
 	"organ.nerve_node": {
 		"name": "Resonance Tower", "desc": "Generates magic impulses and extends the reach of your commands.",
@@ -324,6 +326,7 @@ const DEFECTS := {
 const FACTIONS := {
 	"faction.order": {"name": "Order of Dawn", "desc": "They burn what they cannot understand and carry the light down into the dark."},
 	"faction.seekers": {"name": "Free Seekers", "desc": "Treasure hunters from the town above. They do not come for faith: they come for your essence."},
+	"faction.spore": {"name": "Children of the Spore", "desc": "Ivara's people. They let the spores in so they would never become light. They want to join the Abyss, not to burn it."},
 	"faction.wild": {"name": "Wild Offshoots", "desc": "Parts of the Abyss that grew without a mind. Hungry, and they do not know you."},
 }
 
@@ -343,6 +346,12 @@ const ENEMIES := {
 	"enemy.brann": {"name": "Brann", "desc": "Captain of the Free Seekers. He does not fight to the death: beaten, he surrenders.",
 		"faction": "faction.seekers", "goal": "loot", "loot": 40.0, "surrender": 0.35, "stats": {"hp": 180, "atk": 9, "armor": 2, "speed": 1.05, "sight": 5.0},
 		"damage": "physical", "body": "body.seeker", "counters": [], "sees_hidden": false, "sentient": true},
+	"enemy.spore_child": {"name": "Spore Child", "desc": "Glows with spores. When it falls it bursts into a new patch of spores.",
+		"faction": "faction.spore", "goal": "organ", "stats": {"hp": 55, "atk": 6, "armor": 0, "speed": 0.95, "sight": 5.0}, "damage": "poison", "body": "body.spore",
+		"counters": [], "sees_hidden": false, "sentient": true, "burst_spores": 1},
+	"enemy.spore_bearer": {"name": "Spore Bearer", "desc": "Slow and huge. Plants spores behind every few steps; Burner Priests burn them away.",
+		"faction": "faction.spore", "goal": "organ", "stats": {"hp": 150, "atk": 10, "armor": 2, "speed": 0.6, "sight": 5.0}, "damage": "poison", "body": "body.spore",
+		"counters": [], "sees_hidden": false, "sentient": true, "plants_spores": 3},
 	"enemy.offshoot": {"name": "Wild Offshoot", "desc": "A mindless sprout of the Abyss. Fast, frail, gnaws at structures. Leaves no mind and no remains.",
 		"faction": "faction.wild", "goal": "organ", "stats": {"hp": 30, "atk": 6, "armor": 0, "speed": 1.35, "sight": 4.0}, "damage": "physical",
 		"counters": [], "sees_hidden": false, "sentient": false},
@@ -385,6 +394,23 @@ const BOSSES := {
 		"starving": {"speed": 1.5, "atk": 1.3, "vuln": 1.35},
 		"escort": ["enemy.offshoot", "enemy.offshoot", "enemy.offshoot", "enemy.offshoot", "enemy.seeker", "enemy.seeker", "enemy.knight", "enemy.knight", "enemy.burner"],
 	},
+	"boss.plague_mother": {
+		"name": "Mother of Plague", "desc": "The old bloom at the heart of the grottoes. The Children of the Spore pray to it; Ivara fears it.",
+		"faction": "faction.spore", "biome": "biome.fungal", "stats": {"hp": 2050, "atk": 21, "armor": 4, "speed": 0.7, "sight": 6.0},
+		"damage": "poison", "sentient": true, "goal": "organ",
+		"phases": [
+			{"hp_below": 1.0, "abilities": ["spore_cloud"], "telegraph": 2.0, "title": "Spore Cloud",
+				"hint": "She throws spores where your creatures crowd: a circle shows where. Spread out, or step out of it."},
+			{"hp_below": 0.66, "abilities": ["spore_cloud", "enthrall"], "telegraph": 2.0, "title": "Enthralled",
+				"hint": "Your creatures standing on spores fall under her spell and fight for her for a while. Ivara's allies are immune."},
+			{"hp_below": 0.33, "abilities": ["bloom"], "telegraph": 1.5, "title": "Bloom",
+				"hint": "She takes root and calls Spore Children. On spores she heals, unless she is burning: fire runes stop it."},
+		],
+		"cloud": {"cooldown": 7.0, "range": 7.0, "radius": 1.6, "dps": 5.0, "time": 4.0},
+		"enthrall": {"cooldown": 12.0, "time": 3.0},
+		"bloom": {"heal": 0.01, "cooldown": 7.0, "count": 2},
+		"escort": ["enemy.spore_child", "enemy.spore_child", "enemy.spore_child", "enemy.spore_bearer", "enemy.knight", "enemy.burner"],
+	},
 }
 
 const BIOMES := {
@@ -398,6 +424,23 @@ const BIOMES := {
 			"from_wave": {"enemy.offshoot": 1, "enemy.pilgrim": 1, "enemy.seeker": 1, "enemy.burner": 2, "enemy.knight": 2},
 			"budget_base": 36.0, "budget_per_wave": 23.0,
 		}},
+	"biome.fungal": {"name": "Mushroom Depths", "desc": "Glowing grottoes where spores drift like snow. The spores spread between waves: they poison the Order, and the Abyss too, unless Ivara is your ally.",
+		"act": 2, "boss_id": "boss.plague_mother", "factions": ["faction.order", "faction.spore"], "tiles": "fungal", "rule": "spores",
+		"requires": "biome.roots",
+		"waves": {
+			"cost": {"enemy.pilgrim": 6.0, "enemy.spore_child": 8.0, "enemy.burner": 11.0, "enemy.knight": 14.0, "enemy.spore_bearer": 16.0},
+			"from_wave": {"enemy.pilgrim": 1, "enemy.spore_child": 1, "enemy.burner": 2, "enemy.knight": 2, "enemy.spore_bearer": 3},
+			"budget_base": 28.0, "budget_per_wave": 36.0,
+		}},
+}
+
+## Mushroom Depths rule: spores spread over the floor between waves (planned and shown in preparation).
+## On spores: invaders are poisoned and slowed; your creatures too, unless you are allied with Ivara (then they heal).
+## Burner Priests burn spores where they walk. Every invader that dies on spores gives evolution shards.
+const SPORES := {
+	"seed_patches": 4, "spread_base": 6, "spread_per_wave": 1.0,
+	"order_dps": 2.5, "order_slow": 0.75, "abyss_dps": 0.4, "ally_heal": 0.4,
+	"death_shards": 3.0, "burn_radius": 1,
 }
 
 ## Root Passages rule: between waves roots grow over some passages and wither away from others.
@@ -416,6 +459,10 @@ const STORY := {
 	"let_speak_extra": ["enemy.pilgrim", "enemy.pilgrim"],
 	"silence_damage": 0.4,        # share of max health lost by the two structures nearest the Core
 	"kassian_digest": {"resource.biomass": 60.0, "resource.genome": 15.0},
+	"ivara_after_wave": 2,        # Ivara comes in the preparation after this wave of the Mushroom Depths
+	"ivara_refuse": {"resource.genome": 25.0},
+	"ivara_upkeep": 2.0,          # allied: mana per second her people draw
+	"ivara_burners": 4,           # allied: the Order sends this many more Burner Priests per wave to purge the heretics
 	"brann_wave": 3,              # Brann leads this wave of the Root Passages (while E1 is open)
 	"brann_devour": {"resource.biomass": 40.0, "resource.genome": 20.0},
 	"tendency": {"h_mid": 0.25, "h_high": 0.6, "zf_balanced": 0.1, "zf_gorged": 0.4},
@@ -438,5 +485,6 @@ const SLEEP := {
 const DECISIONS := {
 	"decision.Z1": {"name": "Aurelia at the wall", "act": 1, "options": ["let_speak", "silence"]},
 	"decision.E1": {"name": "Brann's surrender", "act": 1, "options": ["spare", "devour"]},
+	"decision.IV": {"name": "Ivara's people", "act": 2, "options": ["ally", "refuse"]},
 	"decision.E2": {"name": "Kassian's mind", "act": 1, "options": ["archive", "digest"]},
 }

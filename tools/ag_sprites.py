@@ -185,6 +185,42 @@ SPRITES = {
 "....kuk..kuk....",
 "....kk....kk....",
 ],
+"enemy.spore_child": [  # Spore Child: a hooded figure with a glowing mushroom cap
+"................",
+"......kkkk......",
+"....kkcCCckk....",
+"...kcCCcCCCck...",
+"..kbcccbcccbck..",
+"...kkkkkkkkkk...",
+".....kNwwNk.....",
+".....kwkwkk.....",
+"......kwwk......",
+".....kvnnvk.....",
+"....kvnCnnvk....",
+"....kvnnnnvk....",
+"....kvnnCnvk....",
+".....kvvvvk.....",
+".....kk..kk.....",
+"................",
+],
+"enemy.spore_bearer": [  # Spore Bearer: a big walker carrying a mushroom grove on its back
+"....k.kk.k......",
+"...kCkccbkCk....",
+"..kcCckkcCck....",
+"..kbcckkcbck....",
+"...kkvkkvkk.....",
+"..kvnnvvnnvk....",
+".kvnnNnnnnnvk...",
+".kvnkwwwwknnvk..",
+"kvnnkwkwwknnnvk.",
+"kvnnkwwwwknnnvk.",
+"kvnnnkkkknnnnvk.",
+".kvnnnnnnnnnvk..",
+"..kvvnnnnnvvk...",
+"..kuk.kvk.kuk...",
+"..kk...k...kk...",
+"................",
+],
 "enemy.offshoot": [  # Wild Offshoot: a little root sprite with glowing eyes
 "................",
 "................",
@@ -398,6 +434,32 @@ BOSS = {
 ".....kuk..........kuk...",
 "....kuk............kuk..",
 "....kk..............kk..",
+"........................",
+],
+"boss.plague_mother": [  # Mother of Plague: a great glowing bloom with a veiled face
+"........................",
+"......kkkkkkkkkkkk......",
+"....kkcCCccCCccCCckk....",
+"...kcCCCcccCCcccCCCck...",
+"..kcccbcccbcccbcccbcck..",
+"..kbbbbbbbbbbbbbbbbbbk..",
+"...kkkkkkkkkkkkkkkkkk...",
+"........kkwwwwkk........",
+".......kwwwwwwwwk.......",
+".......kwkcwwckwk.......",
+".......kwwwwwwwwk.......",
+"........kwwkkwwk........",
+".....kkkvnnnnnnvkkk.....",
+"....kvnnnnCnnCnnnnvk....",
+"...kvnnnCnnnnnnCnnnvk...",
+"...kvnnnnnnCCnnnnnnvk...",
+"..kvnnCnnnnnnnnnnCnnvk..",
+"..kvnnnnnnCnnCnnnnnnvk..",
+"..kvvnnnnnnnnnnnnnnvvk..",
+"...kvvvnnnnnnnnnnvvvk...",
+"..kcbk.kvvvvvvvvk.kbck..",
+".kcCck..kkkkkkkk..kcCck.",
+"..kk..............kk....",
 "........................",
 ],
 "boss.iron_executioner": [
@@ -915,6 +977,58 @@ def tiles():
         px[x, y] = (160, 112, 44, 255)
     px[7, 8] = (231, 184, 95, 255)
     out["tile.relic"] = img
+
+    # --- Mushroom Depths: dark teal floor with glowing specks, mossy rock, spore caps, spore overlay ---
+    for v in range(4):
+        base = [(34, 52, 66), (32, 49, 62), (36, 55, 70), (33, 50, 64)][v]
+        img = Image.new("RGBA", (16, 16), base + (255,))
+        px = img.load()
+        for i in range(16):
+            px[i, 0] = (46, 68, 84, 255)
+            px[0, i] = (42, 63, 78, 255)
+            px[i, 15] = (20, 32, 42, 255)
+            px[15, i] = (22, 35, 46, 255)
+        for i in range(6):
+            x, y = r.randrange(2, 14), r.randrange(2, 14)
+            px[x, y] = (base[0] - 6, base[1] - 8, base[2] - 8, 255)
+        if v in (1, 3):
+            x, y = r.randrange(3, 12), r.randrange(3, 12)
+            px[x, y] = (81, 200, 214, 255)
+            px[x + 1, y] = (40, 118, 136, 255)
+        out["tile.fungal.floor%d" % v] = img
+    img = Image.new("RGBA", (16, 16), (28, 44, 56, 255))
+    px = img.load()
+    for i in range(16):
+        px[i, 0] = (40, 60, 74, 255)
+        px[i, 15] = (18, 28, 38, 255)
+    out["tile.fungal.corridor"] = img
+    for v in range(2):
+        img = Image.new("RGBA", (16, 16), (14, 22, 30, 255))
+        px = img.load()
+        for i in range(4):
+            px[r.randrange(16), r.randrange(16)] = (20, 32, 40, 255)
+        if v == 1:   # a faint glow in the rock, no shapes (tiles repeat a lot)
+            px[7, 9] = (30, 70, 82, 255)
+        out["tile.fungal.rock%d" % v] = img
+    img = Image.new("RGBA", (16, 16), (34, 52, 66, 255))
+    px = img.load()
+    for (cx, cy) in [(5, 8), (11, 6)]:
+        for dx in range(-2, 3):
+            px[cx + dx, cy] = (231, 184, 95, 255)
+            if abs(dx) < 2:
+                px[cx + dx, cy - 1] = (250, 226, 165, 255)
+        px[cx, cy + 1] = (221, 213, 197, 255)
+        px[cx, cy + 2] = (150, 142, 128, 255)
+    out["tile.cap"] = img
+    img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    px = img.load()
+    for i in range(9):
+        x, y = r.randrange(16), r.randrange(16)
+        px[x, y] = (159, 232, 200, 200)
+    for i in range(5):
+        x, y = r.randrange(16), r.randrange(16)
+        px[x, y] = (81, 200, 214, 150)
+    out["tile.spore"] = img
     return out
 
 

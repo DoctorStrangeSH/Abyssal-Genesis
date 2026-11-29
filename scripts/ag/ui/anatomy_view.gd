@@ -211,6 +211,7 @@ func _draw() -> void:
 			draw_arc(fp, 16.0 + 2.0 * sin(t * 5.0), 0.0, TAU, 24, Color(FIRE, 0.4), 1.0)
 	_draw_channels(g)
 	_draw_roots_plan()
+	_draw_spores_plan()
 	# structures and units sorted by depth so lower ones overlap upper ones (3/4 view)
 	var items: Array = []
 	for uid in sp.state.organs:
@@ -272,7 +273,11 @@ func _draw_cell(g, c: Vector2i) -> void:
 		Grid.T_RUIN: id = "tile.ruin"
 		Grid.T_VEIN: id = "tile.vein"
 		Grid.T_RELIC: id = "tile.%sfloor0" % ts
+		Grid.T_CAP: id = "tile.cap"
 	_tile(id, r)
+	if g.spore.size() == g.w * g.h and g.spore[g.idx(c)] == 1:
+		_tile("tile.spore", r, Color(1, 1, 1, 0.75 + 0.25 * sin(t * 1.5 + n * 0.37)))
+		draw_rect(r, Color(SOULS, 0.06))
 	if g.tissue_at(c) == Grid.T_RELIC:
 		_tile("tile.relic", r)
 		draw_circle(r.get_center(), 10.0, Color(SOULS, 0.08 + 0.06 * sin(t * 3.0)))
@@ -506,6 +511,9 @@ func _draw_unit(u: Dictionary) -> void:
 	else:
 		draw_circle(p, 5.0, MAGIC if str(u["team"]) == "abyss" else TREASURE)
 	var ratio := float(u["hp"]) / maxf(1.0, float(u["max_hp"]))
+	if float(u.get("charmed_t", 0.0)) > 0.0:   # enthralled by the Mother of Plague
+		draw_arc((p + Vector2(0, -15 + bob)).floor(), 4.0, 0.0, TAU, 12, Color(SOULS, 0.9), 1.0)
+		draw_circle((p + Vector2(0, -15 + bob)).floor(), 1.5, Color("ff7a8a"))
 	if float(u.get("loot", 0.0)) > 0.0:   # a Seeker carrying your essence
 		draw_circle((p + Vector2(0, -15 + bob)).floor(), 3.0, Color(TREASURE, 0.85))
 		draw_circle((p + Vector2(0, -15 + bob)).floor(), 5.0 + sin(t * 8.0), Color(TREASURE, 0.2))
@@ -546,6 +554,17 @@ func _draw_unit(u: Dictionary) -> void:
 		draw_string(ThemeDB.fallback_font, (p + Vector2(6, -10)).floor(), str(int(u["level"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SOULS)
 
 
+## Mushroom Depths: cells the spores will take when the wave starts.
+func _draw_spores_plan() -> void:
+	if (sp.state.spores_plan as Array).is_empty() or str(sp.state.phase) != "prep":
+		return
+	var k := 0.5 + 0.5 * sin(t * 3.0)
+	for p in sp.state.spores_plan:
+		var r := Rect2(ORIGIN + Vector2(int(p[0]), int(p[1])) * CS, Vector2(CS, CS))
+		_tile("tile.spore", r, Color(1, 1, 1, 0.25 + 0.3 * k))
+		draw_rect(r.grow(-2), Color(SOULS, 0.25 + 0.3 * k), false, 1.0)
+
+
 ## Root Passages: the roots that will grow (thorny overlay) and wither (cracks of light) when the wave starts.
 func _draw_roots_plan() -> void:
 	var plan: Dictionary = sp.state.roots_plan
@@ -579,6 +598,16 @@ func _draw_boss_marks(u: Dictionary, p: Vector2) -> void:
 		draw_arc(c, r.size.x * 0.6 + 2.0, 0.0, TAU, 24, Color(FIRE, 0.6 + 0.4 * k), 2.0)
 		draw_circle(c, r.size.x * 0.5, Color(FIRE, 0.12 + 0.12 * k))
 	draw_circle(p, 14.0, Color(FIRE, 0.05 + 0.03 * sin(t * 3.0)))
+	var cl: Dictionary = u.get("cloud", {})
+	if not cl.is_empty():   # Mother of Plague: where the spore cloud will fall
+		var cp := cell_center(Vector2i(int(cl["cell"][0]), int(cl["cell"][1])))
+		var rad := float(Defs.BOSSES[str(u["def"])]["cloud"]["radius"]) * CS
+		var kk := 0.5 + 0.5 * sin(t * 12.0)
+		draw_circle(cp, rad, Color(SOULS, 0.10 + 0.08 * kk))
+		draw_arc(cp, rad, 0.0, TAU, 32, Color(SOULS, 0.6 + 0.3 * kk), 2.0)
+		draw_line(p + Vector2(0, -8), cp, Color(SOULS, 0.3), 1.0)
+	if bool(u.get("rooted", false)):
+		draw_arc(p + Vector2(0, 4), 13.0, 0.0, TAU, 24, Color(NATURE, 0.7), 2.0)
 	if float(u.get("swell_t", 0.0)) > 0.0:   # First Hunger is about to shed offshoots
 		var sw := 1.0 - float(u["swell_t"]) / 1.5
 		draw_arc(p, 10.0 + 14.0 * sw, 0.0, TAU, 32, Color(NATURE, 0.9), 2.0)

@@ -11,12 +11,14 @@ const SPEAKERS := {
 	"aurelia": {"name": "Aurelia", "color": "e7b85f"},
 	"kassian": {"name": "Brother Kassian", "color": "e47b51"},
 	"brann": {"name": "Brann", "color": "73b98a"},
+	"ivara": {"name": "Ivara", "color": "9fe8c8"},
 }
 
 ## Title cards (TECH_SPEC NARR-08: menu stage by act).
 const STAGES := {
 	"prologue": {"title": "Prologue · The Knock"},
 	"act1": {"title": "Act I · Awakening"},
+	"act2": {"title": "Act II · Legacy"},
 }
 
 const SCENES := {
@@ -76,6 +78,36 @@ const SCENES := {
 				"hint": "+40 essence and +20 evolution shards right now. His Seekers keep coming.",
 				"after": [
 					{"who": "narrator", "text": "His mind tastes of coal dust and debts. For a moment you know the names of eleven miners. Then you don't."},
+				]},
+		],
+	},
+	"scene.fungal_arrive": {
+		"kind": "major",
+		"lines": [
+			{"who": "narrator", "text": "Deeper still, the dark begins to glow. Mushrooms taller than a man breathe out spores that drift like slow snow."},
+			{"who": "ren", "text": "Someone lives here. Not monsters. People... but they smell like us."},
+			{"who": "ren", "text": "Don't step in the spores until we know whose side they're on."},
+		],
+	},
+	"scene.ivara": {
+		"kind": "decision",
+		"decision": "IV",
+		"lines": [
+			{"who": "narrator", "text": "Between the waves the spores part, and a woman walks out of the glow. Her skin shines softly, like a mushroom cap at night."},
+			{"who": "ivara", "text": "Don't strike. I was a healer of the Order once. I treated children who dreamed other people's dreams under the lamps."},
+			{"who": "ivara", "text": "My son was one of them. The light took him piece by piece. So we let the spores in instead: they keep us ourselves."},
+			{"who": "ivara", "text": "Let my people stay in your halls, and the spores will serve you. Or send us away, and take what I carry as the price of passage."},
+		],
+		"choices": [
+			{"option": "ally", "label": "Shelter her people",
+				"hint": "Spores heal your creatures instead of poisoning them, and the Children of the Spore stop attacking. But her people draw 2 mana per second, and the Order sends four more Burner Priests every wave to purge the heretics.",
+				"after": [
+					{"who": "ivara", "text": "Then we are yours, and you are ours. When the dark needs us, we will come."},
+				]},
+			{"option": "refuse", "label": "Send them away",
+				"hint": "+25 evolution shards now, and her samples teach your creatures to bear the spores: they no longer poison them. Her Children keep coming.",
+				"after": [
+					{"who": "ivara", "text": "So even the Abyss is afraid of us. Very well. Keep the samples. Remember who offered them."},
 				]},
 		],
 	},
@@ -142,6 +174,8 @@ const SCENES := {
 		"lines": [
 			{"who": "narrator", "text": "The bells above fall silent. Your roots go down into the catacombs, and the stone remembers you now.", "if": "biome=biome.catacombs"},
 			{"who": "narrator", "text": "The First Hunger comes apart into quiet roots. They do not fight you any more: they grow along with you.", "if": "biome=biome.roots"},
+			{"who": "narrator", "text": "The old bloom withers. The grottoes go dark, then glow again, softer, in your colours.", "if": "biome=biome.fungal"},
+			{"who": "ivara", "text": "It never answered our prayers. You did. We will remember.", "if": "IV=ally"},
 			{"who": "ren", "text": "She heard me. Lia heard me. ...Next time let's go deeper. Together.", "if": "Z1=let_speak"},
 			{"who": "ren", "text": "You stopped me at the wall. ...I understand. I think I understand.", "if": "Z1=silence"},
 			{"who": "ren", "text": "We did it. This place is ours now. Let's go deeper.", "if": "Z1="},
@@ -165,6 +199,8 @@ const WHISPERS := {
 	"whisper.boss": {"on": "boss_arrives", "biome": "biome.catacombs", "who": "ren", "text": "That one doesn't feel anything. Not pain, not fear. Be careful."},
 	"whisper.hunger": {"on": "boss_arrives", "biome": "biome.roots", "who": "ren", "text": "Is that... us? No. It's what we would be without a mind. Don't let it near the Core."},
 	"whisper.first_theft": {"on": "loot_stolen", "who": "ren", "text": "They're stealing from us! Don't let them reach the surface!"},
+	"whisper.spores": {"on": "spores_spread", "who": "ren", "text": "The spores are moving. They don't care whose floor it is."},
+	"whisper.mother": {"on": "boss_arrives", "biome": "biome.fungal", "who": "ren", "text": "That's what they pray to? It's singing... no, it's just breathing. Don't let it breathe on us."},
 	"whisper.roots_move": {"on": "roots_shift", "who": "ren", "text": "Did you feel that? The walls are breathing."},
 	"whisper.core_hit": {"on": "core_hit", "who": "ren", "text": "They're at the Core! I can feel it. It hurts!"},
 	"whisper.zero_fell": {"on": "zero_fell", "who": "ren", "text": "Ow... It's all right. I'll come back. I always come back."},
@@ -177,6 +213,7 @@ const CHARACTERS := {
 	"aurelia": {"name": "Aurelia"},
 	"kassian": {"name": "Brother Kassian"},
 	"brann": {"name": "Brann"},
+	"ivara": {"name": "Ivara"},
 }
 
 ## Finds on the map (click to read); a find plays once per campaign and is listed in the Archive.
@@ -195,6 +232,8 @@ const DEEDS := {
 	"spared_me": {"text": "You let him walk out of the Abyss."},
 	"absorbed_brann": {"text": "You absorbed Brann, the Seekers' captain."},
 	"found_my_sword": {"text": "You found my wooden sword."},
+	"sheltered_us": {"text": "You let my people stay in your halls."},
+	"sent_us_away": {"text": "You sent my people away."},
 }
 
 ## "While you slept" (Narrative Bible 5): shown on the Sleep screen. "on" = won | lost | a decision "Z1=let_speak";

@@ -111,4 +111,6 @@ static func from_campaign(c) -> Dictionary:
 static func menu_stage(c) -> String:
 	if c.act <= 0:
 		return "prologue"
+	if c.act >= 2:
+		return "act2"
 	return "act1"

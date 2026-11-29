@@ -11,6 +11,7 @@ const Reg = preload("res://scripts/ag/core/registry.gd")
 var s
 var organs
 var creatures
+var spores = null   # SporeSystem: the Mother of Plague plants and stands on spores
 
 
 func setup(state, organ_system, creature_system) -> void:
@@ -31,7 +32,10 @@ func spawn(boss_id: String, cell: Vector2i) -> int:
 	u["brand"] = {}
 	u["swell_t"] = 0.0
 	u["cleave"] = float(d.get("lash", 0.0))   # First Hunger: its roots lash everyone around the target
-	u["spawn_cd"] = float(d.get("offshoots", {}).get("cooldown", 0.0)) * 0.5
+	u["spawn_cd"] = float(d.get("offshoots", d.get("bloom", {})).get("cooldown", 0.0)) * 0.5
+	u["cloud_cd"] = float(d.get("cloud", {}).get("cooldown", 0.0)) * 0.5
+	u["cloud"] = {}
+	u["charm_cd"] = float(d.get("enthrall", {}).get("cooldown", 0.0)) * 0.5
 	_abilities(u, d, 1)
 	s.count("bosses")
 	s.fx.emit("boss_arrives", uid, 0.0)
@@ -82,6 +86,12 @@ func tick(dt: float) -> void:
 			_brand(u, d, dt)
 		if abilities.has("sprout_offshoots"):
 			_sprout(u, d, dt)
+		if abilities.has("spore_cloud"):
+			_cloud(u, d, dt)
+		if abilities.has("enthrall"):
+			_enthrall(u, d, dt)
+		if abilities.has("bloom"):
+			_bloom(u, d, dt)
 
 
 ## First Hunger: passive parts of a phase (set on spawn and on every phase change).
@@ -96,6 +106,91 @@ func _abilities(u: Dictionary, d: Dictionary, ph: int) -> void:
 		u["rune_atk"] = float(st["atk"])
 		u["vuln"] = float(st["vuln"])
 		u["swell_t"] = 0.0
+
+
+## Mother of Plague, phase 1-2: a telegraphed cloud of spores where your creatures crowd.
+func _cloud(u: Dictionary, d: Dictionary, dt: float) -> void:
+	var cl: Dictionary = d["cloud"]
+	var cur: Dictionary = u["cloud"]
+	if not cur.is_empty():
+		cur["t"] = float(cur["t"]) - dt
+		if float(cur["t"]) <= 0.0:
+			var at := Vector2(float(cur["cell"][0]), float(cur["cell"][1]))
+			for uid in creatures.team_units("abyss"):
+				var cu: Dictionary = s.units[uid]
+				if creatures.pos_of(cu).distance_to(at) <= float(cl["radius"]):
+					cu["infect_t"] = float(cl["time"])
+					cu["infect_by"] = str(u["def"])
+			if spores != null:
+				spores.plant(Vector2i(roundi(at.x), roundi(at.y)), 1)
+			s.fx.emit("cloud_hit", Vector2i(roundi(at.x), roundi(at.y)), 0.0)
+			u["cloud"] = {}
+		return
+	u["cloud_cd"] = float(u["cloud_cd"]) - dt
+	if float(u["cloud_cd"]) > 0.0:
+		return
+	u["cloud_cd"] = float(cl["cooldown"])
+	# the creature with the most others around it, within range
+	var me: Vector2 = creatures.pos_of(u)
+	var best := -1
+	var best_n := -1
+	for a in creatures.team_units("abyss"):
+		var pa: Vector2 = creatures.pos_of(s.units[a])
+		if pa.distance_to(me) > float(cl["range"]):
+			continue
+		var n := 0
+		for b in creatures.team_units("abyss"):
+			if creatures.pos_of(s.units[b]).distance_to(pa) <= float(cl["radius"]):
+				n += 1
+		if n > best_n:
+			best_n = n
+			best = a
+	if best < 0:
+		u["cloud_cd"] = 1.0
+		return
+	var c: Vector2i = creatures.cell_of(s.units[best])
+	u["cloud"] = {"cell": [c.x, c.y], "t": float(d["phases"][int(u["phase"]) - 1]["telegraph"])}
+	s.fx.emit("cloud_warn", c, 0.0)
+
+
+## Mother of Plague, phase 2: creatures standing on spores fight for her for a while (not Ivara's allies).
+func _enthrall(u: Dictionary, d: Dictionary, dt: float) -> void:
+	u["charm_cd"] = float(u["charm_cd"]) - dt
+	if float(u["charm_cd"]) > 0.0:
+		return
+	u["charm_cd"] = float(d["enthrall"]["cooldown"])
+	if spores == null or int(s.mods.get("spore_ally", 0)) > 0:
+		return
+	var n := 0
+	for uid in creatures.team_units("abyss"):
+		var cu: Dictionary = s.units[uid]
+		if str(cu["def"]) == "species.zero" or not spores.on_spore(creatures.cell_of(cu)):
+			continue
+		cu["orig_team"] = "abyss"
+		cu["team"] = "order"
+		cu["charmed_t"] = float(d["enthrall"]["time"])
+		creatures._set_target(cu, -1, "", "idle")
+		n += 1
+	if n > 0:
+		s.count("enthralled", n)
+		s.fx.emit("enthrall", int(u["uid"]), float(n))
+
+
+## Mother of Plague, phase 3: she takes root, calls Spore Children and heals on spores (not while burning).
+func _bloom(u: Dictionary, d: Dictionary, dt: float) -> void:
+	var b: Dictionary = d["bloom"]
+	u["rooted"] = true
+	var on: bool = spores != null and spores.on_spore(creatures.cell_of(u))
+	if on and float(u.get("burn_t", 0.0)) <= 0.0:
+		u["hp"] = minf(float(u["max_hp"]), float(u["hp"]) + float(u["max_hp"]) * float(b["heal"]) * dt)
+	if spores != null and not on:
+		spores.plant(creatures.cell_of(u), 1)
+	u["spawn_cd"] = float(u["spawn_cd"]) - dt
+	if float(u["spawn_cd"]) <= 0.0:
+		u["spawn_cd"] = float(b["cooldown"])
+		for i in int(b["count"]):
+			creatures.spawn_enemy("enemy.spore_child", creatures.cell_of(u))
+		s.fx.emit("offshoots", int(u["uid"]), float(b["count"]))
 
 
 ## First Hunger, phase 2: it swells (telegraph), then sheds Wild Offshoots around itself.
