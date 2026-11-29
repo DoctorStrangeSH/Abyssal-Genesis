@@ -308,16 +308,30 @@ func _refresh_story() -> void:
 	text.custom_minimum_size = Vector2(800, 0)
 	story_box.add_child(text)
 	if sp.story.at_choice():
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 12)
+		var chs: Array = sp.story.choices()
+		var row: Container
+		if chs.size() > 3:   # the choice at the Heart: endings in a grid, the closed ones as silhouettes
+			var gr := GridContainer.new()
+			gr.columns = 3
+			gr.add_theme_constant_override("h_separation", 12)
+			gr.add_theme_constant_override("v_separation", 8)
+			row = gr
+		else:
+			var hb := HBoxContainer.new()
+			hb.add_theme_constant_override("separation", 12)
+			row = hb
 		story_box.add_child(row)
-		for ch in sp.story.choices():
+		for ch in chs:
 			var col := VBoxContainer.new()
-			col.custom_minimum_size = Vector2(390, 0)
+			col.custom_minimum_size = Vector2(390 if chs.size() <= 3 else 300, 0)
+			var locked: bool = bool(ch.get("locked", false))
 			var b := UI.primary(Loc.t(str(ch["label"])))
+			b.disabled = locked
+			if locked:
+				b.modulate = Color(0.45, 0.42, 0.55)
 			b.pressed.connect(_story_choose.bind(str(ch["option"])))
 			col.add_child(b)
-			var hint := UI.label(Loc.t(str(ch["hint"])), 13, UI.MUTED)
+			var hint := UI.label(Loc.t(str(ch["why"])) if locked else Loc.t(str(ch["hint"])), 12 if chs.size() > 3 else 13, Color(0.55, 0.5, 0.65) if locked else UI.MUTED)
 			hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			col.add_child(hint)
 			row.add_child(col)
@@ -1609,6 +1623,8 @@ func _refresh_rule_chip() -> void:
 			txt = Loc.t("Notes of the lullaby: %d of 7") % sp.resonance.notes_found(sp.campaign)
 			if str(sp.state.phase) == "wave":
 				txt += "  ·  " + (Loc.t("THE SONG!") if bool(sp.state.song_warn) else Loc.t("song in %d s") % ceili(float(Defs.RESONANCE["period"]) - float(sp.state.song_t)))
+		"biome.core":
+			txt = Loc.t("The Root sings: everyone outside the starlight is slowed") if sp.root_song.singing() else (Loc.t("the Root sings in %d s") % ceili(float(Defs.ROOT_SONG["period"]) - float(sp.state.root_t)) if str(sp.state.phase) == "wave" else Loc.t("The Root is quiet between waves"))
 		"biome.drill":
 			var bc: Vector2i = sp.drill.breach()
 			if bc.x >= 0:
@@ -1643,7 +1659,7 @@ func _refresh_rule_chip() -> void:
 		rule_chip.reset_size()
 		rule_chip.position.x = 1272.0 - rule_chip.size.x
 	rule_chip.tooltip_text = tipt
-	var hot: bool = (b == "biome.mines" and bool(sp.state.water_warn)) or (b == "biome.ash" and bool(sp.state.vent_warn)) or (b == "biome.crystal" and bool(sp.state.song_warn)) or (b == "biome.nerve" and int(sp.state.chorus_target) >= 0)
+	var hot: bool = (b == "biome.mines" and bool(sp.state.water_warn)) or (b == "biome.ash" and bool(sp.state.vent_warn)) or (b == "biome.crystal" and bool(sp.state.song_warn)) or (b == "biome.nerve" and int(sp.state.chorus_target) >= 0) or (b == "biome.core" and bool(sp.state.root_warn))
 	rule_chip.modulate = Color(1.3, 1.3, 1.3) if hot and int(Time.get_ticks_msec() / 150) % 2 == 0 else Color.WHITE
 
 
@@ -1658,6 +1674,10 @@ func _jump_to_rule() -> void:
 			cells = sp.fire.vents()
 		"biome.crystal":
 			cells = sp.resonance.crystals()
+		"biome.core":
+			var st: Array = sp.root_song.stars()
+			for i in range(0, st.size(), 3):
+				cells.append(st[i])
 		"biome.drill":
 			if sp.drill.breach().x >= 0:
 				cells = [sp.drill.breach()]
@@ -1802,6 +1822,8 @@ func _process(delta: float) -> void:
 		text = Loc.t("The breach. Next wave the Order's drill comes out here and opens a new entrance; half of the wave will use it. A structure within one cell of this spot jams the drill (it loses %d%% of its health) and the tunnel stays shut.") % int(Defs.DRILL["jam_damage"] * 100.0)
 	elif g.in_bounds(c) and sp.drill.active() and sp.drill.planned_cell(c):
 		text = Loc.t("The drills will bore through this rock when the wave starts.")
+	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_STAR:
+		text = Loc.t("Starlit roots. When the Root sings, everyone within reach of this light keeps full speed; in the dark invaders are slowed by half, and your creatures by a quarter.")
 	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_BORE:
 		text = Loc.t("A tunnel bored by the Order's drills.")
 	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_THREAD:

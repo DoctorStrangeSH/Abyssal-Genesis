@@ -109,6 +109,8 @@ static func from_campaign(c) -> Dictionary:
 
 ## Menu / title stage (NARR-08).
 static func menu_stage(c) -> String:
+	if c.decisions.has("END"):
+		return "finale"
 	if c.act <= 0:
 		return "prologue"
 	if c.act >= 5:

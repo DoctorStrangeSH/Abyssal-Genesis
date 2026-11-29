@@ -155,6 +155,9 @@ static func _decorate(g, r: RandomNumberGenerator, biome_id: String) -> void:
 	if biome_id == "biome.ash":
 		_decorate_ash(g, r)
 		return
+	if biome_id == "biome.core":
+		_decorate_core(g, r)
+		return
 	if biome_id == "biome.drill":
 		_decorate_drill(g, r)
 		return
@@ -382,6 +385,21 @@ static func _decorate_drill(g, r: RandomNumberGenerator) -> void:
 	var ri: int = r.randi_range(1, g.rooms.size() - 1)
 	var rect: Rect2i = g.rooms[ri]
 	g.tissue[g.idx(Vector2i(rect.position.x, rect.position.y))] = Grid.T_DAWN
+
+
+## Primordial Core: a patch of starlit roots in every hall (two small ones in the Core's own hall).
+static func _decorate_core(g, r: RandomNumberGenerator) -> void:
+	for ri in g.rooms.size():
+		var rect: Rect2i = g.rooms[ri]
+		var spots := 2 if ri == g.heart_room else 1
+		for k in spots:
+			var c := Vector2i(r.randi_range(rect.position.x, rect.end.x - 1), r.randi_range(rect.position.y, rect.end.y - 1))
+			if ri == g.heart_room:
+				c = Vector2i(rect.position.x + 1, rect.position.y + 1) if k == 0 else Vector2i(rect.end.x - 2, rect.end.y - 2)
+			for d in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1)]:
+				var q: Vector2i = c + d
+				if g.in_bounds(q) and g.room[g.idx(q)] == ri and g.tissue[g.idx(q)] == 0 and not g.is_entrance(q):
+					g.tissue[g.idx(q)] = Grid.T_STAR
 
 
 ## Stable fingerprint of a generated map (determinism tests).

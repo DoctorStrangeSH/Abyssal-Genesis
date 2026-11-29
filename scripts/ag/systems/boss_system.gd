@@ -76,6 +76,10 @@ func spawn(boss_id: String, cell: Vector2i) -> int:
 		u["hp"] = float(u["max_hp"])
 		if int(s.mods.get("ally_kassian", 0)) > 0:
 			u["armor"] = maxf(0.0, float(u["armor"]) - float(d["kassian_armor"]))
+	u["burst_cd"] = float(d.get("sunburst", {}).get("cooldown", 0.0)) * 0.5
+	u["burst"] = {}
+	u["aur_cd"] = float(d.get("aurelia_song", {}).get("cooldown", 0.0)) * 0.5
+	u["mirror_cd"] = float(d.get("mirror", {}).get("cooldown", 0.0)) * 0.5
 	u["bore_cd"] = float(d.get("bore", {}).get("cooldown", 0.0)) * 0.5
 	u["bore_t"] = 0.0
 	u["dawn_cd"] = float(d.get("dawnlight", {}).get("cooldown", 0.0)) * 0.5
@@ -161,6 +165,17 @@ func tick(dt: float) -> void:
 		if abilities.has("last_minutes"):
 			_last_minutes(u, d, dt)
 		u["shield_mult"] = (1.0 - float(d["note_shields"]["reduce"])) if d.has("note_shields") and _notes_of(int(u["uid"])) > 0 else 1.0
+		if abilities.has("radiance"):
+			_radiance(u, d, dt)
+		if abilities.has("sunburst"):
+			_sunburst(u, d, dt)
+		if abilities.has("stone_out"):
+			u["hp"] = float(u["hp"]) - float(u["max_hp"]) * float(d["stone_out"]["age"]) * dt
+			u["last_hit"] = {"by": "", "reason": "old age", "kind": ""}
+		if d.has("aurelia_song") and int(s.mods.get("aurelia_enemy", 0)) > 0:
+			_aurelia_song(u, d, dt)
+		if abilities.has("mirror"):
+			_mirror(u, d, dt)
 		if abilities.has("bore"):
 			_bore(u, d, dt)
 		if abilities.has("dawnlight"):
@@ -188,6 +203,15 @@ func _abilities(u: Dictionary, d: Dictionary, ph: int) -> void:
 	var ab: Array = d["phases"][ph - 1]["abilities"]
 	u["devour"] = float(d["devour"]["heal"]) if ab.has("devour") else 0.0
 	u["avoid_core"] = ab.has("devour")
+	if ab.has("stone_out"):
+		var so: Dictionary = d["stone_out"]
+		u["armor"] = 0.0
+		u["rune_atk"] = float(so["atk"])
+		u["rune_speed"] = float(so["speed"])
+	if ab.has("child"):
+		u["atk"] = 0.0
+		u["rune_speed"] = 0.4
+		u["goal_heart"] = false
 	if ab.has("overheat"):
 		var oh: Dictionary = d["overheat"]
 		u["rune_speed"] = float(oh["speed"])
@@ -532,6 +556,108 @@ func _last_minutes(u: Dictionary, d: Dictionary, dt: float) -> void:
 		u["last_cd"] = float(lm["cooldown"])
 		u["last_t"] = float(d["phases"][int(u["phase"]) - 1]["telegraph"])
 		s.fx.emit("song_warn", int(u["uid"]), 1.0)
+
+
+## The Dawn Archon: the stone's light burns everything of yours close to him, every second.
+func _radiance(u: Dictionary, d: Dictionary, dt: float) -> void:
+	var rd: Dictionary = d["radiance"]
+	var me: Vector2 = creatures.pos_of(u)
+	for a in creatures.team_units("abyss"):
+		if s.units.has(a) and creatures.pos_of(s.units[a]).distance_to(me) <= float(rd["range"]):
+			creatures.hurt(int(u["uid"]), int(a), float(rd["dps"]) * dt, "the stone's radiance", "holy", str(u["def"]))
+	for o in s.organs.keys():
+		if not s.organs.has(o) or int(o) == organs.heart_uid():
+			continue
+		for c in organs.cells_of(int(o)):
+			if Vector2(c).distance_to(me) <= float(rd["range"]):
+				var od: Dictionary = s.organs[o]
+				od["hp"] = maxf(1.0, float(od["hp"]) - float(od["max_hp"]) * float(rd["organ_dps"]) * dt)
+				break
+
+
+## The Dawn Archon, phase 2: he marks a structure with light (telegraph); then the light bursts around it.
+func _sunburst(u: Dictionary, d: Dictionary, dt: float) -> void:
+	var sb: Dictionary = d["sunburst"]
+	var b: Dictionary = u["burst"]
+	if not b.is_empty():
+		b["t"] = float(b["t"]) - dt
+		if float(b["t"]) <= 0.0:
+			var at := Vector2(float(b["cell"][0]), float(b["cell"][1]))
+			for o in s.organs.keys():
+				if not s.organs.has(o) or int(o) == organs.heart_uid():
+					continue
+				for c in organs.cells_of(int(o)):
+					if Vector2(c).distance_to(at) <= float(sb["radius"]):
+						organs.damage(int(o), float(s.organs[o]["max_hp"]) * float(sb["organ_damage"]), "holy", str(u["def"]))
+						break
+			for a in creatures.team_units("abyss"):
+				if s.units.has(a) and creatures.pos_of(s.units[a]).distance_to(at) <= float(sb["radius"]):
+					creatures.hurt(int(u["uid"]), int(a), float(sb["damage"]), "a sunburst", "holy", str(u["def"]))
+			s.fx.emit("sunburst", Vector2i(int(b["cell"][0]), int(b["cell"][1])), 0.0)
+			u["burst"] = {}
+		return
+	u["burst_cd"] = float(u["burst_cd"]) - dt
+	if float(u["burst_cd"]) > 0.0:
+		return
+	u["burst_cd"] = float(sb["cooldown"])
+	var me: Vector2 = creatures.pos_of(u)
+	var best := Vector2i(-1, -1)
+	var bd := float(sb["range"]) + 0.01
+	var keys: Array = s.organs.keys()
+	keys.sort()
+	for o in keys:
+		if int(o) == organs.heart_uid():
+			continue   # the Core is his prize, not his target
+		for c in organs.cells_of(int(o)):
+			var dd := Vector2(c).distance_to(me)
+			if dd < bd:
+				bd = dd
+				best = c
+	if best.x < 0:
+		return
+	u["burst"] = {"cell": [best.x, best.y], "t": float(d["phases"][int(u["phase"]) - 1]["telegraph"])}
+	s.fx.emit("sunburst_warn", best, float(sb["radius"]))
+
+
+## Aurelia at the Archon's side: she sings the lullaby, and structures around the Core fall asleep.
+func _aurelia_song(u: Dictionary, d: Dictionary, dt: float) -> void:
+	var a: Dictionary = d["aurelia_song"]
+	u["aur_cd"] = float(u["aur_cd"]) - dt
+	if float(u["aur_cd"]) > 0.0:
+		return
+	u["aur_cd"] = float(a["cooldown"])
+	var hu: int = organs.heart_uid()
+	if hu < 0:
+		return
+	var core: Vector2 = Vector2(organs.cells_of(hu)[0])
+	for o in s.organs.keys():
+		if int(o) == hu:
+			continue
+		for c in organs.cells_of(int(o)):
+			if Vector2(c).distance_to(core) <= float(a["radius"]):
+				s.organs[o]["lull_t"] = float(a["sleep"])
+				break
+	s.fx.emit("song", -1, 2.0)
+
+
+## The Void King: he copies one of your creatures, and the copy comes out of the dark on his side.
+func _mirror(u: Dictionary, d: Dictionary, dt: float) -> void:
+	u["mirror_cd"] = float(u["mirror_cd"]) - dt
+	if float(u["mirror_cd"]) > 0.0:
+		return
+	u["mirror_cd"] = float(d["mirror"]["cooldown"])
+	var mine: Array = []
+	for a in creatures.team_units("abyss"):
+		if str(s.units[a]["def"]) != "species.zero":
+			mine.append(int(a))
+	if mine.is_empty():
+		return
+	var r: RandomNumberGenerator = s.rng.get_rng("combat")
+	var src: Dictionary = s.units[mine[r.randi_range(0, mine.size() - 1)]]
+	var sid := str(src["def"])
+	var cell: Vector2i = creatures.cell_of(u)
+	var copy: int = creatures._new_unit(sid, "order", cell, Reg.get_def(sid))
+	s.fx.emit("mirrored", copy, 0.0)
 
 
 ## The Great Drill: it glows (telegraph), then cuts a straight tunnel towards the Core.

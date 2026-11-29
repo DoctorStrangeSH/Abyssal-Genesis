@@ -14,7 +14,7 @@ func test_slice_counts_match_gdd() -> void:
 	eq(Reg.ids("species").size(), 9, "species (5 bred + 3 opened by rooted biomes + Zero)")
 	eq(Reg.ids("mutation").size(), 10, "mutations")
 	eq(Reg.ids("enemy").size(), 14, "enemies (Order 3, Seeker, Brann, Wild Offshoot, Spore Child, Spore Bearer, Protocol Sentinel, Archivist, Ash Brood, Zealot, Crystal Note, Memory Echo)")
-	eq(Reg.ids("boss").size(), 9, "bosses (Act I + Mother of Plague + Keeper-7 + the Collector + Ash Colossus + Resonance Guardian + Chorus of Six Hundred + the Great Drill)")
+	eq(Reg.ids("boss").size(), 11, "bosses (Act I + Mother of Plague + Keeper-7 + the Collector + Ash Colossus + Resonance Guardian + Chorus of Six Hundred + the Great Drill + the Archon + the Void King)")
 	eq(Reg.ids("resource").size(), 3, "resources")
 	eq((Reg.get_def("boss.iron_executioner").get("phases", []) as Array).size(), 3, "executioner phases")
 

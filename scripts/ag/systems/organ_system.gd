@@ -68,6 +68,8 @@ func can_place(def_id: String, at: Vector2i) -> Dictionary:
 			return {"ok": false, "reason": "Solid rock. Structures stand only in halls and corridors."}
 		if g.organ_at(c) >= 0:
 			return {"ok": false, "reason": "Another structure already stands here."}
+		if g.tissue_at(c) == Grid.T_STAR:
+			return {"ok": false, "reason": "Starlit roots grow here. Build beside them."}
 		if g.tissue_at(c) == Grid.T_THREAD:
 			return {"ok": false, "reason": "A living thread of memory runs here. Build beside it."}
 		if g.tissue_at(c) == Grid.T_WATER:

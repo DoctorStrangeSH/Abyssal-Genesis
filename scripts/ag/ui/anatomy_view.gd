@@ -44,6 +44,7 @@ var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
 var _anim = null
 var _charged := {}           # water cells about to carry current (Flooded Mines telegraph)
 var shots: Array = []        # {"a", "b", "age"}: bolts of ranged creatures
+var burst_marks: Array = []  # {"cell", "r", "t0"}: the Archon's sunbursts about to go off
 var chorus_marks := {}       # organ uid -> t0: the Chorus is reaching for this structure
 var flood_marks: Array = []  # {"cell", "t0"}: the Keeper is about to flood here             # art/ag/ext/anim.json (pack animation strips) or {}
 var _tex := {}
@@ -108,14 +109,14 @@ const MATERIAL := {
 	"species.nerve_stalker": "wood", "species.zero": "body", "enemy.knight": "metal", "enemy.brann": "metal",
 	"enemy.offshoot": "wood", "enemy.spore_child": "slime", "enemy.spore_bearer": "slime",
 	"boss.iron_executioner": "metal", "boss.first_hunger": "wood", "boss.plague_mother": "slime",
-	"enemy.sentinel": "metal", "boss.keeper": "metal", "enemy.archivist": "body", "boss.tessen": "metal", "enemy.brood": "stone", "boss.colossus": "stone", "enemy.zealot": "body", "enemy.note": "wisp", "boss.guardian": "wisp", "enemy.echo": "wisp", "boss.chorus": "wisp", "boss.drill": "metal", "species.skull": "bone", "species.reaper": "bone", "species.thrall": "metal",
+	"enemy.sentinel": "metal", "boss.keeper": "metal", "enemy.archivist": "body", "boss.tessen": "metal", "enemy.brood": "stone", "boss.colossus": "stone", "enemy.zealot": "body", "enemy.note": "wisp", "boss.guardian": "wisp", "enemy.echo": "wisp", "boss.chorus": "wisp", "boss.drill": "metal", "boss.archon": "body", "boss.void_king": "wisp", "species.skull": "bone", "species.reaper": "bone", "species.thrall": "metal",
 }
 const SWING := {
 	"species.bone_crawler": "swing_heavy", "enemy.knight": "swing_heavy", "enemy.brann": "swing_heavy",
 	"boss.iron_executioner": "swing_heavy", "boss.first_hunger": "swing_heavy", "boss.plague_mother": "swing_magic",
 	"species.lymphatic": "swing_magic", "enemy.burner": "swing_magic", "enemy.sentinel": "swing_heavy", "boss.keeper": "swing_heavy",
 	"species.skull": "swing_magic", "species.reaper": "swing_heavy", "species.thrall": "swing_heavy",
-	"enemy.brood": "bite", "boss.colossus": "swing_heavy", "enemy.zealot": "swing_light", "boss.guardian": "swing_magic", "enemy.echo": "swing_light", "boss.chorus": "swing_magic", "boss.drill": "swing_heavy",
+	"enemy.brood": "bite", "boss.colossus": "swing_heavy", "enemy.zealot": "swing_light", "boss.guardian": "swing_magic", "enemy.echo": "swing_light", "boss.chorus": "swing_magic", "boss.drill": "swing_heavy", "boss.archon": "swing_magic", "boss.void_king": "swing_heavy",
 	"species.blood_tick": "bite", "species.nerve_stalker": "bite", "enemy.offshoot": "bite", "enemy.spore_child": "bite", "enemy.spore_bearer": "bite",
 }
 var _steps := {}             # uid -> last step phase
@@ -319,6 +320,17 @@ func add_fx(kind: String, target, amount: float) -> void:
 		"song":
 			_burst(p, SOULS, 18)
 			Sfx.play_at("ag/hit_wisp", p if p.x >= 0.0 else cell_center(sp.organs.cells_of(sp.organs.heart_uid())[0]), 0.0, 0.3)
+		"sunburst_warn":
+			if target is Vector2i:
+				burst_marks.append({"cell": target, "r": amount, "t0": t})
+				if burst_marks.size() > 6:
+					burst_marks.pop_front()
+		"sunburst":
+			_burst(p, Color("fff4c8"), 26)
+			Sfx.play_at("ag/hit_wisp", p, 2.0, 0.2)
+		"mirrored":
+			_burst(p, Color("1a1428"), 16)
+			Sfx.play_at("ag/death_wisp", p, -2.0, 0.2)
 		"drill_breach", "drill_bore":
 			_burst(p, FIRE, 20)
 			Sfx.play_at("ag/death_stone", p, 0.0, 0.2)
@@ -461,6 +473,8 @@ func _draw() -> void:
 	_draw_water_plan()
 	_draw_quarantine()
 	_draw_drill_plan()
+	_draw_sunbursts()
+	_draw_song_marks()
 	_draw_fire()
 	# structures and units sorted by depth so lower ones overlap upper ones (3/4 view)
 	_draw_corpses()
@@ -540,6 +554,8 @@ func _pack_set() -> String:
 		name = "nerve"
 	elif b == "biome.drill":
 		name = "drill"
+	elif b == "biome.core":
+		name = "core"
 	return name if tex("tile.%s.wall_top0" % name) != null else ""
 
 
@@ -616,7 +632,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 		Grid.T_VEIN: id = "tile.vein"
 		Grid.T_RELIC: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
 		Grid.T_CAP: id = "tile.cap"
-		Grid.T_PUMP, Grid.T_CAPSULE, Grid.T_BATTERY, Grid.T_TERMINAL, Grid.T_PHOTO, Grid.T_ASH, Grid.T_EMBER, Grid.T_LETTER, Grid.T_SING, Grid.T_NOTE, Grid.T_THREAD, Grid.T_NAMES, Grid.T_BORE, Grid.T_DAWN: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
+		Grid.T_PUMP, Grid.T_CAPSULE, Grid.T_BATTERY, Grid.T_TERMINAL, Grid.T_PHOTO, Grid.T_ASH, Grid.T_EMBER, Grid.T_LETTER, Grid.T_SING, Grid.T_NOTE, Grid.T_THREAD, Grid.T_NAMES, Grid.T_BORE, Grid.T_DAWN, Grid.T_STAR: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
 	var ov := ""
 	if pk != "" and id in ["tile.crystal", "tile.vein", "tile.cap"] and tex(id + "_ov") != null:
 		ov = id + "_ov"   # pack floor with our deposit on top
@@ -654,6 +670,12 @@ func _draw_cell(g, c: Vector2i) -> void:
 			sg = 0.22 + 0.2 * absf(sin(t * 10.0))
 			draw_arc(r.get_center(), 16.0 * float(Defs.RESONANCE["radius"]) * (fmod(t, 0.6) / 0.6), 0.0, TAU, 40, Color(SOULS, 0.4), 1.0)
 		draw_circle(r.get_center(), 12.0, Color(SOULS, sg))
+	elif g.tissue_at(c) == Grid.T_STAR:
+		_tile("tile.star", r)
+		var sing: bool = sp.root_song.singing()
+		draw_circle(r.get_center(), 22.0 if sing else 14.0, Color("cfe0ff", (0.18 if sing else 0.09) + 0.05 * sin(t * 1.7 + n)))
+		if (n + int(t * 3.0)) % 9 == 0:
+			draw_rect(Rect2(r.position + Vector2(3 + n % 10, 2 + n % 11), Vector2(1, 1)), Color(1, 1, 1, 0.9))
 	elif g.tissue_at(c) == Grid.T_BORE:
 		draw_rect(r, Color("1c0f0a", 0.55))
 		var hot := 0.25 + 0.15 * sin(t * 2.0 + n * 0.7)
@@ -1123,6 +1145,31 @@ func _draw_quarantine() -> void:
 
 
 ## Flooded Mines: cells the water takes when the wave starts, and where the Keeper is about to flood.
+## Primordial Core: while the Root sings, everyone in the dark carries a slow pale ripple under their feet.
+func _draw_song_marks() -> void:
+	if sp.root_song == null or not sp.root_song.singing():
+		return
+	for uid in sp.state.units:
+		var u: Dictionary = sp.state.units[uid]
+		if sp.root_song.mult(u) < 1.0:
+			var p := unit_screen_pos(u) + Vector2(0, 6)
+			var k := fmod(t * 0.8 + float(uid) * 0.13, 1.0)
+			draw_arc(p, 3.0 + 6.0 * k, 0.0, TAU, 16, Color("cfe0ff", 0.6 * (1.0 - k)), 1.0)
+
+
+## The Dawn Archon: circles of light about to burst.
+func _draw_sunbursts() -> void:
+	for m in burst_marks:
+		var age: float = t - float(m["t0"])
+		if age > 2.5:
+			continue
+		var cc: Vector2 = cell_center(m["cell"])
+		var rad: float = float(m["r"]) * CS
+		draw_circle(cc, rad, Color("fff4c8", 0.10 + 0.12 * absf(sin(t * 10.0))))
+		draw_arc(cc, rad, 0.0, TAU, 40, Color("ffe6a0", 0.8), 1.0)
+		draw_arc(cc, rad * clampf(age / 2.0, 0.0, 1.0), 0.0, TAU, 40, Color("ffffff", 0.6), 1.0)
+
+
 ## Dawn's Drill: the tunnel the drills will open next wave, and its breach (a structure next to it jams the drill).
 func _draw_drill_plan() -> void:
 	var plan: Dictionary = sp.state.drill_plan

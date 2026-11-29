@@ -7,6 +7,7 @@ extends Node
 
 const Story = preload("res://scripts/ag/data/story.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
+const Rules = preload("res://scripts/ag/story/narrative_rules.gd")
 
 signal campaign_changed
 
@@ -48,6 +49,14 @@ func begin() -> void:
 		queue("scene.nerve_arrive")
 	if str(s.biome_id) == "biome.nerve":
 		_chorus_mods()
+	if str(s.biome_id) == "biome.core" and not c.flags.has("core_arrive"):
+		queue("scene.core_arrive")
+	if str(s.biome_id) == "biome.core":
+		var d := Rules.from_campaign(c)
+		if Rules.zero_state(d) == "rival":
+			s.mods["void_king"] = 1
+		if Rules.aurelia_state(d) == "archon_daughter":
+			s.mods["aurelia_enemy"] = 1
 	if str(s.biome_id) == "biome.drill" and not c.flags.has("drill_arrive"):
 		queue("scene.drill_arrive")
 	if str(s.biome_id) == "biome.drill":
@@ -118,7 +127,16 @@ func at_choice() -> bool:
 
 
 func choices() -> Array:
-	return current_scene().get("choices", [])
+	var out: Array = []
+	var open: Array = []
+	for ch in current_scene().get("choices", []):
+		var item: Dictionary = (ch as Dictionary).duplicate()
+		if item.has("ending"):
+			if open.is_empty():
+				open = endings_open()
+			item["locked"] = not open.has(str(item["option"]))
+		out.append(item)
+	return out
 
 
 func advance() -> void:
@@ -136,6 +154,9 @@ func choose(option: String) -> bool:
 	var sc := current_scene()
 	if _choice(sc, option).is_empty():
 		return false
+	for ch in choices():
+		if str(ch["option"]) == option and bool(ch.get("locked", false)):
+			return false
 	var key := str(sc["decision"])
 	c.decide(key, option)
 	_apply(key, option)
@@ -152,7 +173,10 @@ func choose(option: String) -> bool:
 func skip() -> void:
 	while active():
 		if at_choice():
-			choose(str(choices()[0]["option"]))
+			for ch in choices():
+				if not bool(ch.get("locked", false)):
+					choose(str(ch["option"]))
+					break
 		else:
 			advance()
 
@@ -264,6 +288,13 @@ func surrendered(def_id: String) -> void:
 
 ## The boss fell: Kassian's mind becomes a scene (decision E2) instead of an ordinary mind.
 func boss_fell(def_id: String) -> bool:
+	if def_id == "boss.archon":
+		queue("scene.archon_fall")
+		if int(s.mods.get("aurelia_enemy", 0)) > 0 and not c.decisions.has("A5"):
+			queue("scene.aurelia_a5")
+		if not c.decisions.has("END"):
+			queue("scene.finale")
+		return false
 	if def_id == "boss.drill" and not c.flags.has("drill_fall"):
 		queue("scene.drill_fall")
 		return false
@@ -367,6 +398,9 @@ func _finish() -> void:
 		"scene.crystal_arrive":
 			c.flags["crystal_arrive"] = true
 			c.act = maxi(c.act, 4)
+		"scene.core_arrive":
+			c.flags["core_arrive"] = true
+			c.act = maxi(c.act, 5)
 		"scene.drill_arrive":
 			c.flags["drill_arrive"] = true
 			c.act = maxi(c.act, 5)
@@ -393,6 +427,11 @@ func _finish() -> void:
 
 
 func _apply(key: String, option: String) -> void:
+	if key == "END":
+		c.flags["ending"] = option
+		if root_epilogue():
+			queue("scene.root_epilogue")
+		return
 	match key + "=" + option:
 		"Z1=let_speak":
 			c.add_deed("ren", "let_me_speak")
@@ -466,6 +505,10 @@ func _apply(key: String, option: String) -> void:
 		"CH=suppress":
 			c.add_deed("nora", "silenced_us")
 			_chorus_mods()
+		"A5=spare":
+			c.add_deed("aurelia", "spared_me_at_the_end")
+		"A5=kill":
+			c.add_deed("aurelia", "ended_me_at_his_side")
 		"VA=deal":
 			c.add_deed("vael", "made_a_deal")
 			_vael_mods()
@@ -522,6 +565,16 @@ func _apply(key: String, option: String) -> void:
 			keys.sort()
 			for r in keys:
 				economy.apply(str(r), float(y[r]), "Kassian's mind")
+
+
+## The hidden epilogue "The Root" (Bible 15.5): all seven notes, the wall of names, and Voss-omega heard.
+func root_epilogue() -> bool:
+	return c.flags.has("lullaby") and c.flags.has("find.names") and c.decisions.has("V3")
+
+
+## The endings the Heart offers now (narrative_rules, same as tools/narrative_check.py).
+func endings_open() -> Array:
+	return Rules.available_endings(Rules.from_campaign(c))
 
 
 ## Old allies stand with you at the siege (Narrative Bible, Act V), each by an earlier decision.
@@ -615,6 +668,19 @@ func _cond(cond: String) -> bool:
 		return str(s.biome_id) == want
 	if key == "allies":
 		return str(allies_count()) == want
+	if key in ["aurelia", "zero", "form", "voss"]:
+		var d := Rules.from_campaign(c)
+		var st := ""
+		match key:
+			"aurelia": st = Rules.aurelia_state(d)
+			"zero": st = Rules.zero_state(d)
+			"form": st = Rules.zero_form(d)
+			"voss": st = Rules.voss_state(d)
+		return st == want
+	if key == "exposed":
+		return str(int(Rules.archon_exposed(Rules.from_campaign(c)))) == want
+	if key == "H":
+		return str(Rules.from_campaign(c)["H"]) == want
 	return str(c.decisions.get(key, "")) == want
 
 

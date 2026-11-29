@@ -27,6 +27,7 @@ var story = null      # StorySystem (the boss mind becomes a scene)
 var spores = null     # SporeSystem (Mushroom Depths)
 var water = null      # WaterSystem (Flooded Mines)
 var fire = null       # FireSpread (Ash Depths)
+var root_song = null  # RootSong (Primordial Core): verses slow everyone outside the starlight
 var chorus = null     # ChorusSystem (Nerve Labyrinth): threads slow invaders, echoes haunt structures
 
 
@@ -334,7 +335,7 @@ func tick(dt: float) -> void:
 
 
 func _timers(u: Dictionary, dt: float) -> void:
-	u["cd"] = maxf(0.0, float(u["cd"]) - dt)
+	u["cd"] = maxf(0.0, float(u["cd"]) - dt * (root_song.mult(u) if root_song != null else 1.0))
 	u["storm_cd"] = maxf(0.0, float(u["storm_cd"]) - dt)
 	u["aggro_t"] = maxf(0.0, float(u["aggro_t"]) - dt)
 	if float(u["infect_t"]) > 0.0:
@@ -790,7 +791,8 @@ func _slide(u: Dictionary, to: Vector2, dt: float) -> bool:
 		return false
 	var me := pos_of(u)
 	var step: float = float(u["speed"]) * float(u.get("rune_speed", 1.0)) * ai("move_speed") * dt * (0.5 if float(u.get("slow_t", 0.0)) > 0.0 else 1.0) \
-		* (water.speed_mult(u) if water != null else 1.0) * (chorus.speed_mult(u) if chorus != null else 1.0)
+		* (water.speed_mult(u) if water != null else 1.0) * (chorus.speed_mult(u) if chorus != null else 1.0) \
+		* (root_song.mult(u) if root_song != null else 1.0)
 	var d := me.distance_to(to)
 	var np := to if d <= step else me + (to - me) / d * step
 	u["pos"] = [np.x, np.y]

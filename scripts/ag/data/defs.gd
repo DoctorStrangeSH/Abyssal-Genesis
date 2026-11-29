@@ -522,6 +522,37 @@ const BOSSES := {
 		"vael_deal_hp": 0.65, "vael_pilot_hp": 1.2, "kassian_armor": 3.0,
 		"escort": ["enemy.knight", "enemy.knight", "enemy.zealot", "enemy.zealot", "enemy.burner", "enemy.archivist", "enemy.pilgrim"],
 	},
+	"boss.archon": {
+		"name": "The Dawn Archon", "desc": "Aurem Sail, once a director of EDEN, now the Archon of the Dawn. Three hundred and eighty years old, kept alive by a dawnstone under his skin.",
+		"faction": "faction.order", "biome": "biome.core", "stats": {"hp": 2200, "atk": 20, "armor": 6, "speed": 0.6, "sight": 7.0},
+		"damage": "holy", "sentient": true, "goal": "heart", "radiant": true, "deaf": true,
+		"phases": [
+			{"hp_below": 1.0, "abilities": ["radiance"], "telegraph": 0.0, "title": "Radiance of the Stone",
+				"hint": "The light of his stone burns everything of yours close to him, creatures and structures alike. Strike and step back; do not let him stand among your halls."},
+			{"hp_below": 0.66, "abilities": ["radiance", "sunburst"], "telegraph": 2.0, "title": "Sunbursts",
+				"hint": "He marks one of your structures with light, and a moment later it bursts. Pull your creatures out of the circle."},
+			{"hp_below": 0.33, "abilities": ["stone_out", "sunburst"], "telegraph": 1.5, "title": "The Stone Taken Out",
+				"hint": "He pulls the stone from under his skin. No armour, terrible blows, and he ages before your eyes: every second costs him. Hold him off, and time will finish him."},
+		],
+		"radiance": {"range": 2.0, "dps": 3.0, "organ_dps": 0.006},
+		"sunburst": {"cooldown": 8.0, "range": 8.0, "radius": 2.0, "organ_damage": 0.2, "damage": 18.0},
+		"stone_out": {"atk": 1.5, "speed": 1.2, "age": 0.012},
+		"aurelia_song": {"cooldown": 12.0, "radius": 5.0, "sleep": 4.0},
+		"escort": ["enemy.knight", "enemy.knight", "enemy.zealot", "enemy.zealot", "enemy.burner", "enemy.pilgrim"],
+	},
+	"boss.void_king": {
+		"name": "The Void King", "desc": "Ren, grown up in the dark without a brother. He learned everything from you, and he copies everything you have.",
+		"faction": "faction.wild", "biome": "biome.core", "stats": {"hp": 1700, "atk": 18, "armor": 3, "speed": 0.8, "sight": 7.0},
+		"damage": "physical", "sentient": true, "goal": "heart", "radiant": true,
+		"phases": [
+			{"hp_below": 1.0, "abilities": ["mirror"], "telegraph": 0.0, "title": "The Mirror",
+				"hint": "He copies your creatures: every few seconds one of them comes out of the dark on his side. The more you have, the more he takes."},
+			{"hp_below": 0.2, "abilities": ["child"], "telegraph": 0.0, "title": "A Child Again",
+				"hint": "He is nine years old again and asks you to open the door. He no longer fights back."},
+		],
+		"mirror": {"cooldown": 9.0},
+		"escort": [],
+	},
 	"boss.colossus": {
 		"name": "Ash Colossus", "desc": "The walking remains of Garden-1, burned for its memory until only heat was left. What the Abyss becomes if it is mined out.",
 		"faction": "faction.brood", "biome": "biome.ash", "stats": {"hp": 2400, "atk": 22, "armor": 4, "speed": 0.6, "sight": 6.0},
@@ -626,6 +657,14 @@ const BIOMES := {
 			"from_wave": {"enemy.pilgrim": 1, "enemy.zealot": 2, "enemy.archivist": 2, "enemy.burner": 2, "enemy.knight": 3},
 			"budget_base": 36.0, "budget_per_wave": 53.0,
 		}},
+	"biome.core": {"name": "Primordial Core", "desc": "Warm darkness, roots and starlight: the bottom of everything. The Root sings in verses, and everything alive slows down, invaders most of all, except in the starlight. The Archon comes here himself.",
+		"act": 5, "boss_id": "boss.archon", "factions": ["faction.order", "faction.pure_flame"], "tiles": "core", "rule": "root_song",
+		"requires": "biome.drill",
+		"waves": {
+			"cost": {"enemy.pilgrim": 6.0, "enemy.archivist": 9.0, "enemy.zealot": 10.0, "enemy.burner": 11.0, "enemy.knight": 14.0},
+			"from_wave": {"enemy.pilgrim": 1, "enemy.zealot": 2, "enemy.archivist": 2, "enemy.burner": 2, "enemy.knight": 3},
+			"budget_base": 30.0, "budget_per_wave": 44.0,
+		}},
 	"biome.ash": {"name": "Ash Depths", "desc": "Hot ash and red light. Fire runs over the floor and burns friend and foe alike; quench it for mana, or let it eat the invaders.",
 		"act": 3, "boss_id": "boss.colossus", "factions": ["faction.brood", "faction.order"], "tiles": "ash", "rule": "fire",
 		"requires": "biome.labs",
@@ -660,6 +699,10 @@ const CHORUS := {
 	"period": 12.0, "telegraph": 2.0, "reach": 2.0, "hold": 8.0, "name_cost": 12.0, "slow": 0.6,
 	"voice_upkeep": 0.6, "voice_hold": 0.5, "suppress_period": 1.6,
 }
+
+## Primordial Core rule (root_song.gd): during waves the Root sings a verse every `period` s (after `telegraph`) for
+## `verse` s: invaders move and strike at `slow` speed (your creatures at `slow_own`: the Root knows its own) unless within `light` cells of starlit roots (T_STAR) or "radiant".
+const ROOT_SONG := {"period": 14.0, "telegraph": 2.0, "verse": 5.0, "slow": 0.5, "slow_own": 0.75, "light": 1.6}
 
 ## Dawn's Drill rule (drill_system.gd): in preparation the drills plan a straight tunnel (at most `max_len` rock cells)
 ## from the map edge to the hall nearest the Core (random among the `choices` best). At the wave it opens as a new
@@ -785,6 +828,8 @@ const DECISIONS := {
 	"decision.V3": {"name": "Voss after her confession", "act": 4, "options": ["body", "archive", "erase"]},
 	"decision.CH": {"name": "The Chorus", "act": 4, "options": ["voice", "suppress"]},
 	"decision.VA": {"name": "Vael's deal", "act": 5, "options": ["deal", "refuse"]},
+	"decision.A5": {"name": "Aurelia at the Archon's side", "act": 5, "options": ["spare", "kill"]},
+	"decision.END": {"name": "The choice at the Heart", "act": 5, "options": ["perfect_organism", "last_humanity", "eternal_cycle", "original_sin", "second_heart", "lullaby"]},
 	"decision.Z3": {"name": "How Ren learns the truth", "act": 4, "options": ["door", "recording", "lie"]},
 	"decision.E3": {"name": "Magister Tessen", "act": 3, "options": ["spare", "kill"]},
 	"decision.E2": {"name": "Kassian's mind", "act": 1, "options": ["archive", "digest"]},

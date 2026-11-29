@@ -23,7 +23,7 @@ func _walk(v) -> void:
 func _walk_story(v) -> void:
 	if v is Dictionary:
 		for k in v:
-			if k is String and k in ["text", "label", "hint", "name", "title"]:
+			if k is String and k in ["text", "label", "hint", "name", "title", "why"]:
 				_add(v[k])
 			_walk_story(v[k])
 	elif v is Array:

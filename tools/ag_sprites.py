@@ -713,6 +713,24 @@ SPRITES.update({
 "................",
 "................",
 ],
+"tile.star": [  # starlit roots: a root knot with stars of old light caught in it
+"................",
+"........k.......",
+".......kCk......",
+"......kCWCk.....",
+".......kCk...k..",
+"..k.....k...kCk.",
+".kCk..kk.....k..",
+"..k..kuUk.......",
+"....kuUuUkk.....",
+"...kuUkkUuUk....",
+"..kuUk..kkUuk...",
+"..kuk..k...kuk..",
+"...k..kCk...k...",
+".....kCWCk......",
+"......kCk.......",
+".......k........",
+],
 "tile.note": [  # one note of the lullaby: a tiny glowing shard
 "................",
 "................",
@@ -1066,6 +1084,60 @@ GUARDIAN_HALF = [
 "............",
 ]
 
+ARCHON_HALF = [  # The Dawn Archon: a tall old man in white and gold, a dawnstone glowing in his chest, a halo
+"........kkkk",
+".......kGGGG",
+"......kG....",
+".....kG..kkk",
+".....kG.kwWW",
+"......k.kwkW",
+"........kwWW",
+"........kewW",
+".........kkk",
+".......kkWWW",
+"......kWWWgg",
+".....kWwwgGG",
+"....kWwwwgGW",
+"....kWwwwwgG",
+"...kWwwwwwwg",
+"...kwkwwwwww",
+"...kwkwwwwww",
+"...kk.kwwwww",
+"......kwwwew",
+"......kwwewe",
+"......kweeek",
+".....kweeek.",
+".....kkkkk..",
+"............",
+]
+
+VOID_KING_HALF = [  # The Void King: Ren grown up in the dark, a crown of black roots, cold blue eyes
+"............",
+"......k...kk",
+".....kak.kaa",
+".....kaakaas",
+"......kassss",
+".......kssss",
+"......ksSSSS",
+"......kSkcCk",
+"......kSSSSS",
+".......kSSSk",
+"........kkkk",
+"......kkaaaa",
+".....kaasaaa",
+"....kaassaam",
+"....kasaaaad",
+"...kaaaaaaaa",
+"...kasaaaaaa",
+"...kak.kaaaa",
+"...kk..kaaas",
+".......kasas",
+".......kasak",
+"......kaask.",
+"......kkkk..",
+"............",
+]
+
 DRILL_HALF = [  # The Great Drill "Morning Star": an iron furnace on treads with a dawnstone drill head
 "..........kk",
 ".........kWG",
@@ -1123,6 +1195,8 @@ CHORUS_HALF = [  # Chorus of Six Hundred: a tall veil of faces, each one a pale 
 BOSS = {
 "boss.chorus": _mirror(CHORUS_HALF),
 "boss.drill": _mirror(DRILL_HALF),
+"boss.archon": _mirror(ARCHON_HALF),
+"boss.void_king": _mirror(VOID_KING_HALF),
 "boss.guardian": _mirror(GUARDIAN_HALF),
 "boss.colossus": [r.translate(str.maketrans({"S": "u", "s": "a"})) for r in _mirror(COLOSSUS_HALF)],
 "boss.tessen": _mirror(TESSEN_HALF),
@@ -1817,6 +1891,23 @@ def drill_tiles(made):
         made["tile.drill." + k[5:]] = img
 
 
+def core_tiles(made):
+    """Primordial Core fallback tiles: the Catacombs stone in warm darkness with a deep blue night cast."""
+    for k in list(made):
+        if not (k.startswith("tile.floor") or k.startswith("tile.rock") or k == "tile.corridor"):
+            continue
+        img = made[k].copy()
+        px = img.load()
+        for y in range(img.height):
+            for x in range(img.width):
+                r, g, b, a = px[x, y]
+                if a == 0:
+                    continue
+                lum = (r + g + b) / 3
+                px[x, y] = (int(lum * 0.75), int(lum * 0.65), int(min(255, lum * 0.95 + 6)), a)
+        made["tile.core." + k[5:]] = img
+
+
 def ash_tiles(made):
     """Ash Depths fallback tiles: the Catacombs stone burned dark with a red glow in the cracks."""
     for k in list(made):
@@ -1891,6 +1982,7 @@ def main():
     crystal_tiles(made)
     nerve_tiles(made)
     drill_tiles(made)
+    core_tiles(made)
     for k, img in made.items():
         img.save(os.path.join(OUT, k + ".png"))
     # preview sheet

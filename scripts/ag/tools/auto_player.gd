@@ -22,7 +22,7 @@ func story(sp) -> void:
 	while sp.story.active() and guard < 50:
 		guard += 1
 		if sp.story.at_choice():
-			var ch: Array = sp.story.choices()
+			var ch: Array = sp.story.choices().filter(func(x): return not bool(x.get("locked", false)))
 			sp.story.choose(str(ch[ch.size() - 1 if last_choice else 0]["option"]))
 		else:
 			sp.story.advance()

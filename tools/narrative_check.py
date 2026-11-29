@@ -52,6 +52,12 @@ ALLIES = {
 }
 
 
+# The final choice at the Heart (Bible 15): one of the endings offered by endings(d); decided once per campaign.
+FINALE = {
+    "END": ["perfect_organism", "last_humanity", "eternal_cycle", "original_sin", "second_heart", "lullaby"],
+}
+
+
 def aurelia_state(d):
     if d["A3"] == "hide" or (d["A1"] == "use" and d["A2"] == "hide"):
         state = "archon_daughter"
