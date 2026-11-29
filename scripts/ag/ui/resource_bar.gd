@@ -3,6 +3,7 @@ extends Control
 ## Reads the economy only. `bar.economy = sp.economy` after the sprout starts.
 
 const UI = preload("res://scripts/ui/ui_style.gd")
+const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Reg = preload("res://scripts/ag/core/registry.gd")
 
 const SLOTS := ["resource.biomass", "resource.energy", "resource.genome", "impulse"]
@@ -28,6 +29,7 @@ func _ready() -> void:
 		box.mouse_filter = Control.MOUSE_FILTER_PASS
 		add_child(box)
 		var l := UI.label("", 16, Color(0.95, 0.92, 1.0))
+		Kit.pixel(l, 16)
 		l.position = Vector2(30, 4)
 		box.add_child(l)
 		labels[id] = l

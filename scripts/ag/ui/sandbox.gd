@@ -514,7 +514,7 @@ func _build_hud() -> void:
 	strip.position = Vector2.ZERO
 	strip.size = Vector2(1280, 40)
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := Kit.box(Kit.INK, Color(0, 0, 0, 0), 0, 0)
+	var sb := Kit.flat(Kit.INK, Color(0, 0, 0, 0), 0, 0)
 	sb.border_color = Color(Kit.MAGIC, 0.45)
 	sb.border_width_bottom = 1
 	strip.add_theme_stylebox_override("panel", sb)
@@ -629,6 +629,7 @@ func _build_hud() -> void:
 	pill_row.add_theme_constant_override("separation", 10)
 	phase_pill.add_child(pill_row)
 	phase_label = UI.label("", 14, UI.GOLD)
+	Kit.pixel(phase_label, 16)
 	phase_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pill_row.add_child(phase_label)
 	phase_btn = Kit.small_button(Loc.t("Call the wave now"), 0, 24)
@@ -660,6 +661,7 @@ func _build_hud() -> void:
 	boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	layer.add_child(boss_label)
 	banner = UI.label("", 17, UI.GOLD)
+	Kit.pixel(banner, 16)
 	banner.add_theme_stylebox_override("normal", Kit.box(Color(0.04, 0.04, 0.09, 0.72), Color(Kit.GOLD, 0.35), 10, 12))
 	banner.position = Vector2(290, 124)
 	banner.custom_minimum_size = Vector2(700, 0)

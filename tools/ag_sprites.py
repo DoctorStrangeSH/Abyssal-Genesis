@@ -11,31 +11,31 @@ OUT = os.path.join(os.path.dirname(__file__), "..", "art", "ag")
 # Palette: owner's eight base colours (Art Bible 2) + shades derived from them.
 P = {
     ".": None,
-    "k": (13, 15, 28),     # outline, darker than Abyss
-    "a": (23, 27, 46),     # Abyss  #171B2E
-    "s": (48, 58, 86),     # Stone  #303A56
-    "S": (69, 82, 122),    # stone light
-    "t": (100, 115, 158),  # stone highlight
+    "k": (37, 19, 26),     # outline, darker than Abyss
+    "a": (46, 33, 46),     # Abyss  #171B2E
+    "s": (57, 51, 74),     # Stone  #303A56
+    "S": (80, 71, 100),    # stone light
+    "t": (125, 120, 145),  # stone highlight
     "m": (137, 105, 209),  # Magic  #8969D1
     "M": (190, 165, 245),  # magic light
-    "d": (88, 64, 150),    # magic dark
-    "c": (81, 200, 214),   # Souls  #51C8D6
-    "C": (180, 240, 246),  # souls light
-    "b": (40, 118, 136),   # souls dark
-    "g": (231, 184, 95),   # Treasure #E7B85F
-    "G": (250, 226, 165),  # treasure light
-    "o": (160, 112, 44),   # treasure dark
-    "n": (115, 185, 138),  # Nature #73B98A
-    "N": (180, 228, 194),  # nature light
-    "v": (60, 118, 86),    # nature dark
-    "f": (228, 123, 81),   # Fire #E47B51
-    "F": (255, 196, 140),  # fire light
-    "r": (160, 66, 46),    # fire dark
-    "w": (221, 213, 197),  # Ancient #DDD5C5
-    "W": (247, 243, 233),  # ancient light
-    "e": (150, 142, 128),  # ancient dark
-    "u": (92, 72, 58),     # leather / wood
-    "U": (130, 102, 78),   # wood light
+    "d": (80, 52, 130),    # magic dark
+    "c": (88, 184, 220),   # Souls  #51C8D6
+    "C": (202, 230, 245),  # souls light
+    "b": (40, 96, 150),   # souls dark
+    "g": (236, 184, 82),   # Treasure #E7B85F
+    "G": (255, 226, 140),  # treasure light
+    "o": (160, 108, 56),   # treasure dark
+    "n": (112, 176, 104),  # Nature #73B98A
+    "N": (184, 224, 150),  # nature light
+    "v": (56, 104, 72),    # nature dark
+    "f": (217, 112, 26),   # Fire #E47B51
+    "F": (255, 190, 96),  # fire light
+    "r": (155, 38, 30),    # fire dark
+    "w": (207, 194, 176),  # Ancient #DDD5C5
+    "W": (240, 234, 222),  # ancient light
+    "e": (158, 142, 136),  # ancient dark
+    "u": (93, 70, 50),     # leather / wood
+    "U": (137, 98, 66),   # wood light
 }
 
 SPRITES = {
@@ -369,6 +369,154 @@ SPRITES = {
 }
 
 # 32x16 structures
+# Redraws in the pixel_poem proportions (big head, short sturdy body, full 16 px height), 29.11.2026.
+SPRITES.update({
+"species.bone_crawler": [  # Stone Golem
+"................",
+"...kkkkkkkkkk...",
+"..kSttttttttSk..",
+"..ktSSSSSSSSsk..",
+"..kSkkSSSSkksk..",
+"..kSkCSSSSCksk..",
+"..ksSSSSSSSSsk..",
+".kkksssssssskkk.",
+"kSttkkkkkkkkttSk",
+"ktSSkSttttSkSSsk",
+"kSSskSSccSSksssk",
+"kssskSScCSSkkkk.",
+".kkkksSSSSskk...",
+"...ksSskksSsk...",
+"...ktSskktSsk...",
+"...kkkkkkkkkk...",
+],
+"species.blood_tick": [  # Ooze
+"................",
+"................",
+"......kkkk......",
+"....kkNNnnkk....",
+"...kNNnnnnnnk...",
+"..kNnnnnnnnnnk..",
+"..kNkCnnnkCnnk..",
+".kNnkknnnkknnnk.",
+".knnnnnnnnnnnnk.",
+".knnnnnkknnnnnk.",
+".knnnnnnnnnnnvk.",
+".kvnnnnnnnnnvvk.",
+"..kvvvvvvvvvvk..",
+"...kkkkkkkkkk...",
+"................",
+"................",
+],
+"species.zero": [  # Zero: a child in a bone mask and a violet cloak
+"................",
+"....kkkkkkk.....",
+"...kwwWWWwwk....",
+"..kwWWWWWWwek...",
+"..kwkkwwwkkek...",
+"..kwkcwwwkcek...",
+"..kwwwwkwwwek...",
+"...kewwwwwek....",
+"...kdkeeekdk....",
+"..kdmdkkkdmdk...",
+"..kdmmdddddmdk..",
+".kwkdmmdddmdkwk.",
+"...kkdddddddkk..",
+"....kddkkddk....",
+"...kkkk..kkkk...",
+"................",
+],
+"enemy.spore_child": [
+"................",
+"....kkkkkkkk....",
+"..kkcCCcccCCkk..",
+".kcCCCcccCCCcck.",
+".kbccbcccbccbbk.",
+"..kkkkkkkkkkkk..",
+"....kwwwwwwk....",
+"....kwkwwkwk....",
+"....kwwwwwek....",
+".....kkkkkk.....",
+"....kvnnnnvk....",
+"...kvnnCnnnvk...",
+"...knkvnnnvknk..",
+"....kvnnCnvk....",
+"....kvkkkkvk....",
+"....kkk..kkk....",
+],
+"organ.sensor": [  # Seer's Orb on a carved pedestal
+"................",
+".....kkkkkk.....",
+"....kcCCCcbk....",
+"...kcCWCCccbk...",
+"...kcCCccccbk...",
+"...kbcccccbbk...",
+"....kbbbbbbk....",
+"..kkkkkkkkkkkk..",
+"..kwwwwwwwwwek..",
+"...keeeeeeeek...",
+"....kwwmmwek....",
+"....kweMmeek....",
+"....kwwmmwek....",
+"...kwwwwwwwek...",
+"..keeeeeeeeeek..",
+"..kkkkkkkkkkkk..",
+],
+"organ.nerve_node": [  # rune obelisk
+"......kkkk......",
+".....kMMmdk.....",
+"......kmdk......",
+".....kkkkkk.....",
+".....kwwwek.....",
+"....kwwwweek....",
+"....kwkMMkek....",
+"....kwkmmkek....",
+"....kwwMMwek....",
+"....kwkmmkek....",
+"....kwwwweek....",
+"....kweeeeek....",
+"...kkkkkkkkkk...",
+"..kwwwwwwwwwek..",
+"..keeeeeeeeeek..",
+"..kkkkkkkkkkkk..",
+],
+"organ.mana_crystal": [  # crystal cluster in a stone bed
+"................",
+"................",
+"................",
+"................",
+"......kk........",
+".....kCck..kk...",
+"..kk.kCcbk.kCk..",
+".kCck.kCcbkkCck.",
+".kCcbkkCccbkcbk.",
+".kccbkCcccbkcbbk",
+"..kbbkcccbbkbbk.",
+"..kkkkkkkkkkkkk.",
+".kwwwwwwwwwwwwek",
+".kewwkwwwwkwweek",
+".keeeeeeeeeeeeek",
+"..kkkkkkkkkkkkk.",
+],
+"organ.regen_tissue": [  # healing font
+"................",
+"................",
+".......kk.......",
+"......kNNk......",
+".....kNnnNk.....",
+"......kNNk......",
+"..kkkkkkkkkkkk..",
+".kwwwwwwwwwwwek.",
+".kwkNNnNNnNNkek.",
+".keknnvnnvnnkek.",
+"..kkkkkkkkkkkk..",
+"...kwwwwwwwek...",
+"....kweeeeek....",
+"...kwwwwwwwek...",
+"..keeeeeeeeeek..",
+"..kkkkkkkkkkkk..",
+],
+})
+
 WIDE = {
 "organ.stomach": [  # Altar of Transmutation
 "................................",
@@ -380,30 +528,30 @@ WIDE = {
 "..........kkkkddddkkkk..........",
 ".........kgggggggggggggk........",
 "..kkkkkkkkoooooooooooookkkkkkk..",
-".ksSSSSSSSSSSSSSSSSSSSSSSSSSSsk.",
-".kSttStmmStSStSmmtStSStSmmtSSSk.",
-".ksSSSSSSSSSSSSSSSSSSSSSSSSSSsk.",
-"..ksssssssssssssssssssssssssssk.",
-"..ksSSk...................kSSsk.",
-"..ksSSk...................kSSsk.",
+".kewwwwwwwwwwwwwwwwwwwwwwwwwwek.",
+".kwWWwWmmwWwwWwmmWwWwwWwmmWwwwk.",
+".kewwwwwwwwwwwwwwwwwwwwwwwwwwek.",
+"..keeeeeeeeeeeeeeeeeeeeeeeeeeek.",
+"..kewwk...................kwwek.",
+"..kewwk...................kwwek.",
 "..kkkkk...................kkkkk.",
 ],
 "organ.incubator": [  # Summoning Gate
 "..kkkk....................kkkk..",
-".kSttSk..................kSttSk.",
-".kSmmSkkkkkkkkkkkkkkkkkkkkSmmSk.",
-".ksMMskdmmmmmmmmmmmmmmmmdksMMsk.",
-".kSmmSkdmMMMmmmmmmmmMMMmdkSmmSk.",
-".ksSSskdmMCCCMmmmmMCCCMmdksSSsk.",
-".kSmmSkdmmMCCCCCCCCCCMmmdkSmmSk.",
-".ksMMskdmmmMCCWWWWCCMmmmdksMMsk.",
-".kSmmSkdmmmmMCCWWCCMmmmmdkSmmSk.",
-".ksSSskdmMMMmmMCCMmmMMMmdksSSsk.",
-".kSmmSkdmmmmmmmmmmmmmmmmdkSmmSk.",
-".ksMMskkkkkkkkkkkkkkkkkkkksMMsk.",
-".kSmmSk..................kSmmSk.",
-".ksSSsk..................ksSSsk.",
-"kssSSssk................kssSSssk",
+".kwWWwk..................kwWWwk.",
+".kwmmwkkkkkkkkkkkkkkkkkkkkwmmwk.",
+".keMMekdmmmmmmmmmmmmmmmmdkeMMek.",
+".kwmmwkdmMMMmmmmmmmmMMMmdkwmmwk.",
+".kewwekdmMCCCMmmmmMCCCMmdkewwek.",
+".kwmmwkdmmMCCCCCCCCCCMmmdkwmmwk.",
+".keMMekdmmmMCCWWWWCCMmmmdkeMMek.",
+".kwmmwkdmmmmMCCWWCCMmmmmdkwmmwk.",
+".kewwekdmMMMmmMCCMmmMMMmdkewwek.",
+".kwmmwkdmmmmmmmmmmmmmmmmdkwmmwk.",
+".keMMekkkkkkkkkkkkkkkkkkkkeMMek.",
+".kwmmwk..................kwmmwk.",
+".kewwek..................kewwek.",
+"keewweek................keewweek",
 "kkkkkkkk................kkkkkkkk",
 ],
 }
@@ -544,10 +692,10 @@ CORE = [
 "......kkkkkkkkkkkkkkkkkkkk......",
 "....kkgggGGgggggggggGGgggkk.....",
 "...kogggggggoooooooggggggggok...",
-"...ksSSSSSSSSSSSSSSSSSSSSSSsk...",
-"..ksSttSmmSttSSttSSttSmmSttSsk..",
-"..kSSSSSSSSSSSSSSSSSSSSSSSSSSk..",
-"..ksssssssssssssssssssssssssssk.",
+"...kewwwwwwwwwwwwwwwwwwwwwwek...",
+"..kewWWwmmwWWwwWWwwWWwmmwWWwek..",
+"..kwwwwwwwwwwwwwwwwwwwwwwwwwwk..",
+"..keeeeeeeeeeeeeeeeeeeeeeeeeeek.",
 "...kkkkkkkkkkkkkkkkkkkkkkkkkkk..",
 "................................",
 ]
@@ -819,7 +967,24 @@ def render(rows, w, h, name):
             col = P.get(ch, None) if ch != "K" else P["k"]
             if col is not None:
                 img.putpixel((x, y), col + (255,))
-    return img
+    return shade(img)
+
+
+def shade(img):
+    """Pack look: the lowest pixel row of every coloured area (just above the outline) is a step darker."""
+    out = img.copy()
+    k = P["k"]
+    px = img.load()
+    for y in range(img.height - 1):
+        for x in range(img.width):
+            c = px[x, y]
+            if c[3] == 0 or c[:3] == k:
+                continue
+            below = px[x, y + 1]
+            if below[3] == 0 or below[:3] == k:
+                if sum(c[:3]) > 140:
+                    out.putpixel((x, y), (int(c[0] * 0.74), int(c[1] * 0.70), int(c[2] * 0.78), 255))
+    return out
 
 
 def tiles():

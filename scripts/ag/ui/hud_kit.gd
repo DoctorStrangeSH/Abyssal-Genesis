@@ -22,7 +22,103 @@ static func tex(id: String) -> Texture2D:
 	return _tex[id]
 
 
-static func box(bg: Color, border: Color, radius: int = 6, margin: int = 6, width: int = 1) -> StyleBoxFlat:
+const OUTLINE := Color(0.145, 0.075, 0.10)   # the pack's outline colour
+static var _boxes := {}
+static var _font: FontFile = null
+
+
+## Pixel-art frame (UI pass 3, pixel_poem look): notched corners, dark outline, coloured border,
+## a lit top edge and a shaded bottom edge. Built once per colour set, 2 screen px per art pixel.
+static func box(bg: Color, border: Color, radius: int = 6, margin: int = 6, width: int = 1) -> StyleBox:
+	if border.a <= 0.0:
+		return flat(bg, border, radius, margin, width)
+	var key := "%s|%s|%d" % [bg.to_html(), border.to_html(), width]
+	var tx: Texture2D = _boxes.get(key)
+	if tx == null:
+		var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+		var edge := Color(bg.lerp(Color(border, 1.0), border.a), maxf(bg.a, 0.92))
+		for ay in 8:
+			for ax in 8:
+				var ring := mini(mini(ax, ay), mini(7 - ax, 7 - ay))
+				var col := bg
+				if (ax == 0 or ax == 7) and (ay == 0 or ay == 7):
+					col = Color(0, 0, 0, 0)
+				elif ring == 0:
+					col = Color(OUTLINE, maxf(bg.a, 0.9))
+				elif ring == 1:
+					col = edge if ay < 6 else Color(edge.darkened(0.35), edge.a)
+				elif ring == 2 and width >= 2:
+					col = Color(edge.lightened(0.15), edge.a)
+				elif ring == 2 and ay == 2:
+					col = Color(bg.lightened(0.10), bg.a)
+				elif ring == 2 and ay == 5:
+					col = Color(bg.darkened(0.30), bg.a)
+				img.fill_rect(Rect2i(ax * 2, ay * 2, 2, 2), col)
+		tx = ImageTexture.create_from_image(img)
+		_boxes[key] = tx
+	var s := StyleBoxTexture.new()
+	s.texture = tx
+	s.texture_margin_left = 6
+	s.texture_margin_right = 6
+	s.texture_margin_top = 6
+	s.texture_margin_bottom = 6
+	s.content_margin_left = margin
+	s.content_margin_right = margin
+	s.content_margin_top = margin - 1
+	s.content_margin_bottom = margin - 1
+	return s
+
+
+## Pixel font (Tiny5, OFL; 8 px grid: use sizes 8, 16, 24, 32, 48 so it stays crisp).
+static func pixel_font() -> Font:
+	if _font == null:
+		_font = load("res://fonts/Tiny5.ttf")
+		_font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+		_font.hinting = TextServer.HINTING_NONE
+		_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		_font.fallbacks = [ThemeDB.fallback_font]
+	return _font
+
+
+## Puts a control's text in the pixel font at a crisp size (rounded to the 8 px grid).
+static func pixel(c: Control, size: int = 16) -> Control:
+	c.add_theme_font_override("font", pixel_font())
+	c.add_theme_font_size_override("font_size", maxi(8, int(round(size / 8.0)) * 8))
+	return c
+
+
+## Menu buttons in the pixel frame.
+static func button(text: String, min_size: Vector2 = Vector2(220, 44), primary: bool = false) -> Button:
+	var b := UI.button(text, min_size)
+	var base := Color(0.16, 0.10, 0.12) if primary else Color(0.13, 0.10, 0.17)
+	var rim := Color(0.85, 0.62, 0.30) if primary else Color(0.42, 0.36, 0.52)
+	b.add_theme_stylebox_override("normal", box(base, rim, 0, 10))
+	b.add_theme_stylebox_override("hover", box(base.lightened(0.10), GOLD if primary else Color(0.72, 0.62, 0.90), 0, 10))
+	b.add_theme_stylebox_override("pressed", box(base.lightened(0.18), Color(1, 0.95, 0.85), 0, 10, 2))
+	b.add_theme_stylebox_override("disabled", box(Color(0.08, 0.07, 0.10), Color(0.22, 0.18, 0.26), 0, 10))
+	if primary:
+		b.add_theme_color_override("font_color", Color(1, 0.88, 0.65))
+	pixel(b, 24 if min_size.y >= 44 else 16)
+	return b
+
+
+static func primary(text: String, min_size: Vector2 = Vector2(260, 52)) -> Button:
+	return button(text, min_size, true)
+
+
+static func title(text: String, size: int = 32, centered: bool = false) -> VBoxContainer:
+	var v := UI.title(text.to_upper() if size >= 40 else text, size, centered)
+	pixel(v.get_child(0), size)
+	return v
+
+
+static func big_panel(margin: int = 14) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", box(Color(0.10, 0.08, 0.14, 0.96), Color(0.42, 0.34, 0.54), 0, margin))
+	return p
+
+
+static func flat(bg: Color, border: Color, radius: int = 6, margin: int = 6, width: int = 1) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
 	s.border_color = border
@@ -64,6 +160,7 @@ static func icon_button(icon_id: String, key: String, side: int = 46) -> Button:
 	b.add_theme_color_override("icon_disabled_color", Color(1, 1, 1, 0.35))
 	if key != "":
 		var k := UI.label(key, 10, Color(0.85, 0.8, 0.95, 0.85))
+		pixel(k, 8)
 		k.position = Vector2(4, 1)
 		k.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(k)

@@ -107,28 +107,28 @@ func _show_main() -> void:
 	v.position = Vector2(110, 120)
 	v.add_theme_constant_override("separation", 12)
 	screen.add_child(v)
-	v.add_child(UI.title("Abyssal Genesis", 46))
+	v.add_child(Kit.title("Abyssal Genesis", 46))
 	v.add_child(UI.label(Loc.t(str(Story.STAGES[Narrative.menu_stage(campaign)]["title"])), 18, CYAN))
 	v.add_child(_gap(18))
 	if Saves.has_sprout():
-		var cb := UI.primary(Loc.t("Continue the sprout"), Vector2(340, 52))
+		var cb := Kit.primary(Loc.t("Continue the sprout"), Vector2(340, 52))
 		cb.pressed.connect(_start.bind("continue"))
 		v.add_child(cb)
-	var nb := UI.primary(Loc.t("Grow a new sprout"), Vector2(340, 52)) if not Saves.has_sprout() else UI.button(Loc.t("Grow a new sprout"), Vector2(340, 44))
+	var nb := Kit.primary(Loc.t("Grow a new sprout"), Vector2(340, 52)) if not Saves.has_sprout() else Kit.button(Loc.t("Grow a new sprout"), Vector2(340, 44))
 	nb.pressed.connect(_start.bind("new"))
 	v.add_child(nb)
 	if Saves.has_sprout():
 		v.add_child(UI.label(Loc.t("A new sprout abandons the one in progress."), 12, UI.MUTED))
-	var sb := UI.button(Loc.t("The Sleep · memory %d") % campaign.memory, Vector2(340, 44))
+	var sb := Kit.button(Loc.t("The Sleep · memory %d") % campaign.memory, Vector2(340, 44))
 	sb.pressed.connect(_show_sleep.bind({}))
 	v.add_child(sb)
-	var ab := UI.button(Loc.t("Memory Archive"), Vector2(340, 44))
+	var ab := Kit.button(Loc.t("Memory Archive"), Vector2(340, 44))
 	ab.pressed.connect(_show_archive)
 	v.add_child(ab)
-	var stb := UI.button(Loc.t("Settings"), Vector2(340, 44))
+	var stb := Kit.button(Loc.t("Settings"), Vector2(340, 44))
 	stb.pressed.connect(_open_settings)
 	v.add_child(stb)
-	var qb := UI.button(Loc.t("Exit"), Vector2(340, 44))
+	var qb := Kit.button(Loc.t("Exit"), Vector2(340, 44))
 	qb.pressed.connect(func(): get_tree().quit())
 	v.add_child(qb)
 	if Saves.last_notice != "":
@@ -177,7 +177,7 @@ func _show_biomes() -> void:
 	v.position = Vector2(110, 90)
 	v.add_theme_constant_override("separation", 14)
 	screen.add_child(v)
-	v.add_child(UI.title(Loc.t("Where will the sprout grow?"), 30))
+	v.add_child(Kit.title(Loc.t("Where will the sprout grow?"), 30))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	v.add_child(row)
@@ -198,12 +198,12 @@ func _show_biomes() -> void:
 		var boss: Dictionary = Defs.BOSSES.get(str(b.get("boss_id", "")), {})
 		if not boss.is_empty():
 			col.add_child(UI.label(Loc.t("Boss: %s") % Loc.t(str(boss["name"])), 13, Color(1.0, 0.7, 0.55)))
-		var go := UI.primary(Loc.t("Grow here"), Vector2(330, 46))
+		var go := Kit.primary(Loc.t("Grow here"), Vector2(330, 46))
 		var bid: String = id
 		go.pressed.connect(func(): _go("new", bid))
 		col.add_child(go)
 		row.add_child(card)
-	var back := UI.button(Loc.t("Back"), Vector2(200, 40))
+	var back := Kit.button(Loc.t("Back"), Vector2(200, 40))
 	back.pressed.connect(_show_main)
 	v.add_child(back)
 
@@ -223,18 +223,18 @@ func _open_settings() -> void:
 
 func _show_archive() -> void:
 	_clear()
-	var p := UI.panel()
+	var p := Kit.big_panel()
 	p.position = Vector2(110, 70)
 	screen.add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	p.add_child(v)
-	v.add_child(UI.title(Loc.t("Memory Archive"), 28))
+	v.add_child(Kit.title(Loc.t("Memory Archive"), 28))
 	var l := UI.label(ArchiveText.build(campaign), 15, PAPER)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(560, 0)
 	v.add_child(l)
-	var back := UI.button(Loc.t("Back"), Vector2(200, 40))
+	var back := Kit.button(Loc.t("Back"), Vector2(200, 40))
 	back.pressed.connect(_show_main)
 	v.add_child(back)
 
@@ -250,7 +250,7 @@ func _show_sleep(summary: Dictionary) -> void:
 	left.custom_minimum_size = Vector2(500, 0)
 	left.add_theme_constant_override("separation", 8)
 	screen.add_child(left)
-	left.add_child(UI.title(Loc.t("The Sleep"), 34))
+	left.add_child(Kit.title(Loc.t("The Sleep"), 34))
 	if not summary.is_empty():
 		var won := bool(summary.get("won", false))
 		left.add_child(UI.label(Loc.t("The sprout has taken root") if won else Loc.t("The Core has shattered"), 20, UI.GOLD if won else Color(1.0, 0.6, 0.5)))
@@ -275,7 +275,7 @@ func _show_sleep(summary: Dictionary) -> void:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size = Vector2(500, 0)
 		left.add_child(l)
-	var right := UI.panel()
+	var right := Kit.big_panel()
 	right.position = Vector2(640, 60)
 	screen.add_child(right)
 	var rv := VBoxContainer.new()
@@ -298,7 +298,7 @@ func _show_sleep(summary: Dictionary) -> void:
 		col.add_child(d)
 		row.add_child(col)
 		var chk: Dictionary = campaign.can_buy_gift(id)
-		var b := UI.button(Loc.t("Max") if lv >= int(g["max"]) else Loc.t("%d memory") % int(g["cost"]), Vector2(130, 40))
+		var b := Kit.button(Loc.t("Max") if lv >= int(g["max"]) else Loc.t("%d memory") % int(g["cost"]), Vector2(130, 40))
 		b.disabled = not chk["ok"]
 		b.tooltip_text = "" if chk["ok"] else Loc.t(str(chk["reason"]))
 		b.pressed.connect(func():
@@ -308,11 +308,11 @@ func _show_sleep(summary: Dictionary) -> void:
 				_show_sleep(summary))
 		row.add_child(b)
 		rv.add_child(row)
-	var go := UI.primary(Loc.t("Grow a new sprout"), Vector2(330, 52))
+	var go := Kit.primary(Loc.t("Grow a new sprout"), Vector2(330, 52))
 	go.pressed.connect(_start.bind("new"))
 	rv.add_child(_gap(6))
 	rv.add_child(go)
-	var back := UI.button(Loc.t("Main menu"), Vector2(330, 40))
+	var back := Kit.button(Loc.t("Main menu"), Vector2(330, 40))
 	back.pressed.connect(func():
 		sleep_lines = []
 		_show_main())
