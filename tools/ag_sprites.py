@@ -612,6 +612,60 @@ ICONS = {
 }
 
 
+# --- rune stones (12x12): a stone disc with a 7x7 glyph in the rune's colour --------------
+RUNE_COLOURS = {
+    "rune.fire": (228, 123, 81), "rune.ice": (159, 232, 255), "rune.lightning": (242, 228, 107), "rune.might": (255, 154, 106),
+    "rune.haste": (201, 246, 251), "rune.ward": (143, 162, 216), "rune.mending": (115, 185, 138), "rune.summon": (221, 213, 197),
+    "rune.rebirth": (81, 200, 214), "rune.sacrifice": (255, 122, 138), "rune.accumulation": (231, 184, 95), "rune.spread": (215, 155, 255),
+    "rune.resonance": (190, 165, 245), "rune.transmute": (255, 210, 242), "rune.mirror": (228, 216, 255),
+}
+GLYPHS = {
+    "rune.fire":        ["...#...", "..##...", "..###..", ".#####.", ".##.##.", ".#...#.", "..###.."],
+    "rune.ice":         ["...#...", ".#.#.#.", "..###..", "#######", "..###..", ".#.#.#.", "...#..."],
+    "rune.lightning":   ["....##.", "...##..", "..##...", ".#####.", "...##..", "..##...", ".##...."],
+    "rune.might":       ["...#...", "..###..", ".#####.", "...#...", "...#...", "..###..", "......."],
+    "rune.haste":       ["#..#...", ".#..#..", "..#..#.", "...#..#", "..#..#.", ".#..#..", "#..#..."],
+    "rune.ward":        [".#####.", "#.....#", "#..#..#", "#.###.#", ".#.#.#.", "..#.#..", "...#..."],
+    "rune.mending":     ["..###..", "..#.#..", "###.###", "#.....#", "###.###", "..#.#..", "..###.."],
+    "rune.summon":      ["..###..", ".#...#.", "#.....#", "#..#..#", "#.###.#", "#.....#", "#######"],
+    "rune.rebirth":     ["..###.#", ".#...##", "#...###", "#.....#", "#.....#", ".#...#.", "..###.."],
+    "rune.sacrifice":   ["#..#..#", ".#.#.#.", "..###..", "###.###", "..###..", ".#.#.#.", "#..#..#"],
+    "rune.accumulation":["......#", ".....##", "....###", "...####", "..#####", ".######", "#######"],
+    "rune.spread":      ["#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"],
+    "rune.resonance":   ["..###..", ".#...#.", "#..#..#", "#.#.#.#", "#..#..#", ".#...#.", "..###.."],
+    "rune.transmute":   ["...#...", "..#.#..", ".#...#.", "#..#..#", ".#...#.", "..#.#..", "...#..."],
+    "rune.mirror":      ["#..|..#", "##.|.##", "###|###", "##.|.##", "#..|..#", "...|...", "...|..."],
+}
+STONE = [
+"...kkkkkk...",
+"..kSSSSSSk..",
+".kSssssssSk.",
+"kSsssssssssk",
+"kSsssssssssk",
+"kSsssssssssk",
+"kSsssssssssk",
+"kSsssssssssk",
+"kSsssssssssk",
+".kSssssssak.",
+"..kaaaaaak..",
+"...kkkkkk...",
+]
+
+
+def rune_icon(rid):
+    img = render(STONE, 12, 12, rid)
+    col = RUNE_COLOURS[rid]
+    light = tuple(min(255, c + 60) for c in col)
+    for y, row in enumerate(GLYPHS[rid]):
+        for x, ch in enumerate(row):
+            if ch == "#":
+                img.putpixel((x + 2, y + 2), col + (255,))
+            elif ch == "|":
+                img.putpixel((x + 2, y + 2), light + (255,))
+    # a soft highlight on the top-left of the glyph
+    return img
+
+
 def render(rows, w, h, name):
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     for y in range(h):
@@ -722,6 +776,8 @@ def main():
         made[k] = render(rows, 24, 24, k)
     for k, rows in ICONS.items():
         made[k] = render(rows, 12, 12, k)
+    for k in GLYPHS:
+        made["icon." + k] = rune_icon(k)
     made.update(tiles())
     for k, img in made.items():
         img.save(os.path.join(OUT, k + ".png"))

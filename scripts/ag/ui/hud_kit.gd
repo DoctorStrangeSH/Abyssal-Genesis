@@ -99,6 +99,29 @@ static func small_button(text: String, w: int = 0, h: int = 26) -> Button:
 	return b
 
 
+## A rune stone icon at a whole-number scale.
+static func rune_icon(rune_id: String, scale: int = 2) -> TextureRect:
+	var r := TextureRect.new()
+	r.texture = tex("icon." + rune_id)
+	r.custom_minimum_size = Vector2(12 * scale, 12 * scale)
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+
+## Puts a rune stone icon on a button (2x).
+static func rune_on_button(b: Button, rune_id: String) -> void:
+	var t := tex("icon." + rune_id)
+	if t == null:
+		return
+	b.icon = t
+	b.expand_icon = true
+	b.add_theme_constant_override("icon_max_width", 24)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+
 static func separator(h: int = 34) -> Control:
 	var c := ColorRect.new()
 	c.color = Color(EDGE, 0.8)

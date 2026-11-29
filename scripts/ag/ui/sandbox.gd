@@ -89,6 +89,7 @@ var banner: Label
 var banner_t := 0.0
 var modal: PanelContainer
 var modal_sig := ""
+var modal_dim: ColorRect
 var campaign = null
 var save_campaign := true
 var story_layer: Control
@@ -104,6 +105,7 @@ var until_scene := ""
 var seed_given := false
 var idle_play := false
 var open_def := ""
+var until_reward := -1
 var pause_panel: Control
 var dock: PanelContainer
 var zero_btn: Button
@@ -140,6 +142,9 @@ func _ready() -> void:
 			autoplay = 30000
 		elif a.begins_with("--open="):
 			open_def = a.substr(7)
+		elif a.begins_with("--until_reward="):
+			until_reward = int(a.substr(15))
+			autoplay = 30000
 		elif a == "--idle":
 			idle_play = true
 		elif a == "--run":
@@ -607,9 +612,13 @@ func _build_hud() -> void:
 	banner.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.1))
 	banner.add_theme_constant_override("outline_size", 6)
 	layer.add_child(banner)
-	modal = Kit.panel(10)
+	modal_dim = ColorRect.new()
+	modal_dim.color = Color(0.03, 0.03, 0.08, 0.55)
+	modal_dim.size = Vector2(1280, 720)
+	modal_dim.visible = false
+	modal = PanelContainer.new()
+	modal.add_theme_stylebox_override("panel", Kit.box(Color(0.06, 0.06, 0.12, 0.98), Color(Kit.GOLD, 0.5), 10, 16))
 	modal.visible = false
-	layer.add_child(modal)
 	whisper_label = UI.label("", 16, Color("51c8d6"))
 	whisper_label.position = Vector2(140, 600)
 	whisper_label.size = Vector2(1000, 30)
@@ -633,6 +642,8 @@ func _build_hud() -> void:
 	story_layer.mouse_filter = Control.MOUSE_FILTER_STOP
 	story_layer.visible = false
 	story_layer.gui_input.connect(_on_story_click)
+	story_canvas.add_child(modal_dim)
+	story_canvas.add_child(modal)
 	story_canvas.add_child(story_layer)
 	pause_panel = Control.new()
 	pause_panel.size = Vector2(1280, 720)
@@ -724,8 +735,12 @@ func _open_structure(uid: int) -> void:
 		for rid in o.get("runes", []):
 			var row := HBoxContainer.new()
 			var active: bool = bool(sp.state.runes[rid]["active"])
-			var l := UI.label(("◆ " if active else "◇ ") + rune_label(rid) + ("" if active else "  " + Loc.t("(no mana)")), 13, Color("e4d8ff") if active else UI.MUTED)
-			l.custom_minimum_size = Vector2(220, 0)
+			var ic := Kit.rune_icon(str(sp.state.runes[rid]["rune"]), 2)
+			ic.modulate = Color.WHITE if active else Color(1, 1, 1, 0.4)
+			row.add_child(ic)
+			var l := UI.label(rune_label(rid) + ("" if active else "  " + Loc.t("(no mana)")), 13, Color("e4d8ff") if active else UI.MUTED)
+			l.custom_minimum_size = Vector2(192, 0)
+			l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			row.add_child(l)
 			var rm := Kit.small_button(Loc.t("Take out"), 84, 26)
 			rm.add_theme_font_size_override("font_size", 12)
@@ -742,8 +757,9 @@ func _open_structure(uid: int) -> void:
 			grid.columns = 2
 			for rid in free:
 				var ok: Dictionary = sp.runes.can_socket(rid, uid)
-				var b := Kit.small_button(rune_label(rid), 150, 28)
+				var b := Kit.small_button(rune_label(rid), 150, 34)
 				b.add_theme_font_size_override("font_size", 12)
+				Kit.rune_on_button(b, str(sp.state.runes[rid]["rune"]))
 				b.disabled = not ok["ok"]
 				var r2: int = rid
 				b.pressed.connect(func():
@@ -1043,6 +1059,7 @@ func _refresh_run() -> void:
 	view.forecast_cells = []
 	if not on:
 		modal.visible = false
+		modal_dim.visible = false
 		return
 	var total: int = sp.invasions.total_waves()
 	match str(sp.state.phase):
@@ -1077,7 +1094,8 @@ func _refresh_run() -> void:
 		modal_sig = sig
 		_build_modal()
 	modal.reset_size()
-	modal.position = (Vector2(1280, 720) - modal.size) * 0.5
+	modal.position = ((Vector2(1280, 720) - modal.size) * 0.5).floor()
+	modal_dim.visible = modal.visible
 
 
 func _build_modal() -> void:
@@ -1102,8 +1120,13 @@ func _build_modal() -> void:
 			var card := VBoxContainer.new()
 			card.custom_minimum_size = Vector2(230, 0)
 			var d := Reg.get_def(str(o["rune"]))
-			var name_l := UI.label("%s %s" % [Loc.t(str(d["name"])), ROMAN[int(o["level"])]], 17, Color(view.RUNE_COL.get(str(o["rune"]), Color.WHITE)))
-			card.add_child(name_l)
+			var head := HBoxContainer.new()
+			head.add_theme_constant_override("separation", 8)
+			head.add_child(Kit.rune_icon(str(o["rune"]), 3))
+			var name_l := UI.label("%s %s" % [Loc.t(str(d["name"])), ROMAN[int(o["level"])]], 18, Color(view.RUNE_COL.get(str(o["rune"]), Color.WHITE)))
+			name_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			head.add_child(name_l)
+			card.add_child(head)
 			card.add_child(UI.label(Loc.t(CATEGORY_NAMES.get(str(d["category"]), "")), 12, UI.MUTED))
 			var desc := UI.label(rune_desc(str(o["rune"]), int(o["level"])), 13, Color(0.92, 0.9, 1.0))
 			desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1122,6 +1145,9 @@ func _build_modal() -> void:
 				fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				fl.custom_minimum_size = Vector2(230, 0)
 				card.add_child(fl)
+			var spacer := Control.new()
+			spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			card.add_child(spacer)
 			var b := Kit.small_button(Loc.t("Take"), 230, 34)
 			b.add_theme_font_size_override("font_size", 14)
 			var idx: int = i
@@ -1169,6 +1195,10 @@ func _autoplay_shot() -> void:
 			if boss_seen < 0 and not sp.bosses.bosses().is_empty():
 				boss_seen = t
 			if boss_seen >= 0 and t - boss_seen >= until_boss:
+				break
+		if until_reward >= 0 and sp.state.phase == "reward" and sp.state.wave >= until_reward:
+			ap.story(sp)
+			if not sp.story.active():
 				break
 		if sp.state.phase == "reward" and t < autoplay - 1:
 			ap.pick(sp)
@@ -1238,9 +1268,12 @@ func _refresh_bag() -> void:
 	for key in keys:
 		var ids: Array = groups[key]
 		var row := HBoxContainer.new()
-		var l := UI.label("%s ×%d" % [rune_label(ids[0]), ids.size()], 13, Color("e4d8ff"))
-		l.custom_minimum_size = Vector2(170, 0)
+		row.add_theme_constant_override("separation", 6)
 		var r: Dictionary = sp.state.runes[ids[0]]
+		row.add_child(Kit.rune_icon(str(r["rune"]), 2))
+		var l := UI.label("%s ×%d" % [rune_label(ids[0]), ids.size()], 13, Color("e4d8ff"))
+		l.custom_minimum_size = Vector2(150, 0)
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var tip := rune_desc(str(r["rune"]), int(r["level"]))
 		l.mouse_filter = Control.MOUSE_FILTER_STOP
 		l.mouse_entered.connect(func(): hover_text = tip)
