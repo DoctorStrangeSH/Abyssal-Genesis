@@ -25,6 +25,7 @@ var minds = null      # MindSystem
 var runes = null      # RuneSystem
 var story = null      # StorySystem (the boss mind becomes a scene)
 var spores = null     # SporeSystem (Mushroom Depths)
+var water = null      # WaterSystem (Flooded Mines)
 
 
 func setup(state, organ_system, economy_system) -> void:
@@ -743,7 +744,8 @@ func _slide(u: Dictionary, to: Vector2, dt: float) -> bool:
 	if bool(u.get("rooted", false)):
 		return false
 	var me := pos_of(u)
-	var step := float(u["speed"]) * float(u.get("rune_speed", 1.0)) * ai("move_speed") * dt * (0.5 if float(u.get("slow_t", 0.0)) > 0.0 else 1.0)
+	var step: float = float(u["speed"]) * float(u.get("rune_speed", 1.0)) * ai("move_speed") * dt * (0.5 if float(u.get("slow_t", 0.0)) > 0.0 else 1.0) \
+		* (water.speed_mult(u) if water != null else 1.0)
 	var d := me.distance_to(to)
 	var np := to if d <= step else me + (to - me) / d * step
 	u["pos"] = [np.x, np.y]
@@ -807,6 +809,8 @@ func _strike_unit(att_uid: int, def_uid: int) -> void:
 	var thorns := float(victim.get("thorns", 0.0))
 	var victim_def := str(victim["def"])
 	_hurt_unit(att_uid, def_uid, float(r["amount"]), str(r["reason"]), str(r["kind"]))
+	if water != null:
+		water.on_strike(a, def_uid)
 	if float(a.get("cleave", 0.0)) > 0.0:
 		for o in team_units(ABYSS if str(a["team"]) == ORDER else ORDER):
 			if o != def_uid and s.units.has(o) and pos_of(s.units[o]).distance_to(victim_pos) <= 1.5:
@@ -885,7 +889,10 @@ func _hurt_unit(att_uid: int, def_uid: int, amount: float, reason: String, kind:
 	d["hide_t"] = 0.0
 	s.fx.emit("unit_hit", def_uid, amount)
 	var dd := Reg.get_def(str(d["def"]))
-	if dd.has("surrender") and float(d["hp"]) > 0.0 and float(d["hp"]) <= float(d["max_hp"]) * float(dd["surrender"]):
+	var give_up := float(dd.get("surrender", 0.0))
+	if dd.has("cancel_order") and int(s.mods.get("voss_recipes", 0)) > 0:
+		give_up = float(dd["cancel_order"])   # Keeper-7 obeys Voss's voice once it is beaten down
+	if give_up > 0.0 and float(d["hp"]) > 0.0 and float(d["hp"]) <= float(d["max_hp"]) * give_up:
 		_surrender(def_uid)
 		return
 	if float(d["hp"]) <= 0.0:

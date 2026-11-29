@@ -14,6 +14,7 @@ var organs
 var economy
 var creatures
 var bosses = null   # BossSystem: Dampening silences runes near the boss
+var water = null    # WaterSystem: lightning arcs through water
 var _dirty := true
 var _chain_id := 0
 
@@ -565,6 +566,8 @@ func _lightning(att_uid: int, first: int, dealt: float, from: Vector2, level: in
 		mult = 0.6
 	var p := from
 	var by := str(s.units[att_uid]["def"]) if s.units.has(att_uid) else ""
+	if water != null:
+		water.arc(att_uid, first, dealt, by)
 	for j in jumps:
 		if chain["depth"] >= int(rules("chain_depth")) * 2 or not _spend():
 			break

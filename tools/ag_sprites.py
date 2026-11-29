@@ -515,7 +515,91 @@ SPRITES.update({
 "..keeeeeeeeeek..",
 "..kkkkkkkkkkkk..",
 ],
+"enemy.sentinel": [  # Protocol Sentinel: a brass warden with one cyan eye
+"................",
+"....kkkkkkkk....",
+"...kGggggggok...",
+"...kgkkkkkkok...",
+"...kgkCccckok...",
+"...kgkkkkkkok...",
+"...kooooooook...",
+"..kkkkuuuukkkk..",
+".kGgokgGGgkogGk.",
+".kgokgggggokogk.",
+".kokkgocCogkkok.",
+"..kk.kggggok.kk.",
+".....kokkok.....",
+".....kgk.kgk....",
+"....kGok.kGok...",
+"....kkkk.kkkk...",
+],
+"tile.pump": [  # a Protocol pump: brass drum, pipes, a status lamp (tinted by the view)
+"................",
+"......kkkk......",
+".....kGggok.....",
+"..kkkkgCcokkkk..",
+".kuuukgccokuuuk.",
+".kUuukgggokuuUk.",
+"..kkkkgGgokkkk..",
+".....kggok......",
+"....kGgggok.....",
+"...kgggggook....",
+"...kgkkkkkok....",
+"...kgkCcCkok....",
+"...kgkkkkkok....",
+"...kooooooook...",
+"..kkkkkkkkkkkk..",
+"................",
+],
+"tile.capsule": [  # an EDEN capsule, misted from inside
+"................",
+".....kkkkkk.....",
+"....keWWwwek....",
+"...kebCCcccbk...",
+"...kbCccbbcbk...",
+"...kbccbwwbbk...",
+"...kbcbwwwwbk...",
+"...kbcbwwwwbk...",
+"...kbccbwwbbk...",
+"...kbcccbbcbk...",
+"...kbCccccbbk...",
+"...kebbbbbbek...",
+"..kkeeeeeeeekk..",
+"..kwwwwwwwwwek..",
+"..keeeeeeeeeek..",
+"..kkkkkkkkkkkk..",
+],
 })
+
+def _mirror(half):
+    return [row + row[::-1] for row in half]
+
+KEEPER_HALF = [
+"............",
+".........kkk",
+"........kGgg",
+".......kgkkk",
+".......kgkCC",
+".......kgkcC",
+".......kgkkk",
+"........kooo",
+"....kkkkkkuu",
+"...kGggokkgG",
+"..kGgggokgGg",
+"..kgggokkgcC",
+"..kgggokkgcc",
+"..kgokk.kggg",
+"..kgok..koog",
+".kGgok..kooo",
+".kgnok..kgkk",
+".kkvk...kggk",
+"..kvk...kgok",
+"........kgok",
+".......kGgok",
+".......kgook",
+".......kkkkk",
+"............",
+]
 
 WIDE = {
 "organ.stomach": [  # Altar of Transmutation
@@ -558,6 +642,7 @@ WIDE = {
 
 # 24x24 bosses
 BOSS = {
+"boss.keeper": _mirror(KEEPER_HALF),
 "boss.first_hunger": [  # a knot of roots and hunger with amber eyes
 "........................",
 "..........kkkk..........",
@@ -1197,6 +1282,24 @@ def tiles():
     return out
 
 
+def mines_tiles(made):
+    import colorsys
+    for k in list(made):
+        if not k.startswith("tile.fungal."):
+            continue
+        img = made[k].copy()
+        px = img.load()
+        for y in range(img.height):
+            for x in range(img.width):
+                r, g, b, a = px[x, y]
+                if a == 0:
+                    continue
+                h, l, s = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+                nr, ng, nb = colorsys.hls_to_rgb(0.6, l * 0.95, min(1.0, s * 0.8))
+                px[x, y] = (int(nr * 255), int(ng * 255), int(nb * 255), a)
+        made[k.replace("tile.fungal.", "tile.mines.")] = img
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     made = {}
@@ -1212,6 +1315,7 @@ def main():
     for k in GLYPHS:
         made["icon." + k] = rune_icon(k)
     made.update(tiles())
+    mines_tiles(made)
     for k, img in made.items():
         img.save(os.path.join(OUT, k + ".png"))
     # preview sheet

@@ -13,6 +13,8 @@ const T_RUIN := 3     # EDEN ruins: tiles and plaques
 const T_VEIN := 4     # Root Passages: an essence vein (an Altar on it gives essence)
 const T_RELIC := 6    # a find: click it to read (Ren's wooden sword in the Root Passages)
 const T_CAP := 7      # Mushroom Depths: spore caps (a Summoning Gate on them gives shards)
+const T_PUMP := 8     # Flooded Mines: a Protocol pump (sends current through its water; seize it with a structure next to it)
+const T_CAPSULE := 9  # Flooded Mines: EDEN capsules of subjects 1-10 (a find)
 const T_ROOT := 5     # Root Passages: a wall of living roots (may wither; grown roots are marked with it)
 
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]

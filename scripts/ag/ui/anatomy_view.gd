@@ -41,7 +41,9 @@ var last_def := {}           # uid -> def id (kept after death for the corpse)
 var last_cd := {}
 var acts := {}               # uid -> {"k": "attack"|"hurt", "t0"}: one-shot animations
 var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
-var _anim = null             # art/ag/ext/anim.json (pack animation strips) or {}
+var _anim = null
+var _charged := {}           # water cells about to carry current (Flooded Mines telegraph)
+var flood_marks: Array = []  # {"cell", "t0"}: the Keeper is about to flood here             # art/ag/ext/anim.json (pack animation strips) or {}
 var _tex := {}
 var bolts: Array = []        # lightning: {"p", "age"}
 var forecast_cells: Array = []   # entrances of the next wave (shown with a Seer's Orb)
@@ -104,11 +106,12 @@ const MATERIAL := {
 	"species.nerve_stalker": "wood", "species.zero": "body", "enemy.knight": "metal", "enemy.brann": "metal",
 	"enemy.offshoot": "wood", "enemy.spore_child": "slime", "enemy.spore_bearer": "slime",
 	"boss.iron_executioner": "metal", "boss.first_hunger": "wood", "boss.plague_mother": "slime",
+	"enemy.sentinel": "metal", "boss.keeper": "metal",
 }
 const SWING := {
 	"species.bone_crawler": "swing_heavy", "enemy.knight": "swing_heavy", "enemy.brann": "swing_heavy",
 	"boss.iron_executioner": "swing_heavy", "boss.first_hunger": "swing_heavy", "boss.plague_mother": "swing_magic",
-	"species.lymphatic": "swing_magic", "enemy.burner": "swing_magic",
+	"species.lymphatic": "swing_magic", "enemy.burner": "swing_magic", "enemy.sentinel": "swing_heavy", "boss.keeper": "swing_heavy",
 	"species.blood_tick": "bite", "species.nerve_stalker": "bite", "enemy.offshoot": "bite", "enemy.spore_child": "bite", "enemy.spore_bearer": "bite",
 }
 var _steps := {}             # uid -> last step phase
@@ -283,6 +286,22 @@ func add_fx(kind: String, target, amount: float) -> void:
 			_burst(p, MAGIC, 10)
 		"brand_hit":
 			_burst(p, FIRE, 20)
+		"water_pulse":
+			bolts.append({"p": p, "age": 0.0})
+			_burst(p, Color("c9f6fb"), 14)
+			Sfx.play_at("ag/zap", p, -3.0, 0.1)
+		"flood_warn":
+			if target is Vector2i:
+				flood_marks.append({"cell": target, "t0": t})
+		"flooded":
+			_burst(p, SOULS, 12)
+			Sfx.play_at("ag/splash", p, -3.0, 0.1)
+		"surge_warn", "false_order":
+			_burst(p, Color("c9f6fb"), 10)
+			Sfx.play_at("ag/zap", p, -8.0, 0.1)
+		"pump_seized":
+			_burst(p, SOULS, 16)
+			floaters.append({"p": p + Vector2(0, -14), "text": "+", "col": SOULS, "age": 0.0})
 		"boss_phase":
 			_burst(p, FIRE, 24)
 		"boss_arrives":
@@ -316,6 +335,8 @@ func _process(delta: float) -> void:
 		if float(flash[k]) <= 0.0:
 			flash.erase(k)
 	if sp != null and sp.state != null:
+		_charged = sp.water.charged_cells() if sp.water != null and bool(sp.state.water_warn) else {}
+		flood_marks = flood_marks.filter(func(m): return t - float(m["t0"]) < 2.2)
 		for uid in sp.state.units:
 			var p := unit_screen_pos(sp.state.units[uid])
 			if last_pos.has(uid):
@@ -375,6 +396,7 @@ func _draw() -> void:
 	_draw_channels(g)
 	_draw_roots_plan()
 	_draw_spores_plan()
+	_draw_water_plan()
 	# structures and units sorted by depth so lower ones overlap upper ones (3/4 view)
 	_draw_corpses()
 	var items: Array = []
@@ -429,6 +451,8 @@ func _pack_set() -> String:
 		name = "roots"
 	elif b == "biome.fungal":
 		name = "fungal"
+	elif b == "biome.mines":
+		name = "mines"
 	return name if tex("tile.%s.wall_top0" % name) != null else ""
 
 
@@ -505,6 +529,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 		Grid.T_VEIN: id = "tile.vein"
 		Grid.T_RELIC: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
 		Grid.T_CAP: id = "tile.cap"
+		Grid.T_PUMP, Grid.T_CAPSULE: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
 	var ov := ""
 	if pk != "" and id in ["tile.crystal", "tile.vein", "tile.cap"] and tex(id + "_ov") != null:
 		ov = id + "_ov"   # pack floor with our deposit on top
@@ -525,6 +550,20 @@ func _draw_cell(g, c: Vector2i) -> void:
 	if g.tissue_at(c) == Grid.T_WATER:
 		var k := int(t * 3.0 + n) % 16
 		draw_rect(Rect2(r.position + Vector2(k, (n / 16) % 14 + 1), Vector2(2, 1)), Color(SOULS, 0.8))
+		if _charged.has(c):   # the pumps are about to send current through this water
+			draw_rect(r, Color(SOULS, 0.18 + 0.22 * absf(sin(t * 14.0 + n))))
+			if (int(t * 20.0) + n) % 7 == 0:
+				draw_line(r.position + Vector2(3, 8), r.position + Vector2(13, 6), Color("e8fbff", 0.9), 1.0)
+	elif g.tissue_at(c) == Grid.T_PUMP:
+		_tile("tile.pump", r)
+		var mine: bool = sp.water.seized(c)
+		var lamp := SOULS if mine else Color("ff5a4a")
+		draw_rect(Rect2(r.position + Vector2(6, 11), Vector2(3, 1)), Color(lamp, 0.6 + 0.4 * sin(t * (3.0 if mine else 6.0))))
+		draw_circle(r.get_center() + Vector2(0, 3), 9.0, Color(lamp, 0.10 + 0.05 * sin(t * 3.0)))
+	elif g.tissue_at(c) == Grid.T_CAPSULE:
+		_tile("tile.capsule", r)
+		if sp.campaign != null and not sp.campaign.flags.has("find.capsules"):
+			draw_circle(r.get_center(), 10.0, Color(SOULS, 0.08 + 0.06 * sin(t * 2.0 + n)))
 	elif g.tissue_at(c) == Grid.T_BONE:
 		draw_circle(r.get_center(), 10.0, Color(SOULS, 0.06 + 0.03 * sin(t * 2.0 + n)))
 	var sc: float = g.scar[g.idx(c)]
@@ -860,6 +899,24 @@ func _draw_unit(u: Dictionary) -> void:
 		draw_arc(p, 9.0, 0.0, TAU * fmod(t, 1.0), 10, Color(NATURE, 0.6), 1.0)
 	if def_id == "species.zero" and int(u.get("level", 1)) > 1:
 		draw_string(Kit.pixel_font(), (p + Vector2(6, -10)).floor(), str(int(u["level"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SOULS)
+
+
+## Flooded Mines: cells the water takes when the wave starts, and where the Keeper is about to flood.
+func _draw_water_plan() -> void:
+	var k := 0.5 + 0.5 * sin(t * 3.0)
+	if str(sp.state.phase) == "prep":
+		for p in sp.state.water_plan:
+			var r := Rect2(ORIGIN + Vector2(int(p[0]), int(p[1])) * CS, Vector2(CS, CS))
+			_tile("tile.water", r, Color(1, 1, 1, 0.25 + 0.3 * k))
+			draw_rect(r.grow(-2), Color(SOULS, 0.3 + 0.3 * k), false, 1.0)
+	for m in flood_marks:
+		var c: Vector2i = m["cell"]
+		for y in range(-2, 3):
+			for x in range(-2, 3):
+				if absi(x) + absi(y) > 2:
+					continue
+				var r2 := Rect2(ORIGIN + Vector2(c + Vector2i(x, y)) * CS, Vector2(CS, CS))
+				draw_rect(r2.grow(-1), Color(SOULS, 0.25 + 0.35 * absf(sin(t * 8.0))), false, 1.0)
 
 
 ## Mushroom Depths: cells the spores will take when the wave starts.

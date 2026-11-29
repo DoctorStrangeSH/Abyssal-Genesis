@@ -290,6 +290,31 @@ def step_metal(v):
     return finish(x, 0.35, 0.08)
 
 
+# ------------------------------------------------------------------ Flooded Mines
+def zap(v):
+    """Current through water: a crackling buzz with a hum underneath."""
+    t = T(0.45)
+    buzz = np.sign(np.sin(2 * np.pi * (110 + 10 * v) * t)) * 0.3
+    buzz = filt(buzz, "band", (200, 3000)) * env_ad(t, 0.005, 0.15)
+    crack = np.zeros(len(t))
+    for _ in range(18 + 4 * v):
+        place(crack, click(rng.uniform(2500, 7000), 0.002, 0.012, rng.uniform(0.3, 0.9)), rng.uniform(0, 0.3))
+    fizz = filt(noise(len(t)), "high", 3000) * env_ad(t, 0.01, 0.08) * 0.3
+    return finish(buzz + crack * 0.6 + fizz, 0.6, 0.2)
+
+
+def splash(v):
+    t = T(0.7)
+    body = filt(noise(len(t)), "band", (300, 2500)) * env_ad(t, 0.01, 0.18)
+    drops = np.zeros(len(t))
+    for _ in range(8 + v):
+        tt = T(0.05)
+        f = rng.uniform(700, 1600)
+        place(drops, tone(f * (1 - 0.3 * tt / 0.05), tt) * env_ad(tt, 0.001, 0.015) * 0.3, rng.uniform(0.1, 0.5))
+    gulp = tone(140 * np.exp(-t * 6) + 60, t) * env_ad(t, 0.01, 0.1) * 0.4
+    return finish(body * 0.8 + drops + gulp, 0.6, 0.25)
+
+
 # ------------------------------------------------------------------ ambience (seamless loop)
 def amb_dungeon():
     dur = 24.0
@@ -333,7 +358,7 @@ VARIANTS = {
     "hit_body": hit_body, "hit_wood": hit_wood, "hit_wisp": hit_wisp,
     "death_bone": death_bone, "death_stone": death_stone, "death_slime": death_slime, "death_body": death_body,
     "death_metal": death_metal, "death_wood": death_wood, "death_wisp": death_wisp,
-    "step": step, "step_metal": step_metal,
+    "step": step, "step_metal": step_metal, "zap": zap, "splash": splash,
 }
 
 if __name__ == "__main__":

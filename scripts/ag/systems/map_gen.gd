@@ -146,6 +146,9 @@ static func _decorate(g, r: RandomNumberGenerator, biome_id: String) -> void:
 	if biome_id == "biome.fungal":
 		_decorate_fungal(g, r)
 		return
+	if biome_id == "biome.mines":
+		_decorate_mines(g, r)
+		return
 	# Forgotten Catacombs: bone deposits in a few rooms, one flooded room, one EDEN ruin
 	var others: Array = range(1, g.rooms.size())
 	for i in range(others.size() - 1, 0, -1):
@@ -223,6 +226,35 @@ static func _decorate_fungal(g, r: RandomNumberGenerator) -> void:
 				for x in range(pool.position.x, pool.end.x):
 					g.tissue[g.idx(Vector2i(x, y))] = Grid.T_WATER
 		k += 1
+
+
+## Flooded Mines: three flooded rooms, each with a Protocol pump on its dry edge; a row of EDEN capsules.
+static func _decorate_mines(g, r: RandomNumberGenerator) -> void:
+	var others: Array = range(1, g.rooms.size())
+	for i in range(others.size() - 1, 0, -1):
+		var j := r.randi_range(0, i)
+		var tmp = others[i]
+		others[i] = others[j]
+		others[j] = tmp
+	var k := 0
+	for ri in others:
+		var rect: Rect2i = g.rooms[ri]
+		if k < 3 and rect.size.x >= 3 and rect.size.y >= 3:
+			# water fills the lower part of the room; the pump stands on the first dry row above it
+			var top := rect.position.y + maxi(1, rect.size.y / 2)
+			for y in range(top, rect.end.y):
+				for x in range(rect.position.x, rect.end.x):
+					g.tissue[g.idx(Vector2i(x, y))] = Grid.T_WATER
+			var px := r.randi_range(rect.position.x, rect.end.x - 1)
+			g.tissue[g.idx(Vector2i(px, top - 1))] = Grid.T_PUMP
+			k += 1
+		elif k == 3:
+			var c: Vector2i = g.room_center(ri)
+			for dx in [-1, 0, 1]:
+				var q := c + Vector2i(dx, 0)
+				if g.is_floor(q) and g.room[g.idx(q)] == ri:
+					g.tissue[g.idx(q)] = Grid.T_CAPSULE
+			k += 1
 
 
 ## Stable fingerprint of a generated map (determinism tests).

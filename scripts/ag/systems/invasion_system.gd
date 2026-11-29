@@ -17,6 +17,7 @@ var economy
 var bosses = null
 var roots = null    # RootSystem (Root Passages rule)
 var spores = null   # SporeSystem (Mushroom Depths rule)
+var water = null    # WaterSystem (Flooded Mines rule)
 
 
 func setup(state, organ_system, creature_system, rune_system, economy_system) -> void:
@@ -161,6 +162,8 @@ func start_wave() -> void:
 		roots.apply()
 	if spores != null:
 		spores.apply()
+	if water != null:
+		water.apply()
 	s.spawn_queue = (s.next_wave["queue"] as Array).duplicate(true)
 	s.phase = "wave"
 	s.phase_t = 0.0
@@ -197,6 +200,8 @@ func _offer_reward() -> void:
 		var level := 2 if r.randf() < float(w("level2_chance_per_wave")) * float(s.wave) else 1
 		if s.wave == 0:
 			level = maxi(level, int(s.mods.get("first_rune_level", 1)))
+		if int(s.mods.get("voss_recipes", 0)) > 0:   # Voss's laboratory: every rune comes a level higher
+			level = mini(level + 1, 3)
 		options.append({"rune": str(pick), "level": level})
 	s.reward = {"options": options, "essence": float(w("reward_essence"))}
 	s.phase = "reward"
@@ -226,6 +231,8 @@ func choose(index: int) -> bool:
 		roots.plan()
 	if spores != null:
 		spores.plan()
+	if water != null:
+		water.plan()
 	return true
 
 

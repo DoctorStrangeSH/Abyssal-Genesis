@@ -85,6 +85,8 @@ var struct_sig := ""
 var phase_label: Label
 var phase_btn: Button
 var forecast_label: Label
+var rule_chip: Button        # biome rule status under the top bar (click: jump to the next pump / patch)
+var rule_jump := 0
 var boss_bar: Control
 var boss_label: Label
 var banner: Label
@@ -431,6 +433,11 @@ func _show_banner(text: String) -> void:
 	banner.text = text
 	var long := text.length() > 40
 	banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if long else TextServer.AUTOWRAP_OFF
+	if long:   # long hints read better in the body font; short calls stay pixel
+		banner.remove_theme_font_override("font")
+		banner.add_theme_font_size_override("font_size", 16)
+	else:
+		Kit.pixel(banner, 16)
 	banner.custom_minimum_size = Vector2(700 if long else 0, 0)
 	banner.size = Vector2(700 if long else 0, 0)
 	banner.reset_size()
@@ -654,6 +661,13 @@ func _build_hud() -> void:
 	forecast_label.add_theme_color_override("font_outline_color", Color(0.03, 0.03, 0.06))
 	forecast_label.add_theme_constant_override("outline_size", 4)
 	layer.add_child(forecast_label)
+	rule_chip = Kit.small_button("", 0, 26)
+	rule_chip.position = Vector2(1052, 46)
+	rule_chip.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	rule_chip.add_theme_color_override("font_color", Color("c9f6fb"))
+	rule_chip.visible = false
+	rule_chip.pressed.connect(_jump_to_rule)
+	layer.add_child(rule_chip)
 	boss_bar = Control.new()
 	boss_bar.position = Vector2(390, 98)
 	boss_bar.size = Vector2(500, 14)
@@ -760,7 +774,7 @@ func _build_hud() -> void:
 	info.size = Vector2(1120, 18)
 	layer.add_child(info)
 	tip = UI.label("", 14, Color(0.95, 0.92, 1.0))
-	tip.add_theme_stylebox_override("normal", UI.box(Color(0.04, 0.03, 0.06, 0.94), Color(0.5, 0.38, 0.65), 4))
+	tip.add_theme_stylebox_override("normal", Kit.box(Color(0.07, 0.05, 0.09, 0.96), Color(0.5, 0.38, 0.65), 4, 9))
 	tip.visible = false
 	layer.add_child(tip)
 
@@ -1140,6 +1154,7 @@ func _refresh_run() -> void:
 			phase_label.text = Loc.t("The sprout has taken root")
 		"lost":
 			phase_label.text = Loc.t("The Core has shattered")
+	_refresh_rule_chip()
 	forecast_label.text = ""
 	if sp.state.phase == "prep" or sp.state.phase == "reward":
 		var f: Dictionary = sp.invasions.forecast()
@@ -1549,6 +1564,58 @@ func _unhandled_input(e: InputEvent) -> void:
 			_apply(c, false)
 
 
+## The biome rule at a glance: what the water / spores / roots are doing right now.
+func _refresh_rule_chip() -> void:
+	var b := str(sp.state.biome_id)
+	var txt := ""
+	var tipt := Loc.t(str(Defs.BIOMES.get(b, {}).get("desc", "")))
+	match b:
+		"biome.mines":
+			var pumps: Array = sp.water.pumps()
+			txt = Loc.t("Pumps: %d of %d yours") % [sp.water.seized_count(), pumps.size()]
+			if str(sp.state.phase) == "wave":
+				var left := ceili(float(Defs.WATER["pulse_period"]) - float(sp.state.water_t))
+				txt += "  ·  " + (Loc.t("CURRENT!") if bool(sp.state.water_warn) else Loc.t("current in %d s") % left)
+			elif not (sp.state.water_plan as Array).is_empty():
+				txt += "  ·  " + Loc.t("water rises: %d cells") % (sp.state.water_plan as Array).size()
+		"biome.fungal":
+			txt = Loc.t("Spores: %d cells") % sp.spores.count()
+			txt += "  ·  " + (Loc.t("they heal you") if int(sp.state.mods.get("spore_ally", 0)) > 0 else (Loc.t("you bear them") if int(sp.state.mods.get("spore_immune", 0)) > 0 else Loc.t("they poison everyone")))
+		"biome.roots":
+			var plan: Dictionary = sp.state.roots_plan
+			txt = Loc.t("Roots: %d passages close, %d open") % [(plan.get("grow", []) as Array).size(), (plan.get("wither", []) as Array).size()] if not plan.is_empty() else Loc.t("Roots are still")
+	rule_chip.visible = txt != "" and str(sp.state.phase) != "sandbox"
+	if rule_chip.text != txt:
+		rule_chip.text = txt
+		rule_chip.reset_size()
+		rule_chip.position.x = 1272.0 - rule_chip.size.x
+	rule_chip.tooltip_text = tipt
+	var hot: bool = b == "biome.mines" and bool(sp.state.water_warn)
+	rule_chip.modulate = Color(1.3, 1.3, 1.3) if hot and int(Time.get_ticks_msec() / 150) % 2 == 0 else Color.WHITE
+
+
+func _jump_to_rule() -> void:
+	var cells: Array = []
+	match str(sp.state.biome_id):
+		"biome.mines":
+			cells = sp.water.pumps()
+		"biome.roots":
+			for p in sp.state.roots_plan.get("grow", []):
+				cells.append(Vector2i(int(p[0]), int(p[1])))
+	if cells.is_empty():
+		return
+	rule_jump = (rule_jump + 1) % cells.size()
+	cam.position = view.cell_center(cells[rule_jump])
+	_clamp_cam()
+
+
+func _in_water_plan(c: Vector2i) -> bool:
+	for p in sp.state.water_plan:
+		if int(p[0]) == c.x and int(p[1]) == c.y:
+			return true
+	return false
+
+
 func _apply(c: Vector2i, shift: bool) -> void:
 	match tool:
 		"":
@@ -1655,6 +1722,12 @@ func _process(delta: float) -> void:
 		text = Loc.t("Entrance. Invaders come down here.")
 	elif run_mode and _find_at(c) != "":
 		text = Loc.t("%s. Click to look closer.") % Loc.t(str(Story.FINDS[_find_at(c)]["name"]))
+	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_PUMP:
+		text = (Loc.t("Your pump. Its current now strikes only invaders, and harder.") if sp.water.seized(c) else Loc.t("Protocol pump. Every %d s of a wave it sends current through the water connected to it: everyone in that water is shocked. Build any structure next to it to seize it.") % int(Defs.WATER["pulse_period"]))
+	elif str(sp.state.phase) == "prep" and _in_water_plan(c):
+		text = Loc.t("Water will flood here when the next wave starts. A structure, channel or seal here would dam it.")
+	elif g.in_bounds(c) and g.is_floor(c) and g.tissue_at(c) == Grid.T_WATER and str(sp.state.biome_id) == "biome.mines":
+		text = Loc.t("Black water. Slows everyone but the Protocol's Wardens and Soul Wisps. Pumps send current through it; lightning runes arc through it to other invaders.")
 	elif str(sp.state.phase) == "prep" and _in_spore_plan(c):
 		text = Loc.t("Spores will spread here when the next wave starts.")
 	elif sp.spores.on_spore(c):

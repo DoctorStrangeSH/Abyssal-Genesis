@@ -17,6 +17,7 @@ const BossSystem = preload("res://scripts/ag/systems/boss_system.gd")
 const StorySystem = preload("res://scripts/ag/systems/story_system.gd")
 const RootSystem = preload("res://scripts/ag/systems/root_system.gd")
 const SporeSystem = preload("res://scripts/ag/systems/spore_system.gd")
+const WaterSystem = preload("res://scripts/ag/systems/water_system.gd")
 const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
 
@@ -38,6 +39,7 @@ var bosses: BossSystem
 var story: StorySystem
 var roots: RootSystem
 var spores: SporeSystem
+var water: WaterSystem
 var campaign = null         # CampaignState: decisions and story flags (a fresh one when none is given)
 var speed := 1.0
 var _acc := 0.0
@@ -77,6 +79,9 @@ func _init() -> void:
 	spores = SporeSystem.new()
 	spores.name = "Spores"
 	add_child(spores)
+	water = WaterSystem.new()
+	water.name = "Water"
+	add_child(water)
 	roots = RootSystem.new()
 	roots.name = "Roots"
 	add_child(roots)
@@ -174,6 +179,11 @@ func _wire() -> void:
 	invasions.spores = spores
 	bosses.spores = spores
 	creatures.spores = spores
+	water.setup(state, organs, creatures)
+	invasions.water = water
+	bosses.water = water
+	creatures.water = water
+	runes.water = water
 	runes.bosses = bosses
 	story.setup(state, campaign, organs, creatures, economy, bosses)
 	creatures.story = story
@@ -202,5 +212,6 @@ func step() -> void:
 	evolution.tick(TICK)
 	minds.tick(TICK)
 	spores.tick(TICK)
+	water.tick(TICK)
 	if state.phase != "sandbox":
 		story.tick(TICK)

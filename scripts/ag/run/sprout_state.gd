@@ -59,6 +59,9 @@ var spawn_queue: Array = []
 var reward := {}            # {"options": [{"rune", "level"}], "essence"}
 var combat_log: Array = []  # last deaths and destroyed organs, each with its cause
 var ledger := {}            # res -> {source: total change}; explains every change of the stock
+var water_plan := []        # water_system.gd: [[x, y]] cells the water takes when the next wave starts
+var water_t := 0.0          # seconds since the last pump pulse (Flooded Mines)
+var water_warn := false     # the pumps are about to pulse (telegraph)
 var spores_plan := []       # spore_system.gd: [[x, y]] cells the spores take when the next wave starts
 var roots_plan := {}        # root_system.gd: {"grow": [[x, y]], "wither": [[x, y]], "wave"} for the next wave
 var mods := {}              # gifts of the Sleep applied to this sprout: first_rune_level, reward_extra
@@ -91,7 +94,7 @@ func to_dict() -> Dictionary:
 		"runes": runes.values(), "next_rune": next_rune, "book": book.duplicate(), "rune_timers": rune_timers.duplicate(),
 		"rebirths": rebirths.duplicate(true),
 		"phase": phase, "phase_t": phase_t, "wave": wave, "next_wave": next_wave.duplicate(true),
-		"spawn_queue": spawn_queue.duplicate(true), "reward": reward.duplicate(true), "story": story.duplicate(true), "mods": mods.duplicate(), "roots_plan": roots_plan.duplicate(true), "spores_plan": spores_plan.duplicate(true),
+		"spawn_queue": spawn_queue.duplicate(true), "reward": reward.duplicate(true), "story": story.duplicate(true), "mods": mods.duplicate(), "roots_plan": roots_plan.duplicate(true), "spores_plan": spores_plan.duplicate(true), "water_plan": water_plan.duplicate(true), "water_t": water_t,
 	}
 
 
@@ -220,6 +223,10 @@ static func from_dict(d: Dictionary):
 	s.next_wave = (d.get("next_wave", {}) as Dictionary).duplicate(true)
 	s.spawn_queue = (d.get("spawn_queue", []) as Array).duplicate(true)
 	s.reward = (d.get("reward", {}) as Dictionary).duplicate(true)
+	var wp = d.get("water_plan", [])
+	if wp is Array:
+		s.water_plan = (wp as Array).duplicate(true)
+	s.water_t = float(d.get("water_t", 0.0))
 	var spp = d.get("spores_plan", [])
 	if spp is Array:
 		s.spores_plan = (spp as Array).duplicate(true)

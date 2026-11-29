@@ -58,7 +58,7 @@ def tint(img, rgb, amount):
     return out
 
 
-VOID = {"stone": (24, 18, 28, 255), "roots": (28, 18, 22, 255), "fungal": (10, 22, 26, 255)}
+VOID = {"stone": (24, 18, 28, 255), "roots": (28, 18, 22, 255), "fungal": (10, 22, 26, 255), "mines": (10, 14, 24, 255)}
 
 
 def overlay(img, keep_sat=0.18):
@@ -122,6 +122,8 @@ def main(packs):
     tileset(b_tiles, "roots", made)
     # Mushroom Depths: the stone recoloured to deep teal, caps keep a pale mossy tone
     tileset(hue_shift(a_tiles, 0.50, min_sat=0.05, sat_mult=1.25), "fungal", made)
+    # Flooded Mines: cold steel-blue stone (the water and brass bring the colour)
+    tileset(tint(hue_shift(a_tiles, 0.60, min_sat=0.03, sat_mult=1.1), (52, 86, 122), 0.32), "mines", made)
 
     # torches (animated, 16x28) and props
     torch = load(packs, "dungeon_v5.2/items_animation/torch.png")

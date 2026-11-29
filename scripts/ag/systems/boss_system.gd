@@ -12,6 +12,7 @@ var s
 var organs
 var creatures
 var spores = null   # SporeSystem: the Mother of Plague plants and stands on spores
+var water = null    # WaterSystem: Keeper-7 floods halls and sends current
 
 
 func setup(state, organ_system, creature_system) -> void:
@@ -36,6 +37,11 @@ func spawn(boss_id: String, cell: Vector2i) -> int:
 	u["cloud_cd"] = float(d.get("cloud", {}).get("cooldown", 0.0)) * 0.5
 	u["cloud"] = {}
 	u["charm_cd"] = float(d.get("enthrall", {}).get("cooldown", 0.0)) * 0.5
+	u["flood_cd"] = float(d.get("flood", {}).get("cooldown", 0.0)) * 0.5
+	u["flood"] = {}
+	u["surge_cd"] = float(d.get("surge", {}).get("cooldown", 0.0)) * 0.5
+	u["surge_t"] = 0.0
+	u["order_cd"] = float(d.get("false_order", {}).get("cooldown", 0.0)) * 0.5
 	_abilities(u, d, 1)
 	s.count("bosses")
 	s.fx.emit("boss_arrives", uid, 0.0)
@@ -92,6 +98,12 @@ func tick(dt: float) -> void:
 			_enthrall(u, d, dt)
 		if abilities.has("bloom"):
 			_bloom(u, d, dt)
+		if abilities.has("flood"):
+			_flood(u, d, dt)
+		if abilities.has("surge"):
+			_surge(u, d, dt)
+		if abilities.has("false_order"):
+			_false_order(u, d, dt)
 
 
 ## First Hunger: passive parts of a phase (set on spawn and on every phase change).
@@ -191,6 +203,105 @@ func _bloom(u: Dictionary, d: Dictionary, dt: float) -> void:
 		for i in int(b["count"]):
 			creatures.spawn_enemy("enemy.spore_child", creatures.cell_of(u))
 		s.fx.emit("offshoots", int(u["uid"]), float(b["count"]))
+
+
+## Keeper-7, phases 1-2: quarantine. It marks the cell where most of your creatures and structures crowd;
+## after the telegraph the cells around it turn to water.
+func _flood(u: Dictionary, d: Dictionary, dt: float) -> void:
+	if water == null:
+		return
+	var f: Dictionary = d["flood"]
+	var cur: Dictionary = u["flood"]
+	if not cur.is_empty():
+		cur["t"] = float(cur["t"]) - dt
+		if float(cur["t"]) <= 0.0:
+			water.flood(Vector2i(int(cur["cell"][0]), int(cur["cell"][1])), int(f["radius"]))
+			u["flood"] = {}
+		return
+	u["flood_cd"] = float(u["flood_cd"]) - dt
+	if float(u["flood_cd"]) > 0.0:
+		return
+	u["flood_cd"] = float(f["cooldown"])
+	var me: Vector2 = creatures.pos_of(u)
+	var best := Vector2i(-1, -1)
+	var best_n := 0
+	for a in creatures.team_units("abyss"):
+		var pa: Vector2 = creatures.pos_of(s.units[a])
+		if pa.distance_to(me) > float(f["range"]):
+			continue
+		var n := 0
+		for b in creatures.team_units("abyss"):
+			if creatures.pos_of(s.units[b]).distance_to(pa) <= 2.0:
+				n += 1
+		if n > best_n:
+			best_n = n
+			best = creatures.cell_of(s.units[a])
+	if best_n == 0:
+		u["flood_cd"] = 1.0
+		return
+	u["flood"] = {"cell": [best.x, best.y], "t": float(d["phases"][int(u["phase"]) - 1]["telegraph"])}
+	s.fx.emit("flood_warn", best, 0.0)
+
+
+## Keeper-7, phases 2-3: current through the water it stands in (or the nearest water): your creatures in it are shocked.
+func _surge(u: Dictionary, d: Dictionary, dt: float) -> void:
+	if water == null:
+		return
+	var sg: Dictionary = d["surge"]
+	if float(u["surge_t"]) > 0.0:
+		u["surge_t"] = float(u["surge_t"]) - dt
+		if float(u["surge_t"]) <= 0.0:
+			var body: Dictionary = water.body_from(_water_near(creatures.cell_of(u)))
+			var n := 0
+			for a in creatures.team_units("abyss"):
+				var cu: Dictionary = s.units[a]
+				if body.has(creatures.cell_of(cu)) and not water.wades(cu):
+					cu["stun_t"] = maxf(float(cu.get("stun_t", 0.0)), float(sg["stun"]))
+					creatures.hurt(int(u["uid"]), a, float(sg["damage"]), "the Keeper's current", "lightning", str(u["def"]))
+					n += 1
+			s.fx.emit("water_pulse", creatures.cell_of(u), float(n))
+		return
+	u["surge_cd"] = float(u["surge_cd"]) - dt
+	if float(u["surge_cd"]) > 0.0:
+		return
+	u["surge_cd"] = float(sg["cooldown"])
+	if _water_near(creatures.cell_of(u)).is_empty():
+		return
+	u["surge_t"] = float(d["phases"][int(u["phase"]) - 1]["telegraph"])
+	s.fx.emit("surge_warn", int(u["uid"]), 0.0)
+
+
+func _water_near(c: Vector2i) -> Array:
+	for r in 4:
+		for y in range(c.y - r, c.y + r + 1):
+			for x in range(c.x - r, c.x + r + 1):
+				var q := Vector2i(x, y)
+				if water.in_water(q):
+					return [q]
+	return []
+
+
+## Keeper-7, phase 3: in Voss's voice it orders your creatures standing in water nearby to stand still.
+func _false_order(u: Dictionary, d: Dictionary, dt: float) -> void:
+	if water == null:
+		return
+	u["order_cd"] = float(u["order_cd"]) - dt
+	if float(u["order_cd"]) > 0.0:
+		return
+	var fo: Dictionary = d["false_order"]
+	u["order_cd"] = float(fo["cooldown"])
+	var me: Vector2 = creatures.pos_of(u)
+	var n := 0
+	for a in creatures.team_units("abyss"):
+		var cu: Dictionary = s.units[a]
+		if str(cu["def"]) == "species.zero" or creatures.pos_of(cu).distance_to(me) > float(fo["range"]):
+			continue
+		if water.in_water(creatures.cell_of(cu)):
+			cu["stun_t"] = maxf(float(cu.get("stun_t", 0.0)), float(fo["stun"]))
+			n += 1
+	if n > 0:
+		s.count("false_orders", n)
+		s.fx.emit("false_order", int(u["uid"]), float(n))
 
 
 ## First Hunger, phase 2: it swells (telegraph), then sheds Wild Offshoots around itself.

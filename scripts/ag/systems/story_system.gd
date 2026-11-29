@@ -42,6 +42,10 @@ func begin() -> void:
 		queue("scene.roots_arrive")
 	if str(s.biome_id) == "biome.fungal" and not c.flags.has("fungal_arrive"):
 		queue("scene.fungal_arrive")
+	if str(s.biome_id) == "biome.mines" and not c.flags.has("mines_arrive"):
+		queue("scene.mines_arrive")
+	if str(s.biome_id) == "biome.mines" and str(c.decisions.get("V1", "")) == "accept":
+		s.mods["voss_recipes"] = 1   # her laboratory stays open in every later sprout of the Flooded Mines
 	if str(s.biome_id) == "biome.fungal" and str(c.decisions.get("IV", "")) == "ally":
 		_ally_ivara()   # the alliance holds in every later sprout of the Mushroom Depths
 	elif str(c.decisions.get("IV", "")) == "refuse":
@@ -189,10 +193,19 @@ func find(find_id: String) -> bool:
 func surrendered(def_id: String) -> void:
 	if def_id == "enemy.brann" and not c.decisions.has("E1"):
 		queue("scene.brann")
+	if def_id == "boss.keeper":
+		c.flags["keeper_released"] = true
+		c.add_deed("keeper", "cancelled_my_order")
+		queue("scene.keeper_release")
 
 
 ## The boss fell: Kassian's mind becomes a scene (decision E2) instead of an ordinary mind.
 func boss_fell(def_id: String) -> bool:
+	if def_id == "boss.keeper" and not c.flags.has("keeper_released"):
+		c.flags["keeper_broken"] = true
+		c.add_deed("keeper", "broke_me")
+		queue("scene.keeper_broken")
+		return false   # its fragment of Voss still drifts out as an ordinary mind
 	if def_id != "boss.iron_executioner" or c.decisions.has("E2"):
 		return false
 	queue("scene.kassian")
@@ -210,6 +223,8 @@ func _triggers() -> void:
 		queue("scene.aurelia_wall")
 	if str(s.biome_id) == "biome.fungal" and s.phase == "prep" and s.wave >= int(Defs.STORY["ivara_after_wave"]) and not c.decisions.has("IV"):
 		queue("scene.ivara")
+	if str(s.biome_id) == "biome.mines" and s.phase == "prep" and s.wave >= int(Defs.STORY["voss_after_wave"]) and not c.decisions.has("V1"):
+		queue("scene.voss_alpha")
 	# Brann leads one wave of the Root Passages while E1 is open
 	if str(s.biome_id) == "biome.roots" and s.phase == "prep" and s.wave == int(Defs.STORY["brann_wave"]) - 1 \
 			and not c.decisions.has("E1") and not bool(s.story.get("brann", false)):
@@ -253,6 +268,9 @@ func _finish() -> void:
 		"scene.fungal_arrive":
 			c.flags["fungal_arrive"] = true
 			c.act = maxi(c.act, 2)
+		"scene.mines_arrive":
+			c.flags["mines_arrive"] = true
+			c.act = maxi(c.act, 2)
 	for fid in Story.FINDS:
 		if str(Story.FINDS[fid]["scene"]) == id:
 			c.flags[fid] = true
@@ -290,6 +308,14 @@ func _apply(key: String, option: String) -> void:
 			var yi: Dictionary = Defs.STORY["ivara_refuse"]
 			for r in yi:
 				economy.apply(str(r), float(yi[r]), "Ivara's samples")
+		"V1=accept":
+			c.add_deed("voss", "listened_to_me")
+			s.mods["voss_recipes"] = 1
+		"V1=refuse":
+			c.add_deed("voss", "burned_my_notes")
+			var yv: Dictionary = Defs.STORY["voss_refuse"]
+			for r in yv:
+				economy.apply(str(r), float(yv[r]), "Voss's burnt notes")
 		"E1=spare":
 			c.add_deed("brann", "spared_me")
 			c.flags["evidence_photo"] = true

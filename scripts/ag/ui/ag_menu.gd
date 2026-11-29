@@ -55,7 +55,7 @@ func _ready() -> void:
 	if Saves.next_screen == "biomes":
 		Saves.next_screen = ""
 		if Saves.disabled:
-			campaign.rooted = ["biome.catacombs"]
+			campaign.rooted = ["biome.catacombs", "biome.roots"]
 		_show_biomes()
 	elif Saves.next_screen == "sleep":
 		Saves.next_screen = ""
@@ -86,6 +86,8 @@ func _draw() -> void:
 		var col: Color = [MAGIC, CYAN, Color("e7b85f")][int(m[3])]
 		var a := 0.35 + 0.35 * sin(t * 2.0 + float(m[2]))
 		draw_rect(Rect2(pos.floor(), Vector2(2, 2)), Color(col, a))
+	if hide_core:
+		return
 	var c := Vector2(930, 380)
 	for i in 5:
 		draw_circle(c, 150.0 - i * 24.0 + sin(t * 1.4) * 4.0, Color(MAGIC, 0.035 + i * 0.012))
@@ -94,7 +96,11 @@ func _draw() -> void:
 		draw_texture_rect(core_tex, Rect2((c - sz * 0.5 + Vector2(0, sin(t * 1.4) * 4.0)).floor(), sz), false)
 
 
+var hide_core := false
+
+
 func _clear() -> void:
+	hide_core = false
 	if screen != null:
 		screen.queue_free()
 	screen = Control.new()
@@ -171,40 +177,66 @@ func _go(mode: String, biome: String) -> void:
 	get_tree().change_scene_to_file("res://scenes/ag/run.tscn")
 
 
-## Where to grow: one card per unlocked biome (rooted ones are marked; growing there again is allowed).
+## Where to grow: every biome as a card with its boss; locked ones say what opens them.
 func _show_biomes() -> void:
 	_clear()
+	hide_core = true
 	var v := VBoxContainer.new()
-	v.position = Vector2(110, 90)
-	v.add_theme_constant_override("separation", 14)
+	v.position = Vector2(100, 50)
+	v.add_theme_constant_override("separation", 12)
 	screen.add_child(v)
-	v.add_child(Kit.title(Loc.t("Where will the sprout grow?"), 30))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-	v.add_child(row)
-	for id in unlocked_biomes():
+	v.add_child(Kit.title(Loc.t("Where will the sprout grow?"), 32))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 12)
+	v.add_child(grid)
+	var open := unlocked_biomes()
+	for id in Defs.BIOMES:
 		var b: Dictionary = Defs.BIOMES[id]
+		var unlocked: bool = open.has(id)
+		var rooted: bool = campaign.rooted.has(id)
 		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", Kit.box(Color(0.06, 0.06, 0.12, 0.94), Color(Kit.GOLD, 0.45) if not campaign.rooted.has(id) else Color(Kit.EDGE), 10, 14))
+		var rim := Color(Kit.GOLD, 0.5) if unlocked and not rooted else (Color(0.42, 0.36, 0.52) if unlocked else Color(0.22, 0.2, 0.28))
+		card.add_theme_stylebox_override("panel", Kit.box(Color(0.07, 0.06, 0.11, 0.95), rim, 0, 12))
+		card.custom_minimum_size = Vector2(530, 0)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		card.add_child(row)
+		# the boss of the biome, as its face
+		var boss_id := str(b.get("boss_id", ""))
+		var face := TextureRect.new()
+		var ft := Kit.tex(boss_id)
+		face.texture = ft
+		face.custom_minimum_size = Vector2(96, 96)
+		face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		face.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		face.modulate = Color.WHITE if unlocked else Color(0.15, 0.13, 0.2)
+		row.add_child(face)
 		var col := VBoxContainer.new()
-		col.custom_minimum_size = Vector2(330, 0)
-		col.add_theme_constant_override("separation", 8)
-		card.add_child(col)
-		col.add_child(UI.label(Loc.t(str(b["name"])), 22, UI.GOLD))
-		col.add_child(UI.label(Loc.t("Act %d") % int(b["act"]) + ("  ·  " + Loc.t("taken root") if campaign.rooted.has(id) else "  ·  " + Loc.t("new")), 13, UI.MUTED))
-		var d := UI.label(Loc.t(str(b["desc"])), 14, PAPER)
+		col.custom_minimum_size = Vector2(390, 0)
+		col.add_theme_constant_override("separation", 6)
+		row.add_child(col)
+		var name_l := UI.label(Loc.t(str(b["name"])), 20, UI.GOLD if unlocked else UI.MUTED)
+		col.add_child(name_l)
+		var status := Loc.t("taken root") if rooted else (Loc.t("new") if unlocked else Loc.t("locked"))
+		col.add_child(UI.label(Loc.t("Act %d") % int(b["act"]) + "  ·  " + status, 12, UI.MUTED))
+		var d := UI.label(Loc.t(str(b["desc"])) if unlocked else Loc.t("Opens when the sprout takes root in: %s") % Loc.t(str(Defs.BIOMES[str(b.get("requires", ""))]["name"])), 13, PAPER if unlocked else UI.MUTED)
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		d.custom_minimum_size = Vector2(330, 0)
+		d.custom_minimum_size = Vector2(390, 0)
 		col.add_child(d)
-		var boss: Dictionary = Defs.BOSSES.get(str(b.get("boss_id", "")), {})
-		if not boss.is_empty():
-			col.add_child(UI.label(Loc.t("Boss: %s") % Loc.t(str(boss["name"])), 13, Color(1.0, 0.7, 0.55)))
-		var go := Kit.primary(Loc.t("Grow here"), Vector2(330, 46))
-		var bid: String = id
-		go.pressed.connect(func(): _go("new", bid))
-		col.add_child(go)
-		row.add_child(card)
+		if unlocked:
+			var boss: Dictionary = Defs.BOSSES.get(boss_id, {})
+			if not boss.is_empty():
+				col.add_child(UI.label(Loc.t("Boss: %s") % Loc.t(str(boss["name"])), 12, Color(1.0, 0.7, 0.55)))
+			var go := Kit.primary(Loc.t("Grow here"), Vector2(390, 40))
+			var bid: String = id
+			go.pressed.connect(func(): _go("new", bid))
+			col.add_child(go)
+		grid.add_child(card)
 	var back := Kit.button(Loc.t("Back"), Vector2(200, 40))
+	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	back.pressed.connect(_show_main)
 	v.add_child(back)
 

@@ -28,6 +28,7 @@ const BODIES := {
 	"body.knight": {"name": "Knight's remains", "mass": 45.0, "yield": {"resource.biomass": 40.0, "resource.genome": 8.0}},
 	"body.burner": {"name": "Burner Priest's remains", "mass": 35.0, "yield": {"resource.biomass": 28.0, "resource.genome": 10.0}},
 	"body.spore": {"name": "Spore-grown remains", "mass": 30.0, "yield": {"resource.biomass": 18.0, "resource.genome": 14.0}},
+	"body.sentinel": {"name": "Sentinel's brass shell", "mass": 40.0, "yield": {"resource.biomass": 20.0, "resource.genome": 16.0}},
 	"body.seeker": {"name": "Seeker's remains", "mass": 25.0, "yield": {"resource.biomass": 22.0, "resource.genome": 8.0}},
 }
 
@@ -328,6 +329,7 @@ const FACTIONS := {
 	"faction.seekers": {"name": "Free Seekers", "desc": "Treasure hunters from the town above. They do not come for faith: they come for your essence."},
 	"faction.spore": {"name": "Children of the Spore", "desc": "Ivara's people. They let the spores in so they would never become light. They want to join the Abyss, not to burn it."},
 	"faction.wild": {"name": "Wild Offshoots", "desc": "Parts of the Abyss that grew without a mind. Hungry, and they do not know you."},
+	"faction.protocol": {"name": "Protocol Wardens", "desc": "EDEN's old guardians of brass and runes. They still keep the last order: let no one out."},
 }
 
 const ENEMIES := {
@@ -355,6 +357,9 @@ const ENEMIES := {
 	"enemy.offshoot": {"name": "Wild Offshoot", "desc": "A mindless sprout of the Abyss. Fast, frail, gnaws at structures. Leaves no mind and no remains.",
 		"faction": "faction.wild", "goal": "organ", "stats": {"hp": 30, "atk": 6, "armor": 0, "speed": 1.35, "sight": 4.0}, "damage": "physical",
 		"counters": [], "sees_hidden": false, "sentient": false},
+	"enemy.sentinel": {"name": "Protocol Sentinel", "desc": "A brass guardian of the old mines. Wades through water at full speed and is never shocked by the current; its blows stun whoever stands in water.",
+		"faction": "faction.protocol", "goal": "organ", "stats": {"hp": 100, "atk": 10, "armor": 3, "speed": 0.85, "sight": 5.0}, "damage": "lightning", "body": "body.sentinel",
+		"counters": [], "sees_hidden": true, "sentient": false, "wades": true, "shock_stun": 0.8},
 }
 
 const BOSSES := {
@@ -394,6 +399,24 @@ const BOSSES := {
 		"starving": {"speed": 1.5, "atk": 1.3, "vuln": 1.35},
 		"escort": ["enemy.offshoot", "enemy.offshoot", "enemy.offshoot", "enemy.offshoot", "enemy.seeker", "enemy.seeker", "enemy.knight", "enemy.knight", "enemy.burner"],
 	},
+	"boss.keeper": {
+		"name": "Keeper-7", "desc": "EDEN's drowned guardian with a fragment of Voss in its core. Its last order is three hundred years old: let no one out.",
+		"faction": "faction.protocol", "biome": "biome.mines", "stats": {"hp": 2150, "atk": 20, "armor": 5, "speed": 0.65, "sight": 6.0},
+		"damage": "lightning", "sentient": true, "goal": "organ", "wades": true,
+		"phases": [
+			{"hp_below": 1.0, "abilities": ["flood"], "telegraph": 2.0, "title": "Quarantine",
+				"hint": "It floods the halls where your creatures gather: the marked cells turn to water. Keep your creatures on dry stone or spread them out."},
+			{"hp_below": 0.66, "abilities": ["flood", "surge"], "telegraph": 1.5, "title": "Current",
+				"hint": "It sends current through the water it stands in. Every creature of yours in that water is shocked: get them out when the water glows."},
+			{"hp_below": 0.33, "abilities": ["surge", "false_order"], "telegraph": 1.5, "title": "False Orders",
+				"hint": "In Voss's voice it orders your creatures in the water to stand still. If you accepted Voss's recipes, wound it deeply and her voice will cancel its order."},
+		],
+		"flood": {"cooldown": 7.0, "range": 8.0, "radius": 1},
+		"surge": {"cooldown": 6.0, "damage": 14.0, "stun": 1.0},
+		"false_order": {"cooldown": 10.0, "range": 6.0, "stun": 2.5},
+		"cancel_order": 0.25,
+		"escort": ["enemy.sentinel", "enemy.sentinel", "enemy.sentinel", "enemy.seeker", "enemy.seeker", "enemy.knight", "enemy.burner"],
+	},
 	"boss.plague_mother": {
 		"name": "Mother of Plague", "desc": "The old bloom at the heart of the grottoes. The Children of the Spore pray to it; Ivara fears it.",
 		"faction": "faction.spore", "biome": "biome.fungal", "stats": {"hp": 2050, "atk": 21, "armor": 4, "speed": 0.7, "sight": 6.0},
@@ -432,6 +455,24 @@ const BIOMES := {
 			"from_wave": {"enemy.pilgrim": 1, "enemy.spore_child": 1, "enemy.burner": 2, "enemy.knight": 2, "enemy.spore_bearer": 3},
 			"budget_base": 28.0, "budget_per_wave": 36.0,
 		}},
+	"biome.mines": {"name": "Flooded Mines", "desc": "Black water and rusted brass. The water spreads between waves, and the Protocol's pumps send current through it: seize the pumps and the current is yours.",
+		"act": 2, "boss_id": "boss.keeper", "factions": ["faction.order", "faction.seekers", "faction.protocol"], "tiles": "mines", "rule": "water",
+		"requires": "biome.roots",
+		"waves": {
+			"cost": {"enemy.pilgrim": 6.0, "enemy.seeker": 7.0, "enemy.burner": 11.0, "enemy.sentinel": 12.0, "enemy.knight": 14.0},
+			"from_wave": {"enemy.pilgrim": 1, "enemy.seeker": 1, "enemy.sentinel": 2, "enemy.burner": 2, "enemy.knight": 3},
+			"budget_base": 34.0, "budget_per_wave": 40.0,
+		}},
+}
+
+## Flooded Mines rule (water_system.gd): water spreads from the pools between waves (planned and shown in
+## preparation; channels and structures dam it). Water slows everyone but Wardens. Protocol pumps send current
+## through their connected water every few seconds of a wave: everyone in it is shocked. A pump next to one of your
+## working structures is seized: its current strikes only invaders. Lightning runes arc through water.
+const WATER := {
+	"seed_pools": 3, "pumps": 3, "spread_base": 4, "spread_per_wave": 1.0,
+	"slow": 0.7, "pulse_period": 9.0, "telegraph": 1.5, "pulse_damage": 8.0, "pulse_stun": 0.6,
+	"seized_mult": 1.5, "arc_range": 4.0, "arc_share": 0.5, "arc_max": 4,
 }
 
 ## Mushroom Depths rule: spores spread over the floor between waves (planned and shown in preparation).
@@ -462,7 +503,10 @@ const STORY := {
 	"ivara_after_wave": 2,        # Ivara comes in the preparation after this wave of the Mushroom Depths
 	"ivara_refuse": {"resource.genome": 25.0},
 	"ivara_upkeep": 2.0,          # allied: mana per second her people draw
-	"ivara_burners": 4,           # allied: the Order sends this many more Burner Priests per wave to purge the heretics
+	"ivara_burners": 4,
+	"voss_after_wave": 2,         # Voss-alpha speaks in the preparation after this wave of the Flooded Mines
+	"voss_upkeep": 1.0,           # accepted: mana per second her laboratory draws
+	"voss_refuse": {"resource.genome": 20.0},           # allied: the Order sends this many more Burner Priests per wave to purge the heretics
 	"brann_wave": 3,              # Brann leads this wave of the Root Passages (while E1 is open)
 	"brann_devour": {"resource.biomass": 40.0, "resource.genome": 20.0},
 	"tendency": {"h_mid": 0.25, "h_high": 0.6, "zf_balanced": 0.1, "zf_gorged": 0.4},
@@ -486,5 +530,6 @@ const DECISIONS := {
 	"decision.Z1": {"name": "Aurelia at the wall", "act": 1, "options": ["let_speak", "silence"]},
 	"decision.E1": {"name": "Brann's surrender", "act": 1, "options": ["spare", "devour"]},
 	"decision.IV": {"name": "Ivara's people", "act": 2, "options": ["ally", "refuse"]},
+	"decision.V1": {"name": "Voss's recipes", "act": 2, "options": ["accept", "refuse"]},
 	"decision.E2": {"name": "Kassian's mind", "act": 1, "options": ["archive", "digest"]},
 }

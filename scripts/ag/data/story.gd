@@ -111,6 +111,64 @@ const SCENES := {
 				]},
 		],
 	},
+	"scene.mines_arrive": {
+		"kind": "major",
+		"lines": [
+			{"who": "narrator", "text": "The passages slope down into black water. Brass pipes run along the walls, and somewhere a pump still beats, slow as a sleeping heart."},
+			{"who": "ren", "text": "I know this sound. They switched it on at night, so the water would not reach the capsules."},
+			{"who": "ren", "text": "When the water glows, get out of it. Trust me."},
+		],
+	},
+	"scene.capsules": {
+		"kind": "find",
+		"lines": [
+			{"who": "narrator", "text": "A row of glass capsules, misted from the inside. Small brass plates: SUBJECT 1, SUBJECT 2, SUBJECT 3..."},
+			{"who": "narrator", "text": "In each one someone sleeps without dreams. Their chests rise and fall. Nobody has been inside them for three hundred years."},
+			{"who": "ren", "text": "Those are the others. The ones before me. They tried first... and they did not come back from the song."},
+			{"who": "ren", "text": "Don't wake them. Please. There is nobody left to wake."},
+		],
+	},
+	"scene.voss_alpha": {
+		"kind": "decision",
+		"decision": "V1",
+		"lines": [
+			{"who": "narrator", "text": "Between the waves a speaking-stone flickers on in the wall of an old laboratory. A woman's voice, calm and tired, a little ahead of its own echo."},
+			{"who": "voss", "text": "Recording alpha. If you hear this, the stabiliser held and something in the Root woke up. Good. Then it was not all for nothing."},
+			{"who": "voss", "text": "I am Elian Voss. I built the interface you are thinking with. My laboratory is still here, under the water, and so are my recipes."},
+			{"who": "voss", "text": "Take them, and every rune you shape will come out stronger. My instruments will need your mana. And the Keeper still listens to my voice."},
+		],
+		"choices": [
+			{"option": "accept", "label": "Take her recipes",
+				"hint": "Every rune you are offered in the Flooded Mines comes one level higher, but her laboratory draws 1 mana per second. Beaten down, Keeper-7 will obey her voice and stand down instead of dying.",
+				"after": [
+					{"who": "voss", "text": "Thank you. It has been a long time since anyone listened to the end."},
+					{"who": "ren", "text": "She... she was kind to me. I think. She said it would not hurt."},
+				]},
+			{"option": "refuse", "label": "Burn her notes",
+				"hint": "+20 evolution shards from the burnt notes. The Keeper will have to be broken by force.",
+				"after": [
+					{"who": "voss", "text": "Then do it without me. You were always going to."},
+					{"who": "narrator", "text": "The stone goes dark. The water carries the ash away."},
+				]},
+		],
+	},
+	"scene.keeper_release": {
+		"kind": "mandatory",
+		"lines": [
+			{"who": "narrator", "text": "Keeper-7 sinks to one knee. Its brass is scorched, its lamp flickers. Then Voss's voice speaks out of your own stones."},
+			{"who": "voss", "text": "Keeper. Authorisation Voss, alpha. The order is cancelled. You may let them out."},
+			{"who": "keeper", "text": "ORDER CANCELLED. SUBJECTS ONE TO TEN: RELEASED. ...THANK YOU, DOCTOR."},
+			{"who": "narrator", "text": "Somewhere in the dark ten capsules open. Ten sleepers breathe out once, very quietly, and do not breathe in again. The Keeper walks into the water to carry them out."},
+		],
+	},
+	"scene.keeper_broken": {
+		"kind": "mandatory",
+		"lines": [
+			{"who": "narrator", "text": "The Keeper falls apart in the water. Its lamp blinks one last time."},
+			{"who": "keeper", "text": "ORDER... NOT... CANCELLED. NO ONE... OUT. DATA... NOT FOUND."},
+			{"who": "ren", "text": "It never knew why. It just kept the door. Like... like someone else I know."},
+		],
+	},
 	"scene.ren_version": {
 		"kind": "major",
 		"lines": [
@@ -175,6 +233,7 @@ const SCENES := {
 			{"who": "narrator", "text": "The bells above fall silent. Your roots go down into the catacombs, and the stone remembers you now.", "if": "biome=biome.catacombs"},
 			{"who": "narrator", "text": "The First Hunger comes apart into quiet roots. They do not fight you any more: they grow along with you.", "if": "biome=biome.roots"},
 			{"who": "narrator", "text": "The old bloom withers. The grottoes go dark, then glow again, softer, in your colours.", "if": "biome=biome.fungal"},
+			{"who": "narrator", "text": "The pumps fall silent. The black water lies still and lets your light shine through it.", "if": "biome=biome.mines"},
 			{"who": "ivara", "text": "It never answered our prayers. You did. We will remember.", "if": "IV=ally"},
 			{"who": "ren", "text": "She heard me. Lia heard me. ...Next time let's go deeper. Together.", "if": "Z1=let_speak"},
 			{"who": "ren", "text": "You stopped me at the wall. ...I understand. I think I understand.", "if": "Z1=silence"},
@@ -201,6 +260,9 @@ const WHISPERS := {
 	"whisper.first_theft": {"on": "loot_stolen", "who": "ren", "text": "They're stealing from us! Don't let them reach the surface!"},
 	"whisper.spores": {"on": "spores_spread", "who": "ren", "text": "The spores are moving. They don't care whose floor it is."},
 	"whisper.mother": {"on": "boss_arrives", "biome": "biome.fungal", "who": "ren", "text": "That's what they pray to? It's singing... no, it's just breathing. Don't let it breathe on us."},
+	"whisper.keeper": {"on": "boss_arrives", "biome": "biome.mines", "who": "ren", "text": "The Keeper. It used to walk the corridors at night and count us. It still counts."},
+	"whisper.first_pulse": {"on": "water_warn", "who": "ren", "text": "The water is humming! Get out of it, quick!"},
+	"whisper.pump": {"on": "pump_seized", "who": "ren", "text": "That pump is ours now. Let them taste their own current."},
 	"whisper.roots_move": {"on": "roots_shift", "who": "ren", "text": "Did you feel that? The walls are breathing."},
 	"whisper.core_hit": {"on": "core_hit", "who": "ren", "text": "They're at the Core! I can feel it. It hurts!"},
 	"whisper.zero_fell": {"on": "zero_fell", "who": "ren", "text": "Ow... It's all right. I'll come back. I always come back."},
@@ -214,12 +276,15 @@ const CHARACTERS := {
 	"kassian": {"name": "Brother Kassian"},
 	"brann": {"name": "Brann"},
 	"ivara": {"name": "Ivara"},
+	"voss": {"name": "Voss-alpha"},
+	"keeper": {"name": "Keeper-7"},
 }
 
 ## Finds on the map (click to read); a find plays once per campaign and is listed in the Archive.
 const FINDS := {
 	"find.eden_plaque": {"name": "PROJECT EDEN plaque", "scene": "scene.eden_plaque", "tissue": 3},
 	"find.wooden_sword": {"name": "Wooden sword with the letter R", "scene": "scene.wooden_sword", "tissue": 6},
+	"find.capsules": {"name": "Capsules of subjects 1-10", "scene": "scene.capsules", "tissue": 9},
 }
 
 const DEEDS := {
@@ -234,6 +299,10 @@ const DEEDS := {
 	"found_my_sword": {"text": "You found my wooden sword."},
 	"sheltered_us": {"text": "You let my people stay in your halls."},
 	"sent_us_away": {"text": "You sent my people away."},
+	"listened_to_me": {"text": "You took my recipes. You listened to the end."},
+	"burned_my_notes": {"text": "You burned my notes."},
+	"cancelled_my_order": {"text": "You cancelled my order. The children are out."},
+	"broke_me": {"text": "DATA NOT FOUND."},
 }
 
 ## "While you slept" (Narrative Bible 5): shown on the Sleep screen. "on" = won | lost | a decision "Z1=let_speak";
