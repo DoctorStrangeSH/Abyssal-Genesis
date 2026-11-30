@@ -144,6 +144,74 @@ func can_lay_channel(c: Vector2i) -> Dictionary:
 	return _afford(Defs.ECONOMY["channel_cost"])
 
 
+## Building clarity (owner feedback 30.11: "built it here and it works, built it there and it doesn't"):
+## would a structure at `at` join the Core's network? {"joined": bool, "route": channel cells it still needs,
+## "reachable": false when no floor path leads to the network}.
+func join_info(def_id: String, at: Vector2i) -> Dictionary:
+	var d := Reg.get_def(def_id)
+	if not bool(d.get("needs_channel", true)):
+		return {"joined": true, "route": [], "reachable": true}
+	var cells: Array = footprint_cells(def_id, at)
+	for c in cells:
+		for n in s.grid.neighbors(c):
+			if s.network.has(n):
+				return {"joined": true, "route": [], "reachable": true}
+	var best: Array = []
+	var found := false
+	for c in cells:
+		var r: Array = channel_route(c)
+		found = found or not r.is_empty()
+		var trimmed: Array = []
+		for p in r:
+			if not cells.has(p) and not s.grid.has_channel(p):
+				trimmed.append(p)
+		if not trimmed.is_empty() and (best.is_empty() or trimmed.size() < best.size()):
+			best = trimmed
+	return {"joined": false, "route": best, "reachable": found}
+
+
+## Total price of the channel cells in a route.
+func route_cost(route: Array) -> Dictionary:
+	var cost := {}
+	for res in Defs.ECONOMY["channel_cost"]:
+		cost[res] = float(Defs.ECONOMY["channel_cost"][res]) * route.size()
+	return cost
+
+
+## Places a structure and carves the channel it needs to join the network (what the player means by "build here").
+## Channels are carved only while they can be paid for; returns the uid or -1.
+func place_joined(def_id: String, at: Vector2i) -> int:
+	var info := join_info(def_id, at)
+	var uid := place(def_id, at)
+	if uid < 0:
+		return -1
+	for p in info["route"]:
+		if not lay_channel(p):
+			break
+	return uid
+
+
+## Carves the shortest channel from a structure that stands apart to the network.
+func join_structure(uid: int) -> bool:
+	if not s.organs.has(uid) or bool(s.organs[uid]["connected"]):
+		return false
+	var best: Array = []
+	for c in cells_of(uid):
+		var r: Array = channel_route(c)
+		var trimmed: Array = []
+		for p in r:
+			if s.grid.organ_at(p) < 0 and not s.grid.has_channel(p):
+				trimmed.append(p)
+		if not trimmed.is_empty() and (best.is_empty() or trimmed.size() < best.size()):
+			best = trimmed
+	if best.is_empty():
+		return false
+	for p in best:
+		if not lay_channel(p):
+			return false
+	return true
+
+
 ## Sleep gift "Stone Memory": structures grow tougher (stored in gift_hp so genetics keeps it).
 func apply_gift_hp(uid: int) -> void:
 	var pct := int(s.mods.get("structure_hp_pct", 0))

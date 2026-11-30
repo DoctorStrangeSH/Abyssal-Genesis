@@ -2174,4 +2174,10 @@ RU = {
 "Use a command (F, Y, T or H) during a wave": "Используй команду (F, Y, T или H) во время волны",
 "Rune fusion": "Слияние рун",
 "Open the rune bag [I] and merge two equal runes into a stronger one": "Открой мешок рун [I] и слей две одинаковые руны в более сильную",
+"Far from the Core's network: a rune channel of %d cells (%s) will be carved to it, so it works at once.": "Далеко от сети Ядра: будет проложен рунический канал в %d клеток (%s) — сооружение сразу заработает.",
+"No floor path leads to the Core's network from here: the structure would stand asleep.": "Отсюда нет пути по полу к сети Ядра: сооружение будет спать.",
+"Not joined to the Core: it sleeps. Click it and press \"Carve a channel\", or lay a rune channel [C] to it.": "Не подключено к Ядру и спит. Щёлкни по нему и нажми «Проложить канал» или протяни к нему рунический канал [C].",
+"Not joined to the Core's network: it sleeps.": "Не подключено к сети Ядра — спит.",
+"Carve a channel to the Core": "Проложить канал к Ядру",
+"Not enough essence for the whole channel, or no path.": "Не хватает эссенции на весь канал или нет пути.",
 }

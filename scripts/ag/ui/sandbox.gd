@@ -66,6 +66,7 @@ var seed_value := 1
 var painting := false
 var shot_path := ""
 var hover_at := Vector2(-1, -1)
+var shot_tool := ""   # --tool=<organ id>: screenshot with a structure in hand
 var clean := false
 var bar: ResourceBar
 var breed_panel: PanelContainer
@@ -168,6 +169,8 @@ func _ready() -> void:
 			run_mode = true
 		elif a.begins_with("--zoom="):
 			shot_zoom = float(a.substr(7))
+		elif a.begins_with("--tool="):
+			shot_tool = a.substr(7)
 		elif a.begins_with("--hover="):
 			var xy := a.substr(8).split(",")
 			hover_at = Vector2(float(xy[0]), float(xy[1]))
@@ -863,6 +866,15 @@ func _open_structure(uid: int) -> void:
 		return
 	var o: Dictionary = sp.state.organs[uid]
 	breed_box.add_child(Kit.header(Loc.t(str(Reg.get_def(str(o["def"]))["name"]))))
+	if not bool(o["connected"]):
+		breed_box.add_child(UI.label(Loc.t("Not joined to the Core's network: it sleeps."), 13, Color(1.0, 0.62, 0.5)))
+		var jb := Kit.small_button(Loc.t("Carve a channel to the Core"), 260, 30)
+		jb.pressed.connect(func():
+			if sp.organs.join_structure(uid):
+				_open_structure(uid)
+			else:
+				_show_banner(Loc.t("Not enough essence for the whole channel, or no path.")))
+		breed_box.add_child(jb)
 	var slots: int = sp.runes.slots(uid)
 	if slots > 0:
 		breed_box.add_child(UI.label(Loc.t("Rune sockets: %d of %d · aura %d cells") % [(o.get("runes", []) as Array).size(), slots, int(sp.runes.aura_radius(uid))], 12, UI.MUTED))
@@ -1509,6 +1521,8 @@ func _autoplay_shot() -> void:
 	_refresh_run()
 	cam.zoom = Vector2(shot_zoom, shot_zoom)
 	_clamp_cam()
+	if shot_tool != "":
+		_select(shot_tool)
 	if hover_at.x >= 0.0:
 		Input.warp_mouse(hover_at)
 	await get_tree().create_timer(0.6).timeout
@@ -1896,7 +1910,7 @@ func _apply(c: Vector2i, shift: bool) -> void:
 			if sp.commands.issue("command.seal", c):
 				_select("")
 		_:
-			sp.organs.place(tool, c)
+			sp.organs.place_joined(tool, c)
 
 
 func _clamp_cam() -> void:
@@ -1922,6 +1936,7 @@ func _process(delta: float) -> void:
 	var g = sp.state.grid
 	view.ghost_cell = c
 	view.ghost_route = []
+	view.show_reach = tool != "" and not tool.begins_with("cmd.") and tool != "cut"
 	view.hover_uid = g.organ_at(c) if g.in_bounds(c) else -1
 	var text := ""
 	if tool == "channel":
@@ -1945,6 +1960,15 @@ func _process(delta: float) -> void:
 		view.ghost_ok = ok["ok"]
 		var d := Reg.get_def(tool)
 		text = Loc.t(str(d["desc"])) + "\n" + Loc.t("Cost: %s · upkeep: %s") % [_cost_text(d.get("cost", {})), _cost_text(d.get("upkeep", {}), true)] if ok["ok"] else _reason(ok)
+		if ok["ok"]:
+			var join: Dictionary = sp.organs.join_info(tool, c)
+			view.ghost_route = join["route"]
+			if not bool(join["joined"]):
+				if bool(join["reachable"]):
+					text += "\n" + Loc.t("Far from the Core's network: a rune channel of %d cells (%s) will be carved to it, so it works at once.") % [(join["route"] as Array).size(), _cost_text(sp.organs.route_cost(join["route"]))]
+				else:
+					view.ghost_ok = false
+					text += "\n" + Loc.t("No floor path leads to the Core's network from here: the structure would stand asleep.")
 		if ok["ok"] and d.has("vein_bonus"):
 			var vraw = d.get("vein_tissue", 1)
 			var vts: Array = vraw if vraw is Array else [int(vraw)]
@@ -1970,6 +1994,8 @@ func _process(delta: float) -> void:
 			int(ceil(float(o["hp"]))), int(o["max_hp"]), Loc.t(str(d["desc"])),
 			Loc.t("Upkeep: %s") % _cost_text(d.get("upkeep", {}), true), Loc.t(PRIORITY_NAMES[int(o.get("priority", 1))]),
 			Loc.t("[S] dormant / wake  [P] priority  [A] dismantle (half the cost back)") if str(o["def"]) != "organ.heart" else ""]
+		if not bool(o["connected"]):
+			text = Loc.t("Not joined to the Core: it sleeps. Click it and press \"Carve a channel\", or lay a rune channel [C] to it.") + "\n" + text
 		var og: Array = []
 		for m in o.get("mutations", []):
 			og.append(Loc.t(str(Reg.get_def(str(m)).get("name", m))))

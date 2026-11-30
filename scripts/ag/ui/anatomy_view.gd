@@ -29,6 +29,7 @@ var t := 0.0
 var ghost_def := ""          # structure id being placed, "channel" or "seal"
 var ghost_cell := Vector2i(-1, -1)
 var ghost_ok := false
+var show_reach := false     # a structure tool is in hand: show where it would join the network
 var ghost_route: Array = []
 var hover_uid := -1
 var selected_uid := -1
@@ -519,6 +520,7 @@ func _draw() -> void:
 		draw_line(tail.floor(), head.floor(), Color(SOULS, 0.55), 1.0)
 		draw_rect(Rect2(head.floor() - Vector2(1, 1), Vector2(2, 2)), Color("e8fbff"))
 	_draw_minds()
+	_draw_reach(g)
 	_draw_ghost(g)
 	for b in bolts:
 		var bp: Vector2 = (b["p"] as Vector2).floor()
@@ -588,7 +590,7 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 	var w := _solid(g, c + Vector2i(-1, 0)) == false
 	var id := ""
 	if s:
-		id = "wall_topdec%d" % (n % 4) if (n % 11 == 0 and set_name != "roots") else "wall_top%d" % (n % 4)
+		id = "wall_topdec%d" % (n % 4) if _decorated_wall(n) else "wall_top%d" % (n % 4)
 	elif nn:
 		id = "wall_bottom%d" % (n % 4)
 	elif e:
@@ -617,7 +619,17 @@ func _pack_floor(g, c: Vector2i, set_name: String, n: int) -> String:
 		return "tile.%s.floor_n%d" % [set_name, n % 2]
 	if ww:
 		return "tile.%s.floor_w" % set_name
-	return "tile.%s.floor%d" % [set_name, n % 4]
+	return "tile.%s.floor%d" % [set_name, _floor_variant(c, n)]
+
+
+## Calm floors (owner feedback 30.11: "stones stuffed everywhere"): plain slabs almost everywhere; worn patches
+## gather in a few clusters of 3x3 cells instead of a random half of all cells.
+static func _floor_variant(c: Vector2i, n: int) -> int:
+	var cluster: int = abs(hash(Vector2i(floori(c.x / 3.0), floori(c.y / 3.0)) * 7 + Vector2i(3, 11))) % 100
+	var worn: int = 30 if cluster < 14 else 3   # % of cells with a stone patch
+	if n % 100 < worn:
+		return 0 if (n / 100) % 3 else 2
+	return 1 if (n / 7) % 4 else 3
 
 
 func _draw_cell(g, c: Vector2i) -> void:
@@ -748,6 +760,27 @@ func _draw_cell(g, c: Vector2i) -> void:
 		draw_line(r.position + Vector2(9, 9), r.position + Vector2(8, 13), Color(0, 0, 0, 0.6 * sc), 1.0)
 
 
+## A torch hangs on a plain wall face over a hall: never on a grate or ornament piece (`wall_topdec`), never at a
+## corner, never right next to another torch.
+func _torch_at(g, c: Vector2i, n: int) -> bool:
+	if n % 6 != 0 or str(sp.state.biome_id) == "biome.fungal":
+		return false
+	if _solid(g, c + Vector2i(0, 1)) or _decorated_wall(n):
+		return false
+	for dx in [-1, 1]:
+		var side := c + Vector2i(dx, 0)
+		if not _solid(g, side) or not g.in_bounds(side) or _solid(g, side + Vector2i(0, 1)):
+			return false   # a corner: the wall turns here
+		var sn := _shade(side)
+		if sn % 6 == 0 or _decorated_wall(sn):
+			return false
+	return true
+
+
+func _decorated_wall(n: int) -> bool:
+	return n % 11 == 0 and _pack_set() != "roots"
+
+
 ## Pack decoration (purely visual, never on structures or channels): torches on walls, bones and barrels on floors.
 func _draw_decor(g) -> void:
 	if _pack_set() == "":
@@ -761,7 +794,7 @@ func _draw_decor(g) -> void:
 			var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS))
 			if not g.is_floor(c):
 				# a torch on every few walls that face a hall
-				if n % 9 == 0 and not _solid(g, c + Vector2i(0, 1)) and str(sp.state.biome_id) != "biome.fungal":
+				if _torch_at(g, c, n):
 					var tx := tex("deco.torch%d" % ((torch_frame + n) % 6))
 					if tx != null:
 						draw_circle(r.get_center() + Vector2(0, 2), 18.0, Color(1.0, 0.6, 0.3, 0.07 + 0.02 * sin(t * 7.0 + n)))
@@ -1339,6 +1372,24 @@ func _draw_minds() -> void:
 		draw_arc(p, 6.0, -PI / 2.0, -PI / 2.0 + TAU * float(m["left"]) / 10.0, 16, Color(MAGIC, 0.9), 1.0)
 
 
+## Building clarity: with a structure in hand, faint rune-light marks every free floor cell next to the Core's
+## network (a structure there works at once) and the network itself glows.
+func _draw_reach(g) -> void:
+	if not show_reach:
+		return
+	var pulse := 0.10 + 0.04 * sin(t * 3.0)
+	var seen := {}
+	for c in sp.state.network:
+		draw_rect(Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS)), Color(SOULS, 0.08))
+		for n in g.neighbors(c):
+			if seen.has(n) or sp.state.network.has(n) or not g.is_floor(n) or g.organ_at(n) >= 0 or g.is_entrance(n):
+				continue
+			seen[n] = true
+			var r := Rect2(ORIGIN + Vector2(n) * CS, Vector2(CS, CS)).grow(-2)
+			draw_rect(r, Color(NATURE, pulse))
+			draw_rect(r, Color(NATURE, pulse + 0.15), false, 1.0)
+
+
 func _draw_ghost(g) -> void:
 	if ghost_def == "" or not g.in_bounds(ghost_cell):
 		return
@@ -1351,6 +1402,8 @@ func _draw_ghost(g) -> void:
 			draw_rect(Rect2(cell_center(c) - Vector2(2, 2), Vector2(4, 4)), Color(SOULS, 0.6))
 		draw_rect(Rect2(ORIGIN + Vector2(ghost_cell) * CS, Vector2(CS, CS)), col, false, 1.0)
 		return
+	for c in ghost_route:   # the channel that placement will carve
+		draw_rect(Rect2(cell_center(c) - Vector2(2, 2), Vector2(4, 4)), Color(SOULS, 0.75))
 	var cells: Array = sp.organs.footprint_cells(ghost_def, ghost_cell)
 	var r := Rect2(ORIGIN + Vector2(cells[0]) * CS, Vector2(CS, CS))
 	for c in cells:
