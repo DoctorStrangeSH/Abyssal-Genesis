@@ -83,6 +83,12 @@ func can_place(def_id: String, at: Vector2i) -> Dictionary:
 			return {"ok": false, "reason": "Entrances cannot be blocked by structures."}
 		if _invader_at(c):
 			return {"ok": false, "reason": "An invader stands there."}
+	if d.has("requires_tissue"):   # the Deep Drill stands only on a seam of deep ore
+		var on := false
+		for c in footprint_cells(def_id, at):
+			on = on or g.tissue_at(c) == int(d["requires_tissue"])
+		if not on:
+			return {"ok": false, "reason": "A Deep Drill stands only on a seam of deep ore. Seams lie in the far halls: look for them on the floor plan."}
 	return _afford(d.get("cost", {}))
 
 
@@ -142,6 +148,35 @@ func can_lay_channel(c: Vector2i) -> Dictionary:
 	if g.is_entrance(c):
 		return {"ok": false, "reason": "Entrances cannot be blocked by structures."}
 	return _afford(Defs.ECONOMY["channel_cost"])
+
+
+## Design 5.2: strengthening a structure with deep ore (levels 1..3). {"ok", "cost", "reason"}.
+func can_upgrade(uid: int) -> Dictionary:
+	if not s.organs.has(uid):
+		return {"ok": false, "cost": {}, "reason": "none"}
+	var lv: int = int(s.organs[uid].get("level", 1))
+	if lv >= 3:
+		return {"ok": false, "cost": {}, "reason": "max"}
+	var cost: Dictionary = Defs.ORE["upgrade"][lv]
+	if not economy.can_afford(cost):
+		return {"ok": false, "cost": cost, "reason": "cost"}
+	return {"ok": true, "cost": cost, "reason": ""}
+
+
+func upgrade(uid: int) -> bool:
+	var chk := can_upgrade(uid)
+	if not bool(chk["ok"]):
+		return false
+	for r in chk["cost"]:
+		economy.apply(str(r), -float(chk["cost"][r]), "Strengthening")
+	var o: Dictionary = s.organs[uid]
+	var lv: int = int(o.get("level", 1)) + 1
+	var hp_k: float = float(Defs.ORE["level_hp"][lv - 1]) / float(Defs.ORE["level_hp"][lv - 2])
+	o["level"] = lv
+	o["max_hp"] = float(o["max_hp"]) * hp_k
+	o["hp"] = float(o["hp"]) * hp_k
+	s.fx.emit("organ_upgraded", uid, float(lv))
+	return true
 
 
 ## Building clarity (owner feedback 30.11: "built it here and it works, built it there and it doesn't"):

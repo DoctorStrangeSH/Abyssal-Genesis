@@ -40,6 +40,7 @@ const BODIES := {
 const RESOURCES := {
 	"resource.biomass": {"name": "Essence", "desc": "Magic drawn from the fallen and the old stones. Raises structures, summons creatures, mends walls."},
 	"resource.energy": {"name": "Mana", "desc": "The Core's flow along the rune channels. Pays upkeep for structures, creatures and kept minds."},
+	"resource.ore": {"name": "Deep Ore", "desc": "Heavy ore from the seams in the far halls. Strengthens structures and feeds the Rune Forge."},
 	"resource.genome": {"name": "Evolution Shards", "desc": "Splinters of old magic. Spent on evolution traits, rituals and new creatures."},
 }
 
@@ -48,7 +49,7 @@ const ORGANS := {
 		"name": "Abyss Core", "desc": "The core of this sprout. If it shatters, the sprout fades.",
 		"category": "central", "footprint": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)],
 		"cost": {}, "hp": 400, "upkeep": {}, "produces": {"resource.energy": 4.0, "resource.biomass": 0.6},
-		"storage": {"resource.biomass": 300, "resource.energy": 100, "resource.genome": 120},
+		"storage": {"resource.biomass": 300, "resource.energy": 100, "resource.genome": 120, "resource.ore": 150},
 		"needs_channel": false, "ability": "nightfall", "slots": 2, "rune_slots": 2, "resist": {}, "weak": {"holy": 0.25},
 	},
 	"organ.stomach": {
@@ -90,6 +91,18 @@ const ORGANS := {
 		"cost": {"resource.biomass": 40}, "hp": 70, "upkeep": {}, "produces": {"resource.energy": 1.6},
 		"vein_bonus": {"resource.energy": 0.8}, "vein_tissue": [1, 10],   # Catacombs: crystal vein; White Labs: an old battery
 		"needs_channel": true, "ability": "", "slots": 1, "rune_slots": 0, "resist": {}, "weak": {"physical": 0.25},
+	},
+	"organ.ore_drill": {
+		"name": "Deep Drill", "desc": "Stands on a seam of deep ore in a far hall and mines it until the seam runs dry.",
+		"category": "extraction", "footprint": [Vector2i(0, 0)],
+		"cost": {"resource.biomass": 30}, "hp": 140, "upkeep": {"resource.energy": 0.6}, "produces": {},
+		"requires_tissue": 23, "ore_drill": true,
+	},
+	"organ.rune_forge": {
+		"name": "Rune Forge", "desc": "Turns deep ore and mana into a new rune every little while.",
+		"category": "production", "footprint": [Vector2i(0, 0), Vector2i(1, 0)],
+		"cost": {"resource.biomass": 50}, "hp": 160, "upkeep": {"resource.energy": 0.4}, "produces": {},
+		"rune_forge": true,
 	},
 	"organ.regen_tissue": {
 		"name": "Fountain of Renewal", "desc": "Slowly mends structures and channels around it.",
@@ -892,6 +905,14 @@ const GRIMOIRE := {
 }
 
 ## Design 4.3 (hall_system.gd): what claimed halls give. A hall is claimed while one of your structures stands in it.
+## Design 5.2 (far resources): deep ore lies only in seams two or more halls away from the Core.
+const ORE := {
+	"seams": 3, "min_distance": 18.0, "stock": 160.0, "drill_rate": 0.5,
+	"upgrade": [{}, {"resource.ore": 20, "resource.biomass": 30}, {"resource.ore": 45, "resource.biomass": 60}],
+	"level_mult": [1.0, 1.5, 2.0], "level_hp": [1.0, 1.4, 1.8],
+	"forge_period": 40.0, "forge_cost": {"resource.ore": 12, "resource.energy": 10},
+}
+
 const HALLS := {"vein_rate": 1.5, "crypt_digest": 2.0, "trap_period": 3.0, "trap_damage": 14.0, "shrine_level": 2, "vault_guard_hp": 2.5}
 
 ## Design 4.2: what a new campaign (flag "gated") opens step by step, so the first sprout is not a wall of buttons.
@@ -899,6 +920,7 @@ const HALLS := {"vein_rate": 1.5, "crypt_digest": 2.0, "trap_period": 3.0, "trap
 ## Not listed = open from the start. Creatures with their own "unlock" biome keep it (Defs.SPECIES).
 const PROGRESSION := {
 	"organ.sensor": {"sprouts": 1},
+	"organ.rune_forge": {"sprouts": 1},
 	"organ.nerve_node": {"sprouts": 2, "rooted": "biome.catacombs"},
 	"organ.regen_tissue": {"sprouts": 3, "rooted": "biome.roots"},
 	"species.devourer": {"sprouts": 1},

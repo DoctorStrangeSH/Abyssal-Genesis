@@ -479,6 +479,24 @@ SPRITES.update({
 "..keeeeeeeeeek..",
 "..kkkkkkkkkkkk..",
 ],
+"organ.ore_drill": [  # Deep Drill: a stone frame with a copper bit biting into the ore
+"......kkkk......",
+".....kGggok.....",
+"....kkoggokk....",
+"...kwwkookwwk...",
+"...kwekgokewk...",
+"...kwekgokewk...",
+"...kwekookewk...",
+"...kwek.kkewk...",
+"...kwekgkkewk...",
+"..kkwekGokewkk..",
+"..kwwwkgokwwek..",
+".kweeeekokeeeek.",
+".kwwwwwwwwwwwek.",
+".kfofoofofofofk.",
+".keeeeeeeeeeeek.",
+"..kkkkkkkkkkkk..",
+],
 "organ.mana_crystal": [  # crystal cluster in a stone bed
 "................",
 "................",
@@ -1071,6 +1089,24 @@ WIDE = {
 "..kewwk...................kwwek.",
 "..kewwk...................kwwek.",
 "..kkkkk...................kkkkk.",
+],
+"organ.rune_forge": [  # Rune Forge: an anvil-stone, a fire bowl and a fresh rune
+"................................",
+"...........kkk..................",
+"..........kFfrk.......kkkk......",
+".........kFFffrk.....kMmmdk.....",
+"..........kfrrk.....kMmMMmdk....",
+"...........kkk......kmMWWmdk....",
+"..kkkkkkkkkkkkk......kmmmdk.....",
+".kwwwwwwwwwwwwwk......kkkk......",
+".kewwwkkkkkwwwek.kkkkkkkkkkkkk..",
+"..keeekfFfkeeek.kwwwwwwwwwwwwek.",
+"...kwwkrffkwwk..keeeeeeeeeeeeek.",
+"...kwekkkkkewk...kwwekkkkkewwk..",
+"...kwwwwwwwwwk...kweek...keewk..",
+"..keeeeeeeeeeek.kwwwek...kewwwk.",
+"..kkkkkkkkkkkkk.keeeek...keeeek.",
+"................kkkkkk...kkkkkk.",
 ],
 "organ.incubator": [  # Summoning Gate
 "..kkkk....................kkkk..",
@@ -1855,6 +1891,24 @@ def tiles():
     for (x, y) in [(7, 7), (11, 9)]:
         px[x, y] = (250, 226, 165, 255)
     out["tile.vein"] = img
+    # Design 5.2: a seam of deep ore — copper chunks and a dark seam line (an overlay for pack floors + a full tile)
+    ov = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    px = ov.load()
+    seam = [(1, 2), (2, 2), (3, 3), (4, 3), (5, 3), (6, 4), (7, 4), (8, 4), (9, 3), (10, 3), (11, 4), (12, 4), (13, 5), (14, 5)]
+    for (x, y) in seam:
+        px[x, y] = (37, 19, 26, 255)
+    for (cx, cy) in [(3, 6), (9, 7), (6, 11), (12, 11)]:
+        for (dx, dy, col) in [(0, 0, (217, 140, 70)), (1, 0, (240, 180, 100)), (0, 1, (160, 92, 48)), (1, 1, (190, 110, 58)),
+                              (-1, 1, (37, 19, 26)), (2, 1, (37, 19, 26)), (0, 2, (37, 19, 26)), (1, 2, (37, 19, 26)),
+                              (0, -1, (37, 19, 26)), (1, -1, (37, 19, 26))]:
+            if 0 <= cx + dx < 16 and 0 <= cy + dy < 16:
+                px[cx + dx, cy + dy] = col + (255,)
+    px[4, 6] = (255, 226, 160, 255)
+    px[10, 7] = (255, 226, 160, 255)
+    out["tile.ore_ov"] = ov
+    full = Image.new("RGBA", (16, 16), (52, 50, 74, 255))
+    full.alpha_composite(ov)
+    out["tile.ore"] = full
     img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
     px = img.load()
     for k in range(4):

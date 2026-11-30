@@ -6,8 +6,8 @@ const UI = preload("res://scripts/ui/ui_style.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Reg = preload("res://scripts/ag/core/registry.gd")
 
-const SLOTS := ["resource.biomass", "resource.energy", "resource.genome", "impulse"]
-const SLOT_W := 168.0
+const SLOTS := ["resource.biomass", "resource.energy", "resource.genome", "resource.ore", "impulse"]
+const SLOT_W := 146.0
 const FORECAST_SECONDS := 10.0
 
 var economy
@@ -106,6 +106,10 @@ func _draw() -> void:
 			"resource.genome":    # Evolution Shards: golden crystals
 				draw_colored_polygon(PackedVector2Array([c + Vector2(-2, -9), c + Vector2(2, -3), c + Vector2(0, 8), c + Vector2(-4, -2)]), Color("e7b85f"))
 				draw_colored_polygon(PackedVector2Array([c + Vector2(4, -4), c + Vector2(7, 1), c + Vector2(5, 8), c + Vector2(2, 2)]), Color("a0702c"))
+			"resource.ore":       # Deep Ore: a copper nugget in dark stone
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-7, 2), c + Vector2(-3, -6), c + Vector2(5, -5), c + Vector2(8, 3), c + Vector2(2, 8), c + Vector2(-5, 7)]), Color("3a2c3c"))
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-3, 0), c + Vector2(0, -4), c + Vector2(4, -1), c + Vector2(1, 4)]), Color("d98c46"))
+				draw_rect(Rect2(c + Vector2(0, -3), Vector2(2, 2)), Color("ffe2a0"))
 			"impulse":
 				var pts2 := PackedVector2Array([c + Vector2(2, -9), c + Vector2(-5, 1), c + Vector2(0, 1), c + Vector2(-2, 9), c + Vector2(5, -2), c + Vector2(0, -2)])
 				draw_colored_polygon(pts2, Color("c9f6fb"))

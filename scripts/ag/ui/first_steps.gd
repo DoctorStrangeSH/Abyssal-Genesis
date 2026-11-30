@@ -20,6 +20,10 @@ const CHAPTERS := [
 		["channel", "Lay a rune channel [C] out of the Core's hall", "channel"],
 		["claim", "Claim a hall: a structure in it, joined by the channel", ""],
 	]},
+	{"flag": "lesson_ore", "title": "Deep ore", "needs": "", "steps": [
+		["drill", "Find a copper seam of deep ore in a far hall (the floor plan shows it) and build a Deep Drill [7] on it", "organ.ore_drill"],
+		["strengthen", "Click a structure and strengthen it with ore", ""],
+	]},
 	{"flag": "lesson_tower", "title": "Impulses", "needs": "organ.nerve_node", "steps": [
 		["tower", "Build a Resonance Tower [3]: it gives magic impulses", "organ.nerve_node"],
 		["command", "Use a command (F, Y, T or H) during a wave", ""],
@@ -61,7 +65,7 @@ func chapter() -> Dictionary:
 			return {}   # one lesson at a time, in order
 		if str(ch["needs"]) != "" and not campaign.is_open(str(ch["needs"])):
 			continue
-		if str(ch["flag"]) != "first_steps" and int(campaign.sprouts) < 1 and str(ch["flag"]) != "lesson_halls":
+		if str(ch["flag"]) != "first_steps" and int(campaign.sprouts) < 1 and not str(ch["flag"]) in ["lesson_halls", "lesson_ore"]:
 			continue
 		return ch
 	return {}
@@ -105,6 +109,13 @@ func is_done(id: String) -> bool:
 			return sp.halls != null and sp.halls.claimed().size() >= 2
 		"tower":
 			return _has("organ.nerve_node")
+		"drill":
+			return _has("organ.ore_drill")
+		"strengthen":
+			for ou in st.organs:
+				if int(st.organs[ou].get("level", 1)) >= 2:
+					return true
+			return false
 		"command":
 			return int(st.stats.get("commands", 0)) > 0
 		"merge":

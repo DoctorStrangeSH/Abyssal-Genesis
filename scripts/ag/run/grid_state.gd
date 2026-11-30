@@ -28,6 +28,7 @@ const T_NAMES := 19   # Nerve Labyrinth: the wall of names (a find)
 const T_BORE := 20    # Dawn's Drill: a tunnel bored by the Order's drills (scorched floor)
 const T_DAWN := 21    # Dawn's Drill: a shard of dawnstone (a find)
 const T_STAR := 22    # Primordial Core: roots glowing with old starlight (the Root's song does not slow anyone here)
+const T_ORE := 23     # Design 5.2: a seam of deep ore (a Deep Drill on it mines ore until it runs dry)
 const T_ROOT := 5     # Root Passages: a wall of living roots (may wither; grown roots are marked with it)
 
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]

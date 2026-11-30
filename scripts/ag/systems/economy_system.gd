@@ -8,8 +8,9 @@ extends Node
 
 const Reg = preload("res://scripts/ag/core/registry.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
+const Grid = preload("res://scripts/ag/run/grid_state.gd")
 
-const RESOURCES := ["resource.biomass", "resource.energy", "resource.genome"]
+const RESOURCES := ["resource.biomass", "resource.energy", "resource.genome", "resource.ore"]
 const WORKING := ["normal", "damaged", "critical", "recovering"]
 const ENERGY := "resource.energy"
 
@@ -134,13 +135,16 @@ func rates(dt: float = 0.0) -> Array:
 			continue
 		var name := organ_name(uid)
 		var prod: Dictionary = d.get("produces", {})
+		var lm := level_mult(uid)
+		if bool(d.get("ore_drill", false)) and seam_left(uid) > 0.0:
+			out.append({"res": "resource.ore", "amount": float(Defs.ORE["drill_rate"]) * lm, "source": name})
 		for r in prod:
 			if RESOURCES.has(str(r)):
-				out.append({"res": str(r), "amount": float(prod[r]), "source": "Roots" if str(r) == "resource.biomass" and str(o["def"]) == "organ.heart" else name})
+				out.append({"res": str(r), "amount": float(prod[r]) * lm, "source": "Roots" if str(r) == "resource.biomass" and str(o["def"]) == "organ.heart" else name})
 		var vb: Dictionary = d.get("vein_bonus", {})
 		if not vb.is_empty() and on_vein(uid):
 			for r in vb:
-				out.append({"res": str(r), "amount": float(vb[r]), "source": _vein_name(uid)})
+				out.append({"res": str(r), "amount": float(vb[r]) * lm, "source": _vein_name(uid)})
 		var up: Dictionary = d.get("upkeep", {})
 		for r in up:
 			out.append({"res": str(r), "amount": -float(up[r]), "source": name})
@@ -334,7 +338,77 @@ func tick(dt: float) -> void:
 	for uid in heal:
 		organs.heal(int(uid), float(heal[uid]) * dt)
 	_advance_digestion(dt)
+	_advance_seams(dt)
+	_forge(dt)
 	_impulses(dt)
+
+
+# ------------------------------------------------------------------ Design 5.2: ore, levels, the Rune Forge
+
+## Output multiplier of a strengthened structure (level 1..3).
+func level_mult(uid: int) -> float:
+	var lv: int = clampi(int(s.organs[uid].get("level", 1)), 1, 3)
+	return float(Defs.ORE["level_mult"][lv - 1])
+
+
+## The ore seam cell a Deep Drill stands on ("" when none).
+func seam_key(uid: int) -> String:
+	for c in organs.cells_of(uid):
+		if s.grid.tissue_at(c) == Grid.T_ORE:
+			return "%d,%d" % [c.x, c.y]
+	return ""
+
+
+## Ore still left in the seam under a drill.
+func seam_left(uid: int) -> float:
+	var k := seam_key(uid)
+	if k == "":
+		return 0.0
+	return float(s.ore_left.get(k, Defs.ORE["stock"]))
+
+
+func _advance_seams(dt: float) -> void:
+	for uid in _uids():
+		var d := Reg.get_def(str(s.organs[uid]["def"]))
+		if not bool(d.get("ore_drill", false)) or not is_working(uid):
+			continue
+		var k := seam_key(uid)
+		if k == "":
+			continue
+		var left: float = seam_left(uid)
+		if left <= 0.0:
+			continue
+		left = maxf(0.0, left - float(Defs.ORE["drill_rate"]) * level_mult(uid) * dt)
+		s.ore_left[k] = left
+		if left <= 0.0:
+			s.fx.emit("seam_dry", uid, 0.0)
+
+
+## The Rune Forge: every forge_period of work it turns ore and mana into a level-1 rune (a stronger forge
+## makes a level-2 rune at level 3).
+func _forge(dt: float) -> void:
+	if runes == null:
+		return
+	for uid in _uids():
+		var o: Dictionary = s.organs[uid]
+		if not bool(Reg.get_def(str(o["def"])).get("rune_forge", false)) or not is_working(uid):
+			continue
+		var cost: Dictionary = Defs.ORE["forge_cost"]
+		if not can_afford(cost):
+			continue   # waits for ore; its timer does not run
+		o["forge_t"] = float(o.get("forge_t", 0.0)) + dt * level_mult(uid)
+		if float(o["forge_t"]) < float(Defs.ORE["forge_period"]):
+			continue
+		o["forge_t"] = 0.0
+		for r in cost:
+			apply(str(r), -float(cost[r]), "Rune Forge")
+		var ids := []
+		for id in Defs.RUNES:
+			ids.append(str(id))
+		ids.sort()
+		var pick: String = ids[s.rng.get_rng("events").randi_range(0, ids.size() - 1)]
+		var rv: int = runes.add_rune(pick, 2 if int(o.get("level", 1)) >= 3 else 1)
+		s.fx.emit("rune_forged", rv, 0.0)
 
 
 func _digest_speed(body: Dictionary, dt: float) -> float:

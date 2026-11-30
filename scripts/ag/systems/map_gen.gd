@@ -6,6 +6,7 @@ extends RefCounted
 ## Bump SproutState.GEN_VERSION whenever the output for a given seed changes.
 
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
+const Defs = preload("res://scripts/ag/data/defs.gd")
 
 const W := 56
 const H := 30
@@ -27,7 +28,39 @@ static func generate(rng, biome_id: String = "biome.catacombs", w: int = W, h: i
 	_add_entrances(g, r, plan["slots"], slot_room)
 	_hall_kinds(g, r)
 	_decorate(g, r, biome_id)
+	_ore_seams(g, r)
 	return g
+
+
+## Design 5.2: seams of deep ore in the halls farthest from the Core, two cells along a wall face each,
+## so the richest resource always asks the player to reach out across the dungeon.
+static func _ore_seams(g, r: RandomNumberGenerator) -> void:
+	var hc: Vector2 = Rect2(g.rooms[g.heart_room]).get_center()
+	var order: Array = []
+	for i in g.rooms.size():
+		if i == g.heart_room:
+			continue
+		var dist: float = Rect2(g.rooms[i]).get_center().distance_to(hc)
+		if dist >= float(Defs.ORE["min_distance"]):
+			order.append([dist, i])
+	order.sort_custom(func(a, b): return a[0] > b[0] or (a[0] == b[0] and a[1] < b[1]))
+	var placed := 0
+	for e in order:
+		if placed >= int(Defs.ORE["seams"]):
+			break
+		var rect: Rect2i = g.rooms[int(e[1])]
+		for attempt in 40:
+			var c := Vector2i(r.randi_range(rect.position.x, rect.end.x - 2), r.randi_range(rect.position.y, rect.end.y - 1))
+			var pair := [c, c + Vector2i(1, 0)]
+			var good := true
+			for q in pair:
+				if not g.is_floor(q) or g.tissue_at(q) != Grid.T_FLESH or g.room[g.idx(q)] != int(e[1]) or g.is_floor(q + Vector2i(0, -1)):
+					good = false
+			if good:
+				for q in pair:
+					g.tissue[g.idx(q)] = Grid.T_ORE
+				placed += 1
+				break
 
 
 static func _carve(g, c: Vector2i, room_id: int = -1) -> void:

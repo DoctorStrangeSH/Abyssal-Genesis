@@ -670,13 +670,14 @@ func _draw_cell(g, c: Vector2i) -> void:
 	match g.tissue_at(c):
 		Grid.T_BONE: id = "tile.crystal"
 		Grid.T_WATER: id = "tile.water"
-		Grid.T_RUIN: id = "tile.ruin"
+		Grid.T_RUIN: id = "tile.ruin" if pk == "" or posmod(c.x + c.y * 2, 5) == 0 else _pack_floor(g, c, pk, n)   # a few old plaques among the slabs, not a carpet of them
 		Grid.T_VEIN: id = "tile.vein"
 		Grid.T_RELIC: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
 		Grid.T_CAP: id = "tile.cap"
+		Grid.T_ORE: id = "tile.ore"
 		Grid.T_PUMP, Grid.T_CAPSULE, Grid.T_BATTERY, Grid.T_TERMINAL, Grid.T_PHOTO, Grid.T_ASH, Grid.T_EMBER, Grid.T_LETTER, Grid.T_SING, Grid.T_NOTE, Grid.T_THREAD, Grid.T_NAMES, Grid.T_BORE, Grid.T_DAWN, Grid.T_STAR: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
 	var ov := ""
-	if pk != "" and id in ["tile.crystal", "tile.vein", "tile.cap"] and tex(id + "_ov") != null:
+	if pk != "" and id in ["tile.crystal", "tile.vein", "tile.cap", "tile.ore"] and tex(id + "_ov") != null:
 		ov = id + "_ov"   # pack floor with our deposit on top
 		id = _pack_floor(g, c, pk, n)
 	_tile(id, r)
@@ -690,10 +691,15 @@ func _draw_cell(g, c: Vector2i) -> void:
 	if g.tissue_at(c) == Grid.T_RELIC:
 		_tile("tile.relic", r)
 		draw_circle(r.get_center(), 10.0, Color(SOULS, 0.08 + 0.06 * sin(t * 3.0)))
-	elif g.tissue_at(c) == Grid.T_RUIN and sp.campaign != null and not sp.campaign.flags.has("find.eden_plaque"):
+	elif g.tissue_at(c) == Grid.T_RUIN and id == "tile.ruin" and sp.campaign != null and not sp.campaign.flags.has("find.eden_plaque"):
 		draw_rect(r.grow(-2), Color(SOULS, 0.10 + 0.08 * sin(t * 2.0 + n * 0.1)), false, 1.0)
 	if g.tissue_at(c) == Grid.T_VEIN:
 		draw_circle(r.get_center(), 9.0, Color(TREASURE, 0.07 + 0.04 * sin(t * 2.5 + n)))
+	if g.tissue_at(c) == Grid.T_ORE:
+		if float(sp.state.ore_left.get("%d,%d" % [c.x, c.y], 1.0)) <= 0.0:
+			draw_rect(r, Color(0.1, 0.08, 0.1, 0.55))   # a dry seam
+		else:
+			draw_circle(r.get_center(), 10.0, Color(FIRE, 0.07 + 0.05 * sin(t * 2.0 + n)))
 	if g.tissue_at(c) == Grid.T_WATER:
 		var k := int(t * 3.0 + n) % 16
 		draw_rect(Rect2(r.position + Vector2(k, (n / 16) % 14 + 1), Vector2(2, 1)), Color(SOULS, 0.8))
@@ -949,6 +955,17 @@ func _draw_organ(uid: int) -> void:
 		for l in int(rr["level"]) - 1:
 			draw_rect(Rect2(pp + Vector2(l * 2, 5), Vector2(1, 1)), TREASURE)
 		rk += 1
+	var lv: int = int(o.get("level", 1))
+	for k in lv - 1:   # Design 5.2: gold chevrons on a strengthened structure
+		var cp := (r.position + Vector2(2 + k * 5, r.size.y - 6)).floor()
+		draw_rect(Rect2(cp, Vector2(4, 2)), TREASURE)
+		draw_rect(Rect2(cp + Vector2(1, 2), Vector2(2, 1)), Color(TREASURE, 0.7))
+	if not bool(o["connected"]) and def_id != "organ.heart":   # standing apart: a pulsing broken-link mark
+		var bp := r.get_center() + Vector2(0, -r.size.y * 0.5 - 6)
+		var a := 0.55 + 0.45 * sin(t * 4.0)
+		draw_circle(bp, 4.0, Color(0, 0, 0, 0.7 * a))
+		draw_line(bp + Vector2(-3, -2), bp + Vector2(-1, 0), Color(FIRE, a), 1.0)
+		draw_line(bp + Vector2(1, 0), bp + Vector2(3, 2), Color(FIRE, a), 1.0)
 	var ratio := float(o["hp"]) / maxf(1.0, float(o["max_hp"]))
 	if ratio < 1.0:
 		var bar := Rect2(r.position + Vector2(2, -3), Vector2(r.size.x - 4, 2))

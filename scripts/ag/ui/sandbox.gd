@@ -27,7 +27,7 @@ const FX_SOUND := {
 	"wave_started": "escape", "wave_cleared": "combo", "sprout_rooted": "level", "lightning": "ability", "rebirth": "level",
 }
 
-const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "channel", "cut"]
+const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "channel", "cut"]
 const AutoPlayer = preload("res://scripts/ag/tools/auto_player.gd")
 const Story = preload("res://scripts/ag/data/story.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
@@ -583,10 +583,10 @@ func _build_hud() -> void:
 	bar.position = Vector2(12, 4)
 	layer.add_child(bar)
 	count_label = UI.label("", 14, UI.MUTED)
-	count_label.position = Vector2(700, 10)
+	count_label.position = Vector2(752, 10)
 	layer.add_child(count_label)
 	relic_row = HBoxContainer.new()
-	relic_row.position = Vector2(830, 6)
+	relic_row.position = Vector2(880, 6)
 	relic_row.add_theme_constant_override("separation", 3)
 	layer.add_child(relic_row)
 	var right := HBoxContainer.new()
@@ -628,7 +628,7 @@ func _build_hud() -> void:
 				var d := Reg.get_def(id)
 				name_s = "%s · %s" % [Loc.t(str(d.get("name", id))), _cost_text(d.get("cost", {}))]
 				desc_s = Loc.t(str(d.get("desc", "")))
-		var b := Kit.icon_button(icon_id, str(i + 1), 48)
+		var b := Kit.icon_button(icon_id, str((i + 1) % 10), 48)
 		b.toggle_mode = true
 		b.pressed.connect(_select.bind(id))
 		var tip_t := name_s + "\n" + desc_s
@@ -857,6 +857,32 @@ func _open_breeding(uid: int) -> void:
 	_open_structure(uid)
 
 
+## Design 5.2: level, seam, forge progress and the "Strengthen with ore" button of a structure.
+func _strengthen_rows(uid: int) -> void:
+	var o: Dictionary = sp.state.organs[uid]
+	var d := Reg.get_def(str(o["def"]))
+	var lv: int = int(o.get("level", 1))
+	var info := Loc.t("Level %d of 3 · output ×%s") % [lv, str(Defs.ORE["level_mult"][lv - 1])]
+	if bool(d.get("ore_drill", false)):
+		info += "\n" + Loc.t("Ore left in the seam: %d") % int(sp.economy.seam_left(uid))
+	if bool(d.get("rune_forge", false)):
+		info += "\n" + Loc.t("Next rune: %d%% · costs %s") % [int(100.0 * float(o.get("forge_t", 0.0)) / float(Defs.ORE["forge_period"])), _cost_text(Defs.ORE["forge_cost"])]
+	breed_box.add_child(UI.label(info, 12, UI.MUTED))
+	var chk: Dictionary = sp.organs.can_upgrade(uid)
+	if str(chk["reason"]) == "max":
+		return
+	var cost: Dictionary = Defs.ORE["upgrade"][lv]
+	var ub := Kit.small_button(Loc.t("Strengthen to level %d · %s") % [lv + 1, _cost_text(cost)], 300, 30)
+	ub.disabled = not bool(chk["ok"])
+	ub.pressed.connect(func():
+		if sp.organs.upgrade(uid):
+			_open_structure(uid))
+	var tip := Loc.t("Output ×%s, health ×%s. Deep ore comes from Deep Drills on the seams in the far halls.") % [str(Defs.ORE["level_mult"][lv]), str(Defs.ORE["level_hp"][lv])]
+	ub.mouse_entered.connect(func(): hover_text = tip)
+	ub.mouse_exited.connect(func(): hover_text = "")
+	breed_box.add_child(ub)
+
+
 func _open_structure(uid: int) -> void:
 	view.selected_uid = uid
 	breed_panel.visible = uid >= 0
@@ -875,6 +901,7 @@ func _open_structure(uid: int) -> void:
 			else:
 				_show_banner(Loc.t("Not enough essence for the whole channel, or no path.")))
 		breed_box.add_child(jb)
+	_strengthen_rows(uid)
 	var slots: int = sp.runes.slots(uid)
 	if slots > 0:
 		breed_box.add_child(UI.label(Loc.t("Rune sockets: %d of %d · aura %d cells") % [(o.get("runes", []) as Array).size(), slots, int(sp.runes.aura_radius(uid))], 12, UI.MUTED))
@@ -1662,8 +1689,10 @@ func _unhandled_input(e: InputEvent) -> void:
 			return   # debug keys are sandbox only
 		if run_mode and k == KEY_R and not sp.invasions.is_over():
 			return
-		if k >= KEY_1 and k <= KEY_8:
+		if k >= KEY_1 and k <= KEY_9:
 			_select(TOOLS[k - KEY_1])
+		elif k == KEY_0:
+			_select(TOOLS[9])
 		match k:
 			KEY_C: _select("channel")
 			KEY_X: _select("cut")
@@ -2054,6 +2083,9 @@ func _process(delta: float) -> void:
 		text = Loc.t("Roots will grow over this passage when the next wave starts.")
 	elif _in_plan(c, "wither"):
 		text = Loc.t("These roots will wither when the next wave starts: a new passage opens here.")
+	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_ORE:
+		var left: float = float(sp.state.ore_left.get("%d,%d" % [c.x, c.y], Defs.ORE["stock"]))
+		text = Loc.t("A seam of deep ore: %d left. Build a Deep Drill [7] on it; ore strengthens structures and feeds the Rune Forge.") % int(left) if left > 0.0 else Loc.t("This seam has run dry. Look for another one in the far halls.")
 	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_VEIN:
 		text = Loc.t("Essence vein. An Altar of Transmutation [1] built on it gives +%s essence per second. Seekers come for that essence.") % str(Defs.ORGANS["organ.stomach"]["vein_bonus"]["resource.biomass"])
 	elif g.in_bounds(c) and not g.is_floor(c) and g.tissue_at(c) == Grid.T_ROOT:
@@ -2132,7 +2164,9 @@ func _process(delta: float) -> void:
 	if minimap != null:
 		minimap.visible = not breed_panel.visible   # the structure panel takes the top-right corner
 	if view.selected_uid >= 0 and sp.state.organs.has(view.selected_uid):
-		var ssig := str(sp.state.organs[view.selected_uid].get("runes", [])) + str(sp.runes.free_runes().size())
+		var so: Dictionary = sp.state.organs[view.selected_uid]
+		var ssig := str(so.get("runes", [])) + str(sp.runes.free_runes().size()) + str(so.get("level", 1)) + str(so["connected"]) \
+			+ str(sp.organs.can_upgrade(view.selected_uid)["ok"]) + str(int(sp.economy.seam_left(view.selected_uid)) / 10) + str(int(float(so.get("forge_t", 0.0)) / 4.0))
 		for rid in sp.state.organs[view.selected_uid].get("runes", []):
 			ssig += str(sp.state.runes[rid]["active"])
 		if ssig != struct_sig:
@@ -2193,6 +2227,7 @@ static func _short(res: String) -> String:
 		"resource.biomass": return Loc.t("ess")
 		"resource.energy": return Loc.t("mana")
 		"resource.genome": return Loc.t("shards")
+		"resource.ore": return Loc.t("ore")
 	return res
 
 

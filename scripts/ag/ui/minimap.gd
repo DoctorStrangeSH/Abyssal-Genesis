@@ -44,6 +44,13 @@ func _draw() -> void:
 		draw_rect(rr, Color(col, 0.55 if mine else 0.22) if k != "plain" else Color("3a3350", 0.9 if mine else 0.6))
 		if mine:
 			draw_rect(rr, Color("c9f6fb", 0.8), false, 1.0)
+	# Design 5.2: seams of deep ore glow copper (dim once they run dry)
+	for y in g.h:
+		for x in g.w:
+			var oc := Vector2i(x, y)
+			if g.tissue_at(oc) == 23:
+				var dry: bool = float(sp.state.ore_left.get("%d,%d" % [x, y], 1.0)) <= 0.0
+				draw_rect(Rect2(Vector2(x, y) * S - Vector2(0.5, 0.5), Vector2(S + 1, S + 1)), Color("7a6a60") if dry else Color("f0a050"))
 	for e in g.entrances:
 		draw_rect(Rect2(Vector2(e) * S - Vector2(1, 1), Vector2(S + 2, S + 2)), Color("ff6a4a"))
 	for uid in sp.state.units:
