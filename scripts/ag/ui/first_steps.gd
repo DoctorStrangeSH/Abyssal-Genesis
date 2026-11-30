@@ -34,6 +34,7 @@ const CHAPTERS := [
 ]
 
 var sp
+var redirect := {}   # machine id -> its family's dock button (Design 5.10)
 var box: VBoxContainer
 var built := ""
 var look_t := 0.0
@@ -168,9 +169,13 @@ func refresh(delta: float, blocked: bool) -> void:
 	for s in ch["steps"]:
 		if str(s[0]) == current and str(s[2]) != "" and buttons.has(str(s[2])):
 			var b: Button = buttons[str(s[2])]
+			if not b.is_visible_in_tree() and redirect.has(str(s[2])):
+				b = redirect[str(s[2])]   # the machine hides in a closed family row: pulse the family button
 			b.self_modulate = Color(1.0, 1.0, 1.0).lerp(Color(1.6, 1.3, 0.7), 0.5 + 0.5 * sin(t * 6.0))
 
 
 func _clear_pulse() -> void:
 	for k in buttons:
 		(buttons[k] as Button).self_modulate = Color.WHITE
+	for k in redirect:
+		(redirect[k] as Button).self_modulate = Color.WHITE

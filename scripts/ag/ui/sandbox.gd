@@ -28,6 +28,16 @@ const FX_SOUND := {
 }
 
 const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.hunter_nest", "organ.bone_cradle", "organ.bone_turret", "organ.guard_post", "organ.sacrifice_altar", "organ.parasite_heart", "channel", "cut"]
+## Design 5.10: the dock groups machines in families; a family button opens its row above the dock.
+const FAMILIES := [
+	["economy", "Economy", "organ.stomach", ["organ.stomach", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.parasite_heart"]],
+	["creatures", "Creatures", "organ.incubator", ["organ.incubator", "organ.hunter_nest", "organ.bone_cradle", "organ.sacrifice_altar"]],
+	["defense", "Defence and care", "organ.bone_turret", ["organ.nerve_node", "organ.sensor", "organ.bone_turret", "organ.guard_post", "organ.regen_tissue"]],
+]
+var flyouts := {}          # family -> PanelContainer above the dock
+var family_buttons := {}   # family -> Button in the dock
+var open_family := ""
+var family_of := {}        # machine id -> family
 ## Hotkeys of the dock (Design 5.4: more machines than number keys; the rest have none).
 const TOOL_KEYS := {"organ.stomach": "1", "organ.incubator": "2", "organ.nerve_node": "3", "organ.sensor": "4", "organ.regen_tissue": "5",
 	"organ.mana_crystal": "6", "organ.ore_drill": "7", "organ.rune_forge": "8", "organ.bone_turret": "9", "channel": "C", "cut": "X"}
@@ -619,6 +629,33 @@ func _build_hud() -> void:
 	var tools := HBoxContainer.new()
 	tools.add_theme_constant_override("separation", 4)
 	dock.add_child(tools)
+	var fam_of := {}
+	for fam in FAMILIES:
+		var fb := Kit.icon_button(str(fam[2]), "", 48)
+		fb.toggle_mode = true
+		var fid: String = str(fam[0])
+		var names: Array = []
+		for mid in fam[3]:
+			names.append(Loc.t(str(Reg.get_def(str(mid)).get("name", mid))))
+		var ftip := Loc.t(str(fam[1])) + "\n" + ", ".join(names)
+		fb.mouse_entered.connect(func(): hover_text = ftip)
+		fb.mouse_exited.connect(func(): hover_text = "")
+		fb.pressed.connect(func(): _open_family(fid if open_family != fid else ""))
+		var arrow := UI.label("▴", 10, Color(0.85, 0.8, 0.95, 0.85))
+		arrow.position = Vector2(36, 1)
+		arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fb.add_child(arrow)
+		tools.add_child(fb)
+		family_buttons[fid] = fb
+		var fly := Kit.panel(6)
+		fly.visible = false
+		layer.add_child(fly)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		fly.add_child(row)
+		flyouts[fid] = row
+		for mid in fam[3]:
+			fam_of[str(mid)] = fid
 	for i in TOOLS.size():
 		var id: String = TOOLS[i]
 		if id == "channel":
@@ -653,11 +690,17 @@ func _build_hud() -> void:
 		var tid: String = id
 		b.mouse_entered.connect(func(): hover_text = (Loc.t(str(Reg.get_def(tid).get("name", tid))) + "\n" + _open_hint(tid)) if _benched(tid) else tip_t)
 		b.mouse_exited.connect(func(): hover_text = "")
-		tools.add_child(b)
+		if fam_of.has(id):
+			(flyouts[fam_of[id]] as HBoxContainer).add_child(b)
+		else:
+			tools.add_child(b)
 		buttons[id] = b
+	family_of = fam_of
 	first_steps = FirstSteps.new()
 	first_steps.sp = sp
 	first_steps.buttons = buttons
+	for mid in family_of:
+		first_steps.redirect[mid] = family_buttons[family_of[mid]]
 	layer.add_child(first_steps)
 	breed_panel = Kit.panel(10)
 	breed_panel.position = Vector2(1010, 46)
@@ -1139,7 +1182,7 @@ func _closed(id: String) -> bool:
 
 
 func _open_hint(id: String) -> String:
-	if (sp.state.mods.get("benched", []) as Array).has(id):   # Design 5.5: left out of this sprout's set
+	if sp.state != null and (sp.state.mods.get("benched", []) as Array).has(id):   # Design 5.5: left out of this sprout's set
 		return Loc.t("Not in this sprout's set of machines. Its blueprint may turn up among the rewards.")
 	var rule: Dictionary = Defs.PROGRESSION.get(id, {})
 	var parts: Array = []
@@ -1324,6 +1367,12 @@ func _refresh_commands() -> void:
 		Kit.set_sub(zero_btn, "")
 	dock.reset_size()
 	dock.position = Vector2(floorf((1280.0 - dock.size.x) * 0.5), 714.0 - dock.size.y)
+	if open_family != "" and flyouts.has(open_family):
+		var fly: Control = (flyouts[open_family] as Control).get_parent()
+		fly.reset_size()
+		var fb: Control = family_buttons[open_family]
+		var fx := clampf(fb.global_position.x + fb.size.x * 0.5 - fly.size.x * 0.5, 8.0, 1272.0 - fly.size.x)
+		fly.position = Vector2(floorf(fx), dock.position.y - fly.size.y - 4.0)
 	phase_pill.reset_size()
 	phase_pill.position = Vector2(floorf((1280.0 - phase_pill.size.x) * 0.5), 42.0)
 
@@ -1790,7 +1839,17 @@ func _refresh_log() -> void:
 	log_label.text = "\n".join(lines)
 
 
+## Opens one family's row of machines above the dock ("" closes them all).
+func _open_family(fid: String) -> void:
+	open_family = fid
+	for f in flyouts:
+		(flyouts[f] as Control).get_parent().visible = str(f) == fid
+		(family_buttons[f] as Button).set_pressed_no_signal(str(f) == fid)
+
+
 func _select(id: String) -> void:
+	if family_of.has(id) and open_family != str(family_of[id]):
+		_open_family(str(family_of[id]))   # a number key shows where the machine lives
 	if _closed(id) or _benched(id) or (id.begins_with("cmd.") and _closed("organ.nerve_node")):
 		_show_banner(_open_hint(id if not id.begins_with("cmd.") else "organ.nerve_node"))
 		return
