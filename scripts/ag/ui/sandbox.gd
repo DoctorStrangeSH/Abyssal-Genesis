@@ -365,7 +365,7 @@ func _refresh_story() -> void:
 				b.modulate = Color(0.45, 0.42, 0.55)
 			b.pressed.connect(_story_choose.bind(str(ch["option"])))
 			col.add_child(b)
-			var hint := UI.label(Loc.t(str(ch["why"])) if locked else Loc.t(str(ch["hint"])), 12 if chs.size() > 3 else 13, Color(0.55, 0.5, 0.65) if locked else UI.MUTED)
+			var hint := UI.label((Loc.t(str(ch["why"])) % str(ch["why_arg"]) if ch.has("why_arg") else Loc.t(str(ch["why"]))) if locked else Loc.t(str(ch["hint"])), 12 if chs.size() > 3 else 13, Color(0.55, 0.5, 0.65) if locked else UI.MUTED)
 			hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			col.add_child(hint)
 			row.add_child(col)

@@ -135,6 +135,12 @@ func spawn_creature(species_id: String, cell: Vector2i) -> int:
 		u["bonus_hp"] = float(u["bonus_hp"]) + float(d["stats"]["hp"]) * float(hp_pct) / 100.0
 		_restat(u)
 		u["hp"] = float(u["max_hp"])
+	var zv := int(s.mods.get("zero_voice_hp", 0))
+	if zv > 0 and species_id == "species.zero":   # Z2: the Abyss speaks with Ren's voice
+		var zu: Dictionary = s.units[uid]
+		zu["bonus_hp"] = float(zu["bonus_hp"]) + float(d["stats"]["hp"]) * float(zv) / 100.0
+		_restat(zu)
+		zu["hp"] = float(zu["max_hp"])
 	s.count("creatures_born")
 	_bus("creature_born", [uid, species_id])
 	s.fx.emit("creature_born", uid, 0.0)

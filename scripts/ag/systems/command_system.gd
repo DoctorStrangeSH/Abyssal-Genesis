@@ -49,7 +49,7 @@ func impulse_cost(id: String, affected: Array) -> int:
 	var c := int(cmd(id)["cost"])
 	for uid in affected:
 		c += int(s.units[uid].get("impulse_cost", 0))
-	return c
+	return maxi(1, c - int(s.mods.get("own_voice", 0)))   # Z2: a voice of its own
 
 
 ## {"ok", "reason", "arg"?, "cost"}

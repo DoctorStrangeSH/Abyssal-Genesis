@@ -65,6 +65,7 @@ func begin() -> void:
 			s.mods["voss_reborn"] = 1
 		_siege_allies()
 		_vael_mods()
+	_voice_mods()
 	if str(s.biome_id) == "biome.ash" and not c.flags.has("ash_arrive"):
 		queue("scene.ash_arrive")
 	if str(s.biome_id) == "biome.labs" and not c.flags.has("labs_arrive"):
@@ -134,6 +135,11 @@ func choices() -> Array:
 	var open: Array = []
 	for ch in current_scene().get("choices", []):
 		var item: Dictionary = (ch as Dictionary).duplicate()
+		if item.has("minds"):   # Z2 "own": a voice of its own grows out of many kept minds
+			item["locked"] = c.minds_archived < int(Defs.STORY["z2_own_minds"])
+			if bool(item["locked"]):
+				item["why"] = "Needs minds kept in the Archive: %s."
+				item["why_arg"] = "%d / %d" % [c.minds_archived, int(Defs.STORY["z2_own_minds"])]
 		if item.has("ending"):
 			if open.is_empty():
 				open = endings_open()
@@ -347,6 +353,14 @@ func _triggers() -> void:
 		queue("scene.nora")
 	if str(s.biome_id) == "biome.mines" and s.phase == "prep" and s.wave >= int(Defs.STORY["voss_after_wave"]) and not c.decisions.has("V1"):
 		queue("scene.voss_alpha")
+	var act2 := str(s.biome_id) == "biome.fungal" or str(s.biome_id) == "biome.mines"
+	var act3 := str(s.biome_id) == "biome.labs" or str(s.biome_id) == "biome.ash"
+	if act2 and s.phase == "prep" and s.wave >= int(Defs.STORY["expedition_after_wave"]) and not c.decisions.has("A1"):
+		queue("scene.expedition")
+	if act3 and s.phase == "prep" and s.wave >= int(Defs.STORY["refinery_after_wave"]) and not c.decisions.has("A2"):
+		queue("scene.refinery")
+	if act3 and s.phase == "prep" and s.wave >= int(Defs.STORY["voice_after_wave"]) and not c.decisions.has("Z2"):
+		queue("scene.voice")
 	# Brann leads one wave of the Root Passages while E1 is open
 	if str(s.biome_id) == "biome.roots" and s.phase == "prep" and s.wave == int(Defs.STORY["brann_wave"]) - 1 \
 			and not c.decisions.has("E1") and not bool(s.story.get("brann", false)):
@@ -505,6 +519,29 @@ func _apply(key: String, option: String) -> void:
 				economy.apply(str(r), float(yc[r]), "Lia's crystal")
 		"A3=hide":
 			c.add_deed("aurelia", "hid_the_truth")
+		"A1=spare":
+			c.add_deed("aurelia", "spared_my_expedition")
+			c.memory += int(Defs.STORY["a1_spare_memory"])
+		"A1=use":
+			c.add_deed("aurelia", "used_us_as_bait")
+			_gain(Defs.STORY["a1_use"], "The expedition's packs")
+			var bq: Array = s.next_wave.get("queue", [])
+			var keep: Array = []
+			for i in bq.size():
+				if (i + 1) % int(Defs.STORY["a1_bait_share"]) != 0:
+					keep.append(bq[i])
+			if not bq.is_empty():
+				s.next_wave["queue"] = keep
+		"A2=show":
+			c.add_deed("aurelia", "showed_me_the_refinery")
+			c.memory += int(Defs.STORY["a2_show_memory"])
+			c.flags["aurelia_saw_refinery"] = true
+		"A2=hide":
+			c.add_deed("aurelia", "hid_the_refinery")
+			_gain(Defs.STORY["a2_hide"], "Refinery dust")
+		"Z2=ren", "Z2=voss", "Z2=own":
+			c.add_deed("ren", "voice_" + option)
+			_voice_mods()
 		"V3=body":
 			c.add_deed("voss", "promised_me_a_body")
 			s.mods["voss_recipes"] = 1   # she works for you again in this sprout: runes come a level higher
@@ -717,3 +754,15 @@ func _on_fx(kind: String, target, _amount: float) -> void:
 		s.story["whisper"] = {"id": id, "until": s.tick + int(float(Defs.STORY["whisper_time"]) * 10.0)}
 		s.story["next_whisper"] = s.tick + int(float(Defs.STORY["whisper_gap"]) * 10.0)
 		return
+
+
+## Z2: the voice the Abyss took stays with it in every later sprout.
+func _voice_mods() -> void:
+	match str(c.decisions.get("Z2", "")):
+		"ren":
+			s.mods["zero_voice_hp"] = int(Defs.STORY["z2_ren_zero_hp"])
+		"voss":
+			s.mods["voss_voice"] = 1
+		"own":
+			s.mods["own_voice"] = int(Defs.STORY["z2_own_impulse"])
+

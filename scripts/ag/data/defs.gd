@@ -921,6 +921,18 @@ const STORY := {
 	"z3_door_memory": 2,
 	"z3_recording": {"resource.genome": 30.0},
 	"a3_gentle_memory": 3,           # allied: the Order sends this many more Burner Priests per wave to purge the heretics
+	"expedition_after_wave": 3,   # Act II (Mushroom Depths or Flooded Mines): Aurelia's lost expedition (A1)
+	"a1_spare_memory": 2,
+	"a1_use": {"resource.biomass": 40.0, "resource.genome": 15.0},
+	"a1_bait_share": 3,           # bait: every third enemy of the next wave chases the expedition instead
+	"refinery_after_wave": 3,     # Act III (White Labs or Ash Depths): the dawn-stone refinery (A2)
+	"a2_show_memory": 2,
+	"a2_hide": {"resource.genome": 30.0},
+	"voice_after_wave": 4,        # Act III: whose voice the Abyss takes (Z2)
+	"z2_own_minds": 30,           # minds kept in the Archive needed for a voice of its own (Bible 6)
+	"z2_ren_zero_hp": 25,         # % health for Zero in later sprouts
+	"z2_voss_mana": 0.5,
+	"z2_own_impulse": 1,
 	"brann_wave": 3,              # Brann leads this wave of the Root Passages (while E1 is open)
 	"brann_devour": {"resource.biomass": 40.0, "resource.genome": 20.0},
 	"tendency": {"h_mid": 0.25, "h_high": 0.6, "zf_balanced": 0.1, "zf_gorged": 0.4},

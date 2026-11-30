@@ -196,6 +196,8 @@ func rates(dt: float = 0.0) -> Array:
 	# Ivara's people live in your halls and feed on your mana (Mushroom Depths alliance)
 	if int(s.mods.get("mana_bonus_x10", 0)) > 0:
 		out.append({"res": "resource.energy", "amount": float(s.mods["mana_bonus_x10"]) / 10.0, "source": "Gift: Mana Well"})
+	if int(s.mods.get("voss_voice", 0)) > 0:
+		out.append({"res": "resource.energy", "amount": float(Defs.STORY["z2_voss_mana"]), "source": "Voss's voice"})
 	if int(s.mods.get("voss_recipes", 0)) > 0:
 		out.append({"res": "resource.energy", "amount": -float(Defs.STORY["voss_upkeep"]), "source": "Voss's laboratory"})
 	if int(s.mods.get("chorus_voice", 0)) > 0 and str(s.biome_id) == "biome.nerve":

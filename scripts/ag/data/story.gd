@@ -595,6 +595,86 @@ const SCENES := {
 				]},
 		],
 	},
+	"scene.expedition": {
+		"kind": "decision",
+		"decision": "A1",
+		"lines": [
+			{"who": "narrator", "text": "Lamps in the dark below: a small expedition of the Order, lost. Six pilgrims, two mules, a map that no longer matches the tunnels."},
+			{"who": "narrator", "text": "At their head walks a girl in a scout's cloak, too young for it. She keeps one hand on the wall, as if she can hear something inside it."},
+			{"who": "aurelia", "text": "We are not here to burn anything. My father sent us to map the old shafts. Please. We only want to find the way up."},
+			{"who": "ren", "text": "It's her. The one from the wall. She is lost too."},
+			{"who": "narrator", "text": "Behind them, the next wave of the Order is already coming down the shaft. They would chase a lost expedition anywhere."},
+		],
+		"choices": [
+			{"option": "spare", "label": "Show them the way up",
+				"hint": "+2 memory. Aurelia remembers who let her go.",
+				"after": [
+					{"who": "narrator", "text": "A passage opens in the stone where there was none. Warm air from above. The pilgrims run for it."},
+					{"who": "aurelia", "text": "...Thank you. Whoever you are. I won't tell them which way we came."},
+				]},
+			{"option": "use", "label": "Use them as bait",
+				"hint": "+40 essence and +15 evolution shards from their packs. A third of the next wave runs after the expedition and never reaches you. Aurelia will remember this.",
+				"after": [
+					{"who": "narrator", "text": "The passages close behind the expedition and open again in front of it, always away from the way up. The Order's soldiers follow the lamps deep into the dark."},
+					{"who": "aurelia", "text": "This isn't a cave. It's a mouth. Run! RUN!"},
+					{"who": "ren", "text": "She was scared. I didn't like that. ...But we needed the time, didn't we?"},
+				]},
+		],
+	},
+	"scene.refinery": {
+		"kind": "decision",
+		"decision": "A2",
+		"lines": [
+			{"who": "narrator", "text": "Under the white halls the Order keeps a refinery. Long tables, glass cylinders, and in each a grey stone slowly turning gold."},
+			{"who": "narrator", "text": "If you listen closely, the stones are talking. Thousands of quiet voices, each repeating a single memory until it wears through."},
+			{"who": "aurelia", "text": "(far above, through the stone) Father says the dawn-stone grows in the deep like amber. Is that... is that what I hear?"},
+			{"who": "ren", "text": "She's close. If we open the wall a little, she'll see it. Everything."},
+		],
+		"choices": [
+			{"option": "show", "label": "Let her see the refinery",
+				"hint": "+2 memory. Aurelia learns where the light of the Order comes from. Nothing will be easy for her after this.",
+				"after": [
+					{"who": "narrator", "text": "A crack opens in the wall of the refinery. Lamp-light falls on the tables, the cylinders, the faces pressed into the stone."},
+					{"who": "aurelia", "text": "No. No, no. Those are people. He told me it was amber. He TOLD me."},
+				]},
+			{"option": "hide", "label": "Keep it from her",
+				"hint": "+30 evolution shards from the refinery's spilled dust. She keeps believing her father, for now.",
+				"after": [
+					{"who": "narrator", "text": "The stone stays closed. Above, her footsteps go on, unhurried, back toward the light."},
+					{"who": "ren", "text": "Maybe it's better if she doesn't know. I wouldn't want to know."},
+				]},
+		],
+	},
+	"scene.voice": {
+		"kind": "decision",
+		"decision": "Z2",
+		"lines": [
+			{"who": "narrator", "text": "Something has changed in the deep. The stones no longer only hum. They are trying to form words, and the words need a voice."},
+			{"who": "ren", "text": "It's asking. The whole Abyss is asking who it should sound like. Not just me. All of it."},
+			{"who": "voss", "text": "(from a cracked speaking-stone) I can lend it mine. I designed the interface. It would be... efficient."},
+			{"who": "narrator", "text": "And under both of them, faint and many-layered, the voices of everyone kept in your Archive."},
+		],
+		"choices": [
+			{"option": "ren", "label": "Ren's voice",
+				"hint": "The Abyss speaks like a child holding a door. In every later sprout Zero comes with a quarter more health.",
+				"after": [
+					{"who": "ren", "text": "Me? Really? ...Okay. I'll try to sound brave."},
+				]},
+			{"option": "voss", "label": "Voss's voice",
+				"hint": "The Abyss speaks like the woman who built it. In every later sprout her calm voice adds 0.5 mana a second.",
+				"after": [
+					{"who": "voss", "text": "Acknowledged. I will try not to sound like a laboratory. I make no promises."},
+					{"who": "ren", "text": "It sounds like her now. All of it. ...That's a bit strange."},
+				]},
+			{"option": "own", "label": "A voice of its own",
+				"hint": "Grown from every mind you kept. In every later sprout commands cost one impulse less. Needs at least 30 minds kept in the Archive.",
+				"minds": 30,
+				"after": [
+					{"who": "narrator", "text": "Many voices, then one. It is no one's and everyone's. It says only: I am."},
+					{"who": "ren", "text": "That's... us. That's all of us at once."},
+				]},
+		],
+	},
 	"scene.ash_arrive": {
 		"kind": "major",
 		"lines": [
@@ -757,6 +837,13 @@ const FINDS := {
 
 const DEEDS := {
 	"let_me_speak": {"text": "You let me speak to Lia."},
+	"spared_my_expedition": {"text": "You showed my expedition the way up."},
+	"used_us_as_bait": {"text": "You used my expedition as bait."},
+	"showed_me_the_refinery": {"text": "You showed me what my father's light is made of."},
+	"hid_the_refinery": {"text": "You kept the refinery from me."},
+	"voice_ren": {"text": "The Abyss speaks with my voice."},
+	"voice_voss": {"text": "The Abyss speaks with Voss's voice."},
+	"voice_own": {"text": "The Abyss found a voice of its own."},
 	"silenced_me": {"text": "You silenced me at the wall."},
 	"a_child_answered": {"text": "A child's voice answered her from the wall."},
 	"screaming_wall": {"text": "She heard something scream inside the wall."},
