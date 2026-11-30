@@ -1121,11 +1121,28 @@ func tip_bind(b: Control, species_id: String) -> void:
 	b.mouse_entered.connect(func():
 		var d := Reg.get_def(species_id)
 		var st: Dictionary = d["stats"]
-		hover_text = "%s\n%s\n%s\n%s" % [Loc.t(str(d["desc"])),
+		hover_text = "%s\n%s\n%s\n%s\n%s" % [Loc.t(str(d["desc"])), _role_text(str(d.get("role", ""))),
 			Loc.t("Health %d · attack %d · armour %d · speed %.1f") % [int(st["hp"]), int(st["atk"]), int(st["armor"]), float(st["speed"])],
 			Loc.t("Arrives in %d s · upkeep %s") % [int(sp.creatures.breed_time(species_id)), _cost_text({"resource.energy": st["upkeep"]}, true)],
 			_forecast_text(species_id)])
 	b.mouse_exited.connect(func(): hover_text = "")
+
+
+## Design 5.6: the role of a line and its synergy, in one line.
+func _role_text(role: String) -> String:
+	var syn: Dictionary = Defs.SYNERGY
+	match role:
+		"hunter":
+			return Loc.t("Hunter · Pack: +%d%% damage while another hunter fights beside it.") % int(float(syn["pack"]) * 100.0)
+		"defender":
+			return Loc.t("Defender · Shield wall: creatures beside it take %d%% less damage.") % int(float(syn["shield_wall"]) * 100.0)
+		"parasite":
+			return Loc.t("Parasite · Sap: its prey takes %d%% more damage from everyone for a few seconds.") % int(float(syn["sapped"]) * 100.0)
+		"support":
+			return Loc.t("Support · keeps the others standing.")
+		"ambusher":
+			return Loc.t("Ambusher · strikes first from hiding.")
+	return ""
 
 
 var hover_text := ""

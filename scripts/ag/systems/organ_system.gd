@@ -83,6 +83,8 @@ func can_place(def_id: String, at: Vector2i) -> Dictionary:
 			return {"ok": false, "reason": "Entrances cannot be blocked by structures."}
 		if _invader_at(c):
 			return {"ok": false, "reason": "An invader stands there."}
+	if s.phase != "sandbox" and blocks_passage(footprint_cells(def_id, at)):
+		return {"ok": false, "reason": "It would wall off a passage. Structures must leave a way through; seals close passages for a while."}
 	if s.phase != "sandbox" and def_id != "organ.voss_shard" and in_core_hall(def_id, at) and core_hall_count() >= core_hall_cap():
 		return {"ok": false, "reason": "The Core's hall is full. Build in the other halls: a rune channel carries the network there."}
 	if d.has("requires_tissue"):   # the Deep Drill stands only on a seam of deep ore
@@ -150,6 +152,51 @@ func can_lay_channel(c: Vector2i) -> Dictionary:
 	if g.is_entrance(c):
 		return {"ok": false, "reason": "Entrances cannot be blocked by structures."}
 	return _afford(Defs.ECONOMY["channel_cost"])
+
+
+## True when structures on `cells` would cut the walkable floor around them in two (a corridor or a doorway
+## sealed shut). Only cells in narrow spots are checked; the search around is bounded, a long way round counts
+## as a way round.
+func blocks_passage(cells: Array) -> bool:
+	var g = s.grid
+	var block := {}
+	for c in cells:
+		block[c] = true
+	var around: Array = []
+	var narrow := false
+	for c in cells:
+		var open_n := 0
+		for n in g.neighbors(c):
+			if not block.has(n) and g.walkable(n):
+				open_n += 1
+				if not around.has(n):
+					around.append(n)
+		var ns: bool = g.walkable(c + Vector2i(0, -1)) and g.walkable(c + Vector2i(0, 1))
+		var ew: bool = g.walkable(c + Vector2i(-1, 0)) and g.walkable(c + Vector2i(1, 0))
+		var wall_ns: bool = not g.is_floor(c + Vector2i(0, -1)) or not g.is_floor(c + Vector2i(0, 1))
+		var wall_ew: bool = not g.is_floor(c + Vector2i(-1, 0)) or not g.is_floor(c + Vector2i(1, 0))
+		if (ns and wall_ew) or (ew and wall_ns) or open_n <= 2:
+			narrow = true
+	if not narrow or around.size() < 2:
+		return false
+	# can every open neighbour reach the first one without crossing the new structure?
+	var seen := {around[0]: true}
+	var queue: Array = [around[0]]
+	var left := around.size() - 1
+	var steps := 0
+	while not queue.is_empty() and steps < 600:
+		var cur: Vector2i = queue.pop_front()
+		steps += 1
+		for n in g.neighbors(cur):
+			if seen.has(n) or block.has(n) or not g.walkable(n):
+				continue
+			seen[n] = true
+			if around.has(n):
+				left -= 1
+				if left <= 0:
+					return false
+			queue.append(n)
+	return queue.is_empty() and left > 0
 
 
 ## Design 5.3: the Core's hall has room for only a few structures, so the dungeon around it gets used.

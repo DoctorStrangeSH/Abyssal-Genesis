@@ -63,3 +63,23 @@ func test_a_strengthened_gate_summons_faster() -> void:
 	check(sp.organs.upgrade(gate), "strengthened")
 	check(sp.economy.level_mult(gate) > 1.0, "the Gate works faster")
 	sp.free()
+
+
+func test_a_structure_cannot_wall_off_a_passage() -> void:
+	var sp = _run()
+	var g = sp.state.grid
+	var found := false
+	for y in g.h:
+		for x in g.w:
+			var c := Vector2i(x, y)
+			# a one-wide corridor cell: walls left and right, floor above and below
+			if g.room[g.idx(c)] < 0 and g.walkable(c) and not g.is_entrance(c) and g.walkable(c + Vector2i(0, -1)) and g.walkable(c + Vector2i(0, 1)) \
+					and not g.is_floor(c + Vector2i(-1, 0)) and not g.is_floor(c + Vector2i(1, 0)):
+				var ok: Dictionary = sp.organs.can_place("organ.nerve_node", c)
+				check(not bool(ok["ok"]) and str(ok["reason"]).begins_with("It would wall off"), "a corridor at %s stays open" % str(c))
+				found = true
+				break
+		if found:
+			break
+	check(found, "this map has a one-wide corridor")
+	sp.free()

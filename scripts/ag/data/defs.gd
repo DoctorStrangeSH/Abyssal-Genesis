@@ -948,6 +948,15 @@ const LOADOUT := {
 	"blueprint_waves": [1, 3, 5],
 }
 
+## Design 5.6: role synergies, readable at a glance (creature_system.synergy_mult).
+const SYNERGY := {
+	"pack": 0.15,          # a hunter with another hunter within `radius` strikes harder
+	"shield_wall": 0.15,   # a creature within `radius` of a defender takes less damage (not the defender itself)
+	"sapped": 0.2,         # an invader bitten by a parasite takes more damage for `sapped_time`
+	"radius": 2.5,
+	"sapped_time": 3.0,
+}
+
 ## Design 5.4: machines work better in the hall kind that suits them (multiplies `economy.level_mult`).
 const HALL_AFFINITY := {
 	"organ.ore_drill": {"vein": 1.3}, "organ.mana_crystal": {"vein": 1.25},
@@ -993,6 +1002,7 @@ const SLEEP := {
 		"sleep.early_ren": {"name": "Ren Wakes Early", "desc": "Ren comes with the sprout: Zero starts summoned, for free.", "cost": 5, "step": 0, "max": 1, "branch": "creatures"},
 		"sleep.quick_gates": {"name": "Open Gates", "desc": "Summoning takes 15% less time.", "cost": 4, "step": 3, "max": 2, "time": 0.15, "branch": "creatures"},
 		"sleep.hardy_lines": {"name": "Hardy Lines", "desc": "+10% health for every creature you summon.", "cost": 5, "step": 3, "max": 2, "hp": 0.1, "branch": "creatures"},
+		"sleep.wide_set": {"name": "A Wider Set", "desc": "Every sprout takes one more machine with it.", "cost": 6, "step": 4, "max": 2, "branch": "roots"},
 		"sleep.deep_memory": {"name": "Deep Memory", "desc": "+2 memory from every sprout, rooted or burned.", "cost": 6, "step": 0, "max": 1, "memory": 2, "branch": "creatures"},
 	},
 }

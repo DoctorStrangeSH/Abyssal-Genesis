@@ -249,6 +249,35 @@ func _tick_breeding(dt: float) -> void:
 				b["progress"] = 0.0
 
 
+## Design 5.6: role synergies. Hunters fight as a pack, defenders shield those beside them, parasites sap
+## their prey so everyone hits it harder. Returns the damage multiplier of one blow.
+func synergy_mult(a: Dictionary, victim: Dictionary) -> float:
+	var m := 1.0
+	var rad := float(Defs.SYNERGY["radius"])
+	if str(a["team"]) == ABYSS and _role(a) == "hunter" and _ally_with_role(a, "hunter", rad):
+		m *= 1.0 + float(Defs.SYNERGY["pack"])
+	if str(victim["team"]) == ABYSS and _role(victim) != "defender" and _ally_with_role(victim, "defender", rad):
+		m *= 1.0 - float(Defs.SYNERGY["shield_wall"])
+	if str(victim["team"]) == ORDER and float(victim.get("sapped_t", 0.0)) > 0.0:
+		m *= 1.0 + float(Defs.SYNERGY["sapped"])
+	if str(a["team"]) == ABYSS and _role(a) == "parasite":
+		victim["sapped_t"] = float(Defs.SYNERGY["sapped_time"])
+	return m
+
+
+func _role(u: Dictionary) -> String:
+	return str(Reg.get_def(str(u["def"])).get("role", ""))
+
+
+func _ally_with_role(u: Dictionary, role: String, rad: float) -> bool:
+	var me := pos_of(u)
+	for o in team_units(str(u["team"])):
+		var ou: Dictionary = s.units[o]
+		if int(ou["uid"]) != int(u["uid"]) and _role(ou) == role and pos_of(ou).distance_to(me) <= rad:
+			return true
+	return false
+
+
 ## A nest's brood is born tougher (Bone Cradle) or fiercer (Hunter's Nest).
 func _nest_gift(u: Dictionary, nest_def: Dictionary) -> void:
 	var st: Dictionary = Reg.get_def(str(u["def"])).get("stats", {})
@@ -412,6 +441,8 @@ func _timers(u: Dictionary, dt: float) -> void:
 	u["cd"] = maxf(0.0, float(u["cd"]) - dt * (root_song.mult(u) if root_song != null else 1.0))
 	u["storm_cd"] = maxf(0.0, float(u["storm_cd"]) - dt)
 	u["aggro_t"] = maxf(0.0, float(u["aggro_t"]) - dt)
+	if float(u.get("sapped_t", 0.0)) > 0.0:
+		u["sapped_t"] = maxf(0.0, float(u["sapped_t"]) - dt)
 	if float(u["infect_t"]) > 0.0:
 		u["infect_t"] = maxf(0.0, float(u["infect_t"]) - dt)
 		u["hp"] = float(u["hp"]) - ai("infect_dps") * dt
@@ -950,6 +981,7 @@ func _strike_unit(att_uid: int, def_uid: int) -> void:
 	var victim: Dictionary = s.units[def_uid]
 	if runes != null:
 		r["amount"] = float(r["amount"]) * runes.damage_mult(a, victim)
+	r["amount"] = float(r["amount"]) * synergy_mult(a, victim)
 	var victim_pos := pos_of(victim)
 	if reach(a) > ai("attack_range") + 0.1:
 		s.fx.emit("shot", att_uid, float(def_uid))   # a ranged creature: the view draws the bolt

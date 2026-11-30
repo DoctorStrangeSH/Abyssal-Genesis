@@ -507,7 +507,7 @@ func _show_sleep(summary: Dictionary) -> void:
 		l.custom_minimum_size = Vector2(420, 0)
 		left.add_child(l)
 	var right := Kit.big_panel()
-	right.position = Vector2(500, 40)
+	right.position = Vector2(484, 24)
 	screen.add_child(right)
 	var rv := VBoxContainer.new()
 	rv.add_theme_constant_override("separation", 8)
@@ -539,7 +539,7 @@ func _show_sleep(summary: Dictionary) -> void:
 	for br in Defs.SLEEP["branches"]:
 		var colb := VBoxContainer.new()
 		colb.add_theme_constant_override("separation", 6)
-		colb.custom_minimum_size = Vector2(228, 0)
+		colb.custom_minimum_size = Vector2(236, 0)
 		board.add_child(colb)
 		colb.add_child(UI.header(Loc.t(str(Defs.SLEEP["branch_names"][br]))))
 		for id in gifts:
@@ -553,13 +553,20 @@ func _show_sleep(summary: Dictionary) -> void:
 			var cv := VBoxContainer.new()
 			cv.add_theme_constant_override("separation", 3)
 			card.add_child(cv)
-			cv.add_child(UI.label("%s  %d/%d" % [Loc.t(str(g["name"])), lv, int(g["max"])], 14, UI.GOLD if owned else PAPER))
-			var dsc := UI.label(Loc.t(str(g["desc"])), 12, Color(0.85, 0.82, 0.95))
+			# compact card (Design 5.6, 13 gifts): name and price on one row, the description under them
+			cv.add_child(UI.label("%s  %d/%d" % [Loc.t(str(g["name"])), lv, int(g["max"])], 13, UI.GOLD if owned else PAPER))
+			var top := HBoxContainer.new()
+			top.add_theme_constant_override("separation", 6)
+			cv.add_child(top)
+			var dsc := UI.label(Loc.t(str(g["desc"])), 11, Color(0.85, 0.82, 0.95))
 			dsc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			dsc.custom_minimum_size = Vector2(210, 0)
-			cv.add_child(dsc)
+			dsc.custom_minimum_size = Vector2(132, 0)
+			dsc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			top.add_child(dsc)
 			var chk: Dictionary = campaign.can_buy_gift(id)
-			var b := Kit.button(Loc.t("Max") if lv >= int(g["max"]) else Loc.t("%d memory") % campaign.gift_cost(id), Vector2(210, 30))
+			var b := Kit.small_button(Loc.t("Max") if lv >= int(g["max"]) else Loc.t("%d memory") % campaign.gift_cost(id), 86, 24)
+			b.add_theme_font_size_override("font_size", 11)
+			b.size_flags_vertical = Control.SIZE_SHRINK_END
 			b.disabled = not chk["ok"]
 			b.tooltip_text = "" if chk["ok"] else Loc.t(str(chk["reason"]))
 			b.pressed.connect(func():
@@ -567,7 +574,7 @@ func _show_sleep(summary: Dictionary) -> void:
 					Saves.save_campaign(campaign)
 					Sfx.play("level")
 					_show_sleep(summary))
-			cv.add_child(b)
+			top.add_child(b)
 			colb.add_child(card)
 	_sleep_footer(rv, summary)
 

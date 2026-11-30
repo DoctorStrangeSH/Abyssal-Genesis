@@ -16,6 +16,7 @@ var s
 var organs
 var creatures
 var runes
+var invasions = null   # InvasionSystem: blueprints from vaults (Design 5.5)
 var relics = null   # RelicSystem: Machine Oil, Vein Compass, Shrine Key, Vault halls
 var _claimed: Array = []
 var _claimed_tick := -1
@@ -100,6 +101,9 @@ func tick(dt: float) -> void:
 		if not s.halls_used.has(vkey) and relics != null:
 			s.halls_used[vkey] = true
 			relics.add(relics.roll())
+			var bench: Array = s.mods.get("benched", [])
+			if not bench.is_empty() and invasions != null:   # Design 5.5: a vault also keeps a blueprint
+				invasions.learn_blueprint(str(bench[s.rng.get_rng("events").randi_range(0, bench.size() - 1)]))
 			var g_id: int = creatures.spawn_enemy("enemy.knight", s.grid.room_center(ri))
 			if s.units.has(g_id):
 				var gu: Dictionary = s.units[g_id]

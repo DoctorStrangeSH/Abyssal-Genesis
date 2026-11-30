@@ -144,7 +144,7 @@ func loadout_choices() -> Array:
 
 
 func loadout_slots() -> int:
-	return int(load("res://scripts/ag/data/defs.gd").LOADOUT["slots"])
+	return int(load("res://scripts/ag/data/defs.gd").LOADOUT["slots"]) + gift_level("sleep.wide_set")
 
 
 ## The set the next sprout takes: the chosen machines that are open, filled up from the pool order.

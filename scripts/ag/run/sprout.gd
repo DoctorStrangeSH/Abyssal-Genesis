@@ -279,6 +279,7 @@ func _wire() -> void:
 	halls.setup(state, organs, creatures, runes)
 	relics.setup(state, organs, creatures)
 	halls.relics = relics
+	halls.invasions = invasions
 	organs.relics = relics
 	invasions.relics = relics
 	creatures.relics = relics

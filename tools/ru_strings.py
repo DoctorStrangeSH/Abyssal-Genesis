@@ -2221,4 +2221,12 @@ RU = {
 "Always at hand: %s. Choose %d more machines; the rest may turn up as blueprints among the rewards.": "Всегда с собой: %s. Выбери ещё %d машин; остальные могут выпасть чертежами среди наград.",
 "Chosen: %d of %d": "Выбрано: %d из %d",
 "Descend": "Спуститься",
+"A Wider Set": "Набор пошире",
+"Every sprout takes one more machine with it.": "Каждый росток берёт с собой на одну машину больше.",
+"Hunter · Pack: +%d%% damage while another hunter fights beside it.": "Охотник · Стая: +%d%% урона, пока рядом сражается другой охотник.",
+"Defender · Shield wall: creatures beside it take %d%% less damage.": "Страж · Стена щитов: существа рядом с ним получают на %d%% меньше урона.",
+"Parasite · Sap: its prey takes %d%% more damage from everyone for a few seconds.": "Паразит · Истощение: его жертва несколько секунд получает на %d%% больше урона от всех.",
+"Support · keeps the others standing.": "Поддержка · помогает остальным выстоять.",
+"Ambusher · strikes first from hiding.": "Засадник · бьёт первым из укрытия.",
+"It would wall off a passage. Structures must leave a way through; seals close passages for a while.": "Это перекроет проход. Сооружения должны оставлять путь; закрыть проход на время можно печатью.",
 }
