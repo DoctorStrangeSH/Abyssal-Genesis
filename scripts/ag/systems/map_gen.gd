@@ -193,7 +193,7 @@ static func _hall_kinds(g, r: RandomNumberGenerator) -> void:
 		var tmp = free[i]
 		free[i] = free[j]
 		free[j] = tmp
-	var kinds := ["vein", "shrine", "crypt", "trap", "vein", "trap"]
+	var kinds := ["vein", "vault", "shrine", "crypt", "trap", "vein", "trap"]
 	for n in mini(kinds.size(), free.size()):
 		g.room_kind[free[n]] = kinds[n]
 

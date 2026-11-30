@@ -27,6 +27,7 @@ var story = null      # StorySystem (the boss mind becomes a scene)
 var spores = null     # SporeSystem (Mushroom Depths)
 var water = null      # WaterSystem (Flooded Mines)
 var fire = null       # FireSpread (Ash Depths)
+var relics = null     # RelicSystem: Grave Bell
 var root_song = null  # RootSong (Primordial Core): verses slow everyone outside the starlight
 var chorus = null     # ChorusSystem (Nerve Labyrinth): threads slow invaders, echoes haunt structures
 
@@ -1009,6 +1010,8 @@ func _die(uid: int, killer: int) -> void:
 	var def_id := str(u["def"])
 	var team := str(u.get("orig_team", u["team"]))   # an enthralled creature still dies as yours
 	_give_back(u)
+	if team == ORDER and relics != null and relics.has("relic.grave_bell") and economy != null:
+		economy.apply("resource.genome", 3.0, "Grave Bell")
 	if fire != null:
 		fire.on_death(u)
 	if chorus != null:

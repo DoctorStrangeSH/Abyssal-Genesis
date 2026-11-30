@@ -37,7 +37,7 @@ func pick(sp, policy: String = "greedy") -> void:
 	var best := -1
 	var best_rank := 999
 	for i in opts.size():
-		var rank := PREF.find(str(opts[i]["rune"])) - (5 if int(opts[i]["level"]) > 1 else 0)
+		var rank := -50 if (opts[i] as Dictionary).has("relic") else PREF.find(str(opts[i]["rune"])) - (5 if int(opts[i]["level"]) > 1 else 0)
 		if rank < best_rank:
 			best_rank = rank
 			best = i

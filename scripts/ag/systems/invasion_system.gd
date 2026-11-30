@@ -9,6 +9,7 @@ extends Node
 const Reg = preload("res://scripts/ag/core/registry.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
 
+var relics = null   # RelicSystem (Design 4.4): relic rewards, omens, Lantern Eye, Glass Rune
 var s
 var organs
 var creatures
@@ -80,6 +81,8 @@ func _plan_next() -> void:
 	var ramp: Array = w("early_ramp")
 	var growth := float(ramp[n - 1]) if n - 1 < ramp.size() else 1.0
 	var budget := float(w("budget_base")) + float(w("budget_per_wave")) * float(n - 1) * growth
+	if relics != null:
+		budget *= relics.budget_mult()   # the omen over this sprout
 	var pool: Array = []
 	for e in _sorted(w("cost")):
 		if int(w("from_wave")[e]) <= n and not (e == "enemy.seeker" and int(s.mods.get("no_seekers", 0)) > 0) \
@@ -127,6 +130,8 @@ func forecast() -> Dictionary:
 	for uid in s.organs:
 		if str(s.organs[uid]["def"]) == "organ.sensor" and economy.is_working(int(uid)):
 			seer = true
+	if relics != null and relics.has("relic.lantern_eye"):
+		seer = true
 	var counts := {}
 	var ents := {}
 	for item in q:
@@ -214,7 +219,13 @@ func _offer_reward() -> void:
 			level = maxi(level, int(s.mods.get("first_rune_level", 1)))
 		if int(s.mods.get("voss_recipes", 0)) > 0:   # Voss's laboratory: every rune comes a level higher
 			level = mini(level + 1, 3)
+		if relics != null and relics.has("relic.glass_rune"):
+			level = mini(level + 1, 3)
 		options.append({"rune": str(pick), "level": level})
+	if relics != null and Defs.RELIC_WAVES.has(int(s.wave)):   # Design 4.4: a relic among the choices
+		var rel: String = relics.roll()
+		if rel != "":
+			options.append({"relic": rel})
 	s.reward = {"options": options, "essence": float(w("reward_essence"))}
 	s.phase = "reward"
 
@@ -224,7 +235,9 @@ func choose(index: int) -> bool:
 	if str(s.phase) != "reward":
 		return false
 	var opts: Array = s.reward["options"]
-	if index >= 0 and index < opts.size():
+	if index >= 0 and index < opts.size() and (opts[index] as Dictionary).has("relic"):
+		relics.add(str(opts[index]["relic"]))
+	elif index >= 0 and index < opts.size():
 		runes.add_rune(str(opts[index]["rune"]), int(opts[index]["level"]))
 		s.count("rewards_runes")
 	elif index == -1:

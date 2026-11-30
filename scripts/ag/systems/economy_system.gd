@@ -17,6 +17,7 @@ var s       # SproutState
 var organs  # OrganSystem
 var creatures = null  # CreatureSystem: creature upkeep
 var runes = null      # RuneSystem: socketed runes cost mana
+var relics = null     # RelicSystem (Design 4.4): Mana Spring, Hungry Altar, the Dry Veins omen
 var halls = null      # HallSystem (Design 4.3): vein halls and crypts
 
 
@@ -165,7 +166,8 @@ func rates(dt: float = 0.0) -> Array:
 			break
 		var body: Dictionary = s.bodies[k]
 		var bd := Reg.get_def(str(body["id"]))
-		var speed: float = _digest_speed(body, dt) * (halls.digest_mult(uid) if halls != null else 1.0)
+		var speed: float = _digest_speed(body, dt) * (halls.digest_mult(uid) if halls != null else 1.0) \
+			* (1.5 if relics != null and relics.has("relic.hungry_altar") else 1.0)
 		var y: Dictionary = bd.get("yield", {})
 		for r in y:
 			out.append({"res": str(r), "amount": float(y[r]) / float(bd["mass"]) * speed, "source": "Transmutation"})
@@ -177,6 +179,10 @@ func rates(dt: float = 0.0) -> Array:
 		total += float(heal[uid])
 	if total > 0.0:
 		out.append({"res": "resource.biomass", "amount": -total * float(eco("regen_cost")), "source": "Regeneration"})
+	if relics != null and relics.has("relic.mana_spring"):
+		out.append({"res": ENERGY, "amount": 1.5, "source": "Relic: Mana Spring"})
+	if str(s.omen) == "omen.dry_veins":
+		out.append({"res": ENERGY, "amount": -1.0, "source": "Omen: Dry Veins"})
 	if halls != null and halls.vein_rate() > 0.0:
 		out.append({"res": "resource.biomass", "amount": halls.vein_rate(), "source": "Halls: veins"})
 	# Ivara's people live in your halls and feed on your mana (Mushroom Depths alliance)

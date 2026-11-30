@@ -846,8 +846,36 @@ const STORY := {
 	"tendency": {"h_mid": 0.25, "h_high": 0.6, "zf_balanced": 0.1, "zf_gorged": 0.4},
 }
 
+## Design 4.4 (relic_system.gd): relics are found in a sprout and last until it ends, like items in a roguelike.
+## Sources: a relic option among the rewards after waves in `RELIC_WAVES`, and Vault halls. "icon" = a sprite id.
+const RELICS := {
+	"relic.thick_moss": {"name": "Thick Moss", "desc": "Every structure has a quarter more health.", "icon": "organ.regen_tissue"},
+	"relic.hungry_altar": {"name": "Hungry Altar", "desc": "Altars of Transmutation work half again as fast.", "icon": "organ.stomach"},
+	"relic.lantern_eye": {"name": "Lantern Eye", "desc": "You see every coming wave in full, even without a Seer's Orb.", "icon": "organ.sensor"},
+	"relic.twin_gate": {"name": "Twin Gate", "desc": "Summoning takes a third less time.", "icon": "organ.incubator"},
+	"relic.old_bones": {"name": "Old Bones", "desc": "Your creatures have a fifth more health.", "icon": "species.devourer"},
+	"relic.mana_spring": {"name": "Mana Spring", "desc": "+1.5 mana per second.", "icon": "organ.mana_crystal"},
+	"relic.trap_oil": {"name": "Machine Oil", "desc": "The old EDEN machinery in your halls strikes twice as hard.", "icon": "tile.pump"},
+	"relic.vein_compass": {"name": "Vein Compass", "desc": "Halls of veins give twice as much essence.", "icon": "tile.vein"},
+	"relic.glass_rune": {"name": "Glass Rune", "desc": "Every rune you are offered comes one level higher.", "icon": "tile.crystal"},
+	"relic.grave_bell": {"name": "Grave Bell", "desc": "Every invader who dies gives 3 evolution shards.", "icon": "tile.relic"},
+	"relic.iron_will": {"name": "Iron Will", "desc": "The Core has two fifths more health.", "icon": "organ.heart"},
+	"relic.shrine_key": {"name": "Shrine Key", "desc": "Shrines give a level III rune instead.", "icon": "tile.ruin"},
+}
+const RELIC_WAVES := [2, 5]      # a relic is one of the reward options after these waves
+
+## Design 4.4: a sprout may begin under an omen (from the second sprout of a campaign on): a twist with a price.
+const OMENS := {
+	"omen.blood_moon": {"name": "Blood Moon", "desc": "Waves are a quarter stronger, but every reward offers one more choice."},
+	"omen.dry_veins": {"name": "Dry Veins", "desc": "-1 mana per second, but the Core has one more rune socket."},
+	"omen.old_blood": {"name": "Old Blood", "desc": "Your creatures are hardier (+15% health) but summoning is a quarter slower."},
+	"omen.quiet_order": {"name": "Quiet Order", "desc": "Waves are weaker, but rewards offer one choice fewer."},
+	"omen.lost_relic": {"name": "A Lost Relic", "desc": "You begin with a relic, but waves are a tenth stronger."},
+}
+const OMEN_CHANCE := 0.7
+
 ## Design 4.3 (hall_system.gd): what claimed halls give. A hall is claimed while one of your structures stands in it.
-const HALLS := {"vein_rate": 1.5, "crypt_digest": 2.0, "trap_period": 3.0, "trap_damage": 14.0, "shrine_level": 2}
+const HALLS := {"vein_rate": 1.5, "crypt_digest": 2.0, "trap_period": 3.0, "trap_damage": 14.0, "shrine_level": 2, "vault_guard_hp": 2.5}
 
 ## Design 4.2: what a new campaign (flag "gated") opens step by step, so the first sprout is not a wall of buttons.
 ## A rule opens the thing when ANY of its conditions holds: "sprouts" sprouts played, or "rooted" biome rooted.

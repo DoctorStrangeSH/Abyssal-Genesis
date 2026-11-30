@@ -3,7 +3,7 @@ extends RefCounted
 ## One master seed -> one RandomNumberGenerator per stream. State is saved and restored,
 ## so a run loaded mid-way continues with exactly the same future rolls.
 
-const STREAMS := ["map", "combat", "ai", "events", "breeding"]
+const STREAMS := ["map", "combat", "ai", "events", "breeding", "relics"]
 
 var master_seed: int = 0
 var _rngs := {}

@@ -25,6 +25,7 @@ const ChorusSystem = preload("res://scripts/ag/systems/chorus_system.gd")
 const DrillSystem = preload("res://scripts/ag/systems/drill_system.gd")
 const RootSong = preload("res://scripts/ag/systems/root_song.gd")
 const HallSystem = preload("res://scripts/ag/systems/hall_system.gd")
+const RelicSystem = preload("res://scripts/ag/systems/relic_system.gd")
 const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
 
@@ -54,6 +55,7 @@ var chorus: ChorusSystem
 var drill: DrillSystem
 var root_song: RootSong
 var halls: HallSystem
+var relics: RelicSystem
 var campaign = null         # CampaignState: decisions and story flags (a fresh one when none is given)
 var speed := 1.0
 var _acc := 0.0
@@ -93,6 +95,9 @@ func _init() -> void:
 	spores = SporeSystem.new()
 	spores.name = "Spores"
 	add_child(spores)
+	relics = RelicSystem.new()
+	relics.name = "Relics"
+	add_child(relics)
 	halls = HallSystem.new()
 	halls.name = "Halls"
 	add_child(halls)
@@ -159,6 +164,7 @@ func resume(loaded, campaign_in = null) -> void:
 func start_run(seed_value: int, biome_id: String = "biome.catacombs", campaign_in = null) -> void:
 	start(seed_value, biome_id, campaign_in)
 	_apply_gifts()
+	relics.roll_omen(int(campaign.sprouts))
 	spores.seed_patches()
 	invasions.begin()
 	story.begin()
@@ -260,6 +266,12 @@ func _wire() -> void:
 	root_song.setup(state, creatures)
 	creatures.root_song = root_song
 	halls.setup(state, organs, creatures, runes)
+	relics.setup(state, organs, creatures)
+	halls.relics = relics
+	organs.relics = relics
+	invasions.relics = relics
+	creatures.relics = relics
+	economy.relics = relics
 	economy.halls = halls
 	fire.runes = runes
 	creatures.fire = fire

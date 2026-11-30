@@ -10,7 +10,7 @@ var view
 var on_jump: Callable
 
 const KIND_COL := {"core": Color("e8c86a"), "plain": Color("4a4060"), "vein": Color("5fd3c8"), "crypt": Color("e8dcc0"),
-	"shrine": Color("b48cff"), "trap": Color("ff9a4a")}
+	"shrine": Color("b48cff"), "trap": Color("ff9a4a"), "vault": Color("e8c86a")}
 
 
 func _ready() -> void:

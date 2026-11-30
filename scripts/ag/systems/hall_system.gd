@@ -6,6 +6,7 @@ extends Node
 ##   crypt  - an Altar standing in a crypt transmutes faster (old bones)
 ##   shrine - the first time you claim it, it gives you a rune of level 2
 ##   trap   - EDEN machinery wakes up: invaders inside take damage every few seconds
+##   vault  - a relic (Design 4.4); claiming it wakes the elite who guarded it
 ##   plain  - nothing; the Core's hall is "core"
 ## The decision: where to spread, what to protect, which halls the invaders should walk through.
 
@@ -15,6 +16,7 @@ var s
 var organs
 var creatures
 var runes
+var relics = null   # RelicSystem: Machine Oil, Vein Compass, Shrine Key, Vault halls
 var _claimed: Array = []
 var _claimed_tick := -1
 
@@ -67,7 +69,7 @@ func claimed_of(kind_id: String) -> Array:
 
 ## Read by economy.rates(): essence from claimed vein halls.
 func vein_rate() -> float:
-	return float(claimed_of("vein").size()) * float(k("vein_rate"))
+	return float(claimed_of("vein").size()) * float(k("vein_rate")) * (2.0 if relics != null and relics.has("relic.vein_compass") else 1.0)
 
 
 ## Read by economy digestion: an Altar in a claimed crypt works faster.
@@ -89,9 +91,22 @@ func tick(dt: float) -> void:
 			pool.sort()
 			var r: RandomNumberGenerator = s.rng.get_rng("events")
 			var rid: String = str(pool[r.randi_range(0, pool.size() - 1)])
-			runes.add_rune(rid, int(k("shrine_level")))
+			runes.add_rune(rid, 3 if relics != null and relics.has("relic.shrine_key") else int(k("shrine_level")))
 			s.count("shrines")
 			s.fx.emit("shrine", s.grid.room_center(ri), 0.0)
+	# vaults: a relic, and the guardian who kept it wakes up
+	for ri in claimed_of("vault"):
+		var vkey := "v" + str(ri)
+		if not s.halls_used.has(vkey) and relics != null:
+			s.halls_used[vkey] = true
+			relics.add(relics.roll())
+			var g_id: int = creatures.spawn_enemy("enemy.knight", s.grid.room_center(ri))
+			if s.units.has(g_id):
+				var gu: Dictionary = s.units[g_id]
+				gu["max_hp"] = float(gu["max_hp"]) * float(k("vault_guard_hp"))
+				gu["hp"] = float(gu["max_hp"])
+				gu["elite"] = true
+			s.fx.emit("vault", s.grid.room_center(ri), 0.0)
 	# traps: old machinery bites invaders in claimed trap halls
 	if str(s.phase) != "wave":
 		return
@@ -107,5 +122,5 @@ func tick(dt: float) -> void:
 			continue
 		var ri: int = s.grid.room[s.grid.idx(creatures.cell_of(s.units[e]))]
 		if ri >= 0 and traps.has(ri):
-			creatures.hurt(-1, int(e), float(k("trap_damage")), "EDEN machinery", "physical", "")
+			creatures.hurt(-1, int(e), float(k("trap_damage")) * (2.0 if relics != null and relics.has("relic.trap_oil") else 1.0), "EDEN machinery", "physical", "")
 			s.fx.emit("trap", int(e), 0.0)

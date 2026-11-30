@@ -59,6 +59,8 @@ var spawn_queue: Array = []
 var reward := {}            # {"options": [{"rune", "level"}], "essence"}
 var combat_log: Array = []  # last deaths and destroyed organs, each with its cause
 var ledger := {}            # res -> {source: total change}; explains every change of the stock
+var relics: Array = []        # relic_system.gd: relics held in this sprout (Design 4.4)
+var omen := ""                # relic_system.gd: the omen over this sprout, "" none
 var halls_used := {}         # hall_system.gd: shrine halls (room index as text) that already gave their rune
 var trap_t := 0.0
 var verse_t := 0.0           # root_song.gd: seconds left of the Root's current verse
@@ -111,7 +113,7 @@ func to_dict() -> Dictionary:
 		"rebirths": rebirths.duplicate(true),
 		"phase": phase, "phase_t": phase_t, "wave": wave, "next_wave": next_wave.duplicate(true),
 		"spawn_queue": spawn_queue.duplicate(true), "reward": reward.duplicate(true), "story": story.duplicate(true), "mods": mods.duplicate(true), "roots_plan": roots_plan.duplicate(true), "spores_plan": spores_plan.duplicate(true), "water_plan": water_plan.duplicate(true), "water_t": water_t, "quarantine_plan": quarantine_plan.duplicate(),
-		"lockdown_cells": lockdown_cells.duplicate(true), "lockdown_t": lockdown_t, "vent_t": vent_t, "song_t": song_t, "chorus_t": chorus_t, "chorus_target": chorus_target, "drill_plan": drill_plan.duplicate(true), "drill_t": drill_t, "verse_t": verse_t, "root_t": root_t, "halls_used": halls_used.duplicate(), "trap_t": trap_t,
+		"lockdown_cells": lockdown_cells.duplicate(true), "lockdown_t": lockdown_t, "vent_t": vent_t, "song_t": song_t, "chorus_t": chorus_t, "chorus_target": chorus_target, "drill_plan": drill_plan.duplicate(true), "drill_t": drill_t, "verse_t": verse_t, "root_t": root_t, "halls_used": halls_used.duplicate(), "trap_t": trap_t, "relics": relics.duplicate(), "omen": omen,
 	}
 
 
@@ -254,6 +256,10 @@ static func from_dict(d: Dictionary):
 	s.drill_t = float(d.get("drill_t", 0.0))
 	s.verse_t = float(d.get("verse_t", 0.0))
 	s.trap_t = float(d.get("trap_t", 0.0))
+	s.omen = str(d.get("omen", ""))
+	s.relics = []
+	for rel in d.get("relics", []):
+		s.relics.append(str(rel))
 	var hu = d.get("halls_used", {})
 	if hu is Dictionary:
 		s.halls_used = (hu as Dictionary).duplicate()

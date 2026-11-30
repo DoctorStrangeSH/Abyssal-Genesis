@@ -119,6 +119,8 @@ var dock: PanelContainer
 var zero_btn: Button
 var phase_pill: PanelContainer
 var count_label: Label
+var relic_row: HBoxContainer   # Design 4.4: relics and the omen in the top strip
+var relic_seen := -1
 var mind_more := 0
 var first_steps
 var speed_btn: Button
@@ -183,6 +185,7 @@ func _ready() -> void:
 			campaign = Campaign.new()
 			if OS.get_cmdline_user_args().has("--unlock"):   # screenshots: every biome rooted, every creature open
 				campaign.rooted = Defs.BIOMES.keys()
+				campaign.sprouts = 5
 			if OS.get_cmdline_user_args().has("--gated"):   # screenshots: a brand-new campaign
 				campaign.flags["gated"] = true
 			save_campaign = false
@@ -232,6 +235,9 @@ func _new_map(sd: int) -> void:
 	if run_mode:
 		var biome := biome_arg if biome_arg != "" else (Saves.next_biome if Saves.next_biome != "" else "biome.catacombs")
 		sp.start_run(sd, biome, campaign)
+		if str(sp.state.omen) != "":   # Design 4.4: say what lies over this sprout
+			var od: Dictionary = Defs.OMENS[str(sp.state.omen)]
+			call_deferred("_show_banner", Loc.t("Omen: %s.") % Loc.t(str(od["name"])) + " " + Loc.t(str(od["desc"])))
 		_show_banner(Loc.t(str(Story.STAGES[Narrative.menu_stage(campaign)]["title"])))
 	else:
 		sp.start(sd)
@@ -574,6 +580,10 @@ func _build_hud() -> void:
 	count_label = UI.label("", 14, UI.MUTED)
 	count_label.position = Vector2(700, 10)
 	layer.add_child(count_label)
+	relic_row = HBoxContainer.new()
+	relic_row.position = Vector2(830, 6)
+	relic_row.add_theme_constant_override("separation", 3)
+	layer.add_child(relic_row)
 	var right := HBoxContainer.new()
 	right.position = Vector2(1280 - 4 * 38 - 8, 1)
 	right.add_theme_constant_override("separation", 4)
@@ -955,7 +965,44 @@ const HALL_TIPS := {
 	"crypt": "Crypt: an Altar of Transmutation standing here works %s times faster.",
 	"shrine": "Shrine: the first time you claim it, it gives you a level II rune.",
 	"trap": "Old EDEN machinery: claimed, it hits invaders in this hall every few seconds.",
+	"vault": "Vault: claim it to take the relic inside, but its guardian will wake up.",
 }
+
+## Design 4.4: relic icons and the omen chip in the top strip (rebuilt only when something changes).
+func _refresh_relics() -> void:
+	var key: int = (sp.state.relics as Array).size() * 100 + (1 if str(sp.state.omen) != "" else 0)
+	if key == relic_seen or relic_row == null:
+		return
+	relic_seen = key
+	for ch in relic_row.get_children():
+		ch.queue_free()
+	if str(sp.state.omen) != "":
+		var od: Dictionary = Defs.OMENS[str(sp.state.omen)]
+		var ob := Kit.small_button("☾ " + Loc.t(str(od["name"])), 0, 28)
+		ob.add_theme_font_size_override("font_size", 12)
+		ob.add_theme_color_override("font_color", Color("ff8a8a"))
+		ob.focus_mode = Control.FOCUS_NONE
+		var otip: String = Loc.t("Omen over this sprout: %s") % Loc.t(str(od["name"])) + "\n" + Loc.t(str(od["desc"]))
+		ob.mouse_entered.connect(func(): hover_text = otip)
+		ob.mouse_exited.connect(func(): hover_text = "")
+		relic_row.add_child(ob)
+	for rid in sp.state.relics:
+		var rd: Dictionary = Defs.RELICS[str(rid)]
+		var tr := TextureRect.new()
+		tr.texture = Kit.tex(str(rd["icon"]))
+		tr.custom_minimum_size = Vector2(28, 28)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tr.mouse_filter = Control.MOUSE_FILTER_STOP
+		var rtip: String = Loc.t("Relic: %s") % Loc.t(str(rd["name"])) + "\n" + Loc.t(str(rd["desc"]))
+		tr.mouse_entered.connect(func(): hover_text = rtip)
+		tr.mouse_exited.connect(func(): hover_text = "")
+		var fr := PanelContainer.new()
+		fr.add_theme_stylebox_override("panel", Kit.flat(Color("2a2030"), Color("e8c86a"), 1, 2))
+		fr.add_child(tr)
+		relic_row.add_child(fr)
+
 
 ## Design 4.3: what this hall is and whether it is yours. A hall is claimed while one of your structures stands in it.
 func _hall_tip(c: Vector2i) -> String:
@@ -969,6 +1016,8 @@ func _hall_tip(c: Vector2i) -> String:
 	var line: String = Loc.t(HALL_TIPS[k]) % arg if arg != "" else Loc.t(HALL_TIPS[k])
 	if k == "shrine" and sp.state.halls_used.has(str(ri)):
 		line = Loc.t("Shrine: its rune is already yours.")
+	if k == "vault" and sp.state.halls_used.has("v" + str(ri)):
+		line = Loc.t("Vault: its relic is already yours.")
 	return line + "\n" + (Loc.t("This hall is yours.") if sp.halls.is_claimed(ri) else Loc.t("Build any structure here to claim it."))
 
 
@@ -1307,6 +1356,35 @@ func _build_modal() -> void:
 			var o: Dictionary = opts[i]
 			var card := VBoxContainer.new()
 			card.custom_minimum_size = Vector2(230, 0)
+			if o.has("relic"):   # Design 4.4: a relic among the rewards
+				var rd: Dictionary = Defs.RELICS[str(o["relic"])]
+				var rh := HBoxContainer.new()
+				rh.add_theme_constant_override("separation", 8)
+				var ic := TextureRect.new()
+				ic.texture = Kit.tex(str(rd["icon"]))
+				ic.custom_minimum_size = Vector2(48, 48)
+				ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				rh.add_child(ic)
+				var rn := UI.label(Loc.t(str(rd["name"])), 18, UI.GOLD)
+				rn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				rh.add_child(rn)
+				card.add_child(rh)
+				card.add_child(UI.label(Loc.t("Relic · lasts until the sprout ends"), 12, UI.MUTED))
+				var rdl := UI.label(Loc.t(str(rd["desc"])), 13, Color(0.95, 0.92, 0.8))
+				rdl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				rdl.custom_minimum_size = Vector2(230, 90)
+				card.add_child(rdl)
+				var rsp := Control.new()
+				rsp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+				card.add_child(rsp)
+				var rb := Kit.small_button(Loc.t("Take"), 230, 34)
+				rb.add_theme_font_size_override("font_size", 14)
+				var ridx: int = i
+				rb.pressed.connect(func(): sp.invasions.choose(ridx))
+				card.add_child(rb)
+				row.add_child(card)
+				continue
 			var d := Reg.get_def(str(o["rune"]))
 			var head := HBoxContainer.new()
 			head.add_theme_constant_override("separation", 8)
@@ -2001,6 +2079,7 @@ func _process(delta: float) -> void:
 		if sp.economy.is_working(int(uid)):
 			working += 1
 	info.visible = not run_mode and not bag_panel.visible and not gene_panel.visible
+	_refresh_relics()
 	count_label.text = Loc.t("Creatures: %d") % sp.creatures.team_units("abyss").size() + ("   ⏸ " + Loc.t("Paused") if sp.state.paused else "")
 	if run_mode:
 		pass

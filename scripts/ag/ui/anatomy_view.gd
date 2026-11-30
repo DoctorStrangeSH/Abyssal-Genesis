@@ -320,6 +320,10 @@ func add_fx(kind: String, target, amount: float) -> void:
 		"song":
 			_burst(p, SOULS, 18)
 			Sfx.play_at("ag/hit_wisp", p if p.x >= 0.0 else cell_center(sp.organs.cells_of(sp.organs.heart_uid())[0]), 0.0, 0.3)
+		"vault":
+			_burst(p, Color("e8c86a"), 26)
+			floaters.append({"p": p + Vector2(0, -14), "text": "!", "col": Color("ff8a5a"), "age": 0.0})
+			Sfx.play_at("ag/hit_metal", p, 2.0, 0.2)
 		"shrine":
 			_burst(p, Color("b48cff"), 22)
 			floaters.append({"p": p + Vector2(0, -14), "text": "+1", "col": Color("b48cff"), "age": 0.0})
@@ -1170,7 +1174,7 @@ func _draw_song_marks() -> void:
 			draw_arc(p, 3.0 + 6.0 * k, 0.0, TAU, 16, Color("cfe0ff", 0.6 * (1.0 - k)), 1.0)
 
 
-const HALL_COL := {"vein": Color("5fd3c8"), "crypt": Color("e8dcc0"), "shrine": Color("b48cff"), "trap": Color("ff9a4a")}
+const HALL_COL := {"vein": Color("5fd3c8"), "crypt": Color("e8dcc0"), "shrine": Color("b48cff"), "trap": Color("ff9a4a"), "vault": Color("e8c86a")}
 
 ## Design 4.3: halls with a kind carry a small plaque in their corner and a faint tint; claimed halls glow.
 func _draw_halls(g) -> void:
@@ -1202,6 +1206,10 @@ func _draw_halls(g) -> void:
 			"shrine":
 				draw_arc(p, 4.5, 0.0, TAU, 16, Color(col, a), 1.5)
 				draw_circle(p, 1.5 + (0.0 if sp.state.halls_used.has(str(ri)) else 0.8 * absf(sin(t * 3.0))), Color(col, a))
+			"vault":
+				draw_rect(Rect2(p + Vector2(-4, -2), Vector2(8, 6)), Color(col, a))
+				draw_rect(Rect2(p + Vector2(-4, -4), Vector2(8, 2)), Color(col, a * 0.7))
+				draw_rect(Rect2(p + Vector2(-1, 0), Vector2(2, 2)), Color("15101e"))
 			"trap":
 				draw_circle(p, 3.0, Color(col, a))
 				for i in 4:

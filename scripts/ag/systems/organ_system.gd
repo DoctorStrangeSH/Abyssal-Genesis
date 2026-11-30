@@ -15,6 +15,7 @@ signal heart_destroyed
 const Defs = preload("res://scripts/ag/data/defs.gd")
 const PRIORITY_NAMES := ["Low priority", "Normal priority", "High priority"]
 
+var relics = null   # RelicSystem (Design 4.4): Thick Moss
 var s   # SproutState
 var economy = null   # EconomySystem; when set, organs and channels cost resources
 var genetics = null  # GeneticsSystem: line mutations on new organs, organ stats
@@ -178,6 +179,8 @@ func place(def_id: String, at: Vector2i) -> int:
 		"priority": 1, "dormant": false, "asleep": false, "runes": [],
 	}
 	apply_gift_hp(uid)
+	if relics != null:
+		relics.structure_bonus(uid)
 	for c in footprint_cells(def_id, at):
 		var i: int = s.grid.idx(c)
 		s.grid.organ[i] = uid

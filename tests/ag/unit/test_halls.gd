@@ -115,3 +115,71 @@ func test_an_altar_in_a_crypt_works_faster() -> void:
 	check(o >= 0, "an Altar in the crypt")
 	eq(sp.halls.digest_mult(o), float(Defs.HALLS["crypt_digest"]), "old bones help")
 	sp.free()
+
+
+func test_relics_and_omens() -> void:
+	var sp = _run(11)
+	# a relic option after wave 2
+	sp.state.wave = Defs.RELIC_WAVES[0]
+	sp.state.phase = "wave"
+	sp.invasions._offer_reward()
+	var has_relic := false
+	var idx := -1
+	for i in (sp.state.reward["options"] as Array).size():
+		if (sp.state.reward["options"][i] as Dictionary).has("relic"):
+			has_relic = true
+			idx = i
+	check(has_relic, "a relic among the rewards")
+	var rid: String = str(sp.state.reward["options"][idx]["relic"])
+	sp.invasions.choose(idx)
+	check(sp.relics.has(rid), "taken")
+	# effects
+	sp.relics.add("relic.mana_spring")
+	var line := false
+	for r in sp.economy.rates(1.0):
+		if str(r["source"]) == "Relic: Mana Spring":
+			line = true
+	check(line, "Mana Spring flows")
+	var hu: int = sp.organs.heart_uid()
+	var hp0 := float(sp.state.organs[hu]["max_hp"])
+	sp.relics.add("relic.iron_will")
+	check(float(sp.state.organs[hu]["max_hp"]) > hp0, "Iron Will")
+	sp.relics.add("relic.lantern_eye")
+	check(bool(sp.invasions.forecast()["full"]), "Lantern Eye shows the wave")
+	sp.free()
+
+
+func test_a_vault_gives_a_relic_and_wakes_its_guardian() -> void:
+	var sp = _run(12)
+	var ri := _hall_of(sp, "vault")
+	if ri < 0:
+		sp.free()
+		return
+	var n0: int = (sp.state.relics as Array).size()
+	var e0: int = sp.creatures.team_units("order").size()
+	_claim(sp, ri)
+	sp.state.tick += 1
+	sp.halls.tick(0.1)
+	eq((sp.state.relics as Array).size(), n0 + 1, "a relic")
+	eq(sp.creatures.team_units("order").size(), e0 + 1, "the guardian wakes")
+	sp.halls.tick(0.1)
+	eq((sp.state.relics as Array).size(), n0 + 1, "only once")
+	sp.free()
+
+
+func test_omens_only_after_the_first_sprout() -> void:
+	var c = load("res://scripts/ag/core/campaign_state.gd").new()
+	var seen := 0
+	for sd in range(20, 32):
+		var sp = SproutRoot.new()
+		sp.start_run(sd, "biome.catacombs", c)
+		eq(str(sp.state.omen), "", "the first sprout is calm")
+		sp.free()
+	c.sprouts = 3
+	for sd in range(20, 32):
+		var sp2 = SproutRoot.new()
+		sp2.start_run(sd, "biome.catacombs", c)
+		if str(sp2.state.omen) != "":
+			seen += 1
+		sp2.free()
+	check(seen >= 4, "omens appear later (%d of 12)" % seen)
