@@ -697,6 +697,13 @@ func _build_hud() -> void:
 				var d := Reg.get_def(id)
 				name_s = "%s · %s" % [Loc.t(str(d.get("name", id))), _cost_text(d.get("cost", {}))]
 				desc_s = Loc.t(str(d.get("desc", "")))
+				var io: Array = []   # Design 5.14: what goes in and what comes out, at a glance
+				if not (d.get("produces", {}) as Dictionary).is_empty():
+					io.append(Loc.t("Makes %s") % _cost_text(d["produces"], true))
+				if not (d.get("upkeep", {}) as Dictionary).is_empty():
+					io.append(Loc.t("Upkeep %s") % _cost_text(d["upkeep"], true))
+				if not io.is_empty():
+					desc_s += "\n" + " · ".join(io)
 				var aff: Dictionary = Defs.HALL_AFFINITY.get(id, {})
 				for hk in aff:   # Design 5.9: say which hall suits this machine
 					desc_s += "\n" + Loc.t("Better in a %s: +%d%%") % [Loc.t(str(HALL_KIND_NAMES.get(hk, hk))), int(round((float(aff[hk]) - 1.0) * 100.0))]
@@ -2011,6 +2018,8 @@ func _unhandled_input(e: InputEvent) -> void:
 				log_panel.visible = not log_panel.visible
 			KEY_N:
 				view.show_network = not view.show_network
+				if first_steps != null:
+					first_steps.net_seen = true
 			KEY_I:
 				bag_panel.visible = not bag_panel.visible
 				bag_sig = ""

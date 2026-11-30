@@ -24,6 +24,11 @@ const CHAPTERS := [
 		["drill", "Find a copper seam of deep ore in a far hall (the floor plan shows it) and build a Deep Drill [7] on it", "organ.ore_drill"],
 		["strengthen", "Click a structure and strengthen it with ore", ""],
 	]},
+	{"flag": "lesson_network", "title": "The living network", "needs": "organ.hunter_nest", "steps": [
+		["network", "Press [N] to see the network: what each machine makes, which are asleep, where a channel is cut", ""],
+		["nest", "Build a nest: it calls creatures the Gate cannot", "organ.hunter_nest"],
+		["branch", "Let one line of creatures kill six invaders, then choose its evolution branch", ""],
+	]},
 	{"flag": "lesson_tower", "title": "Impulses", "needs": "organ.nerve_node", "steps": [
 		["tower", "Build a Resonance Tower [3]: it gives magic impulses", "organ.nerve_node"],
 		["command", "Use a command (F, Y, T or H) during a wave", ""],
@@ -38,6 +43,7 @@ var redirect := {}   # machine id -> its family's dock button (Design 5.10)
 var box: VBoxContainer
 var built := ""
 var look_t := 0.0
+var net_seen := false   # the sandbox sets it when the network view [N] is opened
 var campaign
 var buttons := {}
 var rows := {}
@@ -121,6 +127,12 @@ func is_done(id: String) -> bool:
 			return int(st.stats.get("commands", 0)) > 0
 		"merge":
 			return int(st.stats.get("runes_merged", 0)) > 0
+		"network":
+			return net_seen
+		"nest":
+			return _has("organ.hunter_nest") or _has("organ.bone_cradle") or _has("organ.fungal_womb")
+		"branch":
+			return not (st.branches as Dictionary).is_empty()
 	return false
 
 

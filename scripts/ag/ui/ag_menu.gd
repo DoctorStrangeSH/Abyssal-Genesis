@@ -9,6 +9,7 @@ const Story = preload("res://scripts/ag/data/story.gd")
 const Narrative = preload("res://scripts/ag/story/narrative_rules.gd")
 const ArchiveText = preload("res://scripts/ag/ui/archive_text.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
+const Catalog = preload("res://scripts/ag/ui/catalog.gd")
 
 const BG := Color("171b2e")
 const MAGIC := Color("8969d1")
@@ -42,6 +43,9 @@ func _ready() -> void:
 			Saves.next_screen = "loadout"
 		elif a == "--grimoire":   # screenshot: the Grimoire page of a new campaign
 			sleep_tab = "grimoire"
+		elif a.begins_with("--catalog="):   # screenshot: the Archive tab "machines" / "creatures"
+			Saves.next_screen = "catalog"
+			archive_tab = a.substr(10)
 	campaign = Saves.load_campaign()
 	if Saves.disabled and Saves.next_screen == "sleep":
 		campaign.memory = 11
@@ -76,6 +80,12 @@ func _ready() -> void:
 	elif Saves.next_screen == "sleep":
 		Saves.next_screen = ""
 		_show_sleep(Saves.last_summary)
+	elif Saves.next_screen == "catalog":
+		Saves.next_screen = ""
+		campaign.flags["gated"] = true
+		campaign.sprouts = 3
+		campaign.rooted = ["biome.catacombs", "biome.roots"]
+		_show_archive()
 	else:
 		_show_main()
 	if shot_path != "":
@@ -376,21 +386,53 @@ func _open_settings() -> void:
 			_show_main())
 
 
+var archive_tab := "story"   # Design 5.14: "story" | "machines" | "creatures"
+
+
 func _show_archive() -> void:
 	_clear()
 	var p := Kit.big_panel()
-	p.position = Vector2(110, 70)
+	p.position = Vector2(60, 40)
+	p.custom_minimum_size = Vector2(1160, 640)
 	screen.add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	p.add_child(v)
-	v.add_child(Kit.title(Loc.t("Memory Archive"), 28))
-	var l := UI.label(ArchiveText.build(campaign), 15, PAPER)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(560, 0)
-	v.add_child(l)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	v.add_child(top)
+	top.add_child(Kit.title(Loc.t("Memory Archive"), 28))
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(40, 0)
+	top.add_child(gap)
+	for tab in [["story", "Story"], ["machines", "Machines"], ["creatures", "Creatures"]]:
+		var tb := Kit.small_button(Loc.t(str(tab[1])), 150, 32)
+		tb.disabled = archive_tab == str(tab[0])
+		var tid := str(tab[0])
+		tb.pressed.connect(func():
+			archive_tab = tid
+			_show_archive())
+		top.add_child(tb)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(1130, 520)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(scroll)
+	if archive_tab == "story":
+		var l := UI.label(ArchiveText.build(campaign), 15, PAPER)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(1080, 0)
+		scroll.add_child(l)
+	else:
+		var grid := GridContainer.new()
+		grid.columns = 3
+		grid.add_theme_constant_override("h_separation", 8)
+		grid.add_theme_constant_override("v_separation", 8)
+		scroll.add_child(grid)
+		for card in (Catalog.machines(campaign, 366) if archive_tab == "machines" else Catalog.creatures(campaign, 366)):
+			grid.add_child(card)
 	var back := Kit.button(Loc.t("Back"), Vector2(200, 40))
 	back.pressed.connect(_show_main)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	v.add_child(back)
 
 
