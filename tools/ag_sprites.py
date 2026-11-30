@@ -2160,6 +2160,35 @@ def mines_tiles(made):
         made[k.replace("tile.fungal.", "tile.mines.")] = img
 
 
+
+# Design 5.7: the Order's sapper (a pilgrim in a leather apron with a pick) and raider (a knight in a red cloak)
+def _recolor(rows, mapping):
+    return ["".join(mapping.get(ch, ch) for ch in r) for r in rows]
+
+
+if "enemy.pilgrim" in SPRITES:
+    SPRITES["enemy.sapper"] = _recolor(SPRITES["enemy.pilgrim"], {"U": "f", "u": "r", "w": "e", "F": "G"})
+if "enemy.knight" in SPRITES:
+    SPRITES["enemy.raider"] = _recolor(SPRITES["enemy.knight"], {"t": "r", "W": "f", "g": "F"})
+SPRITES["organ.guard_post"] = [  # Guard Post: a banner on a stone plinth
+"......kk........",
+".....kGgk.......",
+".....kook.......",
+".....kekkkkkk...",
+".....kekmmmMdk..",
+".....kekmMmmdk..",
+".....kekmmMmdk..",
+".....kekmmmmdk..",
+".....kekkdddkk..",
+".....kek..kk....",
+".....kek........",
+"....kwwwk.......",
+"...kwwwwwk......",
+"..kwwwwwwwwk....",
+"..keeeeeeeek....",
+"..kkkkkkkkkk....",
+]
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     made = {}

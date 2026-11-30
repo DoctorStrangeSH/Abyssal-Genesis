@@ -65,6 +65,14 @@ func _play(c, biome: String, seed_value: int) -> bool:
 			ap.pick(sp, "greedy")
 		if t % 10 == 0:
 			ap.play(sp)
+		if OS.get_cmdline_user_args().has("--trace") and biome == OS.get_cmdline_user_args()[OS.get_cmdline_user_args().find("--trace") + 1] \
+				and sp.state.phase == "wave" and sp.state.phase_t <= 0.0 and sp.state.spawn_queue.size() == sp.state.next_wave.get("queue", []).size():
+			var defs: Array = []
+			for ou in sp.state.organs:
+				defs.append(str(sp.state.organs[ou]["def"]).trim_prefix("organ.") + ("" if bool(sp.state.organs[ou]["connected"]) else "!"))
+			print("      wave %d: creatures %d ess %d mana %d (net %.1f) kit %s benched %s · %s" % [sp.state.wave, sp.creatures.team_units("abyss").size(),
+				sp.economy.amount("resource.biomass"), sp.economy.amount("resource.energy"), sp.economy.net("resource.energy"),
+				str(c.active_loadout()), str(sp.state.mods.get("benched", [])), ", ".join(defs)])
 		sp.step()
 	for i in 5:   # end-of-sprout scenes (rooted / burned, the finale)
 		sp.story.tick(0.0)

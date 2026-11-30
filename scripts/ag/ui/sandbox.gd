@@ -27,7 +27,7 @@ const FX_SOUND := {
 	"wave_started": "escape", "wave_cleared": "combo", "sprout_rooted": "level", "lightning": "ability", "rebirth": "level",
 }
 
-const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.hunter_nest", "organ.bone_cradle", "organ.bone_turret", "channel", "cut"]
+const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.hunter_nest", "organ.bone_cradle", "organ.bone_turret", "organ.guard_post", "channel", "cut"]
 ## Hotkeys of the dock (Design 5.4: more machines than number keys; the rest have none).
 const TOOL_KEYS := {"organ.stomach": "1", "organ.incubator": "2", "organ.nerve_node": "3", "organ.sensor": "4", "organ.regen_tissue": "5",
 	"organ.mana_crystal": "6", "organ.ore_drill": "7", "organ.rune_forge": "8", "organ.bone_turret": "9", "channel": "C", "cut": "X"}
@@ -286,6 +286,8 @@ func _on_fx(kind: String, target, amount: float) -> void:
 			_show_banner(Loc.t("The roots moved: passages changed."))
 		"surrender":
 			_show_banner(Loc.t("Brann surrenders!"))
+		"sabotage":
+			_show_banner(Loc.t("A sapper cut a rune channel! Machines beyond it fall asleep: click one and carve the channel again."))
 		"enthrall":
 			_show_banner(Loc.t("%d of your creatures are enthralled!") % int(amount))
 		"wave_started":

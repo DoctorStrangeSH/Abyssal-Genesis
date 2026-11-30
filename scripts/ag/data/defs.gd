@@ -85,6 +85,12 @@ const ORGANS := {
 		"nest": ["species.bone_crawler", "species.thrall", "species.crystal_guard", "species.lantern"],
 		"nest_cost": {"resource.ore": 4}, "born_hp": 0.35,
 	},
+	"organ.guard_post": {
+		"name": "Guard Post", "desc": "Calls three of your creatures to stand guard in its hall. Far machines keep their own defenders.",
+		"category": "defense", "footprint": [Vector2i(0, 0)],
+		"cost": {"resource.biomass": 25}, "hp": 120, "upkeep": {"resource.energy": 0.3}, "produces": {},
+		"guards": 3,
+	},
 	"organ.bone_turret": {
 		"name": "Bone Turret", "desc": "Shoots the nearest invader within 4 cells. Guards a far hall when your creatures are busy elsewhere.",
 		"category": "defense", "footprint": [Vector2i(0, 0)],
@@ -449,6 +455,12 @@ const ENEMIES := {
 	"enemy.pilgrim": {"name": "Pilgrim", "desc": "Scouts the halls. Brings a mind worth keeping.",
 		"faction": "faction.order", "goal": "heart", "stats": {"hp": 40, "atk": 3, "armor": 0, "speed": 0.9, "sight": 5.0}, "damage": "physical", "body": "body.pilgrim",
 		"counters": [], "sees_hidden": false, "sentient": true},
+	"enemy.sapper": {"name": "Order Sapper", "desc": "Comes for the rune channels in your far halls and cuts them. The machines out there fall asleep.",
+		"faction": "faction.order", "goal": "channel", "stats": {"hp": 45, "atk": 4, "armor": 0, "speed": 1.1, "sight": 5.0}, "damage": "physical", "body": "body.pilgrim",
+		"counters": [], "sees_hidden": false, "sentient": true},
+	"enemy.raider": {"name": "Order Raider", "desc": "Skips the Core and goes for the structures in your far halls.",
+		"faction": "faction.order", "goal": "outpost", "stats": {"hp": 90, "atk": 11, "armor": 2, "speed": 0.95, "sight": 5.0}, "damage": "physical", "body": "body.knight",
+		"counters": [], "sees_hidden": false, "sentient": true},
 	"enemy.knight": {"name": "Knight", "desc": "Hallowed blade. Cuts organs open.",
 		"faction": "faction.order", "goal": "organ", "stats": {"hp": 110, "atk": 12, "armor": 4, "speed": 0.7, "sight": 5.0}, "damage": "holy", "body": "body.knight",
 		"counters": ["holy"], "sees_hidden": false, "sentient": true},
@@ -716,7 +728,7 @@ const BIOMES := {
 		"waves": {
 			"cost": {"enemy.pilgrim": 6.0, "enemy.spore_child": 8.0, "enemy.burner": 11.0, "enemy.knight": 14.0, "enemy.spore_bearer": 16.0},
 			"from_wave": {"enemy.pilgrim": 1, "enemy.spore_child": 1, "enemy.burner": 2, "enemy.knight": 2, "enemy.spore_bearer": 3},
-			"budget_base": 28.0, "budget_per_wave": 42.0,
+			"budget_base": 28.0, "budget_per_wave": 38.0,
 		}},
 	"biome.mines": {"name": "Flooded Mines", "desc": "Black water and rusted brass. The water spreads between waves, and the Protocol's pumps send current through it: seize the pumps and the current is yours.",
 		"act": 2, "boss_id": "boss.keeper", "factions": ["faction.order", "faction.seekers", "faction.protocol"], "tiles": "mines", "rule": "water",
@@ -943,9 +955,16 @@ const ORE := {
 const LOADOUT := {
 	"base": ["organ.stomach", "organ.incubator"],
 	"pool": ["organ.mana_crystal", "organ.nerve_node", "organ.ore_drill", "organ.sensor", "organ.hunter_nest",
-		"organ.bone_cradle", "organ.bone_turret", "organ.regen_tissue", "organ.rune_forge"],
+		"organ.bone_cradle", "organ.bone_turret", "organ.guard_post", "organ.regen_tissue", "organ.rune_forge"],
 	"slots": 5,
 	"blueprint_waves": [1, 3, 5],
+}
+
+## Design 5.7: threats to the far halls. They join a wave only when you have structures (or channels) outside
+## the Core's hall; their cost comes out of the wave's budget.
+const RAIDS := {
+	"enemy.sapper": {"from_wave": 4, "cost": 8.0, "needs": "channel", "cut_time": 1.5},
+	"enemy.raider": {"from_wave": 5, "cost": 13.0, "needs": "outpost"},
 }
 
 ## Design 5.6: role synergies, readable at a glance (creature_system.synergy_mult).
@@ -973,6 +992,7 @@ const PROGRESSION := {
 	"organ.sensor": {"sprouts": 1},
 	"organ.rune_forge": {"sprouts": 1},
 	"organ.bone_turret": {"sprouts": 1},
+	"organ.guard_post": {"sprouts": 1},
 	"organ.hunter_nest": {"sprouts": 2, "rooted": "biome.catacombs"},
 	"organ.bone_cradle": {"sprouts": 3, "rooted": "biome.roots"},
 	"organ.nerve_node": {"sprouts": 2, "rooted": "biome.catacombs"},

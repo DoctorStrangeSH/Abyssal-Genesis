@@ -58,6 +58,23 @@ def tint(img, rgb, amount):
     return out
 
 
+def cloth(img, rgb):
+    """Recolours the dark-to-mid clothing of a pack character, keeping the outline, skin, steel and highlights."""
+    out = img.copy()
+    px = out.load()
+    for y in range(out.height):
+        for x in range(out.width):
+            r, g, b, a = px[x, y]
+            if not a:
+                continue
+            lum = 0.3 * r + 0.59 * g + 0.11 * b
+            sat = max(r, g, b) - min(r, g, b)
+            if 34 < lum < 110 and sat < 60:   # dark coats and cloaks, not skin or bright steel
+                k = lum / 110.0
+                px[x, y] = (int(rgb[0] * k * 1.25), int(rgb[1] * k * 1.25), int(rgb[2] * k * 1.25), a)
+    return out
+
+
 VOID = {"stone": (24, 18, 28, 255), "roots": (28, 18, 22, 255), "fungal": (10, 22, 26, 255), "mines": (10, 14, 24, 255), "labs": (24, 26, 34, 255), "ash": (20, 10, 10, 255), "crystal": (10, 18, 32, 255), "nerve": (22, 12, 30, 255), "drill": (28, 14, 10, 255), "core": (12, 10, 22, 255)}
 
 
@@ -202,6 +219,10 @@ def main(packs):
     # Brann: the Seeker with a green coat (Free Seekers' captain)
     made["enemy.brann"] = hue_shift(made["enemy.seeker"], 0.36, min_sat=0.25)
     made["enemy.brann.1"] = hue_shift(made["enemy.seeker.1"], 0.36, min_sat=0.25)
+    # Design 5.7: the Order's sapper (an amber-coated pilgrim) and raider (a knight in red)
+    for fr in ["", ".1"]:
+        made["enemy.sapper" + fr] = cloth(made["enemy.pilgrim" + fr], (190, 120, 40))
+        made["enemy.raider" + fr] = cloth(made["enemy.knight" + fr], (170, 36, 40))
     en = load(packs, "dungeon_v5.2/character and tileset/Dungeon_Enemy_v2.png")
     made["enemy.burner"] = cell(en, 0, 0)            # hooded priest with burning eyes
 

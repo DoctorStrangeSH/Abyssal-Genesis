@@ -419,6 +419,7 @@ func tick(dt: float) -> void:
 			s.alerts.erase(k)
 	_tick_breeding(dt)
 	_turrets(dt)
+	_posts()
 	for uid in _uids():
 		if not s.units.has(uid):
 			continue
@@ -660,6 +661,12 @@ func _think_invader(u: Dictionary) -> void:
 			and pos_of(s.units[attacker]).distance_to(me) <= 2.0:
 		_set_target(u, attacker, "unit", "engage")
 		return
+	if str(Reg.get_def(str(u["def"])).get("goal", "")) == "channel" and not bool(u.get("no_sabotage", false)):
+		var tc := _sapper_target(u)   # Design 5.7: a sapper goes for the channels, not for fights
+		if tc.x >= 0:
+			u["cut_cell"] = [tc.x, tc.y]
+			u["state"] = "sabotage"
+			return
 	# a visible creature in the way
 	for e in _visible_enemies(u, me, ai("attack_range")):
 		_set_target(u, e, "unit", "engage")
@@ -681,6 +688,23 @@ func _invader_goal(u: Dictionary) -> int:
 		return organs.heart_uid()
 	var me := cell_of(u)
 	var skip_core: bool = bool(u.get("avoid_core", false)) and s.organs.size() > 1
+	if str(d.get("goal", "")) == "outpost":   # Design 5.7: a raider goes for the structures outside the Core's hall
+		var ob := -1
+		var obd := 1 << 30
+		var oks: Array = s.organs.keys()
+		oks.sort()
+		for o in oks:
+			if int(o) == organs.heart_uid() or _unreachable(u, int(o)):
+				continue
+			var oc: Vector2i = organs.cells_of(o)[0]
+			if s.grid.room[s.grid.idx(oc)] == s.grid.heart_room:
+				continue
+			var odd: int = absi(oc.x - me.x) + absi(oc.y - me.y)
+			if odd < obd:
+				obd = odd
+				ob = int(o)
+		if ob >= 0:
+			return ob
 	if str(d.get("goal", "")) == "loot":
 		# the nearest Altar of Transmutation, otherwise the Core itself
 		var alt := -1
@@ -732,6 +756,73 @@ func _invader_goal(u: Dictionary) -> int:
 	if best < 0 and not skip_core:
 		return organs.heart_uid()   # every other goal is out of reach: the Core always has a way to it
 	return best
+
+
+## A sapper's next channel: the one it is cutting, else the nearest channel cell outside the Core's hall.
+func _sapper_target(u: Dictionary) -> Vector2i:
+	var g = s.grid
+	if u.has("cut_cell"):
+		var cur := Vector2i(int(u["cut_cell"][0]), int(u["cut_cell"][1]))
+		if g.has_channel(cur):
+			return cur
+	var me := cell_of(u)
+	var best := Vector2i(-1, -1)
+	var bd := 1 << 30
+	for i in g.channel.size():
+		if g.channel[i] == 0 or g.room[i] == g.heart_room:
+			continue
+		var c := Vector2i(i % g.w, i / g.w)
+		var dd: int = absi(c.x - me.x) + absi(c.y - me.y)
+		if dd < bd:
+			bd = dd
+			best = c
+	return best
+
+
+## Design 5.7: Guard Posts keep a few creatures at home in their hall (checked once a second).
+func _posts() -> void:
+	if int(s.tick) % 10 != 0:
+		return
+	var ks: Array = s.organs.keys()
+	ks.sort()
+	var held := {}
+	for uid in _uids():
+		var u: Dictionary = s.units[uid]
+		if u.has("post"):
+			if not s.organs.has(int(u["post"])):
+				u.erase("post")
+			else:
+				held[int(u["post"])] = int(held.get(int(u["post"]), 0)) + 1
+	for o in ks:
+		var want := int(Reg.get_def(str(s.organs[o]["def"])).get("guards", 0))
+		if want <= 0 or not economy.is_working(int(o)):
+			continue
+		var stand: Array = paths.stand_cells(organs.cells_of(int(o)))
+		if stand.is_empty():
+			continue
+		var at: Vector2 = Vector2(organs.cells_of(int(o))[0])
+		while int(held.get(int(o), 0)) < want:
+			var pick := -1
+			var pd := INF
+			for cu in team_units(ABYSS):
+				var cd: Dictionary = s.units[cu]
+				if cd.has("post") or str(cd["def"]) == "species.zero" or str(cd["state"]) == "engage":
+					continue
+				var dd: float = pos_of(cd).distance_to(at)
+				if dd < pd:
+					pd = dd
+					pick = cu
+			if pick < 0:
+				break
+			var gu: Dictionary = s.units[pick]
+			var k: int = int(held.get(int(o), 0))
+			var hc: Vector2i = stand[k % stand.size()]
+			gu["post"] = int(o)
+			gu["home"] = [hc.x, hc.y]
+			gu["path"] = []
+			if str(gu["state"]) == "idle":
+				gu["state"] = "return"
+			held[int(o)] = k + 1
 
 
 ## Structures an invader found out of reach are skipped as goals for UNREACHABLE_TICKS (the halls may open again).
@@ -798,6 +889,23 @@ func _act(u: Dictionary, dt: float) -> void:
 				s.units.erase(int(u["uid"]))
 				return
 			_move_to(u, exit, dt)
+		"sabotage":
+			var cc := Vector2i(int(u["cut_cell"][0]), int(u["cut_cell"][1]))
+			if not s.grid.has_channel(cc):
+				u["state"] = "idle"
+				return
+			if cell_of(u) != cc:
+				if not _move_to(u, cc, dt):
+					u["no_sabotage"] = true   # no way to the channels: it fights like anyone else
+					u["state"] = "idle"
+				return
+			u["cut_t"] = float(u.get("cut_t", 0.0)) + dt
+			if float(u["cut_t"]) >= float(Defs.RAIDS["enemy.sapper"]["cut_time"]):
+				u["cut_t"] = 0.0
+				organs.cut_channel(cc)
+				s.count("channels_cut")
+				s.fx.emit("sabotage", cc, 0.0)
+				u["state"] = "idle"
 		"engage":
 			if str(u["target_kind"]) == "unit":
 				var t := int(u["target"])

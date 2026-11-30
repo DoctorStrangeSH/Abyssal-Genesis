@@ -7,6 +7,8 @@ const Reg = preload("res://scripts/ag/core/registry.gd")
 const PREF := ["rune.fire", "rune.lightning", "rune.rebirth", "rune.ward", "rune.might", "rune.mending",
 	"rune.haste", "rune.ice", "rune.sacrifice", "rune.summon", "rune.accumulation", "rune.spread",
 	"rune.resonance", "rune.transmute", "rune.mirror"]
+## Blueprints the bot actually builds with (others would waste a reward).
+const USEFUL_BLUEPRINTS := ["organ.mana_crystal", "organ.nerve_node", "organ.ore_drill", "organ.hunter_nest", "organ.bone_cradle", "organ.bone_turret", "organ.sensor"]
 var beat := 0   # calls of play(); the costly searches run on a few of them
 const ARMY := ["species.bone_crawler", "species.devourer", "species.blood_tick", "species.devourer", "species.lymphatic", "species.nerve_stalker"]
 
@@ -40,7 +42,7 @@ func pick(sp, policy: String = "greedy") -> void:
 	var best_rank := 999
 	for i in opts.size():
 		var o: Dictionary = opts[i]
-		var rank := -60 if o.has("blueprint") else (-50 if o.has("relic") else PREF.find(str(o["rune"])) - (5 if int(o["level"]) > 1 else 0))
+		var rank := (-60 if USEFUL_BLUEPRINTS.has(str(o["blueprint"])) else 60) if o.has("blueprint") else (-50 if o.has("relic") else PREF.find(str(o["rune"])) - (5 if int(o["level"]) > 1 else 0))
 		if rank < best_rank:
 			best_rank = rank
 			best = i
@@ -163,6 +165,40 @@ func _expand(sp) -> void:
 			return
 
 
+## The summoner of this kind with the shortest queue (fewer than 2 waiting), or -1.
+func _free_summoner(sp, def_id: String) -> int:
+	var best := -1
+	var bq := 2
+	var ks: Array = sp.state.organs.keys()
+	ks.sort()
+	for uid in ks:
+		if str(sp.state.organs[uid]["def"]) != def_id:
+			continue
+		var q: int = (sp.state.breeding.get(int(uid), {}).get("queue", []) as Array).size()
+		if q < bq:
+			bq = q
+			best = int(uid)
+	return best
+
+
+func _count(sp, def_id: String) -> int:
+	var n := 0
+	for uid in sp.state.organs:
+		if str(sp.state.organs[uid]["def"]) == def_id:
+			n += 1
+	return n
+
+
+## Nests that lines in the rotation need, open in this sprout and not built yet.
+func _needed_nests(sp, army: Array) -> Array:
+	var out: Array = []
+	for sid in army:
+		var home := str(Reg.get_def(str(sid)).get("home", ""))
+		if home != "" and not out.has(home) and _has(sp, home) < 0 and not (sp.state.mods.get("closed", []) as Array).has(home):
+			out.append(home)
+	return out
+
+
 func _has(sp, def_id: String) -> int:
 	for uid in sp.state.organs:
 		if str(sp.state.organs[uid]["def"]) == def_id:
@@ -210,6 +246,11 @@ func play(sp) -> void:
 	if not built and sp.economy.net("resource.energy") < 1.0 and sp.economy.amount("resource.biomass") > 70.0:
 		_place_smart(sp, "organ.mana_crystal")
 	_expand(sp)
+	# Design 5.7: carve the channel again to anything a sapper cut off (the button a player would press)
+	if beat % 10 == 1:
+		for ou in sp.state.organs.keys():
+			if int(ou) != sp.organs.heart_uid() and not bool(sp.state.organs[ou]["connected"]):
+				sp.organs.join_structure(int(ou))
 	# merge pairs, then set runes: Gate, Core, Tower
 	var free: Array = sp.runes.free_runes()
 	for i in free.size():
@@ -240,7 +281,7 @@ func play(sp) -> void:
 		elif (sp.state.breeding.get(where, {}).get("queue", []) as Array).size() < 2 \
 				and sp.economy.net("resource.energy") > 0.5 and sp.creatures.queue_breed(where, sid):
 			army_i += 1
-	# Design 5.4: a Bone Turret guards the far drill
+	# Design 5.4/5.7: a Bone Turret and a Guard Post keep the far drill
 	var drill := _has(sp, "organ.ore_drill")
 	if drill >= 0 and _has(sp, "organ.bone_turret") < 0 and beat % 10 == 7 and sp.economy.amount("resource.biomass") > 90.0 \
 			and not (sp.state.mods.get("closed", []) as Array).has("organ.bone_turret"):

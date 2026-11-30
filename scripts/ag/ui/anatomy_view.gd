@@ -292,6 +292,10 @@ func add_fx(kind: String, target, amount: float) -> void:
 			_burst(p, MAGIC, 10)
 		"brand_hit":
 			_burst(p, FIRE, 20)
+		"sabotage":
+			_burst(p, FIRE, 14)
+			floaters.append({"p": p + Vector2(0, -12), "text": "!", "col": FIRE, "age": 0.0})
+			Sfx.play_at("ag/hit_stone", p, -2.0, 0.1)
 		"turret_shot":
 			if sp.state.units.has(int(amount)):
 				shots.append({"a": p + Vector2(0, -8), "b": unit_screen_pos(sp.state.units[int(amount)]) + Vector2(0, -5), "age": 0.0})

@@ -2229,4 +2229,11 @@ RU = {
 "Support · keeps the others standing.": "Поддержка · помогает остальным выстоять.",
 "Ambusher · strikes first from hiding.": "Засадник · бьёт первым из укрытия.",
 "It would wall off a passage. Structures must leave a way through; seals close passages for a while.": "Это перекроет проход. Сооружения должны оставлять путь; закрыть проход на время можно печатью.",
+"Order Sapper": "Сапёр Ордена",
+"Comes for the rune channels in your far halls and cuts them. The machines out there fall asleep.": "Идёт к руническим каналам в дальних залах и перерезает их. Машины там засыпают.",
+"Order Raider": "Налётчик Ордена",
+"Skips the Core and goes for the structures in your far halls.": "Обходит Ядро и нападает на сооружения в дальних залах.",
+"Guard Post": "Пост стражи",
+"Calls three of your creatures to stand guard in its hall. Far machines keep their own defenders.": "Ставит трёх твоих существ на охрану своего зала. У дальних машин появляются свои защитники.",
+"A sapper cut a rune channel! Machines beyond it fall asleep: click one and carve the channel again.": "Сапёр перерезал рунический канал! Машины за ним засыпают: щёлкни по одной и проложи канал заново.",
 }

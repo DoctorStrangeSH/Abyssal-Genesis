@@ -88,6 +88,9 @@ func _plan_next() -> void:
 		budget *= relics.budget_mult()   # the omen over this sprout
 	if int(s.mods.get("tutorial", 0)) > 0:
 		budget *= float(Defs.WAVES["tutorial_budget"])
+	var raid: Array = raiders(n)   # Design 5.7: the far halls draw their own attackers
+	for e in raid:
+		budget -= float(Defs.RAIDS[e]["cost"])
 	var pool: Array = []
 	for e in _sorted(w("cost")):
 		if int(w("from_wave")[e]) <= n and not (e == "enemy.seeker" and int(s.mods.get("no_seekers", 0)) > 0) \
@@ -115,11 +118,41 @@ func _plan_next() -> void:
 			ents.append(e)
 	for i in int(s.mods.get("extra_burners", 0)):   # the Order purges the heretics you shelter
 		squad.append("enemy.burner")
+	squad.append_array(raid)
 	var queue: Array = []
 	for i in squad.size():
 		var e: Vector2i = ents[i % ents.size()]
 		queue.append({"enemy": squad[i], "cell": [e.x, e.y]})
 	s.next_wave = {"number": n, "queue": queue}
+
+
+## Design 5.7: sappers come once your channels reach out of the Core's hall, raiders once structures stand there.
+func raiders(n: int) -> Array:
+	if OS.get_cmdline_user_args().has("--noraids"):
+		return []   # balance bots: measure without the raids
+	var g = s.grid
+	var far_channel := false
+	for i in g.channel.size():
+		if g.channel[i] != 0 and g.room[i] != g.heart_room:
+			far_channel = true
+			break
+	var outposts := 0
+	for uid in s.organs:
+		if str(s.organs[uid]["def"]) == "organ.heart":
+			continue
+		var c: Vector2i = organs.cells_of(int(uid))[0]
+		if g.room[g.idx(c)] != g.heart_room:
+			outposts += 1
+	var out: Array = []
+	for e in _sorted(Defs.RAIDS):
+		var rd: Dictionary = Defs.RAIDS[e]
+		if n < int(rd["from_wave"]):
+			continue
+		if str(rd["needs"]) == "channel" and far_channel:
+			out.append(str(e))
+		elif str(rd["needs"]) == "outpost" and outposts >= 2:
+			out.append(str(e))
+	return out
 
 
 static func _sorted(d: Dictionary) -> Array:
