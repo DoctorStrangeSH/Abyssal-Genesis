@@ -348,7 +348,20 @@ func tick(dt: float) -> void:
 ## Output multiplier of a strengthened structure (level 1..3).
 func level_mult(uid: int) -> float:
 	var lv: int = clampi(int(s.organs[uid].get("level", 1)), 1, 3)
-	return float(Defs.ORE["level_mult"][lv - 1])
+	return float(Defs.ORE["level_mult"][lv - 1]) * hall_mult(uid)
+
+
+## Design 5.4: a machine in the hall kind that suits it works better (Defs.HALL_AFFINITY).
+func hall_mult(uid: int) -> float:
+	var aff: Dictionary = Defs.HALL_AFFINITY.get(str(s.organs[uid]["def"]), {})
+	if aff.is_empty() or halls == null:
+		return 1.0
+	var g = s.grid
+	var c: Vector2i = organs.cells_of(uid)[0]
+	var ri: int = g.room[g.idx(c)]
+	if ri < 0:
+		return 1.0
+	return float(aff.get(halls.kind(ri), 1.0))
 
 
 ## The ore seam cell a Deep Drill stands on ("" when none).

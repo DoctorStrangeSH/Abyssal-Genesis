@@ -155,16 +155,21 @@ func spawn_enemy(enemy_id: String, cell: Vector2i) -> int:
 
 ## {"ok", "reason", "arg"?}
 func can_breed(incubator_uid: int, species_id: String) -> Dictionary:
-	if not s.organs.has(incubator_uid) or str(s.organs[incubator_uid]["def"]) != "organ.incubator":
-		return {"ok": false, "reason": "Only a Summoning Gate can call creatures."}
+	if not s.organs.has(incubator_uid) or not bool(Reg.get_def(str(s.organs[incubator_uid]["def"])).get("summoner", false)):
+		return {"ok": false, "reason": "Only a Summoning Gate or a nest can call creatures."}
 	var d := Reg.get_def(species_id)
 	if d.is_empty() or not d.has("breed"):
 		return {"ok": false, "reason": "This creature cannot be summoned."}
+	var here := str(s.organs[incubator_uid]["def"])
+	if not summons_here(here, species_id):
+		if d.has("home"):
+			return {"ok": false, "reason": "Only the %s calls this creature.", "arg": str(Reg.get_def(str(d["home"])).get("name", ""))}
+		return {"ok": false, "reason": "This nest does not call that creature."}
 	if (s.mods.get("closed", []) as Array).has(species_id) and s.phase != "sandbox":
 		return {"ok": false, "reason": "Not opened yet."}
 	if d.has("unlock") and s.phase != "sandbox" and not (s.mods.get("species", []) as Array).has(species_id):
 		return {"ok": false, "reason": "Opens when a sprout takes root in %s.", "arg": str(Reg.get_def(str(d["unlock"])).get("name", ""))}
-	var cost: Dictionary = breed_cost(species_id)
+	var cost: Dictionary = summon_cost(incubator_uid, species_id)
 	var m: String = economy.missing(cost)
 	if m != "":
 		return {"ok": false, "reason": "Not enough %s.", "arg": str(Reg.get_def(m).get("name", m))}
@@ -175,11 +180,30 @@ func can_breed(incubator_uid: int, species_id: String) -> Dictionary:
 func queue_breed(incubator_uid: int, species_id: String) -> bool:
 	if not can_breed(incubator_uid, species_id)["ok"]:
 		return false
-	economy.pay(breed_cost(species_id), "Summoning")
+	economy.pay(summon_cost(incubator_uid, species_id), "Summoning")
 	if not s.breeding.has(incubator_uid):
 		s.breeding[incubator_uid] = {"queue": [], "progress": 0.0}
 	(s.breeding[incubator_uid]["queue"] as Array).append(species_id)
 	return true
+
+
+## Design 5.4: which summoner calls which creature. A nest calls only its list; the Gate calls every line that
+## has no nest of its own ("home").
+static func summons_here(summoner_def: String, species_id: String) -> bool:
+	var sd := Reg.get_def(summoner_def)
+	if sd.has("nest"):
+		return (sd["nest"] as Array).has(species_id)
+	return not Reg.get_def(species_id).has("home")
+
+
+## The price of a call at this summoner: the line's cost plus what the nest asks on top (the Bone Cradle's ore).
+func summon_cost(summoner_uid: int, species_id: String) -> Dictionary:
+	var cost: Dictionary = breed_cost(species_id).duplicate()
+	if s.organs.has(summoner_uid):
+		var extra: Dictionary = Reg.get_def(str(s.organs[summoner_uid]["def"])).get("nest_cost", {})
+		for r in extra:
+			cost[r] = float(cost.get(r, 0.0)) + float(extra[r])
+	return cost
 
 
 func breed_cost(species_id: String) -> Dictionary:
@@ -213,14 +237,60 @@ func _tick_breeding(dt: float) -> void:
 		if q.is_empty() or not economy.is_working(int(inc)):
 			continue
 		var t := breed_time(str(q[0]))
-		b["progress"] = minf(t, float(b["progress"]) + dt * economy.level_mult(int(inc)))   # a strengthened Gate summons faster
+		var nd := Reg.get_def(str(s.organs[inc]["def"]))
+		b["progress"] = minf(t, float(b["progress"]) + dt * economy.level_mult(int(inc)) * float(nd.get("nest_speed", 1.0)))   # strengthened / nest summons faster
 		if float(b["progress"]) >= t:
 			var c := spawn_cell_near(int(inc))
 			var born := spawn_creature(str(q[0]), c) if c.x >= 0 else -1
 			if born >= 0:
 				s.units[born]["gate"] = int(inc)
+				_nest_gift(s.units[born], nd)
 				q.remove_at(0)
 				b["progress"] = 0.0
+
+
+## A nest's brood is born tougher (Bone Cradle) or fiercer (Hunter's Nest).
+func _nest_gift(u: Dictionary, nest_def: Dictionary) -> void:
+	var st: Dictionary = Reg.get_def(str(u["def"])).get("stats", {})
+	var changed := false
+	if float(nest_def.get("born_hp", 0.0)) > 0.0:
+		u["bonus_hp"] = float(u["bonus_hp"]) + float(st.get("hp", 0.0)) * float(nest_def["born_hp"])
+		changed = true
+	if float(nest_def.get("born_atk", 0.0)) > 0.0:
+		u["bonus_atk"] = float(u.get("bonus_atk", 0.0)) + float(st.get("atk", 0.0)) * float(nest_def["born_atk"])
+		changed = true
+	if changed:
+		_restat(u)
+		u["hp"] = float(u["max_hp"])
+
+
+## Design 5.4: Bone Turrets shoot the nearest invader in range (any phase, while working).
+func _turrets(dt: float) -> void:
+	var ks: Array = s.organs.keys()
+	ks.sort()
+	for o in ks:
+		var od: Dictionary = s.organs[o]
+		var tdef: Dictionary = Reg.get_def(str(od["def"])).get("turret", {})
+		if tdef.is_empty() or not economy.is_working(int(o)):
+			continue
+		od["shot_cd"] = float(od.get("shot_cd", 0.0)) - dt
+		if float(od["shot_cd"]) > 0.0:
+			continue
+		var at: Vector2 = Vector2(organs.cells_of(int(o))[0])
+		var best := -1
+		var bd := float(tdef["range"]) + 0.01
+		for e in team_units(ORDER):
+			if bool(s.units[e].get("hidden", false)):
+				continue
+			var dd: float = pos_of(s.units[e]).distance_to(at)
+			if dd < bd:
+				bd = dd
+				best = e
+		if best < 0:
+			continue
+		od["shot_cd"] = float(tdef["period"])
+		s.fx.emit("turret_shot", organs.cells_of(int(o))[0], float(best))
+		_hurt_unit(-1, best, float(tdef["damage"]) * economy.level_mult(int(o)), "a bone turret", "physical", "Bone Turret")
 
 
 # ------------------------------------------------------------------ Zero
@@ -319,6 +389,7 @@ func tick(dt: float) -> void:
 		if float(s.alerts[k]) <= 0.0 or not s.organs.has(k):
 			s.alerts.erase(k)
 	_tick_breeding(dt)
+	_turrets(dt)
 	for uid in _uids():
 		if not s.units.has(uid):
 			continue

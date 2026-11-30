@@ -223,14 +223,30 @@ func play(sp) -> void:
 				sp.runes.socket(rid, host)
 	# summon while mana stays positive and essence allows
 	var gate := _has(sp, "organ.incubator")
-	if gate >= 0 and (sp.state.breeding.get(gate, {}).get("queue", []) as Array).size() < 2:
+	if gate >= 0:
 		var army: Array = ARMY.duplicate()
 		for extra in sp.state.mods.get("species", []):   # creatures opened by rooted biomes join the rotation
 			army.append(str(extra))
 		army = army.filter(func(x): return not (sp.state.mods.get("closed", []) as Array).has(str(x)))
 		var sid: String = army[army_i % army.size()]
-		if sp.economy.net("resource.energy") > 0.5 and sp.creatures.queue_breed(gate, sid):
+		# Design 5.4: a line with a nest of its own is called there; the nest is built when it is open
+		var home := str(Reg.get_def(sid).get("home", "organ.incubator"))
+		var where: int = _has(sp, home)
+		if where < 0:
+			if not (sp.state.mods.get("closed", []) as Array).has(home) and sp.economy.amount("resource.biomass") > 80.0:
+				_place_smart(sp, home)
+			army_i += 1   # call someone else meanwhile
+		elif (sp.state.breeding.get(where, {}).get("queue", []) as Array).size() < 2 \
+				and sp.economy.net("resource.energy") > 0.5 and sp.creatures.queue_breed(where, sid):
 			army_i += 1
+	# Design 5.4: a Bone Turret guards the far drill
+	var drill := _has(sp, "organ.ore_drill")
+	if drill >= 0 and _has(sp, "organ.bone_turret") < 0 and beat % 10 == 7 and sp.economy.amount("resource.biomass") > 90.0 \
+			and not (sp.state.mods.get("closed", []) as Array).has("organ.bone_turret"):
+		var dc: Vector2i = sp.organs.cells_of(drill)[0]
+		for dd in [Vector2i(0, 1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(2, 0), Vector2i(-1, 0), Vector2i(0, 2)]:
+			if sp.organs.can_place("organ.bone_turret", dc + dd)["ok"] and sp.organs.place_joined("organ.bone_turret", dc + dd) >= 0:
+				break
 	# minds: digest; emergency renewal when the Core is hurt
 	var hu: int = sp.organs.heart_uid()
 	if hu >= 0 and float(sp.state.organs[hu]["hp"]) < 0.5 * float(sp.state.organs[hu]["max_hp"]):

@@ -292,6 +292,10 @@ func add_fx(kind: String, target, amount: float) -> void:
 			_burst(p, MAGIC, 10)
 		"brand_hit":
 			_burst(p, FIRE, 20)
+		"turret_shot":
+			if sp.state.units.has(int(amount)):
+				shots.append({"a": p + Vector2(0, -8), "b": unit_screen_pos(sp.state.units[int(amount)]) + Vector2(0, -5), "age": 0.0})
+				Sfx.play_at("ag/swing_light", p, -8.0, 0.15)
 		"shot":
 			var to_uid := int(amount)
 			if sp.state.units.has(to_uid):
@@ -934,7 +938,7 @@ func _draw_organ(uid: int) -> void:
 		draw_texture_rect(tx, Rect2(r.position + Vector2(0, r.size.y - tx.get_height()), Vector2(tx.get_width(), tx.get_height())), false, mod)
 	else:
 		draw_rect(r.grow(-2), Color(MAGIC, mod.a))
-	if def_id == "organ.incubator":
+	if def_id == "organ.incubator" or def_id == "organ.hunter_nest" or def_id == "organ.bone_cradle":
 		_draw_summon_portal(uid, r)
 	if uid == hover_uid or uid == selected_uid:
 		draw_rect(r.grow(1), Color(TREASURE, 0.9), false, 1.0)

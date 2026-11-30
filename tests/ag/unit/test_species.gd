@@ -4,6 +4,7 @@ extends "res://tests/ag/unit_case.gd"
 const SproutRoot = preload("res://scripts/ag/run/sprout.gd")
 const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
+const Reg = preload("res://scripts/ag/core/registry.gd")
 
 
 func _run(rooted: Array, biome: String = "biome.catacombs"):
@@ -17,6 +18,25 @@ func _run(rooted: Array, biome: String = "biome.catacombs"):
 		sp.story.skip()
 	sp.invasions.choose(-1)
 	return sp
+
+
+## The summoner that calls this line (Design 5.4): the Gate, or its own nest, placed by the Core.
+func _summoner(sp, sid: String) -> int:
+	var home := str(Reg.get_def(sid).get("home", "organ.incubator"))
+	for uid in sp.state.organs:
+		if str(sp.state.organs[uid]["def"]) == home:
+			return int(uid)
+	sp.economy.apply("resource.biomass", 80.0, "test")
+	sp.economy.apply("resource.genome", 20.0, "test")
+	sp.economy.apply("resource.ore", 20.0, "test")
+	var hu: int = sp.organs.heart_uid()
+	var hc: Vector2i = sp.organs.cells_of(hu)[0]
+	for dy in range(-4, 5):
+		for dx in range(-5, 6):
+			var n: int = sp.organs.place(home, hc + Vector2i(dx, dy))
+			if n >= 0:
+				return n
+	return -1
 
 
 func _gate(sp) -> int:
@@ -41,9 +61,10 @@ func test_locked_until_rooted() -> void:
 	var g2 := _gate(sp2)
 	sp2.economy.apply("resource.biomass", 200.0, "test")
 	sp2.economy.apply("resource.genome", 50.0, "test")
-	check(sp2.creatures.can_breed(g2, "species.skull")["ok"], "rooted Catacombs open the Skull")
-	check(sp2.creatures.can_breed(g2, "species.reaper")["ok"], "rooted Roots open the Reaper")
-	check(not sp2.creatures.can_breed(g2, "species.thrall")["ok"], "the Thrall waits for the Mines")
+	check(not sp2.creatures.can_breed(g2, "species.skull")["ok"], "the Gate does not call the Skull (Design 5.4)")
+	check(sp2.creatures.can_breed(_summoner(sp2, "species.skull"), "species.skull")["ok"], "rooted Catacombs open the Skull at the Hunter's Nest")
+	check(sp2.creatures.can_breed(_summoner(sp2, "species.reaper"), "species.reaper")["ok"], "rooted Roots open the Reaper")
+	check(not sp2.creatures.can_breed(_summoner(sp2, "species.thrall"), "species.thrall")["ok"], "the Thrall waits for the Mines")
 	var loaded = load("res://scripts/ag/run/sprout_state.gd").unpack(sp2.state.pack())
 	eq(loaded.mods.get("species", []), sp2.state.mods["species"], "opened creatures saved")
 	sp2.free()
@@ -89,7 +110,7 @@ func test_later_biomes_open_their_creatures() -> void:
 	sp2.economy.apply("resource.biomass", 200.0, "test")
 	sp2.economy.apply("resource.genome", 80.0, "test")
 	for sid in opens:
-		check(sp2.creatures.can_breed(g2, sid)["ok"], "%s opened by %s" % [sid, opens[sid]])
+		check(sp2.creatures.can_breed(_summoner(sp2, sid), sid)["ok"], "%s opened by %s" % [sid, opens[sid]])
 	var u: int = sp2.creatures.spawn_creature("species.salamander", sp2.creatures.paths.stand_cells(sp2.organs.cells_of(sp2.organs.heart_uid()))[1])
 	check(sp2.fire.fireproof(sp2.state.units[u]), "the Salamander walks through fire")
 	var l: int = sp2.creatures.spawn_creature("species.lantern", sp2.creatures.paths.stand_cells(sp2.organs.cells_of(sp2.organs.heart_uid()))[2])

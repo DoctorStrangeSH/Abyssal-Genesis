@@ -66,6 +66,30 @@ const ORGANS := {
 		"cost": {"resource.biomass": 30}, "hp": 100, "upkeep": {"resource.energy": 1.0}, "produces": {},
 		"needs_channel": true, "ability": "urgent_brood", "slots": 1, "rune_slots": 2, "resist": {}, "weak": {"fire": 0.25},
 		"vein_bonus": {"resource.genome": 0.25}, "vein_tissue": 7,   # Mushroom Depths: spore caps feed the Gate
+		"summoner": true,
+	},
+	# Design 5.4: nests decide which creatures a sprout can call at all
+	"organ.hunter_nest": {
+		"name": "Hunter's Nest", "desc": "Calls the hunters: Skeleton Warriors, Mimics, Wailing Skulls, Bone Reapers, Ember Salamanders, Kindred Echoes. Its brood comes faster and strikes harder.",
+		"category": "production", "footprint": [Vector2i(0, 0), Vector2i(1, 0)],
+		"cost": {"resource.biomass": 45, "resource.genome": 10}, "hp": 140, "upkeep": {"resource.energy": 0.8}, "produces": {},
+		"summoner": true, "rune_slots": 1, "weak": {"fire": 0.25},
+		"nest": ["species.devourer", "species.nerve_stalker", "species.skull", "species.reaper", "species.salamander", "species.echo_kin"],
+		"nest_speed": 1.3, "born_atk": 0.15,
+	},
+	"organ.bone_cradle": {
+		"name": "Bone Cradle", "desc": "Calls the guardians: Stone Golems, Brass Thralls, Crystal Sentinels, Lantern Sprites. Each call also takes deep ore; its brood is much tougher.",
+		"category": "production", "footprint": [Vector2i(0, 0), Vector2i(1, 0)],
+		"cost": {"resource.biomass": 50, "resource.genome": 10}, "hp": 200, "upkeep": {"resource.energy": 0.8}, "produces": {},
+		"summoner": true, "rune_slots": 1,
+		"nest": ["species.bone_crawler", "species.thrall", "species.crystal_guard", "species.lantern"],
+		"nest_cost": {"resource.ore": 4}, "born_hp": 0.35,
+	},
+	"organ.bone_turret": {
+		"name": "Bone Turret", "desc": "Shoots the nearest invader within 4 cells. Guards a far hall when your creatures are busy elsewhere.",
+		"category": "defense", "footprint": [Vector2i(0, 0)],
+		"cost": {"resource.biomass": 35}, "hp": 160, "upkeep": {"resource.energy": 0.4}, "produces": {},
+		"turret": {"range": 4.0, "damage": 9.0, "period": 1.4},
 	},
 	"organ.nerve_node": {
 		"name": "Resonance Tower", "desc": "Generates magic impulses and extends the reach of your commands.",
@@ -144,21 +168,21 @@ const SPECIES := {
 		"name": "Wailing Skull", "desc": "A floating skull that wails bolts of cold light from afar. Frail; keep it behind a Golem. Floats over water.",
 		"role": "hunter", "stats": {"hp": 26, "atk": 7, "armor": 0, "speed": 1.1, "sight": 7.0, "upkeep": 0.25},
 		"range": 3.5, "wades": true, "damage": "frost",
-		"traits": [], "breed": {"kind": "spore", "time": 16.0, "cost": {"resource.biomass": 14, "resource.genome": 4}},
+		"traits": [], "home": "organ.hunter_nest", "breed": {"kind": "spore", "time": 16.0, "cost": {"resource.biomass": 14, "resource.genome": 4}},
 		"unlock": "biome.catacombs",
 	},
 	"species.reaper": {
 		"name": "Bone Reaper", "desc": "A skeleton with a great scythe. Every swing cuts all invaders around its target. Slow.",
 		"role": "hunter", "stats": {"hp": 75, "atk": 11, "armor": 2, "speed": 0.8, "sight": 6.0, "upkeep": 0.45},
 		"cleave": 0.6,
-		"traits": [], "breed": {"kind": "egg", "time": 26.0, "cost": {"resource.biomass": 28, "resource.genome": 8}},
+		"traits": [], "home": "organ.hunter_nest", "breed": {"kind": "egg", "time": 26.0, "cost": {"resource.biomass": 28, "resource.genome": 8}},
 		"unlock": "biome.roots",
 	},
 	"species.thrall": {
 		"name": "Brass Thrall", "desc": "A Protocol Sentinel that now keeps your order. Heavy armour, wades through water at full speed; its blows stun whoever stands in water.",
 		"role": "defender", "stats": {"hp": 110, "atk": 8, "armor": 5, "speed": 0.75, "sight": 4.5, "upkeep": 0.4},
 		"wades": true, "shock_stun": 1.0, "damage": "lightning",
-		"traits": [], "breed": {"kind": "egg", "time": 28.0, "cost": {"resource.biomass": 30, "resource.genome": 10}},
+		"traits": [], "home": "organ.bone_cradle", "breed": {"kind": "egg", "time": 28.0, "cost": {"resource.biomass": 30, "resource.genome": 10}},
 		"unlock": "biome.mines",
 	},
 	"species.puffcap": {
@@ -172,27 +196,27 @@ const SPECIES := {
 		"name": "Lantern Sprite", "desc": "A spark from an old EDEN lamp. Throws lightning from afar and floats over water. Very frail.",
 		"role": "hunter", "stats": {"hp": 24, "atk": 6, "armor": 0, "speed": 1.2, "sight": 7.5, "upkeep": 0.25},
 		"range": 4.0, "wades": true, "damage": "lightning",
-		"traits": [], "breed": {"kind": "spore", "time": 16.0, "cost": {"resource.biomass": 16, "resource.genome": 6}},
+		"traits": [], "home": "organ.bone_cradle", "breed": {"kind": "spore", "time": 16.0, "cost": {"resource.biomass": 16, "resource.genome": 6}},
 		"unlock": "biome.labs",
 	},
 	"species.salamander": {
 		"name": "Ember Salamander", "desc": "Born in the ash. Walks through fire unharmed and bites with it.",
 		"role": "hunter", "stats": {"hp": 55, "atk": 10, "armor": 1, "speed": 1.15, "sight": 7.0, "upkeep": 0.35},
 		"fireproof": true, "damage": "fire",
-		"traits": [], "breed": {"kind": "egg", "time": 22.0, "cost": {"resource.biomass": 22, "resource.genome": 6}},
+		"traits": [], "home": "organ.hunter_nest", "breed": {"kind": "egg", "time": 22.0, "cost": {"resource.biomass": 22, "resource.genome": 6}},
 		"unlock": "biome.ash",
 	},
 	"species.crystal_guard": {
 		"name": "Crystal Sentinel", "desc": "A guardian grown from a singing crystal. The heaviest wall you can summon, and the slowest.",
 		"role": "defender", "stats": {"hp": 130, "atk": 7, "armor": 6, "speed": 0.55, "sight": 4.5, "upkeep": 0.45},
 		"damage": "frost",
-		"traits": ["trait.bone_armor"], "breed": {"kind": "egg", "time": 30.0, "cost": {"resource.biomass": 32, "resource.genome": 10}},
+		"traits": ["trait.bone_armor"], "home": "organ.bone_cradle", "breed": {"kind": "egg", "time": 30.0, "cost": {"resource.biomass": 32, "resource.genome": 10}},
 		"unlock": "biome.crystal",
 	},
 	"species.echo_kin": {
 		"name": "Kindred Echo", "desc": "One of the six hundred who chose to stay with you. Quick and unseen until it strikes.",
 		"role": "ambusher", "stats": {"hp": 30, "atk": 9, "armor": 0, "speed": 1.5, "sight": 4.0, "upkeep": 0.2},
-		"traits": ["trait.stealth", "trait.first_strike"], "breed": {"kind": "spore", "time": 14.0, "cost": {"resource.biomass": 12, "resource.genome": 6}},
+		"traits": ["trait.stealth", "trait.first_strike"], "home": "organ.hunter_nest", "breed": {"kind": "spore", "time": 14.0, "cost": {"resource.biomass": 12, "resource.genome": 6}},
 		"unlock": "biome.nerve",
 	},
 }
@@ -914,6 +938,13 @@ const ORE := {
 	"forge_period": 40.0, "forge_cost": {"resource.ore": 12, "resource.energy": 10},
 }
 
+## Design 5.4: machines work better in the hall kind that suits them (multiplies `economy.level_mult`).
+const HALL_AFFINITY := {
+	"organ.ore_drill": {"vein": 1.3}, "organ.mana_crystal": {"vein": 1.25},
+	"organ.stomach": {"crypt": 1.25}, "organ.bone_cradle": {"crypt": 1.25}, "organ.hunter_nest": {"crypt": 1.25},
+	"organ.rune_forge": {"shrine": 1.3}, "organ.bone_turret": {"trap": 1.25},
+}
+
 const HALLS := {"vein_rate": 1.5, "crypt_digest": 2.0, "trap_period": 3.0, "trap_damage": 14.0, "shrine_level": 2, "vault_guard_hp": 2.5}
 
 ## Design 4.2: what a new campaign (flag "gated") opens step by step, so the first sprout is not a wall of buttons.
@@ -922,6 +953,9 @@ const HALLS := {"vein_rate": 1.5, "crypt_digest": 2.0, "trap_period": 3.0, "trap
 const PROGRESSION := {
 	"organ.sensor": {"sprouts": 1},
 	"organ.rune_forge": {"sprouts": 1},
+	"organ.bone_turret": {"sprouts": 1},
+	"organ.hunter_nest": {"sprouts": 2, "rooted": "biome.catacombs"},
+	"organ.bone_cradle": {"sprouts": 3, "rooted": "biome.roots"},
 	"organ.nerve_node": {"sprouts": 2, "rooted": "biome.catacombs"},
 	"organ.regen_tissue": {"sprouts": 3, "rooted": "biome.roots"},
 	"species.devourer": {"sprouts": 1},

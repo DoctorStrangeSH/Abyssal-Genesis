@@ -27,7 +27,10 @@ const FX_SOUND := {
 	"wave_started": "escape", "wave_cleared": "combo", "sprout_rooted": "level", "lightning": "ability", "rebirth": "level",
 }
 
-const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "channel", "cut"]
+const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.hunter_nest", "organ.bone_cradle", "organ.bone_turret", "channel", "cut"]
+## Hotkeys of the dock (Design 5.4: more machines than number keys; the rest have none).
+const TOOL_KEYS := {"organ.stomach": "1", "organ.incubator": "2", "organ.nerve_node": "3", "organ.sensor": "4", "organ.regen_tissue": "5",
+	"organ.mana_crystal": "6", "organ.ore_drill": "7", "organ.rune_forge": "8", "organ.bone_turret": "9", "channel": "C", "cut": "X"}
 const AutoPlayer = preload("res://scripts/ag/tools/auto_player.gd")
 const Story = preload("res://scripts/ag/data/story.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
@@ -628,7 +631,7 @@ func _build_hud() -> void:
 				var d := Reg.get_def(id)
 				name_s = "%s · %s" % [Loc.t(str(d.get("name", id))), _cost_text(d.get("cost", {}))]
 				desc_s = Loc.t(str(d.get("desc", "")))
-		var b := Kit.icon_button(icon_id, str((i + 1) % 10), 48)
+		var b := Kit.icon_button(icon_id, str(TOOL_KEYS.get(id, "")), 48)
 		b.toggle_mode = true
 		b.pressed.connect(_select.bind(id))
 		var tip_t := name_s + "\n" + desc_s
@@ -954,9 +957,10 @@ func _open_structure(uid: int) -> void:
 				b.mouse_exited.connect(func(): hover_text = "")
 				grid.add_child(b)
 			breed_box.add_child(grid)
-	if str(o["def"]) != "organ.incubator":
+	var od := Reg.get_def(str(o["def"]))
+	if not bool(od.get("summoner", false)):
 		return
-	breed_box.add_child(Kit.header(Loc.t("Summoning Gate: call a creature")))
+	breed_box.add_child(Kit.header(Loc.t("Summoning Gate: call a creature") if str(o["def"]) == "organ.incubator" else Loc.t("%s: call a creature") % Loc.t(str(od["name"]))))
 	breed_box.add_child(UI.label(Loc.t("Right-click a creature: the traits of its line"), 11, UI.MUTED))
 	var sg := GridContainer.new()
 	sg.columns = 2
@@ -965,8 +969,13 @@ func _open_structure(uid: int) -> void:
 	breed_box.add_child(sg)
 	var teasers := 0
 	var hidden := 0
+	var elsewhere: Array = []
 	for id in BREEDABLE:
 		var d := Reg.get_def(id)
+		if not sp.creatures.summons_here(str(o["def"]), id):
+			if d.has("home") and not _closed(id):
+				elsewhere.append(id)
+			continue
 		var closed_now: bool = _closed(id)
 		var locked: bool = closed_now or (d.has("unlock") and sp.state.phase != "sandbox" and not (sp.state.mods.get("species", []) as Array).has(id))
 		if locked:   # a couple of silhouettes as a goal; the rest stays a surprise
@@ -974,7 +983,7 @@ func _open_structure(uid: int) -> void:
 			if teasers > 2:
 				hidden += 1
 				continue
-		var b := Kit.small_button("%s\n%s" % [Loc.t(str(d["name"])), Loc.t("locked") if locked else _cost_text(sp.creatures.breed_cost(id))], 162, 40)
+		var b := Kit.small_button("%s\n%s" % [Loc.t(str(d["name"])), Loc.t("locked") if locked else _cost_text(sp.creatures.summon_cost(uid, id))], 162, 40)
 		b.add_theme_font_size_override("font_size", 11)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.clip_text = true
@@ -999,6 +1008,18 @@ func _open_structure(uid: int) -> void:
 		sg.add_child(b)
 	if hidden > 0:
 		breed_box.add_child(UI.label(Loc.t("%d more creatures wait in the deep.") % hidden, 12, UI.MUTED))
+	# Design 5.4: lines this summoner cannot call, and which nest does
+	var homes := {}
+	for id in elsewhere:
+		var hd := str(Reg.get_def(id)["home"])
+		if not homes.has(hd):
+			homes[hd] = []
+		(homes[hd] as Array).append(Loc.t(str(Reg.get_def(id)["name"])))
+	for hd in homes:
+		var hl := UI.label(Loc.t("%s calls: %s") % [Loc.t(str(Reg.get_def(hd)["name"])), ", ".join(homes[hd])], 11, UI.MUTED)
+		hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hl.custom_minimum_size = Vector2(330, 0)
+		breed_box.add_child(hl)
 
 
 const HALL_TIPS := {
@@ -1690,9 +1711,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		if run_mode and k == KEY_R and not sp.invasions.is_over():
 			return
 		if k >= KEY_1 and k <= KEY_9:
-			_select(TOOLS[k - KEY_1])
-		elif k == KEY_0:
-			_select(TOOLS[9])
+			for tid in TOOL_KEYS:
+				if str(TOOL_KEYS[tid]) == str(k - KEY_0):
+					_select(tid)
 		match k:
 			KEY_C: _select("channel")
 			KEY_X: _select("cut")
