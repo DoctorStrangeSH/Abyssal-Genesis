@@ -29,6 +29,7 @@ var sfx_volume := 0.8
 var lure_level := 0      # last loudness used (0 Whisper, 1 Call, 2 Feast)
 var auto_pause := true   # planning mode: time stops while holding a card or an item
 var fullscreen := false
+var keymap := {}   # Abyssal Genesis run: action -> keycode (scripts/ag/ui/keys.gd)
 var language := ""
 var no_save := false     # set by the test bot so it never touches the real save
 
@@ -430,7 +431,7 @@ func save_game() -> void:
 		"version": SAVE_VERSION, "res": res, "buildings": buildings, "relics": relics,
 		"deck": deck, "loadout": loadout, "runs": runs, "wins": wins, "best_day": best_day,
 		"total_kills": total_kills, "discovered": discovered, "seen_intro": seen_intro,
-		"acts_cleared": acts_cleared, "lure": lure, "warden": warden_id, "act": selected_act, "music_volume": music_volume, "sfx_volume": sfx_volume, "auto_pause": auto_pause, "lure_level": lure_level, "fullscreen": fullscreen, "language": language, "fragments": fragments, "seen": seen,
+		"acts_cleared": acts_cleared, "lure": lure, "warden": warden_id, "act": selected_act, "music_volume": music_volume, "sfx_volume": sfx_volume, "auto_pause": auto_pause, "lure_level": lure_level, "fullscreen": fullscreen, "keymap": keymap, "language": language, "fragments": fragments, "seen": seen,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f == null:
@@ -485,6 +486,11 @@ func load_game() -> void:
 	auto_pause = bool(d.get("auto_pause", true))
 	lure_level = int(d.get("lure_level", 0))
 	fullscreen = bool(d.get("fullscreen", false))
+	keymap = {}
+	var km = d.get("keymap", {})
+	if km is Dictionary:
+		for a in km:
+			keymap[str(a)] = int(km[a])
 	apply_window()
 	language = str(d.get("language", ""))
 	fragments = {}

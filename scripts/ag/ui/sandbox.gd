@@ -46,6 +46,7 @@ const Story = preload("res://scripts/ag/data/story.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
 const FirstSteps = preload("res://scripts/ag/ui/first_steps.gd")
+const Keys = preload("res://scripts/ag/ui/keys.gd")
 const AlertOverlay = preload("res://scripts/ag/ui/alert_overlay.gd")
 const Minimap = preload("res://scripts/ag/ui/minimap.gd")
 const CMD_ICONS := {"command.focus": "ui.focus", "command.protect": "ui.protect", "command.seal": "ui.seal", "command.regen": "ui.regen"}
@@ -215,6 +216,7 @@ func _ready() -> void:
 			if OS.get_cmdline_user_args().has("--gated"):   # screenshots: a brand-new campaign
 				campaign.flags["gated"] = true
 			save_campaign = false
+			Achievements.disabled = true   # screenshots and autoplay never unlock anything
 		else:
 			campaign = Saves.load_campaign()
 		sp.campaign = campaign
@@ -295,6 +297,8 @@ func _on_fx(kind: String, target, amount: float) -> void:
 	if FX_SOUND.has(kind):
 		Sfx.play(FX_SOUND[kind])
 	view.add_fx(kind, target, amount)
+	if kind in ["wave_cleared", "sprout_rooted", "fusion", "branch_taken", "creature_born", "organ_upgraded"]:
+		_check_achievements()
 	match kind:
 		"boss_arrives":
 			var bd0: Dictionary = Defs.BOSSES.get(str(sp.state.units.get(int(target), {}).get("def", "")), Defs.BOSSES["boss.iron_executioner"])
@@ -407,6 +411,14 @@ func _on_story_click(e: InputEvent) -> void:
 		sp.story.advance()
 
 
+## Achievements (stage 14): a short banner for each new one; nothing in screenshots or autoplay.
+func _check_achievements() -> void:
+	if not run_mode or not save_campaign or Achievements.disabled:
+		return
+	for id in Achievements.check(campaign, sp.state):
+		_show_banner("★ " + Loc.t("Achievement: %s") % Loc.t(str(Achievements.LIST[id]["name"])))
+
+
 func _story_choose(option: String) -> void:
 	sp.story.choose(option)
 
@@ -414,6 +426,7 @@ func _story_choose(option: String) -> void:
 func _on_campaign_changed() -> void:
 	if save_campaign and campaign != null:
 		Saves.save_campaign(campaign)
+	_check_achievements()
 	if archive_panel.visible:
 		_fill_archive()
 
@@ -1956,7 +1969,7 @@ func _select(id: String) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
-		var k: int = e.keycode
+		var k: int = Keys.translate(e.keycode)   # stage 14: rebound keys
 		if sp.story.active():
 			if k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER] and not sp.story.at_choice():
 				sp.story.advance()

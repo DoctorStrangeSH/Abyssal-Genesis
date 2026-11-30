@@ -37,18 +37,23 @@ func _ready() -> void:
 			Saves.last_summary = {"won": true, "waves": 7, "total": 7, "kills": 74, "born": 41, "lost": 12, "fusions": 3, "minutes": 24, "memory": 11, "opened": ["species.skull"]}
 		elif a == "--nosave":
 			Saves.disabled = true
+			Achievements.disabled = true
 		elif a == "--biomes":
 			Saves.next_screen = "biomes"
 		elif a == "--loadout":   # screenshot: the build screen of a campaign that has opened every machine
 			Saves.next_screen = "loadout"
 		elif a == "--grimoire":   # screenshot: the Grimoire page of a new campaign
 			sleep_tab = "grimoire"
+		elif a == "--keys":   # screenshot: the key rebinding panel
+			Saves.next_screen = "keys"
 		elif a == "--echoes":   # screenshot: Echoes of Genesis of a finished campaign
 			Saves.next_screen = "echoes"
 		elif a.begins_with("--catalog="):   # screenshot: the Archive tab "machines" / "creatures"
 			Saves.next_screen = "catalog"
 			archive_tab = a.substr(10)
 	campaign = Saves.load_campaign()
+	if not Saves.disabled:
+		Achievements.check(campaign)
 	if Saves.disabled and Saves.next_screen == "sleep":
 		campaign.memory = 11
 		campaign.sprouts = 1
@@ -82,6 +87,11 @@ func _ready() -> void:
 	elif Saves.next_screen == "sleep":
 		Saves.next_screen = ""
 		_show_sleep(Saves.last_summary)
+	elif Saves.next_screen == "keys":
+		Saves.next_screen = ""
+		_show_main()
+		_open_settings()
+		settings_open._open_keys()
 	elif Saves.next_screen == "echoes":
 		Saves.next_screen = ""
 		campaign.flags["ending"] = "lullaby"
@@ -197,6 +207,8 @@ func _gap(h: float) -> Control:
 func unlocked_biomes() -> Array:
 	var out: Array = []
 	for id in Defs.BIOMES:
+		if OS.has_feature("ag_demo") and not DEMO_BIOMES.has(str(id)):
+			continue   # stage 14: the demo build plays the first three biomes
 		var need := str(Defs.BIOMES[id].get("requires", ""))
 		var ok := need == ""
 		for n in need.split("|", false):   # "a|b": either biome rooted opens it
@@ -369,7 +381,10 @@ func _show_biomes() -> void:
 		var need_names: Array = []
 		for n in str(b.get("requires", "")).split("|", false):
 			need_names.append(Loc.t(str(Defs.BIOMES[n]["name"])))
-		var d := UI.label(Loc.t(str(b["desc"])) if unlocked else Loc.t("Opens when the sprout takes root in: %s") % (" " + Loc.t("or") + " ").join(need_names), 12, PAPER if unlocked else UI.MUTED)
+		var lock_text := Loc.t("Opens when the sprout takes root in: %s") % (" " + Loc.t("or") + " ").join(need_names)
+		if OS.has_feature("ag_demo") and not DEMO_BIOMES.has(str(id)):
+			lock_text = Loc.t("In the full game.")
+		var d := UI.label(Loc.t(str(b["desc"])) if unlocked else lock_text, 12, PAPER if unlocked else UI.MUTED)
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		d.custom_minimum_size = Vector2(190, 0)
 		col.add_child(d)
@@ -420,7 +435,7 @@ func _show_archive() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(40, 0)
 	top.add_child(gap)
-	for tab in [["story", "Story"], ["machines", "Machines"], ["creatures", "Creatures"]]:
+	for tab in [["story", "Story"], ["machines", "Machines"], ["creatures", "Creatures"], ["achievements", "Achievements"]]:
 		var tb := Kit.small_button(Loc.t(str(tab[1])), 150, 32)
 		tb.disabled = archive_tab == str(tab[0])
 		var tid := str(tab[0])
@@ -432,7 +447,26 @@ func _show_archive() -> void:
 	scroll.custom_minimum_size = Vector2(1130, 520)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(scroll)
-	if archive_tab == "story":
+	if archive_tab == "achievements":
+		var ag := GridContainer.new()
+		ag.columns = 3
+		ag.add_theme_constant_override("h_separation", 8)
+		ag.add_theme_constant_override("v_separation", 8)
+		scroll.add_child(ag)
+		for id in Achievements.LIST:
+			var on: bool = Achievements.has(str(id))
+			var card := PanelContainer.new()
+			card.add_theme_stylebox_override("panel", Kit.box(Color(0.1, 0.08, 0.16, 0.96) if on else Color(0.06, 0.05, 0.09, 0.92), Color(Kit.GOLD, 0.8) if on else Color(0.3, 0.27, 0.38), 0, 8))
+			card.custom_minimum_size = Vector2(366, 64)
+			var col := VBoxContainer.new()
+			card.add_child(col)
+			col.add_child(UI.label(("★ " if on else "☆ ") + Loc.t(str(Achievements.LIST[id]["name"])), 14, UI.GOLD if on else UI.MUTED))
+			var dl := UI.label(Loc.t(str(Achievements.LIST[id]["desc"])), 12, PAPER if on else UI.MUTED)
+			dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			dl.custom_minimum_size = Vector2(340, 0)
+			col.add_child(dl)
+			ag.add_child(card)
+	elif archive_tab == "story":
 		var l := UI.label(ArchiveText.build(campaign), 15, PAPER)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size = Vector2(1080, 0)
@@ -560,6 +594,7 @@ func _mark_chosen(b: Button) -> void:
 	b.add_theme_color_override("font_hover_color", UI.GOLD)
 
 
+const DEMO_BIOMES := ["biome.catacombs", "biome.roots", "biome.fungal"]
 const ROMAN_DEPTH := ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
 
 

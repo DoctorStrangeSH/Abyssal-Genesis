@@ -64,6 +64,11 @@ func _ready() -> void:
 		Meta.apply_window()
 	))
 
+	var kb := UI.button(Loc.t("Keys…"), Vector2(220, 40))
+	kb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	kb.pressed.connect(_open_keys)
+	v.add_child(kb)
+
 	var done := UI.primary(Loc.t("Done"), Vector2(220, 46))
 	done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	done.pressed.connect(_close)
@@ -133,6 +138,75 @@ func _close() -> void:
 
 func _input(event: InputEvent) -> void:
 	var k := event as InputEventKey
+	if k != null and k.pressed and not k.echo and waiting != "":   # stage 14: the next key is the new binding
+		get_viewport().set_input_as_handled()
+		if k.keycode != KEY_ESCAPE:
+			Keys.bind(waiting, k.keycode)
+		waiting = ""
+		_refresh_keys()
+		return
 	if k != null and k.pressed and not k.echo and k.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
+		if keys_panel != null:
+			keys_panel.queue_free()
+			keys_panel = null
+			return
 		_close()
+
+
+# ------------------------------------------------------------------ stage 14: key rebinding (Abyssal Genesis run)
+
+const Keys = preload("res://scripts/ag/ui/keys.gd")
+var keys_panel: PanelContainer
+var waiting := ""
+var key_buttons := {}
+
+
+func _open_keys() -> void:
+	if keys_panel != null:
+		keys_panel.queue_free()
+	keys_panel = PanelContainer.new()
+	keys_panel.add_theme_stylebox_override("panel", UI.frame(Color(0.06, 0.05, 0.1, 0.98), Color(0.55, 0.45, 0.75), 2, 6, 14))
+	keys_panel.position = Vector2(300, 40)
+	keys_panel.custom_minimum_size = Vector2(680, 0)
+	add_child(keys_panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	keys_panel.add_child(v)
+	v.add_child(UI.title(Loc.t("KEYS"), 22, true))
+	v.add_child(UI.label(Loc.t("Click a key, then press the new one. Esc cancels."), 13, UI.MUTED))
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 4)
+	v.add_child(grid)
+	key_buttons = {}
+	for a in Keys.ACTIONS:
+		grid.add_child(UI.label(Loc.t(str(a[1])), 14))
+		var b := UI.button(Keys.label(Keys.key_of(str(a[0]))), Vector2(120, 30))
+		var act := str(a[0])
+		b.pressed.connect(func():
+			waiting = act
+			b.text = "…")
+		key_buttons[act] = b
+		grid.add_child(b)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(row)
+	var rs := UI.button(Loc.t("Defaults"), Vector2(180, 40))
+	rs.pressed.connect(func():
+		Keys.reset()
+		_open_keys())
+	row.add_child(rs)
+	var ok := UI.primary(Loc.t("Done"), Vector2(180, 40))
+	ok.pressed.connect(func():
+		keys_panel.queue_free()
+		keys_panel = null)
+	row.add_child(ok)
+
+
+func _refresh_keys() -> void:
+	for act in key_buttons:
+		(key_buttons[act] as Button).text = Keys.label(Keys.key_of(str(act)))
+
