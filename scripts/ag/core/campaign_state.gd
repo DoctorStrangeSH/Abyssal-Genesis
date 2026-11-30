@@ -66,6 +66,8 @@ func is_open(id: String) -> bool:
 	var rule: Dictionary = load("res://scripts/ag/data/defs.gd").PROGRESSION.get(id, {})
 	if rule.is_empty():
 		return true
+	if unlocked.has(id):
+		return true   # bought in the Grimoire
 	if rule.has("sprouts") and sprouts >= int(rule["sprouts"]):
 		return true
 	return rule.has("rooted") and rooted.has(str(rule["rooted"]))
@@ -76,6 +78,48 @@ func closed_ids() -> Array:
 	var out: Array = []
 	for id in load("res://scripts/ag/data/defs.gd").PROGRESSION:
 		if not is_open(str(id)):
+			out.append(str(id))
+	out.sort()
+	return out
+
+
+## Design 4.5: the Grimoire.
+func grimoire_state(entry: String) -> String:
+	var g: Dictionary = load("res://scripts/ag/data/defs.gd").GRIMOIRE[entry]
+	if unlocked.has(entry):
+		return "bought"
+	var all_open := true
+	for id in g["opens"]:
+		if str(id).begins_with("relic.") or not is_open(str(id)):
+			all_open = false
+	if all_open:
+		return "open"   # already opened by playing
+	return "can" if memory >= int(g["cost"]) else "poor"
+
+
+func buy_grimoire(entry: String) -> bool:
+	if grimoire_state(entry) != "can":
+		return false
+	var g: Dictionary = load("res://scripts/ag/data/defs.gd").GRIMOIRE[entry]
+	memory -= int(g["cost"])
+	unlock(entry)
+	for id in g["opens"]:
+		unlock(str(id))
+	return true
+
+
+## Relics that can turn up in sprouts: all, except Grimoire relics not yet bought in a gated campaign.
+func relic_pool() -> Array:
+	var Defs = load("res://scripts/ag/data/defs.gd")
+	var held_back := {}
+	if flags.has("gated"):
+		for e in Defs.GRIMOIRE:
+			for id in Defs.GRIMOIRE[e]["opens"]:
+				if str(id).begins_with("relic.") and not unlocked.has(str(id)):
+					held_back[str(id)] = true
+	var out: Array = []
+	for id in Defs.RELICS:
+		if not held_back.has(str(id)):
 			out.append(str(id))
 	out.sort()
 	return out

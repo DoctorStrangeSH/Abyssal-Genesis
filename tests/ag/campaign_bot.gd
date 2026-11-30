@@ -79,6 +79,21 @@ func _play(c, biome: String, seed_value: int) -> bool:
 
 ## The cheapest gift that can be bought, repeatedly, like a careful player.
 func _buy_gifts(c) -> void:
+	# the Grimoire first (new toys), cheapest first
+	var g2 := 0
+	while g2 < 10:
+		g2 += 1
+		var gbest := ""
+		var gc := 1 << 30
+		var gids: Array = Defs.GRIMOIRE.keys()
+		gids.sort()
+		for gid in gids:
+			if c.grimoire_state(str(gid)) == "can" and int(Defs.GRIMOIRE[gid]["cost"]) < gc:
+				gc = int(Defs.GRIMOIRE[gid]["cost"])
+				gbest = str(gid)
+		if gbest == "":
+			break
+		c.buy_grimoire(gbest)
 	var guard := 0
 	while guard < 20:
 		guard += 1

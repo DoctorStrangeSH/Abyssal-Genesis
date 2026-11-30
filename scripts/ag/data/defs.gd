@@ -874,6 +874,20 @@ const OMENS := {
 }
 const OMEN_CHANCE := 0.7
 
+## Design 4.5: the Grimoire. In a gated campaign memory can open things early (or open relics for the pool) instead
+## of waiting for Defs.PROGRESSION. "opens" ids go into campaign.unlocked; relic ids listed here stay out of the
+## relic pool until bought.
+const GRIMOIRE := {
+	"grim.sensor": {"opens": ["organ.sensor"], "cost": 3},
+	"grim.devourer": {"opens": ["species.devourer"], "cost": 3},
+	"grim.stalker": {"opens": ["species.nerve_stalker"], "cost": 5},
+	"grim.nerve_node": {"opens": ["organ.nerve_node"], "cost": 6},
+	"grim.regen": {"opens": ["organ.regen_tissue"], "cost": 6},
+	"grim.wisp": {"opens": ["species.lymphatic"], "cost": 6},
+	"grim.relics_halls": {"name": "Relics of the Halls", "opens": ["relic.vein_compass", "relic.trap_oil", "relic.shrine_key"], "cost": 5},
+	"grim.relics_war": {"name": "Relics of War", "opens": ["relic.grave_bell", "relic.glass_rune", "relic.iron_will"], "cost": 7},
+}
+
 ## Design 4.3 (hall_system.gd): what claimed halls give. A hall is claimed while one of your structures stands in it.
 const HALLS := {"vein_rate": 1.5, "crypt_digest": 2.0, "trap_period": 3.0, "trap_damage": 14.0, "shrine_level": 2, "vault_guard_hp": 2.5}
 

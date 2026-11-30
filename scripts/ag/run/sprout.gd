@@ -179,7 +179,8 @@ func _apply_gifts() -> void:
 		if unlock != "" and campaign.rooted.has(unlock):
 			opened.append(str(sid))
 	state.mods["species"] = opened
-	state.mods["closed"] = campaign.closed_ids()   # Design 4.2: not yet opened in this campaign
+	state.mods["closed"] = campaign.closed_ids()
+	state.mods["relic_pool"] = campaign.relic_pool()   # Design 4.5: Grimoire relics only once bought   # Design 4.2: not yet opened in this campaign
 	var g: Dictionary = Defs.SLEEP["gifts"]
 	var lv: int = campaign.gift_level("sleep.deep_roots")
 	if lv > 0:

@@ -15,6 +15,7 @@ const MAGIC := Color("8969d1")
 const CYAN := Color("51c8d6")
 const PAPER := Color("ddd5c5")
 
+var sleep_tab := "gifts"   # Design 4.5: "gifts" or "grimoire"
 var campaign
 var screen: Control
 var t := 0.0
@@ -36,12 +37,18 @@ func _ready() -> void:
 			Saves.disabled = true
 		elif a == "--biomes":
 			Saves.next_screen = "biomes"
+		elif a == "--grimoire":   # screenshot: the Grimoire page of a new campaign
+			sleep_tab = "grimoire"
 	campaign = Saves.load_campaign()
 	if Saves.disabled and Saves.next_screen == "sleep":
 		campaign.memory = 11
 		campaign.sprouts = 1
 		campaign.sprouts_rooted = 1
 		campaign.decisions = {"Z1": "let_speak", "E2": "archive"}
+		if sleep_tab == "grimoire":
+			campaign.flags["gated"] = true
+			campaign.unlock("grim.devourer")
+			campaign.unlock("species.devourer")
 	var p := "res://art/ag/organ.heart.png"
 	if ResourceLoader.exists(p):
 		core_tex = load(p)
@@ -285,6 +292,70 @@ func _show_archive() -> void:
 
 
 ## The Sleep: what the sprout brought, what happened while you slept, gifts for the next sprout.
+## Design 4.5: the Grimoire page of the Sleep. Every card opens something now instead of later.
+func _grimoire_board(summary: Dictionary) -> Control:
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 8)
+	var ids: Array = Defs.GRIMOIRE.keys()
+	for id in ids:
+		var g: Dictionary = Defs.GRIMOIRE[id]
+		var st: String = campaign.grimoire_state(str(id))
+		var first := str(g["opens"][0])
+		var names: Array = []
+		for oid in g["opens"]:
+			var od: Dictionary = Defs.RELICS.get(str(oid), Defs.ORGANS.get(str(oid), Defs.SPECIES.get(str(oid), {})))
+			names.append(Loc.t(str(od.get("name", oid))))
+		var title: String = Loc.t(str(g["name"])) if g.has("name") else names[0]
+		var card := PanelContainer.new()
+		var done := st == "bought" or st == "open"
+		card.add_theme_stylebox_override("panel", Kit.box(Color(0.09, 0.07, 0.13, 0.95), Color(Kit.GOLD, 0.55) if done else Color(0.36, 0.3, 0.46), 0, 8))
+		card.custom_minimum_size = Vector2(228, 0)
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 3)
+		card.add_child(cv)
+		var hr := HBoxContainer.new()
+		hr.add_theme_constant_override("separation", 6)
+		var ic := TextureRect.new()
+		ic.texture = Kit.tex(str(Defs.RELICS[first]["icon"]) if first.begins_with("relic.") else first)
+		ic.custom_minimum_size = Vector2(32, 32)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		hr.add_child(ic)
+		var tl := UI.label(title, 14, UI.GOLD if done else PAPER)
+		tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hr.add_child(tl)
+		cv.add_child(hr)
+		var what: String
+		if first.begins_with("relic."):
+			what = Loc.t("Relics that can turn up in sprouts: %s") % ", ".join(names)
+		else:
+			var dd: Dictionary = Defs.ORGANS.get(first, Defs.SPECIES.get(first, {}))
+			what = Loc.t(str(dd.get("desc", "")))
+		var dl := UI.label(what, 12, Color(0.85, 0.82, 0.95))
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dl.custom_minimum_size = Vector2(210, 48)
+		cv.add_child(dl)
+		var label := Loc.t("%d memory") % int(g["cost"])
+		if st == "bought":
+			label = Loc.t("Opened")
+		elif st == "open":
+			label = Loc.t("Already opened")
+		var b := Kit.button(label, Vector2(210, 30))
+		b.disabled = st != "can"
+		var gid: String = str(id)
+		b.pressed.connect(func():
+			if campaign.buy_grimoire(gid):
+				Saves.save_campaign(campaign)
+				Sfx.play("level")
+				_show_sleep(summary))
+		cv.add_child(b)
+		grid.add_child(card)
+	return grid
+
+
 func _show_sleep(summary: Dictionary) -> void:
 	_clear()
 	if not summary.is_empty() and sleep_lines.is_empty():
@@ -344,10 +415,23 @@ func _show_sleep(summary: Dictionary) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 14)
 	head.add_child(UI.label(Loc.t("Memory: %d") % campaign.memory, 20, CYAN))
-	var sub := UI.label(Loc.t("Gifts for every next sprout"), 13, UI.MUTED)
+	if campaign.flags.has("gated"):   # Design 4.5: two pages, gifts and the Grimoire
+		for tab in [["gifts", Loc.t("Gifts")], ["grimoire", Loc.t("Grimoire")]]:
+			var tb := Kit.button(str(tab[1]), Vector2(130, 32))
+			tb.disabled = sleep_tab == str(tab[0])
+			var tid: String = str(tab[0])
+			tb.pressed.connect(func():
+				sleep_tab = tid
+				_show_sleep(summary))
+			head.add_child(tb)
+	var sub := UI.label(Loc.t("Open things early") if sleep_tab == "grimoire" else Loc.t("Gifts for every next sprout"), 13, UI.MUTED)
 	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(sub)
 	rv.add_child(head)
+	if sleep_tab == "grimoire" and campaign.flags.has("gated"):
+		rv.add_child(_grimoire_board(summary))
+		_sleep_footer(rv, summary)
+		return
 	var board := HBoxContainer.new()
 	board.add_theme_constant_override("separation", 10)
 	rv.add_child(board)
@@ -385,6 +469,10 @@ func _show_sleep(summary: Dictionary) -> void:
 					_show_sleep(summary))
 			cv.add_child(b)
 			colb.add_child(card)
+	_sleep_footer(rv, summary)
+
+
+func _sleep_footer(rv: Control, summary: Dictionary) -> void:
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 10)
 	rv.add_child(foot)

@@ -2158,4 +2158,11 @@ RU = {
 "Vault: its relic is already yours.": "Сокровищница: её реликвия уже твоя.",
 "Relic: Mana Spring": "Реликвия: Родник маны",
 "Omen: Dry Veins": "Знамение: Сухие жилы",
+"Gifts": "Дары",
+"Open things early": "Открой раньше срока",
+"Relics of the Halls": "Реликвии залов",
+"Relics of War": "Реликвии войны",
+"Relics that can turn up in sprouts: %s": "Реликвии, которые смогут попадаться в ростках: %s",
+"Opened": "Открыто",
+"Already opened": "Уже открыто",
 }

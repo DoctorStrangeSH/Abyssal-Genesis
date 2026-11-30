@@ -24,8 +24,9 @@ func has(id: String) -> bool:
 ## A relic not held yet, picked on the "relics" stream ("" when all are held).
 func roll() -> String:
 	var pool: Array = []
+	var allowed: Array = s.mods.get("relic_pool", Defs.RELICS.keys())
 	for id in Defs.RELICS:
-		if not has(str(id)):
+		if not has(str(id)) and allowed.has(str(id)):
 			pool.append(str(id))
 	pool.sort()
 	if pool.is_empty():
