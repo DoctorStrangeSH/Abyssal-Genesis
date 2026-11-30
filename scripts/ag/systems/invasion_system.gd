@@ -231,8 +231,20 @@ func _offer_reward() -> void:
 		var rel: String = relics.roll()
 		if rel != "":
 			options.append({"relic": rel})
+	var bench: Array = s.mods.get("benched", [])
+	if Defs.LOADOUT["blueprint_waves"].has(int(s.wave)) and not bench.is_empty():   # Design 5.5: a blueprint
+		var pick_bp: String = str(bench[s.rng.get_rng("events").randi_range(0, bench.size() - 1)])
+		options.append({"blueprint": pick_bp})
 	s.reward = {"options": options, "essence": float(w("reward_essence"))}
 	s.phase = "reward"
+
+
+## Design 5.5: a blueprint brings a machine left out of the set into this sprout.
+func learn_blueprint(id: String) -> void:
+	(s.mods.get("closed", []) as Array).erase(id)
+	(s.mods.get("benched", []) as Array).erase(id)
+	s.count("blueprints")
+	s.fx.emit("blueprint", -1, 0.0)
 
 
 ## index 0..2 picks a rune; -1 takes the essence instead.
@@ -240,7 +252,9 @@ func choose(index: int) -> bool:
 	if str(s.phase) != "reward":
 		return false
 	var opts: Array = s.reward["options"]
-	if index >= 0 and index < opts.size() and (opts[index] as Dictionary).has("relic"):
+	if index >= 0 and index < opts.size() and (opts[index] as Dictionary).has("blueprint"):
+		learn_blueprint(str(opts[index]["blueprint"]))
+	elif index >= 0 and index < opts.size() and (opts[index] as Dictionary).has("relic"):
 		relics.add(str(opts[index]["relic"]))
 	elif index >= 0 and index < opts.size():
 		runes.add_rune(str(opts[index]["rune"]), int(opts[index]["level"]))

@@ -15,6 +15,7 @@ const MAGIC := Color("8969d1")
 const CYAN := Color("51c8d6")
 const PAPER := Color("ddd5c5")
 
+var picking := false        # Design 5.5: the build screen was passed
 var sleep_tab := "gifts"   # Design 4.5: "gifts" or "grimoire"
 var campaign
 var screen: Control
@@ -37,6 +38,8 @@ func _ready() -> void:
 			Saves.disabled = true
 		elif a == "--biomes":
 			Saves.next_screen = "biomes"
+		elif a == "--loadout":   # screenshot: the build screen of a campaign that has opened every machine
+			Saves.next_screen = "loadout"
 		elif a == "--grimoire":   # screenshot: the Grimoire page of a new campaign
 			sleep_tab = "grimoire"
 	campaign = Saves.load_campaign()
@@ -64,6 +67,12 @@ func _ready() -> void:
 		if Saves.disabled:
 			campaign.rooted = ["biome.catacombs", "biome.roots"]
 		_show_biomes()
+	elif Saves.next_screen == "loadout":
+		Saves.next_screen = ""
+		campaign.flags["gated"] = true
+		campaign.sprouts = 5
+		campaign.rooted = ["biome.catacombs", "biome.roots"]
+		_show_loadout("biome.catacombs")
 	elif Saves.next_screen == "sleep":
 		Saves.next_screen = ""
 		_show_sleep(Saves.last_summary)
@@ -180,11 +189,102 @@ func _start(mode: String) -> void:
 
 
 func _go(mode: String, biome: String) -> void:
+	if mode == "new" and not picking and campaign.loadout_choices().size() > campaign.loadout_slots():
+		_show_loadout(biome)   # Design 5.5: choose the machines first
+		return
+	picking = false
 	if mode == "new" and Saves.has_sprout():
 		Saves.discard_sprout()
 	Saves.next_biome = biome
 	Saves.next_run = mode
 	get_tree().change_scene_to_file("res://scenes/ag/run.tscn")
+
+
+## Design 5.5: which machines this sprout takes. The base kit always comes; of the rest only `slots`.
+func _show_loadout(biome: String) -> void:
+	_clear()
+	hide_core = true
+	var chosen: Array = campaign.active_loadout()
+	var v := VBoxContainer.new()
+	v.position = Vector2(76, 28)
+	v.add_theme_constant_override("separation", 10)
+	screen.add_child(v)
+	v.add_child(Kit.title(Loc.t("What will the sprout take with it?"), 32))
+	var base_names: Array = []
+	for id in Defs.LOADOUT["base"]:
+		base_names.append(Loc.t(str(Defs.ORGANS[id]["name"])))
+	var head := UI.label(Loc.t("Always at hand: %s. Choose %d more machines; the rest may turn up as blueprints among the rewards.") % [", ".join(base_names), campaign.loadout_slots()], 14, PAPER)
+	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.custom_minimum_size = Vector2(1120, 0)
+	v.add_child(head)
+	var count_l := UI.label("", 16, UI.GOLD)
+	v.add_child(count_l)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 10)
+	v.add_child(grid)
+	var cards := {}
+	var refresh := func():
+		count_l.text = Loc.t("Chosen: %d of %d") % [chosen.size(), campaign.loadout_slots()]
+		for cid in cards:
+			var on: bool = chosen.has(cid)
+			(cards[cid] as PanelContainer).add_theme_stylebox_override("panel", Kit.box(Color(0.1, 0.08, 0.16, 0.96) if on else Color(0.06, 0.05, 0.09, 0.92), Color(Kit.GOLD, 0.9) if on else Color(0.3, 0.27, 0.38), 0, 10))
+			(cards[cid] as PanelContainer).modulate = Color.WHITE if on else Color(0.78, 0.76, 0.84)
+	for id in campaign.loadout_choices():
+		var d: Dictionary = Defs.ORGANS[id]
+		var card := PanelContainer.new()
+		card.custom_minimum_size = Vector2(366, 96)
+		card.mouse_filter = Control.MOUSE_FILTER_STOP
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(row)
+		var ic := TextureRect.new()
+		ic.texture = Kit.tex(id)
+		ic.custom_minimum_size = Vector2(64, 48) if (d["footprint"] as Array).size() > 1 else Vector2(48, 48)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(ic)
+		var col := VBoxContainer.new()
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_theme_constant_override("separation", 2)
+		row.add_child(col)
+		var nl := UI.label(Loc.t(str(d["name"])), 16, UI.GOLD)
+		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(nl)
+		var dl := UI.label(Loc.t(str(d["desc"])), 12, PAPER)
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dl.custom_minimum_size = Vector2(270, 0)
+		dl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(dl)
+		var cid: String = id
+		card.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				if chosen.has(cid):
+					chosen.erase(cid)
+				elif chosen.size() < campaign.loadout_slots():
+					chosen.append(cid)
+				refresh.call())
+		cards[id] = card
+		grid.add_child(card)
+	refresh.call()
+	var row2 := HBoxContainer.new()
+	row2.add_theme_constant_override("separation", 12)
+	v.add_child(row2)
+	var back := Kit.button(Loc.t("Back"), Vector2(200, 44))
+	back.pressed.connect(_show_main)
+	row2.add_child(back)
+	var go := Kit.primary(Loc.t("Descend"), Vector2(260, 44))
+	go.pressed.connect(func():
+		campaign.loadout = chosen.duplicate()
+		Saves.save_campaign(campaign)
+		picking = true
+		_go("new", biome))
+	row2.add_child(go)
 
 
 ## Where to grow: every biome as a card with its boss; locked ones say what opens them.

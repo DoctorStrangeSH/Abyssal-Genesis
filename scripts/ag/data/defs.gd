@@ -938,6 +938,16 @@ const ORE := {
 	"forge_period": 40.0, "forge_cost": {"resource.ore": 12, "resource.energy": 10},
 }
 
+## Design 5.5: the set of machines a sprout takes with it. The base kit is always at hand; of the rest only
+## `slots` come along, the others turn up as blueprints among the rewards of `blueprint_waves`.
+const LOADOUT := {
+	"base": ["organ.stomach", "organ.incubator"],
+	"pool": ["organ.mana_crystal", "organ.nerve_node", "organ.ore_drill", "organ.sensor", "organ.hunter_nest",
+		"organ.bone_cradle", "organ.bone_turret", "organ.regen_tissue", "organ.rune_forge"],
+	"slots": 5,
+	"blueprint_waves": [1, 3, 5],
+}
+
 ## Design 5.4: machines work better in the hall kind that suits them (multiplies `economy.level_mult`).
 const HALL_AFFINITY := {
 	"organ.ore_drill": {"vein": 1.3}, "organ.mana_crystal": {"vein": 1.25},

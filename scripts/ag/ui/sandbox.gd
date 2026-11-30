@@ -639,7 +639,8 @@ func _build_hud() -> void:
 			b.disabled = true
 			b.modulate = Color(0.32, 0.3, 0.4)
 			tip_t = Loc.t(str(Reg.get_def(id).get("name", id))) + "\n" + _open_hint(id)
-		b.mouse_entered.connect(func(): hover_text = tip_t)
+		var tid: String = id
+		b.mouse_entered.connect(func(): hover_text = (Loc.t(str(Reg.get_def(tid).get("name", tid))) + "\n" + _open_hint(tid)) if _benched(tid) else tip_t)
 		b.mouse_exited.connect(func(): hover_text = "")
 		tools.add_child(b)
 		buttons[id] = b
@@ -1084,11 +1085,29 @@ func _hall_tip(c: Vector2i) -> String:
 
 
 ## Design 4.2: is a structure or creature still closed in this campaign?
+## Design 5.5: a machine left out of this sprout's set (until its blueprint is taken).
+func _benched(id: String) -> bool:
+	return run_mode and sp != null and sp.state != null and (sp.state.mods.get("benched", []) as Array).has(id)
+
+
+## Dock buttons of benched machines look like closed ones; a taken blueprint lights them up again.
+func _refresh_bench() -> void:
+	for id in buttons:
+		if _closed(str(id)):
+			continue
+		var b: Button = buttons[id]
+		var off := _benched(str(id))
+		b.disabled = off
+		b.modulate = Color(0.32, 0.3, 0.4) if off else Color.WHITE
+
+
 func _closed(id: String) -> bool:
 	return run_mode and campaign != null and not campaign.is_open(id)
 
 
 func _open_hint(id: String) -> String:
+	if (sp.state.mods.get("benched", []) as Array).has(id):   # Design 5.5: left out of this sprout's set
+		return Loc.t("Not in this sprout's set of machines. Its blueprint may turn up among the rewards.")
 	var rule: Dictionary = Defs.PROGRESSION.get(id, {})
 	var parts: Array = []
 	if rule.has("sprouts"):
@@ -1331,6 +1350,7 @@ func _mind_card(m: Dictionary) -> PanelContainer:
 
 ## Run mode: phase line, forecast, the reward choice and the end screen.
 func _refresh_run() -> void:
+	_refresh_bench()
 	_refresh_story()
 	_update_music(get_process_delta_time())
 	var bosses_now: Array = sp.bosses.bosses()
@@ -1418,6 +1438,36 @@ func _build_modal() -> void:
 			var o: Dictionary = opts[i]
 			var card := VBoxContainer.new()
 			card.custom_minimum_size = Vector2(230, 0)
+			if o.has("blueprint"):   # Design 5.5: a blueprint of a machine left out of the set
+				var bd: Dictionary = Reg.get_def(str(o["blueprint"]))
+				var bh := HBoxContainer.new()
+				bh.add_theme_constant_override("separation", 8)
+				var bic := TextureRect.new()
+				bic.texture = Kit.tex(str(o["blueprint"]))
+				bic.custom_minimum_size = Vector2(48, 48)
+				bic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				bic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				bic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				bh.add_child(bic)
+				var bn := UI.label(Loc.t(str(bd["name"])), 18, UI.GOLD)
+				bn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				bh.add_child(bn)
+				card.add_child(bh)
+				card.add_child(UI.label(Loc.t("Blueprint · the machine joins this sprout"), 12, UI.MUTED))
+				var bdl := UI.label(Loc.t(str(bd["desc"])), 13, Color(0.95, 0.92, 0.8))
+				bdl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				bdl.custom_minimum_size = Vector2(230, 90)
+				card.add_child(bdl)
+				var bsp := Control.new()
+				bsp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+				card.add_child(bsp)
+				var bb := Kit.small_button(Loc.t("Take the blueprint"), 230, 34)
+				bb.add_theme_font_size_override("font_size", 14)
+				var bidx: int = i
+				bb.pressed.connect(func(): sp.invasions.choose(bidx))
+				card.add_child(bb)
+				row.add_child(card)
+				continue
 			if o.has("relic"):   # Design 4.4: a relic among the rewards
 				var rd: Dictionary = Defs.RELICS[str(o["relic"])]
 				var rh := HBoxContainer.new()
@@ -1685,7 +1735,7 @@ func _refresh_log() -> void:
 
 
 func _select(id: String) -> void:
-	if _closed(id) or (id.begins_with("cmd.") and _closed("organ.nerve_node")):
+	if _closed(id) or _benched(id) or (id.begins_with("cmd.") and _closed("organ.nerve_node")):
 		_show_banner(_open_hint(id if not id.begins_with("cmd.") else "organ.nerve_node"))
 		return
 	tool = "" if tool == id else id

@@ -6,6 +6,7 @@ const Reg = preload("res://scripts/ag/core/registry.gd")
 const SCHEMA := 3
 
 # --- Memory Archive (GDD 12)
+var loadout := []           # Design 5.5: machines chosen for the next sprouts (ids from Defs.LOADOUT.pool)
 var unlocked := []          # ids of species / organs / mutations / biomes opened for future sprouts
 var recipes := {}           # recipe id -> result id (breeding results already discovered)
 var memories := {}          # memory id -> {"version": int, "chosen": String}
@@ -130,6 +131,37 @@ func unlock(id: String) -> void:
 		unlocked.append(id)
 
 
+## Design 5.5: machines that may join a sprout's set (open in this campaign, in the pool).
+func loadout_choices() -> Array:
+	var Defs = load("res://scripts/ag/data/defs.gd")
+	var out: Array = []
+	if not flags.has("gated"):
+		return out   # old campaigns keep every machine at hand
+	for id in Defs.LOADOUT["pool"]:
+		if is_open(str(id)):
+			out.append(str(id))
+	return out
+
+
+func loadout_slots() -> int:
+	return int(load("res://scripts/ag/data/defs.gd").LOADOUT["slots"])
+
+
+## The set the next sprout takes: the chosen machines that are open, filled up from the pool order.
+func active_loadout() -> Array:
+	var choices := loadout_choices()
+	var out: Array = []
+	for id in loadout:
+		if choices.has(str(id)) and not out.has(str(id)) and out.size() < loadout_slots():
+			out.append(str(id))
+	for id in choices:
+		if out.size() >= loadout_slots():
+			break
+		if not out.has(id):
+			out.append(id)
+	return out
+
+
 func to_dict() -> Dictionary:
 	return {
 		"schema": SCHEMA, "unlocked": unlocked, "recipes": recipes, "memories": memories,
@@ -138,7 +170,7 @@ func to_dict() -> Dictionary:
 		"canon_ending": canon_ending, "echo_depth_max": echo_depth_max,
 		"minds": {"digested": minds_digested, "archived": minds_archived, "zero": minds_to_zero},
 		"sprouts": sprouts, "sprouts_rooted": sprouts_rooted, "veteran": veteran,
-		"memory": memory, "gifts": gifts,
+		"memory": memory, "gifts": gifts, "loadout": loadout,
 	}
 
 
@@ -166,6 +198,7 @@ static func from_dict(d: Dictionary):
 	c.sprouts_rooted = int(d.get("sprouts_rooted", 0))
 	c.veteran = bool(d.get("veteran", false))
 	c.memory = maxi(0, int(d.get("memory", 0)))
+	c.loadout = _strings(d.get("loadout", []))
 	var g = d.get("gifts", {})
 	if g is Dictionary:
 		for k in g:

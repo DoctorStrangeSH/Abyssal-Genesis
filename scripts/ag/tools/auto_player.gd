@@ -39,7 +39,8 @@ func pick(sp, policy: String = "greedy") -> void:
 	var best := -1
 	var best_rank := 999
 	for i in opts.size():
-		var rank := -50 if (opts[i] as Dictionary).has("relic") else PREF.find(str(opts[i]["rune"])) - (5 if int(opts[i]["level"]) > 1 else 0)
+		var o: Dictionary = opts[i]
+		var rank := -60 if o.has("blueprint") else (-50 if o.has("relic") else PREF.find(str(o["rune"])) - (5 if int(o["level"]) > 1 else 0))
 		if rank < best_rank:
 			best_rank = rank
 			best = i
@@ -107,7 +108,7 @@ func _place_smart(sp, def_id: String) -> int:
 	var c := _linked_spot(sp, def_id)
 	if c.x >= 0:
 		return sp.organs.place(def_id, c)
-	if beat % 10 != 0:
+	if beat % 10 != 0 or sp.organs.heart_uid() < 0:
 		return -1   # the far search (routes) runs once a second
 	var g = sp.state.grid
 	var hc: Vector2i = sp.organs.cells_of(sp.organs.heart_uid())[0]

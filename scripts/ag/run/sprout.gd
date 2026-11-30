@@ -180,6 +180,14 @@ func _apply_gifts() -> void:
 			opened.append(str(sid))
 	state.mods["species"] = opened
 	state.mods["closed"] = campaign.closed_ids()
+	# Design 5.5: open machines left out of this sprout's set wait as blueprints
+	var benched: Array = []
+	var kit: Array = campaign.active_loadout()
+	for id in campaign.loadout_choices():
+		if not kit.has(id):
+			benched.append(id)
+			(state.mods["closed"] as Array).append(id)
+	state.mods["benched"] = benched
 	if campaign.flags.has("gated") and int(campaign.sprouts) == 0:
 		state.mods["tutorial"] = 1   # Design 4.7: the very first sprout is shorter and gentler
 	state.mods["relic_pool"] = campaign.relic_pool()   # Design 4.5: Grimoire relics only once bought   # Design 4.2: not yet opened in this campaign

@@ -2214,4 +2214,11 @@ RU = {
 "%s calls: %s": "%s призывает: %s",
 "a bone turret": "костяная турель",
 "Hall bonus ×%s": "Бонус зала ×%s",
+"Not in this sprout's set of machines. Its blueprint may turn up among the rewards.": "Не входит в набор машин этого ростка. Его чертёж может выпасть среди наград.",
+"Blueprint · the machine joins this sprout": "Чертёж · машина доступна до конца ростка",
+"Take the blueprint": "Взять чертёж",
+"What will the sprout take with it?": "Что росток возьмёт с собой?",
+"Always at hand: %s. Choose %d more machines; the rest may turn up as blueprints among the rewards.": "Всегда с собой: %s. Выбери ещё %d машин; остальные могут выпасть чертежами среди наград.",
+"Chosen: %d of %d": "Выбрано: %d из %d",
+"Descend": "Спуститься",
 }
