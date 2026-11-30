@@ -27,12 +27,12 @@ const FX_SOUND := {
 	"wave_started": "escape", "wave_cleared": "combo", "sprout_rooted": "level", "lightning": "ability", "rebirth": "level",
 }
 
-const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.hunter_nest", "organ.bone_cradle", "organ.bone_turret", "organ.guard_post", "organ.sacrifice_altar", "organ.parasite_heart", "organ.fungal_womb", "organ.gene_chamber", "channel", "cut"]
+const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.hunter_nest", "organ.bone_cradle", "organ.bone_turret", "organ.guard_post", "organ.sacrifice_altar", "organ.parasite_heart", "organ.fungal_womb", "organ.gene_chamber", "organ.soul_well", "organ.spore_harvester", "organ.alchemy_furnace", "organ.thorn_wall", "organ.symbiont", "organ.void_engine", "organ.fusion_chamber", "channel", "cut"]
 ## Design 5.10: the dock groups machines in families; a family button opens its row above the dock.
 const FAMILIES := [
-	["economy", "Economy", "organ.stomach", ["organ.stomach", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.parasite_heart"]],
-	["creatures", "Creatures", "organ.incubator", ["organ.incubator", "organ.hunter_nest", "organ.bone_cradle", "organ.fungal_womb", "organ.gene_chamber", "organ.sacrifice_altar"]],
-	["defense", "Defence and care", "organ.bone_turret", ["organ.nerve_node", "organ.sensor", "organ.bone_turret", "organ.guard_post", "organ.regen_tissue"]],
+	["economy", "Economy", "organ.stomach", ["organ.stomach", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.soul_well", "organ.spore_harvester", "organ.parasite_heart", "organ.symbiont"]],
+	["creatures", "Creatures", "organ.incubator", ["organ.incubator", "organ.hunter_nest", "organ.bone_cradle", "organ.fungal_womb", "organ.gene_chamber", "organ.alchemy_furnace", "organ.sacrifice_altar", "organ.fusion_chamber", "organ.void_engine"]],
+	["defense", "Defence and care", "organ.bone_turret", ["organ.nerve_node", "organ.sensor", "organ.bone_turret", "organ.thorn_wall", "organ.guard_post", "organ.regen_tissue"]],
 ]
 var flyouts := {}          # family -> PanelContainer above the dock
 var family_buttons := {}   # family -> Button in the dock
@@ -304,6 +304,10 @@ func _on_fx(kind: String, target, amount: float) -> void:
 			_show_banner(Loc.t("Brann surrenders!"))
 		"sabotage":
 			_show_banner(Loc.t("A sapper cut a rune channel! Machines beyond it fall asleep: click one and carve the channel again."))
+		"void_pull":
+			_show_banner(Loc.t("The Void Engine pulled a creature out of the void. Elite knights answer it in this wave."))
+		"fusion":
+			_show_banner(Loc.t("A hybrid is born in the Fusion Chamber."))
 		"enthrall":
 			_show_banner(Loc.t("%d of your creatures are enthralled!") % int(amount))
 		"wave_started":
@@ -321,6 +325,7 @@ func _refresh_story() -> void:
 	else:
 		var wd: Dictionary = Story.WHISPERS[str(w["id"])]
 		whisper_label.text = "%s: %s" % [Loc.t(str(Story.SPEAKERS[str(wd["who"])]["name"])), Loc.t(str(wd["text"]))]
+	whisper_label.position.y = 556.0 if open_family != "" else 600.0   # above an open machine row
 	var on: bool = sp.story.active()
 	story_layer.visible = on
 	if not on:
@@ -498,8 +503,13 @@ func _show_banner(text: String) -> void:
 
 
 func _fit_banner() -> void:
-	var w := banner.size.x
-	banner.size = Vector2(w, banner.get_combined_minimum_size().y)
+	var w := maxf(banner.size.x, banner.custom_minimum_size.x)
+	banner.size = Vector2(w, 0)
+	# an autowrapped label measures its text only at its final width: take the content height, not the old size
+	var sb: StyleBox = banner.get_theme_stylebox("normal")
+	var hgt: float = float(banner.get_content_height()) + (sb.get_minimum_size().y if sb != null else 0.0) if banner.autowrap_mode != TextServer.AUTOWRAP_OFF \
+		else banner.get_combined_minimum_size().y
+	banner.size = Vector2(w, hgt)
 	banner.position = Vector2(floorf((1280.0 - banner.size.x) * 0.5), 120)
 	banner_t = 3.5
 
@@ -929,6 +939,32 @@ func _risky_rows(uid: int) -> void:
 				if sp.creatures.sacrifice(uid):
 					_open_structure(uid))
 			breed_box.add_child(sb)
+	if d.has("fusion"):
+		var pair: Array = sp.creatures.fusion_pair(uid)
+		if pair.is_empty():
+			breed_box.add_child(UI.label(Loc.t("Bring two creatures of different lines within 3 cells to fuse them."), 12, UI.MUTED))
+		else:
+			var na := Loc.t(str(Reg.get_def(str(sp.state.units[pair[0]]["def"]))["name"]))
+			var nb := Loc.t(str(Reg.get_def(str(sp.state.units[pair[1]]["def"]))["name"]))
+			var fb := Kit.small_button(Loc.t("Fuse %s with %s · %s") % [na, nb, _cost_text(sp.creatures.fusion_cost(uid))], 360, 30)
+			fb.disabled = not sp.economy.can_afford(sp.creatures.fusion_cost(uid))
+			fb.pressed.connect(func():
+				if sp.creatures.fuse(uid) >= 0:
+					_open_structure(uid))
+			breed_box.add_child(fb)
+	if d.has("void"):
+		var per := int(d["void"]["period"])
+		var nxt := (int(sp.state.wave) / per + 1) * per
+		breed_box.add_child(UI.label(Loc.t("Next pull from the void: wave %d.") % nxt, 12, Color(0.8, 0.65, 1.0)))
+	if d.has("symbiont"):
+		var fed: Array = sp.economy.neighbours(uid)
+		breed_box.add_child(UI.label(Loc.t("Structures it feeds and strengthens: %d.") % fed.size(), 12, UI.MUTED))
+	if d.has("soul_well"):
+		breed_box.add_child(UI.label(Loc.t("Creatures resting nearby: %d of %d.") % [mini(sp.economy.souls_near(uid, float(d["soul_well"]["radius"])), int(d["soul_well"]["cap"])), int(d["soul_well"]["cap"])], 12, UI.MUTED))
+	if d.has("spore_harvest"):
+		breed_box.add_child(UI.label(Loc.t("Spores within reach: %d.") % sp.economy.spore_cells(uid, float(d["spore_harvest"]["radius"])), 12, UI.MUTED))
+	if float(d.get("furnace", 0.0)) > 0.0:
+		breed_box.add_child(UI.label(Loc.t("Every Gate and nest summons %d%% faster while it burns.") % int(round(float(d["furnace"]) * 100.0)), 12, UI.MUTED))
 	if float(d.get("parasite", 0.0)) > 0.0:
 		var pc: Dictionary = sp.economy.parasite_copy(uid)
 		breed_box.add_child(UI.label(Loc.t("Copies now: %s") % _cost_text(pc) if not pc.is_empty() else Loc.t("Nothing beside it to copy: it only eats."), 12, Color(1.0, 0.7, 0.6) if pc.is_empty() else UI.MUTED))

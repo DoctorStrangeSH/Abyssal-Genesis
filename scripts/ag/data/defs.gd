@@ -118,6 +118,48 @@ const ORGANS := {
 		"cost": {"resource.biomass": 40, "resource.genome": 15}, "hp": 110, "upkeep": {"resource.energy": 0.6}, "produces": {},
 		"gene_boost": {"radius": 2.5, "mult": 0.15},
 	},
+	"organ.soul_well": {
+		"name": "Soul Well", "desc": "Draws mana from your creatures resting within 3 cells: 0.12 a second for each, up to eight. Keep the army close to it.",
+		"category": "production", "footprint": [Vector2i(0, 0)],
+		"cost": {"resource.biomass": 30, "resource.genome": 6}, "hp": 90, "upkeep": {}, "produces": {},
+		"soul_well": {"radius": 3.0, "mana": 0.12, "cap": 8},
+	},
+	"organ.spore_harvester": {
+		"name": "Spore Harvester", "desc": "Gathers evolution shards from spores and spore caps within 2 cells. Worth building only where spores grow.",
+		"category": "production", "footprint": [Vector2i(0, 0)],
+		"cost": {"resource.biomass": 25}, "hp": 80, "upkeep": {"resource.energy": 0.2}, "produces": {},
+		"spore_harvest": {"radius": 2.0, "per_cell": 0.03, "cap": 0.3},
+	},
+	"organ.alchemy_furnace": {
+		"name": "Alchemy Furnace", "desc": "Burns deep ore and essence into a summoning draught: every Gate and nest summons a third faster while it works.",
+		"category": "production", "footprint": [Vector2i(0, 0), Vector2i(1, 0)],
+		"cost": {"resource.biomass": 45, "resource.ore": 20}, "hp": 140, "upkeep": {"resource.ore": 0.12, "resource.biomass": 0.4}, "produces": {},
+		"furnace": 0.33,
+	},
+	"organ.thorn_wall": {
+		"name": "Thorn Wall", "desc": "A cheap, tough wall of bone thorns. Whoever strikes it is hurt by a third of the blow. It may narrow a hall but never close a passage.",
+		"category": "defense", "footprint": [Vector2i(0, 0)],
+		"cost": {"resource.biomass": 20}, "hp": 260, "upkeep": {}, "produces": {},
+		"thorn_share": 0.35,
+	},
+	"organ.symbiont": {
+		"name": "Ancient Symbiont", "desc": "The structures touching it work 40% better. At the start of every wave it feeds on one of them, taking a quarter of its health.",
+		"category": "special", "footprint": [Vector2i(0, 0)],
+		"cost": {"resource.biomass": 50, "resource.genome": 15}, "hp": 120, "upkeep": {"resource.energy": 0.3}, "produces": {},
+		"symbiont": {"mult": 1.4, "bite": 0.25},
+	},
+	"organ.void_engine": {
+		"name": "Void Engine", "desc": "Every second wave it pulls a creature of any line out of the void for free, even one you have not opened. The void answers too: two elite knights join that wave.",
+		"category": "special", "footprint": [Vector2i(0, 0)],
+		"cost": {"resource.biomass": 60, "resource.genome": 20, "resource.ore": 10}, "hp": 110, "upkeep": {"resource.energy": 0.8}, "produces": {},
+		"void": {"period": 2, "elite": "enemy.knight", "elites": 2, "elite_hp": 1.5},
+	},
+	"organ.fusion_chamber": {
+		"name": "Fusion Chamber", "desc": "Fuses the two strongest creatures of different lines within 3 cells into one hybrid: the first line's body, 60% of the second's health and strength, and its gifts (reach, cleave, wading).",
+		"category": "special", "footprint": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1)],
+		"cost": {"resource.biomass": 80, "resource.genome": 30, "resource.ore": 30}, "hp": 220, "upkeep": {"resource.energy": 0.6}, "produces": {},
+		"fusion": {"radius": 3.0, "share": 0.6, "cost": {"resource.energy": 20.0, "resource.genome": 10.0}},
+	},
 	"organ.bone_turret": {
 		"name": "Bone Turret", "desc": "Shoots the nearest invader within 4 cells. Guards a far hall when your creatures are busy elsewhere.",
 		"category": "defense", "footprint": [Vector2i(0, 0)],
@@ -995,7 +1037,9 @@ const LOADOUT := {
 	"base": ["organ.stomach", "organ.incubator"],
 	"pool": ["organ.mana_crystal", "organ.nerve_node", "organ.ore_drill", "organ.sensor", "organ.hunter_nest",
 		"organ.bone_cradle", "organ.bone_turret", "organ.guard_post", "organ.regen_tissue", "organ.rune_forge",
-		"organ.sacrifice_altar", "organ.parasite_heart", "organ.fungal_womb", "organ.gene_chamber"],
+		"organ.sacrifice_altar", "organ.parasite_heart", "organ.fungal_womb", "organ.gene_chamber",
+		"organ.soul_well", "organ.spore_harvester", "organ.alchemy_furnace", "organ.thorn_wall",
+		"organ.symbiont", "organ.void_engine", "organ.fusion_chamber"],
 	"slots": 5,
 	"blueprint_waves": [1, 3, 5],
 }
@@ -1021,6 +1065,7 @@ const HALL_AFFINITY := {
 	"organ.ore_drill": {"vein": 1.3}, "organ.mana_crystal": {"vein": 1.25},
 	"organ.stomach": {"crypt": 1.25}, "organ.bone_cradle": {"crypt": 1.25}, "organ.hunter_nest": {"crypt": 1.25},
 	"organ.rune_forge": {"shrine": 1.3}, "organ.bone_turret": {"trap": 1.25},
+	"organ.soul_well": {"crypt": 1.3}, "organ.alchemy_furnace": {"vein": 1.25}, "organ.thorn_wall": {"trap": 1.3},
 }
 
 const HALLS := {"vein_rate": 1.5, "crypt_digest": 2.0, "trap_period": 3.0, "trap_damage": 14.0, "shrine_level": 2, "vault_guard_hp": 2.5}
@@ -1034,6 +1079,13 @@ const PROGRESSION := {
 	"organ.bone_turret": {"sprouts": 1},
 	"organ.guard_post": {"sprouts": 1},
 	"organ.sacrifice_altar": {"sprouts": 2},
+	"organ.soul_well": {"sprouts": 1},
+	"organ.thorn_wall": {"sprouts": 1},
+	"organ.spore_harvester": {"sprouts": 3, "rooted": "biome.roots"},
+	"organ.alchemy_furnace": {"sprouts": 3},
+	"organ.symbiont": {"sprouts": 4},
+	"organ.void_engine": {"sprouts": 5},
+	"organ.fusion_chamber": {"sprouts": 6, "rooted": "biome.labs"},
 	"organ.gene_chamber": {"sprouts": 3},
 	"organ.fungal_womb": {"sprouts": 4, "rooted": "biome.roots"},
 	"organ.parasite_heart": {"sprouts": 3},

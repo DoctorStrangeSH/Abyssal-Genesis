@@ -228,7 +228,8 @@ func breed_progress(incubator_uid: int) -> float:
 
 ## Summoning time, shortened by the Sleep gift "Open Gates".
 func breed_time(species_id: String) -> float:
-	return float(Reg.get_def(species_id)["breed"]["time"]) * (1.0 - float(s.mods.get("breed_time_pct", 0)) / 100.0)
+	var furnace: float = economy.furnace_mult() if economy != null and economy.has_method("furnace_mult") else 1.0
+	return float(Reg.get_def(species_id)["breed"]["time"]) * (1.0 - float(s.mods.get("breed_time_pct", 0)) / 100.0) / furnace
 
 
 func _tick_breeding(dt: float) -> void:
@@ -1261,7 +1262,12 @@ func _strike_organ(u: Dictionary, organ_uid: int) -> void:
 	var r: Dictionary = Rules.unit_vs_organ(u)
 	u["cd"] = ai("attack_period") / float(u.get("rune_speed", 1.0))
 	_reveal(u)
+	var thorn_share := float(Reg.get_def(str(s.organs[organ_uid]["def"])).get("thorn_share", 0.0))
 	organs.damage(organ_uid, float(r["amount"]), str(r["kind"]), str(u["def"]))
+	if thorn_share > 0.0 and s.units.has(int(u["uid"])):   # Design 5.12: the Thorn Wall hurts whoever strikes it
+		_hurt_unit(-1, int(u["uid"]), float(r["amount"]) * thorn_share, "bone thorns", "physical", "organ.thorn_wall")
+		if not s.units.has(int(u["uid"])):
+			return
 	if float(u.get("devour", 0.0)) > 0.0:   # First Hunger heals from every bite of a structure
 		var heal := float(r["amount"]) * float(u["devour"])
 		u["hp"] = minf(float(u["max_hp"]), float(u["hp"]) + heal)
@@ -1398,3 +1404,94 @@ func _bus(sig: String, args: Array) -> void:
 	var bus = tree.root.get_node_or_null("Bus") if tree else null
 	if bus:
 		bus.callv("emit_signal", [sig] + args)
+
+
+# ------------------------------------------------------------------ Design 5.12: the Fusion Chamber and the Void Engine
+
+## The two creatures a Fusion Chamber would fuse: the strongest of two different lines within its radius. [] if none.
+func fusion_pair(chamber: int) -> Array:
+	if not s.organs.has(chamber):
+		return []
+	var fd: Dictionary = Reg.get_def(str(s.organs[chamber]["def"])).get("fusion", {})
+	if fd.is_empty():
+		return []
+	var cells: Array = organs.cells_of(chamber)
+	var at := Vector2.ZERO
+	for c in cells:
+		at += Vector2(c)
+	at /= float(cells.size())
+	var best := {}   # species -> uid of its strongest creature in reach
+	for cu in team_units(ABYSS):
+		var u: Dictionary = s.units[cu]
+		if str(u["def"]) == "species.zero" or bool(u.get("boss", false)) or bool(u.get("hybrid", false)):
+			continue
+		if pos_of(u).distance_to(at) > float(fd["radius"]) + 1.0:
+			continue
+		var sp := str(u["def"])
+		if not best.has(sp) or float(u["max_hp"]) > float(s.units[best[sp]]["max_hp"]):
+			best[sp] = cu
+	var picks: Array = best.values()
+	picks.sort_custom(func(a, b): return float(s.units[a]["max_hp"]) + float(s.units[a].get("atk", 0.0)) * 4.0 \
+		> float(s.units[b]["max_hp"]) + float(s.units[b].get("atk", 0.0)) * 4.0)
+	return picks.slice(0, 2) if picks.size() >= 2 else []
+
+
+func fusion_cost(chamber: int) -> Dictionary:
+	return Reg.get_def(str(s.organs[chamber]["def"]))["fusion"]["cost"]
+
+
+## Fuses the pair: the first keeps its body and takes a share of the second's health, strength and gifts.
+func fuse(chamber: int) -> int:
+	if not economy.is_working(chamber):
+		return -1
+	var pair := fusion_pair(chamber)
+	if pair.is_empty() or not economy.can_afford(fusion_cost(chamber)):
+		return -1
+	economy.pay(fusion_cost(chamber), "Fusion Chamber")
+	var share := float(Reg.get_def(str(s.organs[chamber]["def"]))["fusion"]["share"])
+	var a: Dictionary = s.units[pair[0]]
+	var b: Dictionary = s.units[pair[1]]
+	var bd := Reg.get_def(str(b["def"]))
+	var bs: Dictionary = bd.get("stats", {})
+	a["bonus_hp"] = float(a["bonus_hp"]) + (float(bs.get("hp", 0.0)) + float(b.get("bonus_hp", 0.0))) * share
+	a["bonus_atk"] = float(a.get("bonus_atk", 0.0)) + (float(bs.get("atk", 0.0)) + float(b.get("bonus_atk", 0.0))) * share
+	for gift in ["wades", "fireproof", "shock_stun"]:
+		if bd.has(gift) and not Reg.get_def(str(a["def"])).has(gift):
+			a[gift] = bd[gift]   # read by water_system / fire_spread from the unit as well as the def
+	a["cleave"] = maxf(float(a.get("cleave", 0.0)), float(bd.get("cleave", 0.0)))
+	a["reach"] = maxf(float(a.get("reach", 0.0)), float(bd.get("range", 0.0)))
+	a["hybrid"] = true
+	a["hybrid_of"] = str(b["def"])
+	_restat(a)
+	a["hp"] = float(a["max_hp"])
+	b["last_hit"] = {"by": "Fusion Chamber", "reason": "fused into a hybrid", "kind": "magic"}
+	s.fx.emit("fusion", int(a["uid"]), 0.0)
+	s.count("hybrids")
+	_die(int(b["uid"]), -1)
+	return int(a["uid"])
+
+
+## Called by invasions at the start of a wave: Void Engines pull a creature from the void and send elites.
+func void_pull(wave: int) -> void:
+	for o in s.organs.keys():
+		var vd: Dictionary = Reg.get_def(str(s.organs[o]["def"])).get("void", {})
+		if vd.is_empty() or not economy.is_working(int(o)) or wave % int(vd["period"]) != 0:
+			continue
+		var lines: Array = []
+		for sid in Defs.SPECIES:
+			if str(sid) != "species.zero":
+				lines.append(str(sid))
+		lines.sort()
+		var pick: String = lines[s.rng.get_rng("events").randi_range(0, lines.size() - 1)]
+		var c := spawn_cell_near(int(o))
+		if c.x >= 0:
+			var born := spawn_creature(pick, c)
+			if born >= 0:
+				s.units[born]["from_void"] = true
+				s.fx.emit("void_pull", born, 0.0)
+		var q: Array = s.spawn_queue
+		if not q.is_empty():
+			var cell: Array = q[0]["cell"]
+			for i in int(vd["elites"]):
+				q.append({"enemy": str(vd["elite"]), "cell": [int(cell[0]), int(cell[1])], "elite": float(vd["elite_hp"])})
+

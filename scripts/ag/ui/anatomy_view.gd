@@ -295,6 +295,13 @@ func add_fx(kind: String, target, amount: float) -> void:
 			_burst(p, FIRE, 20)
 		"spore_burst":
 			_burst(p, Color("9fd46a"), 16)
+		"fusion":
+			_burst(p, MAGIC, 22)
+			floaters.append({"p": p + Vector2(0, -16), "text": "+", "col": MAGIC, "age": 0.0})
+		"void_pull":
+			_burst(p, Color("8a5cff"), 20)
+		"symbiont_bite":
+			_burst(p, Color("7fd18b"), 8)
 		"gene_boost":
 			_burst(p, TREASURE, 10)
 			floaters.append({"p": p + Vector2(0, -14), "text": "+", "col": TREASURE, "age": 0.0})

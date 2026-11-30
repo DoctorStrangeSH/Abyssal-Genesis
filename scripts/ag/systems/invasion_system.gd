@@ -195,7 +195,12 @@ func tick(dt: float) -> void:
 				if Reg.kind_of(str(item["enemy"])) == "boss" and bosses != null:
 					bosses.spawn(str(item["enemy"]), cell)
 				else:
-					creatures.spawn_enemy(str(item["enemy"]), cell)
+					var eu: int = creatures.spawn_enemy(str(item["enemy"]), cell)
+					if eu >= 0 and float(item.get("elite", 0.0)) > 0.0:   # Design 5.12: the void answers the Void Engine
+						var e: Dictionary = s.units[eu]
+						e["max_hp"] = float(e["max_hp"]) * float(item["elite"])
+						e["hp"] = float(e["max_hp"])
+						e["elite"] = true
 				s.phase_t = float(w("spawn_gap"))
 			if s.spawn_queue.is_empty() and creatures.team_units("order").is_empty():
 				_wave_cleared()
@@ -220,6 +225,8 @@ func start_wave() -> void:
 	if drill != null:
 		drill.apply()
 	s.spawn_queue = (s.next_wave["queue"] as Array).duplicate(true)
+	creatures.void_pull(s.wave)
+	organs.symbiont_bite()
 	s.phase = "wave"
 	s.phase_t = 0.0
 	s.count("waves_started")

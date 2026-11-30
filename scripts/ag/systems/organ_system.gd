@@ -619,3 +619,26 @@ func _bus(sig: String, args: Array) -> void:
 	var bus = tree.root.get_node_or_null("Bus") if tree else null
 	if bus:
 		bus.callv("emit_signal", [sig] + args)
+
+
+## Design 5.12: at the start of a wave every working Ancient Symbiont feeds on one structure touching it.
+func symbiont_bite() -> void:
+	for uid in s.organs.keys():
+		var sy: Dictionary = def_of(int(uid)).get("symbiont", {})
+		if sy.is_empty() or economy == null or not economy.is_working(int(uid)):
+			continue
+		var prey: Array = []
+		for n in economy.neighbours(int(uid)):
+			if str(s.organs[n]["def"]) != "organ.heart" and def_of(n).get("symbiont", {}).is_empty():
+				prey.append(n)
+		if prey.is_empty():
+			continue
+		prey.sort()
+		var n: int = prey[s.rng.get_rng("events").randi_range(0, prey.size() - 1)]
+		var o: Dictionary = s.organs[n]
+		var bite := float(o["max_hp"]) * float(sy["bite"])
+		o["hp"] = maxf(1.0, float(o["hp"]) - bite)
+		o["last_hit"] = {"by": "organ.symbiont", "reason": "fed the Ancient Symbiont", "kind": "magic"}
+		s.fx.emit("symbiont_bite", n, bite)
+		refresh(n)
+

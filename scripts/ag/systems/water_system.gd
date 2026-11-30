@@ -40,7 +40,7 @@ func in_water(c: Vector2i) -> bool:
 
 func wades(u: Dictionary) -> bool:
 	var d := Reg.get_def(str(u["def"]))
-	return bool(d.get("wades", false)) or str(u["def"]) == "species.lymphatic"
+	return bool(d.get("wades", false)) or bool(u.get("wades", false)) or str(u["def"]) == "species.lymphatic"
 
 
 ## Movement multiplier for a unit standing at its cell (creature_system reads it every step).
@@ -253,6 +253,6 @@ func arc(att_uid: int, victim: int, dealt: float, by: String) -> void:
 func on_strike(attacker: Dictionary, target_uid: int) -> void:
 	if not active() or not s.units.has(target_uid):
 		return
-	var st := float(Reg.get_def(str(attacker["def"])).get("shock_stun", 0.0))
+	var st := maxf(float(Reg.get_def(str(attacker["def"])).get("shock_stun", 0.0)), float(attacker.get("shock_stun", 0.0)))
 	if st > 0.0 and in_water(creatures.cell_of(s.units[target_uid])):
 		s.units[target_uid]["stun_t"] = maxf(float(s.units[target_uid].get("stun_t", 0.0)), st)

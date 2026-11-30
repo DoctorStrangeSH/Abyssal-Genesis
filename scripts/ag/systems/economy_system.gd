@@ -145,6 +145,16 @@ func rates(dt: float = 0.0) -> Array:
 		if not vb.is_empty() and on_vein(uid):
 			for r in vb:
 				out.append({"res": str(r), "amount": float(vb[r]) * lm, "source": _vein_name(uid)})
+		var sw: Dictionary = d.get("soul_well", {})
+		if not sw.is_empty():   # Design 5.12: the Soul Well draws mana from creatures resting near it
+			var souls := mini(souls_near(uid, float(sw["radius"])), int(sw["cap"]))
+			if souls > 0:
+				out.append({"res": ENERGY, "amount": float(souls) * float(sw["mana"]) * lm, "source": name})
+		var sh: Dictionary = d.get("spore_harvest", {})
+		if not sh.is_empty():   # Design 5.12: the Spore Harvester gathers shards from spores and spore caps
+			var sp_amt := minf(float(spore_cells(uid, float(sh["radius"]))) * float(sh["per_cell"]), float(sh["cap"]))
+			if sp_amt > 0.0:
+				out.append({"res": "resource.genome", "amount": sp_amt * lm, "source": name})
 		if float(d.get("parasite", 0.0)) > 0.0:   # Design 5.8: the Parasite Heart copies its richest neighbour
 			var copied: Dictionary = parasite_copy(uid)
 			for r in copied:
@@ -366,6 +376,16 @@ func organ_output(uid: int) -> Dictionary:
 			out[str(r)] = float(out.get(str(r), 0.0)) + float(d["vein_bonus"][r]) * lm
 	if bool(d.get("ore_drill", false)) and seam_left(uid) > 0.0:
 		out["resource.ore"] = float(Defs.ORE["drill_rate"]) * lm
+	var sw: Dictionary = d.get("soul_well", {})
+	if not sw.is_empty():
+		var souls := mini(souls_near(uid, float(sw["radius"])), int(sw["cap"]))
+		if souls > 0:
+			out[ENERGY] = float(out.get(ENERGY, 0.0)) + float(souls) * float(sw["mana"]) * lm
+	var sh: Dictionary = d.get("spore_harvest", {})
+	if not sh.is_empty():
+		var g_amt := minf(float(spore_cells(uid, float(sh["radius"]))) * float(sh["per_cell"]), float(sh["cap"])) * lm
+		if g_amt > 0.0:
+			out["resource.genome"] = float(out.get("resource.genome", 0.0)) + g_amt
 	if float(d.get("parasite", 0.0)) > 0.0:
 		var pc: Dictionary = parasite_copy(uid)
 		for r in pc:
@@ -403,10 +423,72 @@ func parasite_copy(uid: int) -> Dictionary:
 
 # ------------------------------------------------------------------ Design 5.2: ore, levels, the Rune Forge
 
-## Output multiplier of a strengthened structure (level 1..3).
+## Output multiplier of a strengthened structure (level 1..3), its hall and an Ancient Symbiont beside it.
 func level_mult(uid: int) -> float:
 	var lv: int = clampi(int(s.organs[uid].get("level", 1)), 1, 3)
-	return float(Defs.ORE["level_mult"][lv - 1]) * hall_mult(uid)
+	return float(Defs.ORE["level_mult"][lv - 1]) * hall_mult(uid) * symbiont_mult(uid)
+
+
+## Design 5.12: own creatures (not Zero) within `radius` cells of the structure.
+func souls_near(uid: int, radius: float) -> int:
+	if creatures == null or not s.organs.has(uid):
+		return 0
+	var at := Vector2(organs.cells_of(uid)[0])
+	var n := 0
+	for cu in creatures.team_units("abyss"):
+		var u: Dictionary = s.units[cu]
+		if str(u["def"]) != "species.zero" and creatures.pos_of(u).distance_to(at) <= radius:
+			n += 1
+	return n
+
+
+## Design 5.12: floor cells with spores (and spore caps, worth three) within `radius` of the structure.
+func spore_cells(uid: int, radius: float) -> int:
+	var g = s.grid
+	var at: Vector2i = organs.cells_of(uid)[0]
+	var r := ceili(radius)
+	var n := 0
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var c := at + Vector2i(dx, dy)
+			if not g.in_bounds(c) or Vector2(dx, dy).length() > radius:
+				continue
+			if g.spore[g.idx(c)] > 0:
+				n += 1
+			if g.tissue_at(c) == g.T_CAP:
+				n += 3
+	return n
+
+
+## Design 5.12: a working Ancient Symbiont touching the structure makes it work better (does not stack).
+func symbiont_mult(uid: int) -> float:
+	for n in neighbours(uid):
+		var sy: Dictionary = Reg.get_def(str(s.organs[n]["def"])).get("symbiont", {})
+		if not sy.is_empty() and is_working(n):
+			return float(sy["mult"])
+	return 1.0
+
+
+## Structures touching this one (8 neighbours of every cell).
+func neighbours(uid: int) -> Array:
+	var out: Array = []
+	for c in organs.cells_of(uid):
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var n: int = s.grid.organ_at(c + Vector2i(dx, dy))
+				if n >= 0 and n != uid and s.organs.has(n) and not out.has(n):
+					out.append(n)
+	return out
+
+
+## Design 5.12: summoning speed from a working Alchemy Furnace anywhere in the network (does not stack).
+func furnace_mult() -> float:
+	var best := 0.0
+	for uid in _uids():
+		var f := float(Reg.get_def(str(s.organs[uid]["def"])).get("furnace", 0.0))
+		if f > best and is_working(uid):
+			best = f
+	return 1.0 + best
 
 
 ## Design 5.4: a machine in the hall kind that suits it works better (Defs.HALL_AFFINITY).

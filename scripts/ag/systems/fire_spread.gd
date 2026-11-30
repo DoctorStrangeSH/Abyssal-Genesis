@@ -36,7 +36,7 @@ func k(key: String) -> float:
 
 
 func fireproof(u: Dictionary) -> bool:
-	return bool(Reg.get_def(str(u["def"])).get("fireproof", false)) or str(u["def"]) == "enemy.burner"
+	return bool(Reg.get_def(str(u["def"])).get("fireproof", false)) or bool(u.get("fireproof", false)) or str(u["def"]) == "enemy.burner"
 
 
 func _can_burn(c: Vector2i) -> bool:
