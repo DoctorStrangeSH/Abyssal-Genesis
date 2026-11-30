@@ -304,6 +304,8 @@ func _on_fx(kind: String, target, amount: float) -> void:
 			_show_banner(Loc.t("Brann surrenders!"))
 		"sabotage":
 			_show_banner(Loc.t("A sapper cut a rune channel! Machines beyond it fall asleep: click one and carve the channel again."))
+		"branch_ready":
+			_show_banner(Loc.t("A line of your creatures has earned an evolution branch: choose it on the right."))
 		"void_pull":
 			_show_banner(Loc.t("The Void Engine pulled a creature out of the void. Elite knights answer it in this wave."))
 		"fusion":
@@ -313,6 +315,15 @@ func _on_fx(kind: String, target, amount: float) -> void:
 		"wave_started":
 			if not sp.invasions.is_boss_wave(int(amount)):
 				_show_banner(Loc.t("Wave %d") % int(amount))
+
+
+const MARK_TEXT := {"pack": "Hunts as a pack: +15% damage", "shield": "Behind a defender's shield: -15% damage taken",
+	"sapped": "Sapped by a parasite: takes +20% damage", "hybrid": "Hybrid", "branch": "Evolved line", "void": "Pulled from the void",
+	"elite": "Elite"}
+
+
+func s_branch(u: Dictionary) -> String:
+	return str(sp.state.branches.get(str(u["def"]), "")) if str(u["team"]) == "abyss" else ""
 
 
 ## Story scenes (stage 10): a dimmed screen with the speaker, the line and, at a decision, the choices.
@@ -1319,19 +1330,53 @@ func _refresh_offers() -> void:
 	var sig := ""
 	for p in sp.state.proposals:
 		sig += str(p["id"]) + ","
+	var ready: Array = sp.creatures.branch_ready()
+	sig += "|" + ",".join(ready)
 	if sig != offer_sig:
 		offer_sig = sig
 		for ch in offer_box.get_children():
 			ch.queue_free()
+		for line in ready:   # Design 5.13: a line earned its evolution branch
+			offer_box.add_child(_branch_card(str(line)))
 		for p in sp.state.proposals:
 			offer_box.add_child(_offer_card(p))
 	offer_box.reset_size()
 	offer_box.position = Vector2(1270.0 - offer_box.size.x, dock.position.y - 8 - offer_box.size.y)
 	for card in offer_box.get_children():
+		if not card.has_meta("pid"):
+			continue
 		var pid: int = card.get_meta("pid")
 		var p: Dictionary = sp.evolution.find(pid)
 		if not p.is_empty():
 			(card.get_meta("timer") as Label).text = "%d s" % ceili(float(p["left"]))
+
+
+## Design 5.13: choose how a line evolves for the rest of the sprout.
+func _branch_card(line: String) -> PanelContainer:
+	var card := Kit.panel(7)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	card.add_child(box)
+	var title := UI.label("✦ " + Loc.t("%s evolve: choose a branch") % Loc.t(str(Reg.get_def(line)["name"])), 13, UI.GOLD)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.custom_minimum_size = Vector2(290, 0)
+	box.add_child(title)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	box.add_child(row)
+	var opts: Dictionary = Defs.BRANCHES["options"]
+	var ids: Array = opts.keys()
+	ids.sort()
+	for bid in ids:
+		var bd: Dictionary = opts[bid]
+		var b := Kit.small_button(Loc.t(str(bd["name"])), 92, 26)
+		var tip := Loc.t(str(bd["name"])) + ": " + Loc.t(str(bd["desc"])) + "\n" + Loc.t("For every creature of the line until the sprout ends.")
+		b.mouse_entered.connect(func(): hover_text = tip)
+		b.mouse_exited.connect(func(): hover_text = "")
+		var chosen: String = str(bid)
+		b.pressed.connect(func(): sp.creatures.choose_branch(line, chosen))
+		row.add_child(b)
+	return card
 
 
 func _offer_card(p: Dictionary) -> PanelContainer:
@@ -2342,6 +2387,15 @@ func _process(delta: float) -> void:
 				text += "\n" + Loc.t("Runes: %s") % ", ".join(rl)
 			for rc in u.get("recipes", []):
 				text += "\n✦ %s — %s" % [Loc.t(str(Defs.RECIPES[rc]["name"])), Loc.t(str(Defs.RECIPES[rc]["desc"]))]
+			var mk: Array = []
+			for m in sp.creatures.marks(u):   # Design 5.13: what the marks over its head mean
+				mk.append(Loc.t(str(MARK_TEXT[str(m)])))
+			if not mk.is_empty():
+				text += "\n" + " · ".join(mk)
+			if s_branch(u) != "":
+				text += "\n" + Loc.t("Branch: %s") % Loc.t(str(Defs.BRANCHES["options"][s_branch(u)]["name"]))
+			if bool(u.get("hybrid", false)):
+				text += "\n" + Loc.t("Hybrid with: %s") % Loc.t(str(Reg.get_def(str(u["hybrid_of"]))["name"]))
 			if str(u["team"]) == "abyss":
 				text += "\n" + Loc.t("[G] evolution of this line")
 			if str(u["def"]) == "species.zero":

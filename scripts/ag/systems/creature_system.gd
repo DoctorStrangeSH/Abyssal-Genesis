@@ -1348,6 +1348,8 @@ func _die(uid: int, killer: int) -> void:
 		if spores != null and spores.active():
 			spores.plant(cell_of(u), 1)
 		s.fx.emit("spore_burst", cell_of(u), 0.0)
+	if team == ORDER and s.units.has(killer) and str(s.units[killer]["team"]) == ABYSS:
+		_count_line_kill(str(s.units[killer]["def"]))
 	if runes != null:
 		runes.on_death(u, killer)
 	var lh: Dictionary = u.get("last_hit", {})
@@ -1494,4 +1496,60 @@ func void_pull(wave: int) -> void:
 			var cell: Array = q[0]["cell"]
 			for i in int(vd["elites"]):
 				q.append({"enemy": str(vd["elite"]), "cell": [int(cell[0]), int(cell[1])], "elite": float(vd["elite_hp"])})
+
+
+# ------------------------------------------------------------------ Design 5.13: evolution branches
+
+func _count_line_kill(line: String) -> void:
+	if line == "species.zero" or s.branches.has(line):
+		return
+	s.line_kills[line] = int(s.line_kills.get(line, 0)) + 1
+	if int(s.line_kills[line]) == int(Defs.BRANCHES["kills"]):
+		s.fx.emit("branch_ready", -1, 0.0)
+
+
+## Lines whose creatures have earned a branch but have not taken one yet.
+func branch_ready() -> Array:
+	var out: Array = []
+	for line in s.line_kills:
+		if int(s.line_kills[line]) >= int(Defs.BRANCHES["kills"]) and not s.branches.has(line):
+			out.append(str(line))
+	out.sort()
+	return out
+
+
+func choose_branch(line: String, branch: String) -> bool:
+	if not branch_ready().has(line) or not Defs.BRANCHES["options"].has(branch):
+		return false
+	s.branches[line] = branch
+	for uid in team_units(ABYSS):
+		if str(s.units[uid]["def"]) == line:
+			_restat(s.units[uid])
+			s.fx.emit("branch_taken", uid, 0.0)
+	s.count("branches")
+	return true
+
+
+## Design 5.13: which marks the view draws over a unit (synergies in effect and special origins).
+func marks(u: Dictionary) -> Array:
+	var out: Array = []
+	var rad := float(Defs.SYNERGY["radius"])
+	if str(u["team"]) == ABYSS:
+		var role := _role(u)
+		if role == "hunter" and _ally_with_role(u, "hunter", rad):
+			out.append("pack")
+		if role != "defender" and _ally_with_role(u, "defender", rad):
+			out.append("shield")
+		if s.branches.has(str(u["def"])):
+			out.append("branch")
+		if bool(u.get("hybrid", false)):
+			out.append("hybrid")
+		if bool(u.get("from_void", false)):
+			out.append("void")
+	else:
+		if float(u.get("sapped_t", 0.0)) > 0.0:
+			out.append("sapped")
+		if bool(u.get("elite", false)):
+			out.append("elite")
+	return out
 

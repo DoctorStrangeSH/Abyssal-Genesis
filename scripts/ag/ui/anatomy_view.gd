@@ -295,6 +295,8 @@ func add_fx(kind: String, target, amount: float) -> void:
 			_burst(p, FIRE, 20)
 		"spore_burst":
 			_burst(p, Color("9fd46a"), 16)
+		"branch_taken":
+			_burst(p, TREASURE, 12)
 		"fusion":
 			_burst(p, MAGIC, 22)
 			floaters.append({"p": p + Vector2(0, -16), "text": "+", "col": MAGIC, "age": 0.0})
@@ -528,6 +530,7 @@ func _draw() -> void:
 			_draw_organ(int(it[2]))
 		else:
 			_draw_unit(sp.state.units[it[2]])
+	_draw_marks()
 	if str(sp.state.biome_id) == "biome.labs":   # old lamps: now and then the whole hall blinks
 		var fl := fmod(t * 0.37, 7.0)
 		if fl < 0.08 or (fl > 0.16 and fl < 0.2):
@@ -1611,3 +1614,26 @@ func _draw_ghost(g) -> void:
 	var tx := tex(ghost_def)
 	if tx != null:
 		draw_texture_rect(tx, Rect2(r.position + Vector2(0, r.size.y - tx.get_height()), tx.get_size()), false, Color(1, 1, 1, 0.5))
+
+
+## Design 5.13: small marks over creatures: role synergies in effect, hybrids, the evolved, the void-born,
+## elite invaders and sapped prey. Read straight from the state, nothing stored.
+const MARK_COL := {"pack": Color("ff8a5c"), "shield": Color("8fc7ff"), "sapped": Color("9fd46a"), "hybrid": Color("c79be8"),
+	"branch": Color("e7b85f"), "void": Color("8a5cff"), "elite": Color("ffe6a0")}
+
+
+func _draw_marks() -> void:
+	for uid in sp.state.units:
+		var u: Dictionary = sp.state.units[uid]
+		var marks: Array = sp.creatures.marks(u)
+		if marks.is_empty():
+			continue
+		var p := unit_screen_pos(u) + Vector2(-float(marks.size() - 1) * 2.5, -15.0)
+		for m in marks:
+			var c: Color = MARK_COL.get(str(m), Color.WHITE)
+			draw_rect(Rect2(p.floor() + Vector2(-1, -1), Vector2(3, 3)), Color(0.05, 0.04, 0.08, 0.85))
+			draw_rect(Rect2(p.floor(), Vector2(1, 1)), c)
+			draw_rect(Rect2(p.floor() + Vector2(-1, 0), Vector2(3, 1)), Color(c, 0.75))
+			draw_rect(Rect2(p.floor() + Vector2(0, -1), Vector2(1, 3)), Color(c, 0.75))
+			p.x += 5.0
+

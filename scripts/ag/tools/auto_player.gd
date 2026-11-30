@@ -209,6 +209,9 @@ func _has(sp, def_id: String) -> int:
 func play(sp) -> void:
 	beat += 1
 	story(sp)
+	for line in sp.creatures.branch_ready():   # Design 5.13: defenders take Bulwark, the rest Fury
+		var role := str(Reg.get_def(str(line)).get("role", ""))
+		sp.creatures.choose_branch(str(line), "branch.bulwark" if role == "defender" else "branch.fury")
 	# Ash Depths: put out fire that touches a structure, while mana lasts
 	if sp.fire != null and sp.fire.active():
 		var g = sp.state.grid

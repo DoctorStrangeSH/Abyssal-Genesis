@@ -1044,6 +1044,17 @@ const LOADOUT := {
 	"blueprint_waves": [1, 3, 5],
 }
 
+## Design 5.13: evolution branches. When a line's creatures have killed `kills` invaders in a sprout, the
+## line may take one branch for the rest of the sprout: every creature of the line, alive or to come.
+const BRANCHES := {
+	"kills": 6,
+	"options": {
+		"branch.bulwark": {"name": "Bulwark", "desc": "+40% health and +2 armour, but a tenth slower.", "effect": {"hp_mult": 1.4, "armor": 2.0, "speed_mult": 0.9}},
+		"branch.fury": {"name": "Fury", "desc": "+35% strength, but a fifth less health.", "effect": {"atk_mult": 1.35, "hp_mult": 0.8}},
+		"branch.swift": {"name": "Swift", "desc": "A third faster, and they heal 1% of their health a second.", "effect": {"speed_mult": 1.33, "regen": 0.01}},
+	},
+}
+
 ## Design 5.7: threats to the far halls. They join a wave only when you have structures (or channels) outside
 ## the Core's hall; their cost comes out of the wave's budget.
 const RAIDS := {
