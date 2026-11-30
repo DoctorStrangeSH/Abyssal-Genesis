@@ -289,7 +289,10 @@ const WAVES := {
 	"prep": 30.0,
 	"budget_base": 24.0,
 	"budget_per_wave": 16.0,
-	"early_ramp": [1.0, 0.7, 0.85],   # waves 1..3 get this share of the per-wave growth: the sprout needs time to grow
+	"early_ramp": [1.0, 0.7, 0.85],
+	"tutorial_waves": 4,         # Design 4.7: the first sprout of a new campaign: 4 waves and the boss
+	"tutorial_budget": 0.8,
+	"tutorial_boss": 0.6,        # hp and attack of the first boss of a new campaign   # waves 1..3 get this share of the per-wave growth: the sprout needs time to grow
 	"spawn_gap": 1.4,
 	"cost": {"enemy.pilgrim": 6.0, "enemy.burner": 11.0, "enemy.knight": 14.0},
 	"from_wave": {"enemy.pilgrim": 1, "enemy.burner": 2, "enemy.knight": 2},

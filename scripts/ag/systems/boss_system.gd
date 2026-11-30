@@ -7,6 +7,7 @@ extends Node
 ## The boss walks and fights with the ordinary invader AI (creature_system); this system adds the phases.
 
 const Reg = preload("res://scripts/ag/core/registry.gd")
+const Defs = preload("res://scripts/ag/data/defs.gd")
 
 var s
 var organs
@@ -76,6 +77,10 @@ func spawn(boss_id: String, cell: Vector2i) -> int:
 		u["hp"] = float(u["max_hp"])
 		if int(s.mods.get("ally_kassian", 0)) > 0:
 			u["armor"] = maxf(0.0, float(u["armor"]) - float(d["kassian_armor"]))
+	if int(s.mods.get("tutorial", 0)) > 0:   # Design 4.7: the first boss of a new campaign is gentler
+		u["max_hp"] = float(u["max_hp"]) * float(Defs.WAVES["tutorial_boss"])
+		u["hp"] = float(u["max_hp"])
+		u["atk"] = float(u["atk"]) * float(Defs.WAVES["tutorial_boss"])
 	u["burst_cd"] = float(d.get("sunburst", {}).get("cooldown", 0.0)) * 0.5
 	u["burst"] = {}
 	u["aur_cd"] = float(d.get("aurelia_song", {}).get("cooldown", 0.0)) * 0.5

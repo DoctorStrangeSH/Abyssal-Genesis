@@ -2165,4 +2165,13 @@ RU = {
 "Relics that can turn up in sprouts: %s": "Реликвии, которые смогут попадаться в ростках: %s",
 "Opened": "Открыто",
 "Already opened": "Уже открыто",
+"The halls": "Залы",
+"Look at the floor plan in the top-right corner: coloured halls give something": "Посмотри на план этажа справа вверху: цветные залы что-то дают",
+"Lay a rune channel [C] out of the Core's hall": "Проложи рунический канал [C] из зала Ядра",
+"Claim a hall: a structure in it, joined by the channel": "Займи зал: поставь в нём сооружение, соединённое каналом",
+"Impulses": "Импульсы",
+"Build a Resonance Tower [3]: it gives magic impulses": "Построй Башню резонанса [3]: она даёт магические импульсы",
+"Use a command (F, Y, T or H) during a wave": "Используй команду (F, Y, T или H) во время волны",
+"Rune fusion": "Слияние рун",
+"Open the rune bag [I] and merge two equal runes into a stronger one": "Открой мешок рун [I] и слей две одинаковые руны в более сильную",
 }

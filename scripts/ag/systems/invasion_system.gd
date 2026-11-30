@@ -49,7 +49,10 @@ func begin() -> void:
 
 ## The waves of the run plus the boss wave at the end.
 func total_waves() -> int:
-	return int(w("count")) + (1 if str(w("boss")) != "" else 0)
+	var n := int(w("count"))
+	if int(s.mods.get("tutorial", 0)) > 0:
+		n = mini(n, int(Defs.WAVES["tutorial_waves"]))
+	return n + (1 if str(w("boss")) != "" else 0)
 
 
 func is_boss_wave(n: int) -> bool:
@@ -83,6 +86,8 @@ func _plan_next() -> void:
 	var budget := float(w("budget_base")) + float(w("budget_per_wave")) * float(n - 1) * growth
 	if relics != null:
 		budget *= relics.budget_mult()   # the omen over this sprout
+	if int(s.mods.get("tutorial", 0)) > 0:
+		budget *= float(Defs.WAVES["tutorial_budget"])
 	var pool: Array = []
 	for e in _sorted(w("cost")):
 		if int(w("from_wave")[e]) <= n and not (e == "enemy.seeker" and int(s.mods.get("no_seekers", 0)) > 0) \

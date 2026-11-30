@@ -58,3 +58,18 @@ func test_grimoire_relics_stay_out_of_the_pool_until_bought() -> void:
 		var r: String = sp.relics.roll()
 		check(c.relic_pool().has(r), "only pool relics turn up")
 	sp.free()
+
+
+func test_the_first_sprout_of_a_new_campaign_is_a_gentle_tutorial() -> void:
+	var c = Campaign.new()
+	c.flags["gated"] = true
+	var sp = SproutRoot.new()
+	sp.start_run(5, "biome.catacombs", c)
+	eq(int(sp.state.mods.get("tutorial", 0)), 1, "the first sprout teaches")
+	eq(sp.invasions.total_waves(), int(Defs.WAVES["tutorial_waves"]) + 1, "fewer waves, then the boss")
+	sp.free()
+	c.sprouts = 1
+	var sp2 = SproutRoot.new()
+	sp2.start_run(5, "biome.catacombs", c)
+	eq(int(sp2.state.mods.get("tutorial", 0)), 0, "the second sprout is the real one")
+	sp2.free()

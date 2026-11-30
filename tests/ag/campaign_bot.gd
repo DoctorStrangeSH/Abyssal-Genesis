@@ -70,6 +70,8 @@ func _play(c, biome: String, seed_value: int) -> bool:
 		sp.story.tick(0.0)
 		ap.story(sp)
 	var won: bool = sp.state.phase == "won"
+	if not won and OS.get_cmdline_user_args().has("--why"):
+		print("    lost %s at wave %d/%d (tutorial %d) · core hp %d · invaders %d" % [biome, int(sp.state.wave), sp.invasions.total_waves(), int(sp.state.mods.get("tutorial", 0)), int(sp.state.core_hp() if sp.state.has_method("core_hp") else -1), sp.state.units.size()])
 	if OS.get_cmdline_user_args().has("--scenes"):
 		print("    %s scenes: %s · still queued: %s" % [biome, str(sp.state.story["played"]), str(sp.state.story["queue"])])
 	sp.queue_free()

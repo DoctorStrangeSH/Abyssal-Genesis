@@ -180,6 +180,8 @@ func _apply_gifts() -> void:
 			opened.append(str(sid))
 	state.mods["species"] = opened
 	state.mods["closed"] = campaign.closed_ids()
+	if campaign.flags.has("gated") and int(campaign.sprouts) == 0:
+		state.mods["tutorial"] = 1   # Design 4.7: the very first sprout is shorter and gentler
 	state.mods["relic_pool"] = campaign.relic_pool()   # Design 4.5: Grimoire relics only once bought   # Design 4.2: not yet opened in this campaign
 	var g: Dictionary = Defs.SLEEP["gifts"]
 	var lv: int = campaign.gift_level("sleep.deep_roots")

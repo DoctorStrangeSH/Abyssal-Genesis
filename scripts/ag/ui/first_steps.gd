@@ -1,21 +1,38 @@
 extends PanelContainer
-## "First steps" for the very first sprouts (UI pass, playtest prep): a short checklist under the top strip.
-## Each step is checked against the sprout state; the current step's dock button pulses.
-## Hidden for good once every step was done (campaign flag "first_steps").
+## Lessons (Design 4.7, onboarding): short checklists that appear one chapter at a time, when the thing they teach
+## is open and needed. Each step is checked against the sprout state; the current step's dock button pulses.
+## A finished chapter sets its campaign flag and never shows again.
 
 const UI = preload("res://scripts/ui/ui_style.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 
-## id, text, dock button to highlight ("" = none)
-const STEPS := [
-	["gate", "Build a Summoning Gate [2] next to the Core", "organ.incubator"],
-	["summon", "Click the Gate and summon a creature", ""],
-	["altar", "Build an Altar of Transmutation [1]: remains become essence", "organ.stomach"],
-	["rune", "Click a structure and set a rune into it", ""],
-	["wave", "Hold the first wave", ""],
+## chapter: flag, title, "needs" (what must be open for it to show), steps [id, text, dock button or ""]
+const CHAPTERS := [
+	{"flag": "first_steps", "title": "First steps", "needs": "", "steps": [
+		["gate", "Build a Summoning Gate [2] next to the Core", "organ.incubator"],
+		["summon", "Click the Gate and summon a creature", ""],
+		["altar", "Build an Altar of Transmutation [1]: remains become essence", "organ.stomach"],
+		["rune", "Click a structure and set a rune into it", ""],
+		["wave", "Hold the first wave", ""],
+	]},
+	{"flag": "lesson_halls", "title": "The halls", "needs": "", "steps": [
+		["look", "Look at the floor plan in the top-right corner: coloured halls give something", ""],
+		["channel", "Lay a rune channel [C] out of the Core's hall", "channel"],
+		["claim", "Claim a hall: a structure in it, joined by the channel", ""],
+	]},
+	{"flag": "lesson_tower", "title": "Impulses", "needs": "organ.nerve_node", "steps": [
+		["tower", "Build a Resonance Tower [3]: it gives magic impulses", "organ.nerve_node"],
+		["command", "Use a command (F, Y, T or H) during a wave", ""],
+	]},
+	{"flag": "lesson_merge", "title": "Rune fusion", "needs": "", "steps": [
+		["merge", "Open the rune bag [I] and merge two equal runes into a stronger one", ""],
+	]},
 ]
 
 var sp
+var box: VBoxContainer
+var built := ""
+var look_t := 0.0
 var campaign
 var buttons := {}
 var rows := {}
@@ -26,17 +43,41 @@ var done_t := -1.0
 func _ready() -> void:
 	add_theme_stylebox_override("panel", Kit.box(Kit.INK_SOFT, Color(Kit.GOLD, 0.45), 8, 8))
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 3)
-	add_child(v)
-	v.add_child(UI.label(Loc.t("First steps"), 14, Kit.GOLD))
-	for s in STEPS:
+	box = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 3)
+	add_child(box)
+	position = Vector2(10, 46)
+
+
+## The chapter to teach now: the first unfinished one whose subject is open ({} when all are done).
+func chapter() -> Dictionary:
+	if campaign == null:
+		return {}
+	for ch in CHAPTERS:
+		if campaign.flags.has(str(ch["flag"])):
+			continue
+		if str(ch["flag"]) != "first_steps" and not campaign.flags.has("first_steps"):
+			return {}   # one lesson at a time, in order
+		if str(ch["needs"]) != "" and not campaign.is_open(str(ch["needs"])):
+			continue
+		if str(ch["flag"]) != "first_steps" and int(campaign.sprouts) < 1 and str(ch["flag"]) != "lesson_halls":
+			continue
+		return ch
+	return {}
+
+
+func _build(ch: Dictionary) -> void:
+	for c in box.get_children():
+		c.queue_free()
+	rows = {}
+	box.add_child(UI.label(Loc.t(str(ch["title"])), 14, Kit.GOLD))
+	for s in ch["steps"]:
 		var l := UI.label("", 12, Kit.PAPER)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size = Vector2(290, 0)
-		v.add_child(l)
+		box.add_child(l)
 		rows[s[0]] = l
-	position = Vector2(10, 46)
+	built = str(ch["flag"])
 
 
 func is_done(id: String) -> bool:
@@ -55,6 +96,18 @@ func is_done(id: String) -> bool:
 			return false
 		"wave":
 			return int(st.stats.get("waves_cleared", 0)) > 0
+		"look":
+			return look_t > 6.0   # a few seconds to look around
+		"channel":
+			return st.grid.channel.count(1) > 0
+		"claim":
+			return sp.halls != null and sp.halls.claimed().size() >= 2
+		"tower":
+			return _has("organ.nerve_node")
+		"command":
+			return int(st.stats.get("commands", 0)) > 0
+		"merge":
+			return int(st.stats.get("runes_merged", 0)) > 0
 	return false
 
 
@@ -67,13 +120,19 @@ func _has(def_id: String) -> bool:
 
 func refresh(delta: float, blocked: bool) -> void:
 	t += delta
-	if campaign == null or campaign.flags.has("first_steps") or sp.state == null or sp.state.phase == "sandbox":
+	var ch := chapter()
+	if ch.is_empty() or sp.state == null or sp.state.phase == "sandbox":
 		visible = false
 		_clear_pulse()
 		return
+	if built != str(ch["flag"]):
+		_build(ch)
+		done_t = -1.0
+		modulate.a = 1.0
+	look_t += delta
 	var current := ""
 	var all := true
-	for s in STEPS:
+	for s in ch["steps"]:
 		var ok := is_done(str(s[0]))
 		var l: Label = rows[s[0]]
 		l.text = ("✓ " if ok else "○ ") + Loc.t(str(s[1]))
@@ -88,13 +147,13 @@ func refresh(delta: float, blocked: bool) -> void:
 		done_t -= delta
 		modulate.a = clampf(done_t, 0.0, 1.0)
 		if done_t <= 0.0:
-			campaign.flags["first_steps"] = true
+			campaign.flags[str(ch["flag"])] = true
 			visible = false
 		_clear_pulse()
 		return
 	visible = not blocked
 	_clear_pulse()
-	for s in STEPS:
+	for s in ch["steps"]:
 		if str(s[0]) == current and str(s[2]) != "" and buttons.has(str(s[2])):
 			var b: Button = buttons[str(s[2])]
 			b.self_modulate = Color(1.0, 1.0, 1.0).lerp(Color(1.6, 1.3, 0.7), 0.5 + 0.5 * sin(t * 6.0))
