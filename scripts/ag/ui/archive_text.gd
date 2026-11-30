@@ -37,6 +37,14 @@ static func build(c) -> String:
 		lines.append(Loc.t("Finds"))
 		for f in finds:
 			lines.append("  · " + f)
+	var echoes: Array = []
+	for id in Defs.ECHO["memories"].values():
+		if c.flags.has(str(id)):
+			echoes.append("  · " + Loc.t(str(Defs.ECHO["memory_titles"][str(id)])))
+	if not echoes.is_empty():
+		lines.append("")
+		lines.append(Loc.t("Echo memories"))
+		lines.append_array(echoes)
 	lines.append("")
 	lines.append(Loc.t("What they remember about you"))
 	any = false

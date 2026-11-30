@@ -39,6 +39,11 @@ func setup(state, campaign, organ_system, creature_system, economy_system, boss_
 func begin() -> void:
 	if c.act <= 0 and not c.flags.has("prologue"):
 		queue("scene.prologue")
+	var mem: Dictionary = Defs.ECHO["memories"]
+	for depth in mem:   # Echoes of Genesis: a "what if" memory, once, at the start of a deep enough echo
+		if int(s.mods.get("echo", 0)) >= int(depth) and not c.flags.has(str(mem[depth])):
+			queue(str(mem[depth]))
+			break
 	if str(s.biome_id) == "biome.roots" and not c.flags.has("roots_arrive"):
 		queue("scene.roots_arrive")
 	if str(s.biome_id) == "biome.fungal" and not c.flags.has("fungal_arrive"):
@@ -452,6 +457,8 @@ func _finish() -> void:
 		"scene.labs_arrive":
 			c.flags["labs_arrive"] = true
 			c.act = maxi(c.act, 3)
+	if (Defs.ECHO["memories"] as Dictionary).values().has(id):
+		c.flags[id] = true   # an echo memory is seen once; the Archive lists it
 	for fid in Story.FINDS:
 		if str(Story.FINDS[fid]["scene"]) == id:
 			c.flags[fid] = true

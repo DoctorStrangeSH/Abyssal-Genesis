@@ -1012,6 +1012,9 @@ const OMEN_CHANCE := 0.7
 ## Depth N carries every distortion up to N; rooting a sprout at depth N opens depth N+1 and gives extra memory.
 const ECHO := {
 	"memory_per_depth": 2,
+	"memories": {2: "scene.echo_lia", 4: "scene.echo_voss", 6: "scene.echo_seil", 8: "scene.echo_door"},
+	"memory_titles": {"scene.echo_lia": "What if Lia stepped in", "scene.echo_voss": "What if Voss put the stabiliser down",
+		"scene.echo_seil": "What if Seil let go of the lever", "scene.echo_door": "What if Ren let go of the door"},
 	"distortions": [
 		{"name": "The Order remembers", "desc": "Waves are a fifth stronger.", "mods": {"echo_budget_pct": 20}},
 		{"name": "Heavy stones", "desc": "Structures cost a quarter more upkeep.", "mods": {"echo_upkeep_pct": 25}},

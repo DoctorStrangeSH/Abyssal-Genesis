@@ -595,6 +595,44 @@ const SCENES := {
 				]},
 		],
 	},
+	# Echoes of Genesis (Bible 19.2): "what if" memories, one at the start of an echo of depth II, IV, VI, VIII.
+	# They never change the canon.
+	"scene.echo_lia": {
+		"kind": "intro",
+		"lines": [
+			{"who": "narrator", "text": "An echo. The corridor of EDEN, white and cold. Two children by the door of the chamber."},
+			{"who": "narrator", "text": "This time the boy hesitates. Only for a breath. The girl is quicker: she lets go of his hand and steps inside."},
+			{"who": "ren", "text": "No. No, that's not how it went. I went in. I WENT IN."},
+			{"who": "narrator", "text": "The echo flickers and folds back into the dark. It was only a dream of the Root. It was only a dream."},
+		],
+	},
+	"scene.echo_voss": {
+		"kind": "intro",
+		"lines": [
+			{"who": "narrator", "text": "An echo. A laboratory at night. Elian Voss holds the stabiliser in both hands, the one thing that makes the joining survivable."},
+			{"who": "voss", "text": "If I don't finish it, they will stop. They'll have to. Nobody survives the joining without it."},
+			{"who": "narrator", "text": "She puts it down. Unfinished. In this dream EDEN closes a year later, and two children grow up in a grey town above the mountain."},
+			{"who": "narrator", "text": "And the Root sleeps on, alone, with no one to wake it. No hunger. No voice. No you."},
+		],
+	},
+	"scene.echo_seil": {
+		"kind": "intro",
+		"lines": [
+			{"who": "narrator", "text": "An echo. Director Aurem Seil before the sluices, his hand on the lever, six hundred names on the list in his other hand."},
+			{"who": "archon", "text": "...No. Not like this. There has to be another way to live."},
+			{"who": "narrator", "text": "He lets go of the lever. He grows old. He dies one winter, like anyone. The world above stays grey, and nobody burns memory for light."},
+			{"who": "ren", "text": "Then why does it hurt more than the real one?"},
+		],
+	},
+	"scene.echo_door": {
+		"kind": "intro",
+		"lines": [
+			{"who": "narrator", "text": "An echo. A small hand on a door that has been held shut for three hundred years."},
+			{"who": "ren", "text": "If I let go... will she be there? On the other side?"},
+			{"who": "narrator", "text": "In the dream he lets go. The door swings open onto light, and there is no one there, and then there is: a girl of nine, out of breath, as if she ran the whole way."},
+			{"who": "ren", "text": "Lia. You waited."},
+		],
+	},
 	"scene.expedition": {
 		"kind": "decision",
 		"decision": "A1",
