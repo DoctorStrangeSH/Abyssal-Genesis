@@ -209,7 +209,8 @@ func poll() -> void:
 		# pacing caps the "major" scenes only: a key decision is never pushed out of its sprout
 		if kind == "major" and int(s.story["majors"]) >= int(Defs.STORY["major_per_sprout"]):
 			continue
-		if kind == "decision" and c.decisions.has(str(Story.SCENES[id]["decision"])):
+		if kind == "decision" and c.decisions.has(str(Story.SCENES[id]["decision"])) \
+				and not (str(Story.SCENES[id]["decision"]) == "END" and int(s.mods.get("echo", 0)) > 0):
 			continue
 		var p := int(PRIORITY[kind])
 		if p < best_p:
@@ -307,8 +308,8 @@ func boss_fell(def_id: String) -> bool:
 		queue("scene.archon_fall")
 		if int(s.mods.get("aurelia_enemy", 0)) > 0 and not c.decisions.has("A5"):
 			queue("scene.aurelia_a5")
-		if not c.decisions.has("END"):
-			queue("scene.finale")
+		if not c.decisions.has("END") or int(s.mods.get("echo", 0)) > 0:
+			queue("scene.finale")   # an echo may return to the Heart and choose again (Bible 19.2)
 		return false
 	if def_id == "boss.drill" and not c.flags.has("drill_fall"):
 		queue("scene.drill_fall")
@@ -379,6 +380,10 @@ func _end_sprout(won: bool) -> void:
 	c.sprouts += 1
 	var gain := int(s.stats.get("waves_cleared", 0)) * int(Defs.SLEEP["memory_per_wave"]) + (int(Defs.SLEEP["memory_rooted"]) if won else 0)
 	gain += int(Defs.SLEEP["gifts"]["sleep.deep_memory"]["memory"]) * c.gift_level("sleep.deep_memory")
+	var echo := int(s.mods.get("echo", 0))
+	if won and echo > 0:   # Echoes of Genesis: rooting at depth N opens depth N+1
+		c.echo_depth_max = maxi(c.echo_depth_max, echo)
+		gain += int(Defs.ECHO["memory_per_depth"]) * echo
 	c.memory += gain
 	s.story["memory"] = gain
 	if won and str(c.decisions.get("V2", "")) == "protect":
@@ -458,6 +463,12 @@ func _finish() -> void:
 
 func _apply(key: String, option: String) -> void:
 	if key == "END":
+		if not c.endings_seen.has(option):
+			c.endings_seen.append(option)   # the Book of Outcomes
+		if c.canon_ending == "":
+			c.canon_ending = option   # the first ending stays the canon of the profile
+		if c.flags.has("ending"):
+			return   # an echo: the canon (and its "year later") does not change
 		c.flags["ending"] = option
 		queue("scene.year_later")
 		if root_epilogue():

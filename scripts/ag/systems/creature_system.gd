@@ -152,6 +152,11 @@ func spawn_enemy(enemy_id: String, cell: Vector2i) -> int:
 	if d.is_empty() or not s.grid.walkable(cell):
 		return -1
 	var uid := _new_unit(enemy_id, ORDER, cell, d)
+	var ep := int(s.mods.get("echo_enemy_hp_pct", 0))
+	if ep != 0:   # Echoes of Genesis
+		var eu: Dictionary = s.units[uid]
+		eu["max_hp"] = float(eu["max_hp"]) * (1.0 + float(ep) / 100.0)
+		eu["hp"] = float(eu["max_hp"])
 	s.count("invaders")
 	s.fx.emit("invader_arrives", uid, 0.0)
 	return uid
@@ -486,7 +491,7 @@ func upkeep_rate() -> float:
 	var total := 0.0
 	for uid in team_units(ABYSS):
 		total += float(Reg.get_def(str(s.units[uid]["def"]))["stats"].get("upkeep", 0.0)) + float(s.units[uid].get("upkeep_extra", 0.0))
-	return total
+	return total * (1.0 + float(s.mods.get("echo_creature_upkeep_pct", 0)) / 100.0)
 
 
 # ------------------------------------------------------------------ tick

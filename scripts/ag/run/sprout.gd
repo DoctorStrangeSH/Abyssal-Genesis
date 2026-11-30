@@ -161,13 +161,31 @@ func resume(loaded, campaign_in = null) -> void:
 
 
 ## A real run: waves of the Order with rewards between them (the sandbox stays without waves).
-func start_run(seed_value: int, biome_id: String = "biome.catacombs", campaign_in = null) -> void:
+func start_run(seed_value: int, biome_id: String = "biome.catacombs", campaign_in = null, echo: int = 0) -> void:
 	start(seed_value, biome_id, campaign_in)
 	_apply_gifts()
+	if echo > 0:
+		_apply_echo(echo)
 	relics.roll_omen(int(campaign.sprouts))
 	spores.seed_patches()
 	invasions.begin()
 	story.begin()
+
+
+## Echoes of Genesis: every distortion up to `depth` (Defs.ECHO). Kept in s.mods, so a saved echo stays an echo.
+func _apply_echo(depth: int) -> void:
+	var ds: Array = Defs.ECHO["distortions"]
+	depth = clampi(depth, 1, ds.size())
+	state.mods["echo"] = depth
+	for i in depth:
+		var m: Dictionary = ds[i]["mods"]
+		for k in m:
+			state.mods[k] = int(state.mods.get(k, 0)) + int(m[k])
+	var core_pct := int(state.mods.get("echo_core_pct", 0))
+	if core_pct != 0:
+		var h: Dictionary = state.organs[organs.heart_uid()]
+		h["max_hp"] = float(h["max_hp"]) * (1.0 + float(core_pct) / 100.0)
+		h["hp"] = float(h["max_hp"])
 
 
 ## Gifts of the Sleep bought with memory (Defs.SLEEP).

@@ -34,6 +34,10 @@ func spawn(boss_id: String, cell: Vector2i) -> int:
 	var u: Dictionary = s.units[uid]
 	u["boss"] = true
 	u["phase"] = 1
+	var bp := int(s.mods.get("echo_boss_hp_pct", 0))
+	if bp != 0:   # Echoes of Genesis: echoes of the bosses
+		u["max_hp"] = float(u["max_hp"]) * (1.0 + float(bp) / 100.0)
+		u["hp"] = float(u["max_hp"])
 	var d := Reg.get_def(boss_id)
 	u["brand_cd"] = float(d["brand"]["cooldown"]) * 0.5 if d.has("brand") else 0.0
 	u["brand"] = {}

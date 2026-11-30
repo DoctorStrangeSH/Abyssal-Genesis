@@ -20,6 +20,7 @@ var legacy_path := LEGACY_SAVE
 var next_run := ""          # "continue" | "new": set by the Abyssal Genesis menu before opening the run scene
 var next_screen := ""
 var next_biome := ""        # biome of the next new sprout, chosen in the menu       # "sleep": the menu opens the Sleep screen (after a sprout ended)
+var next_echo := 0          # Echoes of Genesis: depth of the next new sprout (0 = the campaign itself)
 var last_summary := {}      # the ended sprout, for the Sleep screen
 var disabled := false       # bots and tests that must not write anything
 var last_notice := ""       # shown to the player after a recovery

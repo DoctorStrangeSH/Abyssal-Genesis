@@ -188,6 +188,9 @@ static func from_dict(d: Dictionary):
 	c.notes_found = clampi(int(d.get("notes_found", 0)), 0, 7)
 	c.endings_seen = _strings(d.get("endings_seen", []))
 	c.canon_ending = str(d.get("canon_ending", ""))
+	if c.flags.has("ending") and c.endings_seen.is_empty():   # campaigns that ended before the Book of Outcomes
+		c.endings_seen.append(str(c.flags["ending"]))
+		c.canon_ending = str(c.flags["ending"])
 	c.echo_depth_max = clampi(int(d.get("echo_depth_max", 0)), 0, 10)
 	var m = d.get("minds", {})
 	if m is Dictionary:

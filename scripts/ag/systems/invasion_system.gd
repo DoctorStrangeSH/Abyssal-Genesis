@@ -86,6 +86,7 @@ func _plan_next() -> void:
 	var budget := float(w("budget_base")) + float(w("budget_per_wave")) * float(n - 1) * growth
 	if relics != null:
 		budget *= relics.budget_mult()   # the omen over this sprout
+	budget *= 1.0 + float(s.mods.get("echo_budget_pct", 0)) / 100.0   # Echoes of Genesis
 	if int(s.mods.get("tutorial", 0)) > 0:
 		budget *= float(Defs.WAVES["tutorial_budget"])
 	var raid: Array = raiders(n)   # Design 5.7: the far halls draw their own attackers
@@ -226,6 +227,11 @@ func start_wave() -> void:
 		drill.apply()
 	s.spawn_queue = (s.next_wave["queue"] as Array).duplicate(true)
 	creatures.void_pull(s.wave)
+	var el := int(s.mods.get("echo_elites", 0))
+	if el > 0 and not s.spawn_queue.is_empty():   # Echoes of Genesis: knights of the echo
+		var ec: Array = s.spawn_queue[0]["cell"]
+		for i in el:
+			s.spawn_queue.append({"enemy": "enemy.knight", "cell": [int(ec[0]), int(ec[1])], "elite": 1.5})
 	organs.symbiont_bite()
 	s.phase = "wave"
 	s.phase_t = 0.0
@@ -250,7 +256,7 @@ func _offer_reward() -> void:
 		weights[id] = float(w("rune_weight").get(str(Defs.RUNES[id]["category"]), 1.0))
 	var options: Array = []
 	var guard := 0
-	while options.size() < int(w("reward_runes")) + int(s.mods.get("reward_extra", 0)) and guard < 50:
+	while options.size() < maxi(1, int(w("reward_runes")) + int(s.mods.get("reward_extra", 0))) and guard < 50:
 		guard += 1
 		var pick = s.rng.weighted("events", weights)
 		var already := false

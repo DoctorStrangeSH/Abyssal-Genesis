@@ -130,6 +130,7 @@ var idle_play := false
 var open_def := ""
 var until_reward := -1
 var biome_arg := ""
+var echo_arg := 0   # --echo=N: an Echoes of Genesis sprout at depth N (screenshots, bots)
 var pause_panel: Control
 var dock: PanelContainer
 var zero_btn: Button
@@ -178,6 +179,8 @@ func _ready() -> void:
 			autoplay = 30000
 		elif a.begins_with("--biome="):
 			biome_arg = a.substr(8)
+		elif a.begins_with("--echo="):
+			echo_arg = int(a.substr(7))
 		elif a == "--idle":
 			idle_play = true
 		elif a == "--run":
@@ -257,7 +260,11 @@ func _new_map(sd: int) -> void:
 	seed_value = sd
 	if run_mode:
 		var biome := biome_arg if biome_arg != "" else (Saves.next_biome if Saves.next_biome != "" else "biome.catacombs")
-		sp.start_run(sd, biome, campaign)
+		var echo := echo_arg if echo_arg > 0 else Saves.next_echo
+		Saves.next_echo = 0
+		sp.start_run(sd, biome, campaign, echo)
+		if echo > 0:
+			call_deferred("_show_banner", Loc.t("Echo of Genesis · depth %d") % echo)
 		if str(sp.state.omen) != "":   # Design 4.4: say what lies over this sprout
 			var od: Dictionary = Defs.OMENS[str(sp.state.omen)]
 			call_deferred("_show_banner", Loc.t("Omen: %s.") % Loc.t(str(od["name"])) + " " + Loc.t(str(od["desc"])))

@@ -1008,6 +1008,24 @@ const OMENS := {
 }
 const OMEN_CHANCE := 0.7
 
+## Echoes of Genesis (Narrative Bible 19.2): after any ending the Root dreams its memory again, with distortions.
+## Depth N carries every distortion up to N; rooting a sprout at depth N opens depth N+1 and gives extra memory.
+const ECHO := {
+	"memory_per_depth": 2,
+	"distortions": [
+		{"name": "The Order remembers", "desc": "Waves are a fifth stronger.", "mods": {"echo_budget_pct": 20}},
+		{"name": "Heavy stones", "desc": "Structures cost a quarter more upkeep.", "mods": {"echo_upkeep_pct": 25}},
+		{"name": "Thin rewards", "desc": "Rewards offer one choice fewer.", "mods": {"reward_extra": -1}},
+		{"name": "Hardened pilgrims", "desc": "Invaders have a fifth more health.", "mods": {"echo_enemy_hp_pct": 20}},
+		{"name": "Knights of the echo", "desc": "Two elite knights join every wave.", "mods": {"echo_elites": 2}},
+		{"name": "A brittle Core", "desc": "The Core has a quarter less health.", "mods": {"echo_core_pct": -25}},
+		{"name": "Hungry lines", "desc": "Creatures cost a third more mana to keep.", "mods": {"echo_creature_upkeep_pct": 33}},
+		{"name": "Echoes of the bosses", "desc": "Bosses have a third more health.", "mods": {"echo_boss_hp_pct": 33}},
+		{"name": "The Order remembers everything", "desc": "Waves are a fifth stronger again.", "mods": {"echo_budget_pct": 20}},
+		{"name": "The night under the mountain", "desc": "Invaders have a fifth more health again, and rewards one choice fewer.", "mods": {"echo_enemy_hp_pct": 20, "reward_extra": -1}},
+	],
+}
+
 ## Design 4.5: the Grimoire. In a gated campaign memory can open things early (or open relics for the pool) instead
 ## of waiting for Defs.PROGRESSION. "opens" ids go into campaign.unlocked; relic ids listed here stay out of the
 ## relic pool until bought.

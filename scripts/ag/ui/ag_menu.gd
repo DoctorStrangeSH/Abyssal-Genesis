@@ -43,6 +43,8 @@ func _ready() -> void:
 			Saves.next_screen = "loadout"
 		elif a == "--grimoire":   # screenshot: the Grimoire page of a new campaign
 			sleep_tab = "grimoire"
+		elif a == "--echoes":   # screenshot: Echoes of Genesis of a finished campaign
+			Saves.next_screen = "echoes"
 		elif a.begins_with("--catalog="):   # screenshot: the Archive tab "machines" / "creatures"
 			Saves.next_screen = "catalog"
 			archive_tab = a.substr(10)
@@ -80,6 +82,15 @@ func _ready() -> void:
 	elif Saves.next_screen == "sleep":
 		Saves.next_screen = ""
 		_show_sleep(Saves.last_summary)
+	elif Saves.next_screen == "echoes":
+		Saves.next_screen = ""
+		campaign.flags["ending"] = "lullaby"
+		campaign.endings_seen = ["lullaby", "last_humanity"]
+		campaign.canon_ending = "lullaby"
+		campaign.echo_depth_max = 3
+		campaign.rooted = ["biome.catacombs", "biome.roots", "biome.fungal", "biome.mines", "biome.labs", "biome.core"]
+		echo_depth = 4
+		_show_echoes()
 	elif Saves.next_screen == "catalog":
 		Saves.next_screen = ""
 		campaign.flags["gated"] = true
@@ -152,6 +163,10 @@ func _show_main() -> void:
 	v.add_child(nb)
 	if Saves.has_sprout():
 		v.add_child(UI.label(Loc.t("A new sprout abandons the one in progress."), 12, UI.MUTED))
+	if campaign.flags.has("ending"):   # Echoes of Genesis opens after any ending
+		var eb := Kit.button(Loc.t("Echoes of Genesis"), Vector2(340, 44))
+		eb.pressed.connect(_show_echoes)
+		v.add_child(eb)
 	var sb := Kit.button(Loc.t("The Sleep · memory %d") % campaign.memory, Vector2(340, 44))
 	sb.pressed.connect(_show_sleep.bind({}))
 	v.add_child(sb)
@@ -434,6 +449,118 @@ func _show_archive() -> void:
 	back.pressed.connect(_show_main)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	v.add_child(back)
+
+
+var echo_depth := 1
+var echo_biome := ""
+
+
+## Echoes of Genesis (Narrative Bible 19.2): depth, its distortions, any rooted biome, and the Book of Outcomes.
+func _show_echoes() -> void:
+	_clear()
+	hide_core = true
+	var top_depth: int = mini(int(campaign.echo_depth_max) + 1, (Defs.ECHO["distortions"] as Array).size())
+	echo_depth = clampi(echo_depth, 1, top_depth)
+	if echo_biome == "" or not campaign.rooted.has(echo_biome):
+		echo_biome = str(campaign.rooted[0]) if not campaign.rooted.is_empty() else "biome.catacombs"
+	var v := VBoxContainer.new()
+	v.position = Vector2(76, 28)
+	v.add_theme_constant_override("separation", 10)
+	screen.add_child(v)
+	v.add_child(Kit.title(Loc.t("Echoes of Genesis"), 32))
+	var intro := UI.label(Loc.t("After the end the Root dreams. Each echo relives a memory with distortions. Take root at a depth to open the next one; deeper echoes give more memory."), 14, PAPER)
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.custom_minimum_size = Vector2(1120, 0)
+	v.add_child(intro)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 30)
+	v.add_child(cols)
+	# depth and its distortions
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 6)
+	left.custom_minimum_size = Vector2(520, 0)
+	cols.add_child(left)
+	left.add_child(Kit.header(Loc.t("Depth")))
+	var drow := HBoxContainer.new()
+	drow.add_theme_constant_override("separation", 4)
+	left.add_child(drow)
+	for i in range(1, (Defs.ECHO["distortions"] as Array).size() + 1):
+		var db := Kit.small_button(ROMAN_DEPTH[i - 1], 44, 32)
+		db.disabled = i > top_depth
+		if i == echo_depth:
+			_mark_chosen(db)
+		var di := i
+		db.pressed.connect(func():
+			echo_depth = di
+			_show_echoes())
+		drow.add_child(db)
+	for i in echo_depth:
+		var dd: Dictionary = Defs.ECHO["distortions"][i]
+		var dl := UI.label("%s · %s — %s" % [ROMAN_DEPTH[i], Loc.t(str(dd["name"])), Loc.t(str(dd["desc"]))], 13, Color(1.0, 0.78, 0.6) if i == echo_depth - 1 else PAPER)
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dl.custom_minimum_size = Vector2(520, 0)
+		left.add_child(dl)
+	left.add_child(UI.label(Loc.t("Taking root here: +%d memory.") % (int(Defs.ECHO["memory_per_depth"]) * echo_depth), 13, CYAN))
+	# biome and the Book of Outcomes
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 6)
+	cols.add_child(right)
+	right.add_child(Kit.header(Loc.t("Which memory")))
+	var bgrid := GridContainer.new()
+	bgrid.columns = 2
+	bgrid.add_theme_constant_override("h_separation", 6)
+	bgrid.add_theme_constant_override("v_separation", 6)
+	right.add_child(bgrid)
+	for bid in Defs.BIOMES:
+		if not campaign.rooted.has(str(bid)):
+			continue
+		var bb := Kit.small_button(Loc.t(str(Defs.BIOMES[bid]["name"])), 250, 30)
+		if str(bid) == echo_biome:
+			_mark_chosen(bb)
+		var b_id := str(bid)
+		bb.pressed.connect(func():
+			echo_biome = b_id
+			_show_echoes())
+		bgrid.add_child(bb)
+	right.add_child(_gap(8))
+	right.add_child(Kit.header(Loc.t("The Book of Outcomes")))
+	var fin: Dictionary = {}
+	for sc_id in Story.SCENES:
+		if str(Story.SCENES[sc_id].get("decision", "")) == "END":
+			for ch in Story.SCENES[sc_id]["choices"]:
+				fin[str(ch["option"])] = str(ch["label"])
+	for opt in fin:
+		var seen: bool = campaign.endings_seen.has(opt)
+		var mark := "★ " if opt == campaign.canon_ending else ("✓ " if seen else "· ")
+		right.add_child(UI.label(mark + (Loc.t(fin[opt]) if seen else "? ? ?"), 13, UI.GOLD if seen else UI.MUTED))
+	right.add_child(UI.label(Loc.t("★ the canon of this campaign. An echo of the Primordial Core lets you choose at the Heart again."), 11, UI.MUTED))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	v.add_child(row)
+	var back := Kit.button(Loc.t("Back"), Vector2(200, 44))
+	back.pressed.connect(func():
+		hide_core = false
+		_show_main())
+	row.add_child(back)
+	var go := Kit.primary(Loc.t("Descend into the echo"), Vector2(300, 48))
+	go.pressed.connect(func():
+		if Saves.has_sprout():
+			Saves.discard_sprout()
+		Saves.next_echo = echo_depth
+		Saves.next_biome = echo_biome
+		Saves.next_run = "new"
+		get_tree().change_scene_to_file("res://scenes/ag/run.tscn"))
+	row.add_child(go)
+
+
+func _mark_chosen(b: Button) -> void:
+	for st in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(st, Kit.box(Color(0.16, 0.12, 0.08, 0.98), Color(Kit.GOLD, 0.95), 0, 4))
+	b.add_theme_color_override("font_color", UI.GOLD)
+	b.add_theme_color_override("font_hover_color", UI.GOLD)
+
+
+const ROMAN_DEPTH := ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
 
 
 ## The Sleep: what the sprout brought, what happened while you slept, gifts for the next sprout.

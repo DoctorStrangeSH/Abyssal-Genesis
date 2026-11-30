@@ -160,8 +160,9 @@ func rates(dt: float = 0.0) -> Array:
 			for r in copied:
 				out.append({"res": str(r), "amount": float(copied[r]), "source": name})
 		var up: Dictionary = d.get("upkeep", {})
+		var upm := 1.0 + float(s.mods.get("echo_upkeep_pct", 0)) / 100.0   # Echoes of Genesis: heavy stones
 		for r in up:
-			out.append({"res": str(r), "amount": -float(up[r]), "source": name})
+			out.append({"res": str(r), "amount": -float(up[r]) * upm, "source": name})
 		if float(o.get("upkeep_extra", 0.0)) > 0.0:
 			out.append({"res": ENERGY, "amount": -float(o["upkeep_extra"]), "source": name})
 	if creatures != null:
