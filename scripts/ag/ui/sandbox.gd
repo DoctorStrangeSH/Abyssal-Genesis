@@ -70,7 +70,8 @@ var painting := false
 var shot_path := ""
 var hover_at := Vector2(-1, -1)
 var shot_tool := ""
-var shot_network := false   # --tool=<organ id>: screenshot with a structure in hand
+var shot_network := false
+var shot_hall := ""   # --tool=<organ id>: screenshot with a structure in hand
 var clean := false
 var bar: ResourceBar
 var breed_panel: PanelContainer
@@ -173,6 +174,8 @@ func _ready() -> void:
 			run_mode = true
 		elif a.begins_with("--zoom="):
 			shot_zoom = float(a.substr(7))
+		elif a.begins_with("--look_hall="):   # screenshot: centre on the first hall of this kind
+			shot_hall = a.substr(12)
 		elif a == "--network":   # screenshot: the network view
 			shot_network = true
 		elif a.begins_with("--tool="):
@@ -636,6 +639,9 @@ func _build_hud() -> void:
 				var d := Reg.get_def(id)
 				name_s = "%s · %s" % [Loc.t(str(d.get("name", id))), _cost_text(d.get("cost", {}))]
 				desc_s = Loc.t(str(d.get("desc", "")))
+				var aff: Dictionary = Defs.HALL_AFFINITY.get(id, {})
+				for hk in aff:   # Design 5.9: say which hall suits this machine
+					desc_s += "\n" + Loc.t("Better in a %s: +%d%%") % [Loc.t(str(HALL_KIND_NAMES.get(hk, hk))), int(round((float(aff[hk]) - 1.0) * 100.0))]
 		var b := Kit.icon_button(icon_id, str(TOOL_KEYS.get(id, "")), 48)
 		b.toggle_mode = true
 		b.pressed.connect(_select.bind(id))
@@ -1047,6 +1053,8 @@ func _open_structure(uid: int) -> void:
 		hl.custom_minimum_size = Vector2(330, 0)
 		breed_box.add_child(hl)
 
+
+const HALL_KIND_NAMES := {"vein": "hall of veins", "crypt": "crypt", "shrine": "shrine", "trap": "trap hall", "vault": "vault"}
 
 const HALL_TIPS := {
 	"vein": "Hall of veins: claimed, it gives +%s essence per second.",
@@ -1664,6 +1672,11 @@ func _autoplay_shot() -> void:
 	if shot_tool != "":
 		_select(shot_tool)
 	view.show_network = shot_network
+	if shot_hall != "":
+		for ri in sp.state.grid.rooms.size():
+			if sp.halls.kind(ri) == shot_hall:
+				cam.position = view.cell_center(sp.state.grid.room_center(ri))
+				break
 	if hover_at.x >= 0.0:
 		Input.warp_mouse(hover_at)
 	await get_tree().create_timer(0.6).timeout
@@ -2250,6 +2263,13 @@ func _process(delta: float) -> void:
 		text = hover_text
 	tip.text = text
 	tip.visible = text != ""
+	var longest := 0
+	for ln in text.split("\n"):
+		longest = maxi(longest, ln.length())
+	var wrap := longest > 72   # long descriptions wrap at a readable width instead of crossing the screen
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
+	tip.custom_minimum_size = Vector2(560 if wrap else 0, 0)
+	tip.size = Vector2.ZERO
 	tip.reset_size()
 	var tp := mouse + Vector2(16, 18)
 	if dock != null and mouse.y > dock.position.y - 10.0:

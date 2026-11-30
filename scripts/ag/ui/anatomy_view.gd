@@ -1252,9 +1252,99 @@ func _draw_song_marks() -> void:
 const HALL_COL := {"vein": Color("5fd3c8"), "crypt": Color("e8dcc0"), "shrine": Color("b48cff"), "trap": Color("ff9a4a"), "vault": Color("e8c86a")}
 
 ## Design 4.3: halls with a kind carry a small plaque in their corner and a faint tint; claimed halls glow.
+var _decor_of := -1          # grid instance the hall decor below was laid out for
+var _decor: Array = []       # [cell, sprite id, hall index]
+
+
+## Design 5.9: every hall kind has its own furniture, laid out by fixed rules so it reads at a glance:
+## crystals in vein halls, sarcophagi and urns in crypts, a rune circle and candles in shrines,
+## spike plates in trap halls, a chest and gold in vaults. Purely visual; never drawn under a structure.
+func _layout_decor(g) -> void:
+	_decor_of = g.get_instance_id()
+	_decor = []
+	for ri in g.rooms.size():
+		var k: String = sp.halls.kind(ri)
+		var rect: Rect2i = g.rooms[ri]
+		var north: Array = []   # floor cells under the north wall
+		var inner: Array = []
+		for y in range(rect.position.y, rect.end.y):
+			for x in range(rect.position.x, rect.end.x):
+				var c := Vector2i(x, y)
+				if not g.is_floor(c) or g.room[g.idx(c)] != ri or g.tissue_at(c) != Grid.T_FLESH or g.is_entrance(c):
+					continue
+				if not g.is_floor(c + Vector2i(0, -1)):
+					if x >= rect.position.x + 2:   # the hall's plaque sits in the top-left corner
+						north.append(c)
+				elif x > rect.position.x and x < rect.end.x - 1 and y < rect.end.y - 1:
+					inner.append(c)
+		var center := rect.position + rect.size / 2
+		match k:
+			"vein":
+				_spaced(north, 3, 4, "decor.vein_crystals", ri)
+			"crypt":
+				_spaced(north, 2, 4, "decor.sarcophagus", ri)
+				for c in inner:
+					if (c.x == rect.position.x + 1 or c.x == rect.end.x - 2) and c.y == rect.end.y - 2:
+						_decor.append([c, "decor.urn", ri])
+			"shrine":
+				_spaced(north, 4, 2, "decor.candles", ri)
+				_decor.append([center, "circle", ri])
+			"trap":
+				var n := 0
+				for c in inner:
+					if posmod(c.x + c.y * 2, 4) == 0 and n < 8 and absi(c.x - center.x) <= 3 and absi(c.y - center.y) <= 2:
+						_decor.append([c, "decor.spikes", ri])
+						n += 1
+			"vault":
+				_decor.append([center, "decor.chest", ri])
+				for d in [Vector2i(-1, 0), Vector2i(1, 1), Vector2i(1, -1)]:
+					if g.is_floor(center + d):
+						_decor.append([center + d, "decor.gold", ri])
+
+
+func _spaced(cells: Array, gap: int, most: int, id: String, ri: int) -> void:
+	var last := -99
+	var n := 0
+	for c in cells:
+		if n >= most:
+			return
+		if c.x - last >= gap:
+			_decor.append([c, id, ri])
+			last = c.x
+			n += 1
+
+
+func _draw_hall_decor(g) -> void:
+	if _decor_of != g.get_instance_id():
+		_layout_decor(g)
+	for e in _decor:
+		var c: Vector2i = e[0]
+		if g.organ_at(c) >= 0:
+			continue
+		var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS))
+		var id: String = e[1]
+		if id == "circle":   # the shrine's rune circle, slowly turning
+			var col: Color = HALL_COL.get("shrine", MAGIC)
+			var cp := r.get_center()
+			draw_arc(cp, 20.0, 0.0, TAU, 40, Color(col, 0.35), 1.0)
+			draw_arc(cp, 14.0, 0.0, TAU, 32, Color(col, 0.25), 1.0)
+			for i in 6:
+				var a := t * 0.3 + TAU * i / 6.0
+				draw_rect(Rect2(cp + Vector2(cos(a), sin(a)) * 17.0 - Vector2(1, 1), Vector2(2, 2)), Color(col, 0.6))
+			continue
+		var tx := tex(id)
+		if tx == null:
+			continue
+		var mod := Color.WHITE
+		if id == "decor.spikes" and sp.halls.is_claimed(int(e[2])) and str(sp.state.phase) == "wave":
+			mod = Color(1.3, 1.1, 1.1) if fmod(t * 1.5 + c.x, 2.0) < 0.3 else Color.WHITE   # the old plates snap now and then
+		draw_texture_rect(tx, r, false, mod)
+
+
 func _draw_halls(g) -> void:
 	if sp.halls == null:
 		return
+	_draw_hall_decor(g)
 	for ri in g.rooms.size():
 		var k: String = sp.halls.kind(ri)
 		if not HALL_COL.has(k):

@@ -2248,4 +2248,10 @@ RU = {
 "Copies now: %s": "Сейчас копирует: %s",
 "Nothing beside it to copy: it only eats.": "Рядом нечего копировать: оно только ест.",
 "given to the altar": "отдан алтарю",
+"Better in a %s: +%d%%": "Лучше работает в зале «%s»: +%d%%",
+"hall of veins": "зал жил",
+"crypt": "склеп",
+"shrine": "святилище",
+"trap hall": "зал ловушек",
+"vault": "сокровищница",
 }
