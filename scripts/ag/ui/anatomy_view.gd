@@ -611,25 +611,38 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 
 
 func _pack_floor(g, c: Vector2i, set_name: String, n: int) -> String:
-	var wn := _solid(g, c + Vector2i(0, -1))
-	var ww := _solid(g, c + Vector2i(-1, 0))
-	if wn and ww:
-		return "tile.%s.floor_nw" % set_name
-	if wn:
+	var slab := _slab_of(c)
+	var q := Vector2i(c.x - (slab.y % 2) - slab.x * 2, c.y - slab.y * 2)
+	var v := 1 if absi(hash(slab * 13 + Vector2i(5, 1))) % 7 == 0 else 0
+	var id := "tile.%s.floorslab%d_%d%d" % [set_name, v, q.x, q.y]
+	if tex(id) != null:
+		return id
+	# an old import without slabs: the pack's own floors
+	if _solid(g, c + Vector2i(0, -1)):
 		return "tile.%s.floor_n%d" % [set_name, n % 2]
-	if ww:
-		return "tile.%s.floor_w" % set_name
-	return "tile.%s.floor%d" % [set_name, _floor_variant(c, n)]
+	return "tile.%s.floor%d" % [set_name, 1 if (n / 7) % 4 else 3]
 
 
-## Calm floors (owner feedback 30.11: "stones stuffed everywhere"): plain slabs almost everywhere; worn patches
-## gather in a few clusters of 3x3 cells instead of a random half of all cells.
-static func _floor_variant(c: Vector2i, n: int) -> int:
-	var cluster: int = abs(hash(Vector2i(floori(c.x / 3.0), floori(c.y / 3.0)) * 7 + Vector2i(3, 11))) % 100
-	var worn: int = 30 if cluster < 14 else 3   # % of cells with a stone patch
-	if n % 100 < worn:
-		return 0 if (n / 100) % 3 else 2
-	return 1 if (n / 7) % 4 else 3
+## Flagstone floor (owner, 30.11: the pack floors tiled into stripes): 2x2-cell slabs, each slab a touch lighter or
+## darker, and a soft shadow under the walls to the north and west instead of the pack's framed edge tiles.
+## Slabs lie in a running bond: every other row of slabs is shifted by one cell.
+static func _slab_of(c: Vector2i) -> Vector2i:
+	var row := floori(c.y / 2.0)
+	return Vector2i(floori((c.x - (row % 2)) / 2.0), row)
+
+
+func _floor_light(g, c: Vector2i, r: Rect2) -> void:
+	var slab := _slab_of(c)
+	var k := absi(hash(slab * 7 + Vector2i(2, 9))) % 5
+	if k == 0:
+		draw_rect(r, Color(1, 1, 1, 0.025))
+	elif k >= 3:
+		draw_rect(r, Color(0, 0, 0, 0.035 * (k - 2)))
+	if _solid(g, c + Vector2i(0, -1)):
+		draw_rect(Rect2(r.position, Vector2(r.size.x, 3)), Color(0, 0, 0, 0.30))
+		draw_rect(Rect2(r.position + Vector2(0, 3), Vector2(r.size.x, 3)), Color(0, 0, 0, 0.13))
+	if _solid(g, c + Vector2i(-1, 0)):
+		draw_rect(Rect2(r.position, Vector2(2, r.size.y)), Color(0, 0, 0, 0.22))
 
 
 func _draw_cell(g, c: Vector2i) -> void:
@@ -667,6 +680,8 @@ func _draw_cell(g, c: Vector2i) -> void:
 		ov = id + "_ov"   # pack floor with our deposit on top
 		id = _pack_floor(g, c, pk, n)
 	_tile(id, r)
+	if pk != "" and id.contains(".floorslab"):
+		_floor_light(g, c, r)
 	if ov != "":
 		_tile(ov, r)
 	if g.spore.size() == g.w * g.h and g.spore[g.idx(c)] == 1:

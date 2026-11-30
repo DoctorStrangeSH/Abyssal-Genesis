@@ -101,6 +101,44 @@ def tileset(sheet, name, made):
     made[f"tile.{name}.floor_w"] = t(1, 2)
     made[f"tile.{name}.floor_nw"] = t(1, 1)
     made[f"tile.{name}.void"] = Image.new("RGBA", (16, 16), VOID[name])
+    slabs(made[f"tile.{name}.floor1"], name, made)
+
+
+def _mix(a, b, k):
+    return tuple(int(round(a[i] + (b[i] - a[i]) * k)) for i in range(3)) + (255,)
+
+
+def slabs(plain, name, made):
+    """Our own flagstone floor in the pack's colours (owner, 30.11: the pack floors tile into stripes).
+    Slabs are 2x2 cells (32x32 px) with a lit top-left edge and a soft mortar seam; two slab designs
+    (clean / a hairline crack), each cut into four cell quarters: floorslab<v>_<qx><qy>."""
+    base = plain.getpixel((8, 6))[:3]
+    seam = plain.getpixel((8, 15))[:3]
+    if sum(seam) >= sum(base):   # a tileset without the dark line: darken the base for the seam
+        seam = tuple(max(0, c - 28) for c in base)
+    light = _mix(base, (255, 255, 255), 0.04)
+    mortar = _mix(base, seam, 0.38)
+    dim = _mix(base, seam, 0.18)
+    for v in range(2):
+        img = Image.new("RGBA", (32, 32), base + (255,))
+        px = img.load()
+        for i in range(32):
+            px[i, 31] = mortar
+            px[31, i] = mortar
+            if i < 31:
+                px[i, 0] = light
+                px[0, i] = light
+        px[0, 31] = mortar
+        px[31, 0] = mortar
+        # a few worn specks, fixed per design so the floor stays calm
+        for (x, y) in [(6, 9), (21, 5), (13, 22), (26, 18), (9, 27)] if v == 0 else [(5, 20), (24, 8), (17, 26)]:
+            px[x, y] = dim
+        if v == 1:   # a hairline crack across one corner
+            for (x, y) in [(18, 12), (19, 13), (20, 13), (21, 14), (22, 15), (22, 16), (23, 17)]:
+                px[x, y] = mortar
+        for qx in range(2):
+            for qy in range(2):
+                made[f"tile.{name}.floorslab{v}_{qx}{qy}"] = img.crop((qx * 16, qy * 16, qx * 16 + 16, qy * 16 + 16))
 
 
 ANIMS = {
