@@ -2199,4 +2199,6 @@ RU = {
 "Find a copper seam of deep ore in a far hall (the floor plan shows it) and build a Deep Drill [7] on it": "Найди медную жилу руды в дальнем зале (её видно на плане этажа) и поставь на неё Глубинный бур [7]",
 "Click a structure and strengthen it with ore": "Щёлкни по сооружению и усиль его рудой",
 "Strengthening": "Усиление",
+"The Core's hall is full. Build in the other halls: a rune channel carries the network there.": "Зал Ядра заполнен. Строй в других залах: рунический канал протянет туда сеть.",
+"The Core's hall: %d of %d places taken.": "Зал Ядра: занято %d из %d мест.",
 }

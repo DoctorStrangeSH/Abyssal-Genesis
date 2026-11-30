@@ -1989,6 +1989,8 @@ func _process(delta: float) -> void:
 		view.ghost_ok = ok["ok"]
 		var d := Reg.get_def(tool)
 		text = Loc.t(str(d["desc"])) + "\n" + Loc.t("Cost: %s · upkeep: %s") % [_cost_text(d.get("cost", {})), _cost_text(d.get("upkeep", {}), true)] if ok["ok"] else _reason(ok)
+		if sp.organs.in_core_hall(tool, c):
+			text += "\n" + Loc.t("The Core's hall: %d of %d places taken.") % [sp.organs.core_hall_count(), sp.organs.core_hall_cap()]
 		if ok["ok"]:
 			var join: Dictionary = sp.organs.join_info(tool, c)
 			view.ghost_route = join["route"]

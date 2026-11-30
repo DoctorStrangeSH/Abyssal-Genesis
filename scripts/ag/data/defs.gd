@@ -13,6 +13,7 @@ const RENAMED := {}
 const ECONOMY := {
 	"start": {"resource.biomass": 120.0, "resource.energy": 40.0, "resource.genome": 20.0},
 	"channel_cost": {"resource.biomass": 2},
+	"core_hall_cap": 5,   # Design 5.3: the Core's hall holds this many structures; the rest of the dungeon must be used
 	"reabsorb_refund": 0.5,        # share of the organ's cost returned when the player reabsorbs it
 	"digest_speed": 3.0,           # body mass digested per second by one Stomach
 	"regen_heal": 2.0,             # hp per second healed by Regenerative Tissue on each organ in range
@@ -48,7 +49,7 @@ const ORGANS := {
 	"organ.heart": {
 		"name": "Abyss Core", "desc": "The core of this sprout. If it shatters, the sprout fades.",
 		"category": "central", "footprint": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)],
-		"cost": {}, "hp": 400, "upkeep": {}, "produces": {"resource.energy": 4.0, "resource.biomass": 0.6},
+		"cost": {}, "hp": 400, "upkeep": {}, "produces": {"resource.energy": 4.0, "resource.biomass": 0.6},   # ore strengthens it further (Design 5.2)
 		"storage": {"resource.biomass": 300, "resource.energy": 100, "resource.genome": 120, "resource.ore": 150},
 		"needs_channel": false, "ability": "nightfall", "slots": 2, "rune_slots": 2, "resist": {}, "weak": {"holy": 0.25},
 	},

@@ -171,7 +171,7 @@ func rates(dt: float = 0.0) -> Array:
 		var body: Dictionary = s.bodies[k]
 		var bd := Reg.get_def(str(body["id"]))
 		var speed: float = _digest_speed(body, dt) * (halls.digest_mult(uid) if halls != null else 1.0) \
-			* (1.5 if relics != null and relics.has("relic.hungry_altar") else 1.0)
+			* (1.5 if relics != null and relics.has("relic.hungry_altar") else 1.0) * level_mult(uid)
 		var y: Dictionary = bd.get("yield", {})
 		for r in y:
 			out.append({"res": str(r), "amount": float(y[r]) / float(bd["mass"]) * speed, "source": "Transmutation"})

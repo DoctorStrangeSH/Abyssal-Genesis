@@ -213,7 +213,7 @@ func _tick_breeding(dt: float) -> void:
 		if q.is_empty() or not economy.is_working(int(inc)):
 			continue
 		var t := breed_time(str(q[0]))
-		b["progress"] = minf(t, float(b["progress"]) + dt)
+		b["progress"] = minf(t, float(b["progress"]) + dt * economy.level_mult(int(inc)))   # a strengthened Gate summons faster
 		if float(b["progress"]) >= t:
 			var c := spawn_cell_near(int(inc))
 			var born := spawn_creature(str(q[0]), c) if c.x >= 0 else -1
@@ -620,12 +620,32 @@ func _invader_goal(u: Dictionary) -> int:
 	for o in keys:
 		if skip_core and o == organs.heart_uid():
 			continue
+		if _unreachable(u, int(o)):
+			continue
 		var c: Vector2i = organs.cells_of(o)[0]
 		var dd: int = absi(c.x - me.x) + absi(c.y - me.y)
 		if dd < bd:
 			bd = dd
 			best = o
+	if best < 0 and not skip_core:
+		return organs.heart_uid()   # every other goal is out of reach: the Core always has a way to it
 	return best
+
+
+## Structures an invader found out of reach are skipped as goals for UNREACHABLE_TICKS (the halls may open again).
+const UNREACHABLE_TICKS := 100
+
+
+func _mark_unreachable(u: Dictionary, o: int) -> void:
+	var m: Dictionary = u.get("unreachable", {})
+	m[str(o)] = int(s.tick) + UNREACHABLE_TICKS
+	u["unreachable"] = m
+	s.count("goals_out_of_reach")
+
+
+func _unreachable(u: Dictionary, o: int) -> bool:
+	var m: Dictionary = u.get("unreachable", {})
+	return m.has(str(o)) and int(m[str(o)]) > int(s.tick)
 
 
 # ------------------------------------------------------------------ acting
@@ -718,6 +738,10 @@ func _engage_organ(u: Dictionary, dt: float) -> void:
 					_set_target(u, blocker, "organ", "engage")
 					s.count("breaches")
 				return
+		# no structure stands in the way either (a sealed bulkhead, water, a closed hall): this one is out of
+		# reach for a while, so pick another goal instead of planning the same dead route every tick
+		_mark_unreachable(u, o)
+		_set_target(u, -1, "", "idle")
 
 
 ## Follows (or plans) a path to `goal`. Returns false when no path exists.
@@ -823,6 +847,8 @@ func _watch_stuck(u: Dictionary, dt: float) -> void:
 		if int(u["resets"]) >= 2:
 			s.count("targets_dropped")
 			s.count("drop_%s_%s_%s" % [str(u["team"]), st, str(u["target_kind"])])
+			if str(u["team"]) == ORDER and str(u["target_kind"]) == "organ":
+				_mark_unreachable(u, int(u["target"]))
 			_set_target(u, -1, "", "idle")
 			u["resets"] = 0
 

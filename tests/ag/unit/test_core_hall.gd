@@ -1,0 +1,65 @@
+extends "res://tests/ag/unit_case.gd"
+## Design 5.3: the Core's hall holds only a few structures; strengthening also speeds up the Gate and the Altar.
+
+const SproutRoot = preload("res://scripts/ag/run/sprout.gd")
+const Defs = preload("res://scripts/ag/data/defs.gd")
+
+
+func _run():
+	var sp = SproutRoot.new()
+	sp.start_run(5, "biome.catacombs")
+	for i in 3:
+		sp.story.poll()
+		sp.story.skip()
+	sp.invasions.choose(-1)
+	sp.economy.apply("resource.biomass", 280.0, "test")
+	sp.economy.apply("resource.energy", 90.0, "test")
+	return sp
+
+
+func _fill_core_hall(sp) -> int:
+	var g = sp.state.grid
+	var rect: Rect2i = g.rooms[g.heart_room]
+	var placed := 0
+	for y in range(rect.position.y, rect.end.y):
+		for x in range(rect.position.x, rect.end.x):
+			if sp.organs.core_hall_count() >= sp.organs.core_hall_cap():
+				return placed
+			sp.economy.apply("resource.biomass", 40.0, "test")
+			sp.economy.apply("resource.genome", 10.0, "test")
+			if sp.organs.place("organ.nerve_node", Vector2i(x, y)) >= 0:
+				placed += 1
+	return placed
+
+
+func test_the_core_hall_fills_up() -> void:
+	var sp = _run()
+	var before: int = sp.organs.core_hall_count()
+	var placed := _fill_core_hall(sp)
+	eq(placed + before, int(Defs.ECONOMY["core_hall_cap"]), "the hall takes its share")
+	var g = sp.state.grid
+	var rect: Rect2i = g.rooms[g.heart_room]
+	var refused := false
+	for y in range(rect.position.y, rect.end.y):
+		for x in range(rect.position.x, rect.end.x):
+			var ok: Dictionary = sp.organs.can_place("organ.nerve_node", Vector2i(x, y))
+			if not bool(ok["ok"]) and str(ok["reason"]).begins_with("The Core's hall is full"):
+				refused = true
+	check(refused, "and then says it is full")
+	sp.free()
+
+
+func test_a_strengthened_gate_summons_faster() -> void:
+	var sp = _run()
+	var hc: Vector2i = sp.organs.cells_of(sp.organs.heart_uid())[0]
+	var gate := -1
+	for d in [Vector2i(-2, 0), Vector2i(2, 0), Vector2i(0, -1), Vector2i(0, 2)]:
+		gate = sp.organs.place("organ.incubator", hc + d)
+		if gate >= 0:
+			break
+	check(gate >= 0, "a Gate")
+	eq(sp.economy.level_mult(gate), 1.0, "level 1")
+	sp.economy.apply("resource.ore", 30.0, "test")
+	check(sp.organs.upgrade(gate), "strengthened")
+	check(sp.economy.level_mult(gate) > 1.0, "the Gate works faster")
+	sp.free()

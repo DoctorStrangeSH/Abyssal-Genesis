@@ -83,6 +83,8 @@ func can_place(def_id: String, at: Vector2i) -> Dictionary:
 			return {"ok": false, "reason": "Entrances cannot be blocked by structures."}
 		if _invader_at(c):
 			return {"ok": false, "reason": "An invader stands there."}
+	if s.phase != "sandbox" and def_id != "organ.voss_shard" and in_core_hall(def_id, at) and core_hall_count() >= core_hall_cap():
+		return {"ok": false, "reason": "The Core's hall is full. Build in the other halls: a rune channel carries the network there."}
 	if d.has("requires_tissue"):   # the Deep Drill stands only on a seam of deep ore
 		var on := false
 		for c in footprint_cells(def_id, at):
@@ -148,6 +150,34 @@ func can_lay_channel(c: Vector2i) -> Dictionary:
 	if g.is_entrance(c):
 		return {"ok": false, "reason": "Entrances cannot be blocked by structures."}
 	return _afford(Defs.ECONOMY["channel_cost"])
+
+
+## Design 5.3: the Core's hall has room for only a few structures, so the dungeon around it gets used.
+func core_hall_cap() -> int:
+	return int(Defs.ECONOMY["core_hall_cap"])
+
+
+func in_core_hall(def_id: String, at: Vector2i) -> bool:
+	var g = s.grid
+	for c in footprint_cells(def_id, at):
+		if g.in_bounds(c) and g.room[g.idx(c)] == g.heart_room:
+			return true
+	return false
+
+
+## Structures (other than the Core and story stones) standing in the Core's hall.
+func core_hall_count() -> int:
+	var g = s.grid
+	var n := 0
+	for uid in s.organs:
+		var def_id := str(s.organs[uid]["def"])
+		if def_id == "organ.heart" or def_id == "organ.voss_shard":
+			continue
+		for c in cells_of(int(uid)):
+			if g.room[g.idx(c)] == g.heart_room:
+				n += 1
+				break
+	return n
 
 
 ## Design 5.2: strengthening a structure with deep ore (levels 1..3). {"ok", "cost", "reason"}.

@@ -3,9 +3,11 @@ extends RefCounted
 ## Builds Gate + Altar + Tower + Seer's Orb near the Core, Mana Crystals when mana is the limit,
 ## summons a mixed army, merges and sets runes (Gate, Core, Tower), picks runes by preference.
 
+const Reg = preload("res://scripts/ag/core/registry.gd")
 const PREF := ["rune.fire", "rune.lightning", "rune.rebirth", "rune.ward", "rune.might", "rune.mending",
 	"rune.haste", "rune.ice", "rune.sacrifice", "rune.summon", "rune.accumulation", "rune.spread",
 	"rune.resonance", "rune.transmute", "rune.mirror"]
+var beat := 0   # calls of play(); the costly searches run on a few of them
 const ARMY := ["species.bone_crawler", "species.devourer", "species.blood_tick", "species.devourer", "species.lymphatic", "species.nerve_stalker"]
 
 var army_i := 0
@@ -99,6 +101,67 @@ func _linked_spot(sp, def_id: String) -> Vector2i:
 	return best
 
 
+## Places a structure by the network near the Core, or (the Core's hall full) in the nearest other hall,
+## carving the channel to it like a player does. Returns the uid or -1.
+func _place_smart(sp, def_id: String) -> int:
+	var c := _linked_spot(sp, def_id)
+	if c.x >= 0:
+		return sp.organs.place(def_id, c)
+	if beat % 10 != 0:
+		return -1   # the far search (routes) runs once a second
+	var g = sp.state.grid
+	var hc: Vector2i = sp.organs.cells_of(sp.organs.heart_uid())[0]
+	var spots: Array = []
+	for y in g.h:
+		for x in g.w:
+			var q := Vector2i(x, y)
+			var dist: float = Vector2(q).distance_to(Vector2(hc))
+			if dist > 16.0 or g.room[g.idx(q)] < 0:
+				continue
+			spots.append([dist, q])
+	spots.sort_custom(func(a, b): return a[0] < b[0])
+	for e in spots:
+		var q: Vector2i = e[1]
+		if not sp.organs.can_place(def_id, q)["ok"]:
+			continue
+		var info: Dictionary = sp.organs.join_info(def_id, q)
+		if not bool(info["reachable"]) and not bool(info["joined"]):
+			continue
+		var total: Dictionary = (Reg.get_def(def_id).get("cost", {}) as Dictionary).duplicate()
+		for r in sp.organs.route_cost(info["route"]):
+			total[r] = float(total.get(r, 0.0)) + float(sp.organs.route_cost(info["route"])[r])
+		if not sp.economy.can_afford(total):
+			return -1
+		return sp.organs.place_joined(def_id, q)
+	return -1
+
+
+## Design 5.2/5.3: a drill on the seam with the cheapest channel, then ore into the Core, the Gate and the Altar.
+func _expand(sp) -> void:
+	if OS.get_cmdline_user_args().has("--turtle") or beat % 10 != 5:
+		return
+	if str(sp.state.phase) == "prep" and int(sp.state.wave) >= 2 and _has(sp, "organ.ore_drill") < 0 \
+			and not (sp.state.mods.get("closed", []) as Array).has("organ.ore_drill"):
+		var g = sp.state.grid
+		var best := Vector2i(-1, -1)
+		var best_len := 9999
+		for y in g.h:
+			for x in g.w:
+				var q := Vector2i(x, y)
+				if g.tissue_at(q) != 23 or not sp.organs.can_place("organ.ore_drill", q)["ok"]:
+					continue
+				var info: Dictionary = sp.organs.join_info("organ.ore_drill", q)
+				if bool(info["reachable"]) and (info["route"] as Array).size() < best_len:
+					best_len = (info["route"] as Array).size()
+					best = q
+		if best.x >= 0 and sp.economy.amount("resource.biomass") > 80.0 + best_len * 2.0:
+			sp.organs.place_joined("organ.ore_drill", best)
+	for def_id in ["organ.heart", "organ.incubator", "organ.stomach", "organ.mana_crystal"]:
+		var uid: int = sp.organs.heart_uid() if def_id == "organ.heart" else _has(sp, def_id)
+		if uid >= 0 and sp.economy.amount("resource.biomass") > 90.0 and sp.organs.upgrade(uid):
+			return
+
+
 func _has(sp, def_id: String) -> int:
 	for uid in sp.state.organs:
 		if str(sp.state.organs[uid]["def"]) == def_id:
@@ -107,6 +170,7 @@ func _has(sp, def_id: String) -> int:
 
 
 func play(sp) -> void:
+	beat += 1
 	story(sp)
 	# Ash Depths: put out fire that touches a structure, while mana lasts
 	if sp.fire != null and sp.fire.active():
@@ -139,15 +203,12 @@ func play(sp) -> void:
 		if (sp.state.mods.get("closed", []) as Array).has(def_id):
 			continue   # not opened yet in this campaign
 		if _has(sp, def_id) < 0:
-			var c := _linked_spot(sp, def_id)
-			if c.x >= 0:
-				sp.organs.place(def_id, c)
+			_place_smart(sp, def_id)
 			built = true
 			break
 	if not built and sp.economy.net("resource.energy") < 1.0 and sp.economy.amount("resource.biomass") > 70.0:
-		var c2 := _linked_spot(sp, "organ.mana_crystal")
-		if c2.x >= 0:
-			sp.organs.place("organ.mana_crystal", c2)
+		_place_smart(sp, "organ.mana_crystal")
+	_expand(sp)
 	# merge pairs, then set runes: Gate, Core, Tower
 	var free: Array = sp.runes.free_runes()
 	for i in free.size():

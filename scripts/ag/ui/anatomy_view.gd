@@ -1411,11 +1411,14 @@ func _draw_reach(g) -> void:
 		return
 	var pulse := 0.10 + 0.04 * sin(t * 3.0)
 	var seen := {}
+	var hall_full: bool = sp.state.phase != "sandbox" and sp.organs.core_hall_count() >= sp.organs.core_hall_cap()
 	for c in sp.state.network:
 		draw_rect(Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS)), Color(SOULS, 0.08))
 		for n in g.neighbors(c):
 			if seen.has(n) or sp.state.network.has(n) or not g.is_floor(n) or g.organ_at(n) >= 0 or g.is_entrance(n):
 				continue
+			if hall_full and g.room[g.idx(n)] == g.heart_room:
+				continue   # the Core's hall has no room left
 			seen[n] = true
 			var r := Rect2(ORIGIN + Vector2(n) * CS, Vector2(CS, CS)).grow(-2)
 			draw_rect(r, Color(NATURE, pulse))
