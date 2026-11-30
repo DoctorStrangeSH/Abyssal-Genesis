@@ -29,6 +29,7 @@ var t := 0.0
 var ghost_def := ""          # structure id being placed, "channel" or "seal"
 var ghost_cell := Vector2i(-1, -1)
 var ghost_ok := false
+var show_network := false   # Design 5.8: [N] the network, what each machine makes, who sleeps
 var show_reach := false     # a structure tool is in hand: show where it would join the network
 var ghost_route: Array = []
 var hover_uid := -1
@@ -528,6 +529,7 @@ func _draw() -> void:
 		draw_line(tail.floor(), head.floor(), Color(SOULS, 0.55), 1.0)
 		draw_rect(Rect2(head.floor() - Vector2(1, 1), Vector2(2, 2)), Color("e8fbff"))
 	_draw_minds()
+	_draw_network(g)
 	_draw_reach(g)
 	_draw_ghost(g)
 	for b in bolts:
@@ -1410,6 +1412,58 @@ func _draw_minds() -> void:
 		draw_rect(Rect2(p.floor() - Vector2(2, 2), Vector2(4, 4)), Color("c9f6fb"))
 		draw_rect(Rect2(p.floor() - Vector2(1, 3), Vector2(2, 1)), Color("c9f6fb"))
 		draw_arc(p, 6.0, -PI / 2.0, -PI / 2.0 + TAU * float(m["left"]) / 10.0, 16, Color(MAGIC, 0.9), 1.0)
+
+
+const RES_COL := {"resource.biomass": Color("b9a2f0"), "resource.energy": Color("7fe3ef"), "resource.genome": Color("e7b85f"), "resource.ore": Color("f0a050")}
+const RES_SHORT := {"resource.biomass": "ess", "resource.energy": "mana", "resource.genome": "shards", "resource.ore": "ore"}
+
+
+## Design 5.8: the network view. The dungeon dims, the Core's network glows, every structure says what it
+## makes per second, sleeping ones say why, ore seams say what is left.
+func _draw_network(g) -> void:
+	if not show_network:
+		return
+	draw_rect(Rect2(ORIGIN - Vector2(64, 64), world_size() + Vector2(128, 128)), Color(0.02, 0.01, 0.05, 0.55))
+	var pulse := 0.55 + 0.25 * sin(t * 3.0)
+	for c in sp.state.network:
+		var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS))
+		draw_rect(r.grow(-5), Color(SOULS, 0.35 * pulse))
+	for i in g.channel.size():   # cut-off channel pieces (not on the network) show in ember red
+		if g.channel[i] != 0:
+			var cc := Vector2i(i % g.w, i / g.w)
+			if not sp.state.network.has(cc):
+				draw_rect(Rect2(ORIGIN + Vector2(cc) * CS, Vector2(CS, CS)).grow(-5), Color(FIRE, 0.7))
+	var font := Kit.pixel_font()
+	for uid in sp.state.organs:
+		var o: Dictionary = sp.state.organs[uid]
+		var r2 := organ_rect(int(uid))
+		var lines: Array = []
+		if not bool(o["connected"]) and str(o["def"]) != "organ.heart":
+			lines.append([Loc.t("no link"), FIRE])
+		elif not sp.economy.is_working(int(uid)) and str(o["def"]) != "organ.heart":
+			lines.append([Loc.t("asleep"), Color("9a90b0")])
+		else:
+			var out: Dictionary = sp.economy.organ_output(int(uid))
+			for res in ["resource.energy", "resource.biomass", "resource.genome", "resource.ore"]:
+				if float(out.get(res, 0.0)) > 0.001:
+					lines.append(["+%s %s" % [_num(float(out[res])), Loc.t(str(RES_SHORT[res]))], RES_COL[res]])
+		var y := r2.position.y - 4.0 - 8.0 * (lines.size() - 1)
+		for ln in lines:
+			var tw: float = font.get_string_size(str(ln[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+			var p := Vector2(r2.get_center().x - tw * 0.5, y).floor()
+			draw_rect(Rect2(p + Vector2(-2, -7), Vector2(tw + 4, 9)), Color(0, 0, 0, 0.65))
+			draw_string(font, p, str(ln[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, ln[1])
+			y += 8.0
+	for i in g.tissue.size():   # ore seams: what is left
+		if g.tissue[i] == Grid.T_ORE:
+			var oc := Vector2i(i % g.w, i / g.w)
+			var left: float = float(sp.state.ore_left.get("%d,%d" % [oc.x, oc.y], Defs.ORE["stock"]))
+			var p2 := cell_center(oc) + Vector2(-6, 12)
+			draw_string(font, p2.floor(), str(int(left)), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("f0a050") if left > 0.0 else Color("7a6a60"))
+
+
+static func _num(v: float) -> String:
+	return str(int(round(v))) if v >= 9.95 else "%.1f" % v
 
 
 ## Building clarity: with a structure in hand, faint rune-light marks every free floor cell next to the Core's

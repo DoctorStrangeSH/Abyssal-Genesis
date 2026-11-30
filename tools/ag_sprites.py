@@ -2189,6 +2189,43 @@ SPRITES["organ.guard_post"] = [  # Guard Post: a banner on a stone plinth
 "..kkkkkkkkkk....",
 ]
 
+SPRITES["organ.sacrifice_altar"] = [  # Altar of Sacrifice: a dark slab with a red rune bowl
+"................",
+"................",
+"......kkkk......",
+".....kFffrk.....",
+"....kFfrrrrk....",
+".....krrrrk.....",
+"..kkkkkkkkkkkk..",
+".kwwwwwwwwwwwwk.",
+".kweekrrrrkeewk.",
+".kweeekrrkeeewk.",
+".kweeeeeeeeeewk.",
+".kwwwwwwwwwwwwk.",
+"..keeeeeeeeeek..",
+"..kek......kek..",
+"..kkk......kkk..",
+"................",
+]
+SPRITES["organ.parasite_heart"] = [  # Parasite Heart: a dark crystal heart with grasping roots
+"................",
+"....kk....kk....",
+"...kmMk..kMmk...",
+"..kmMMmkkmMMmk..",
+"..kmMMmmmmmMmk..",
+"..kdmmmmmmmmdk..",
+"...kdmmmmmmdk...",
+"....kdmmmmdk....",
+".....kdmmdk.....",
+"..k...kddk...k..",
+"..vk..kvvk..kv..",
+"...vkkvnnvkkv...",
+"....vvnnnnvv....",
+"...kwwwwwwwwk...",
+"...keeeeeeeek...",
+"...kkkkkkkkkk...",
+]
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     made = {}

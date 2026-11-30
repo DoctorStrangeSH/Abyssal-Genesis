@@ -145,6 +145,10 @@ func rates(dt: float = 0.0) -> Array:
 		if not vb.is_empty() and on_vein(uid):
 			for r in vb:
 				out.append({"res": str(r), "amount": float(vb[r]) * lm, "source": _vein_name(uid)})
+		if float(d.get("parasite", 0.0)) > 0.0:   # Design 5.8: the Parasite Heart copies its richest neighbour
+			var copied: Dictionary = parasite_copy(uid)
+			for r in copied:
+				out.append({"res": str(r), "amount": float(copied[r]), "source": name})
 		var up: Dictionary = d.get("upkeep", {})
 		for r in up:
 			out.append({"res": str(r), "amount": -float(up[r]), "source": name})
@@ -341,6 +345,58 @@ func tick(dt: float) -> void:
 	_advance_seams(dt)
 	_forge(dt)
 	_impulses(dt)
+
+
+## Design 5.8 (network view): what one structure makes per second right now ({res: amount}).
+func organ_output(uid: int) -> Dictionary:
+	var out := {}
+	if not s.organs.has(uid):
+		return out
+	var o: Dictionary = s.organs[uid]
+	var d := Reg.get_def(str(o["def"]))
+	if not (is_working(uid) or str(o["def"]) == "organ.heart"):
+		return out
+	var lm := level_mult(uid)
+	for r in d.get("produces", {}):
+		out[str(r)] = float(out.get(str(r), 0.0)) + float(d["produces"][r]) * lm
+	if on_vein(uid):
+		for r in d.get("vein_bonus", {}):
+			out[str(r)] = float(out.get(str(r), 0.0)) + float(d["vein_bonus"][r]) * lm
+	if bool(d.get("ore_drill", false)) and seam_left(uid) > 0.0:
+		out["resource.ore"] = float(Defs.ORE["drill_rate"]) * lm
+	if float(d.get("parasite", 0.0)) > 0.0:
+		var pc: Dictionary = parasite_copy(uid)
+		for r in pc:
+			out[str(r)] = float(out.get(str(r), 0.0)) + float(pc[r])
+	return out
+
+
+## What a Parasite Heart copies right now: a share of the richest neighbour's output (not another parasite's).
+func parasite_copy(uid: int) -> Dictionary:
+	var share := float(Reg.get_def(str(s.organs[uid]["def"])).get("parasite", 0.0))
+	var best := {}
+	var best_sum := 0.0
+	var seen := {}
+	for c in organs.cells_of(uid):
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var n: int = s.grid.organ_at(c + Vector2i(dx, dy))
+				if n < 0 or n == uid or seen.has(n) or not s.organs.has(n):
+					continue
+				seen[n] = true
+				if float(Reg.get_def(str(s.organs[n]["def"])).get("parasite", 0.0)) > 0.0:
+					continue
+				var o: Dictionary = organ_output(n)
+				var sum := 0.0
+				for r in o:
+					sum += float(o[r])
+				if sum > best_sum:
+					best_sum = sum
+					best = o
+	var out := {}
+	for r in best:
+		out[r] = float(best[r]) * share
+	return out
 
 
 # ------------------------------------------------------------------ Design 5.2: ore, levels, the Rune Forge

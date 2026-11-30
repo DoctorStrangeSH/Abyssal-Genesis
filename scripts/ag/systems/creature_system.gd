@@ -278,6 +278,57 @@ func _ally_with_role(u: Dictionary, role: String, rad: float) -> bool:
 	return false
 
 
+## Design 5.8: the creature an Altar of Sacrifice would take (the nearest within its radius; never Ren), or -1.
+func sacrifice_target(altar: int) -> int:
+	if not s.organs.has(altar):
+		return -1
+	var sd: Dictionary = Reg.get_def(str(s.organs[altar]["def"])).get("sacrifice", {})
+	if sd.is_empty():
+		return -1
+	var at: Vector2 = Vector2(organs.cells_of(altar)[0])
+	var best := -1
+	var bd := float(sd["radius"]) + 0.01
+	for cu in team_units(ABYSS):
+		var u: Dictionary = s.units[cu]
+		if str(u["def"]) == "species.zero" or bool(u.get("boss", false)):
+			continue
+		var dd: float = pos_of(u).distance_to(at)
+		if dd < bd:
+			bd = dd
+			best = cu
+	return best
+
+
+## What the sacrifice would return: {res: amount}.
+func sacrifice_gain(altar: int, victim: int) -> Dictionary:
+	if victim < 0 or not s.units.has(victim):
+		return {}
+	var sd: Dictionary = Reg.get_def(str(s.organs[altar]["def"]))["sacrifice"]
+	var out := {}
+	var cost: Dictionary = breed_cost(str(s.units[victim]["def"]))
+	for r in cost:
+		out[str(r)] = float(cost[r]) * float(sd["mult"])
+	out["resource.energy"] = float(out.get("resource.energy", 0.0)) + float(sd["mana"])
+	return out
+
+
+func sacrifice(altar: int) -> bool:
+	if not economy.is_working(altar):
+		return false
+	var v := sacrifice_target(altar)
+	if v < 0:
+		return false
+	var gain := sacrifice_gain(altar, v)
+	for r in gain:
+		economy.apply(str(r), float(gain[r]), "Altar of Sacrifice")
+	var u: Dictionary = s.units[v]
+	u["last_hit"] = {"by": "Altar of Sacrifice", "reason": "given to the altar", "kind": "magic"}
+	s.fx.emit("sacrifice", v, 0.0)
+	s.count("sacrifices")
+	_die(v, -1)
+	return true
+
+
 ## A nest's brood is born tougher (Bone Cradle) or fiercer (Hunter's Nest).
 func _nest_gift(u: Dictionary, nest_def: Dictionary) -> void:
 	var st: Dictionary = Reg.get_def(str(u["def"])).get("stats", {})

@@ -27,7 +27,7 @@ const FX_SOUND := {
 	"wave_started": "escape", "wave_cleared": "combo", "sprout_rooted": "level", "lightning": "ability", "rebirth": "level",
 }
 
-const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.hunter_nest", "organ.bone_cradle", "organ.bone_turret", "organ.guard_post", "channel", "cut"]
+const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.hunter_nest", "organ.bone_cradle", "organ.bone_turret", "organ.guard_post", "organ.sacrifice_altar", "organ.parasite_heart", "channel", "cut"]
 ## Hotkeys of the dock (Design 5.4: more machines than number keys; the rest have none).
 const TOOL_KEYS := {"organ.stomach": "1", "organ.incubator": "2", "organ.nerve_node": "3", "organ.sensor": "4", "organ.regen_tissue": "5",
 	"organ.mana_crystal": "6", "organ.ore_drill": "7", "organ.rune_forge": "8", "organ.bone_turret": "9", "channel": "C", "cut": "X"}
@@ -69,7 +69,8 @@ var seed_value := 1
 var painting := false
 var shot_path := ""
 var hover_at := Vector2(-1, -1)
-var shot_tool := ""   # --tool=<organ id>: screenshot with a structure in hand
+var shot_tool := ""
+var shot_network := false   # --tool=<organ id>: screenshot with a structure in hand
 var clean := false
 var bar: ResourceBar
 var breed_panel: PanelContainer
@@ -172,6 +173,8 @@ func _ready() -> void:
 			run_mode = true
 		elif a.begins_with("--zoom="):
 			shot_zoom = float(a.substr(7))
+		elif a == "--network":   # screenshot: the network view
+			shot_network = true
 		elif a.begins_with("--tool="):
 			shot_tool = a.substr(7)
 		elif a.begins_with("--hover="):
@@ -595,10 +598,10 @@ func _build_hud() -> void:
 	relic_row.add_theme_constant_override("separation", 3)
 	layer.add_child(relic_row)
 	var right := HBoxContainer.new()
-	right.position = Vector2(1280 - 4 * 38 - 8, 1)
+	right.position = Vector2(1280 - 5 * 38 - 8, 1)
 	right.add_theme_constant_override("separation", 4)
 	layer.add_child(right)
-	for spec in [["ui.runes", "I", "Runes: your bag, merging and the Rune Book", KEY_I], ["ui.archive", "M", "Memory Archive", KEY_M],
+	for spec in [["ui.channel", "N", "Network: what every machine makes, what sleeps and why", KEY_N], ["ui.runes", "I", "Runes: your bag, merging and the Rune Book", KEY_I], ["ui.archive", "M", "Memory Archive", KEY_M],
 			["ui.log", "L", "Combat log: who died and why", KEY_L], ["ui.pause", "Esc", "Pause and menu", KEY_ESCAPE]]:
 		var ib := Kit.icon_button(str(spec[0]), str(spec[1]), 36)
 		var tip_s := Loc.t(str(spec[2]))
@@ -863,6 +866,25 @@ func _open_breeding(uid: int) -> void:
 	_open_structure(uid)
 
 
+## Design 5.8: the Altar of Sacrifice's button and what the Parasite Heart is copying.
+func _risky_rows(uid: int) -> void:
+	var d := Reg.get_def(str(sp.state.organs[uid]["def"]))
+	if d.has("sacrifice"):
+		var v: int = sp.creatures.sacrifice_target(uid)
+		if v < 0:
+			breed_box.add_child(UI.label(Loc.t("No creature of yours stands beside the altar."), 12, UI.MUTED))
+		else:
+			var vname := Loc.t(str(Reg.get_def(str(sp.state.units[v]["def"]))["name"]))
+			var sb := Kit.small_button(Loc.t("Give up %s: %s") % [vname, _cost_text(sp.creatures.sacrifice_gain(uid, v))], 330, 30)
+			sb.pressed.connect(func():
+				if sp.creatures.sacrifice(uid):
+					_open_structure(uid))
+			breed_box.add_child(sb)
+	if float(d.get("parasite", 0.0)) > 0.0:
+		var pc: Dictionary = sp.economy.parasite_copy(uid)
+		breed_box.add_child(UI.label(Loc.t("Copies now: %s") % _cost_text(pc) if not pc.is_empty() else Loc.t("Nothing beside it to copy: it only eats."), 12, Color(1.0, 0.7, 0.6) if pc.is_empty() else UI.MUTED))
+
+
 ## Design 5.2: level, seam, forge progress and the "Strengthen with ore" button of a structure.
 func _strengthen_rows(uid: int) -> void:
 	var o: Dictionary = sp.state.organs[uid]
@@ -908,6 +930,7 @@ func _open_structure(uid: int) -> void:
 				_show_banner(Loc.t("Not enough essence for the whole channel, or no path.")))
 		breed_box.add_child(jb)
 	_strengthen_rows(uid)
+	_risky_rows(uid)
 	var slots: int = sp.runes.slots(uid)
 	if slots > 0:
 		breed_box.add_child(UI.label(Loc.t("Rune sockets: %d of %d · aura %d cells") % [(o.get("runes", []) as Array).size(), slots, int(sp.runes.aura_radius(uid))], 12, UI.MUTED))
@@ -1640,6 +1663,7 @@ func _autoplay_shot() -> void:
 	_clamp_cam()
 	if shot_tool != "":
 		_select(shot_tool)
+	view.show_network = shot_network
 	if hover_at.x >= 0.0:
 		Input.warp_mouse(hover_at)
 	await get_tree().create_timer(0.6).timeout
@@ -1832,6 +1856,8 @@ func _unhandled_input(e: InputEvent) -> void:
 				sp.commands.issue("command.regen", null)
 			KEY_L:
 				log_panel.visible = not log_panel.visible
+			KEY_N:
+				view.show_network = not view.show_network
 			KEY_I:
 				bag_panel.visible = not bag_panel.visible
 				bag_sig = ""
@@ -2258,7 +2284,8 @@ func _process(delta: float) -> void:
 	if view.selected_uid >= 0 and sp.state.organs.has(view.selected_uid):
 		var so: Dictionary = sp.state.organs[view.selected_uid]
 		var ssig := str(so.get("runes", [])) + str(sp.runes.free_runes().size()) + str(so.get("level", 1)) + str(so["connected"]) \
-			+ str(sp.organs.can_upgrade(view.selected_uid)["ok"]) + str(int(sp.economy.seam_left(view.selected_uid)) / 10) + str(int(float(so.get("forge_t", 0.0)) / 4.0))
+			+ str(sp.organs.can_upgrade(view.selected_uid)["ok"]) + str(int(sp.economy.seam_left(view.selected_uid)) / 10) + str(int(float(so.get("forge_t", 0.0)) / 4.0)) \
+			+ str(sp.creatures.sacrifice_target(view.selected_uid))
 		for rid in sp.state.organs[view.selected_uid].get("runes", []):
 			ssig += str(sp.state.runes[rid]["active"])
 		if ssig != struct_sig:

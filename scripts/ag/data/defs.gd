@@ -85,6 +85,19 @@ const ORGANS := {
 		"nest": ["species.bone_crawler", "species.thrall", "species.crystal_guard", "species.lantern"],
 		"nest_cost": {"resource.ore": 4}, "born_hp": 0.35,
 	},
+	# Design 5.8: risky machines (power with a price you see)
+	"organ.sacrifice_altar": {
+		"name": "Altar of Sacrifice", "desc": "Gives up one of your creatures standing beside it and returns twice what it cost to summon, and some mana. Your army grows thinner.",
+		"category": "special", "footprint": [Vector2i(0, 0)],
+		"cost": {"resource.biomass": 30, "resource.genome": 5}, "hp": 120, "upkeep": {"resource.energy": 0.2}, "produces": {},
+		"sacrifice": {"radius": 3.0, "mult": 2.0, "mana": 15.0},
+	},
+	"organ.parasite_heart": {
+		"name": "Parasite Heart", "desc": "Copies 60% of what the richest structure beside it makes. Eats essence all the time, even when there is nothing to copy.",
+		"category": "special", "footprint": [Vector2i(0, 0)],
+		"cost": {"resource.biomass": 40, "resource.genome": 10}, "hp": 100, "upkeep": {"resource.biomass": 0.8}, "produces": {},
+		"parasite": 0.6,
+	},
 	"organ.guard_post": {
 		"name": "Guard Post", "desc": "Calls three of your creatures to stand guard in its hall. Far machines keep their own defenders.",
 		"category": "defense", "footprint": [Vector2i(0, 0)],
@@ -955,7 +968,8 @@ const ORE := {
 const LOADOUT := {
 	"base": ["organ.stomach", "organ.incubator"],
 	"pool": ["organ.mana_crystal", "organ.nerve_node", "organ.ore_drill", "organ.sensor", "organ.hunter_nest",
-		"organ.bone_cradle", "organ.bone_turret", "organ.guard_post", "organ.regen_tissue", "organ.rune_forge"],
+		"organ.bone_cradle", "organ.bone_turret", "organ.guard_post", "organ.regen_tissue", "organ.rune_forge",
+		"organ.sacrifice_altar", "organ.parasite_heart"],
 	"slots": 5,
 	"blueprint_waves": [1, 3, 5],
 }
@@ -993,6 +1007,8 @@ const PROGRESSION := {
 	"organ.rune_forge": {"sprouts": 1},
 	"organ.bone_turret": {"sprouts": 1},
 	"organ.guard_post": {"sprouts": 1},
+	"organ.sacrifice_altar": {"sprouts": 2},
+	"organ.parasite_heart": {"sprouts": 3},
 	"organ.hunter_nest": {"sprouts": 2, "rooted": "biome.catacombs"},
 	"organ.bone_cradle": {"sprouts": 3, "rooted": "biome.roots"},
 	"organ.nerve_node": {"sprouts": 2, "rooted": "biome.catacombs"},
