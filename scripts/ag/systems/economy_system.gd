@@ -17,6 +17,7 @@ var s       # SproutState
 var organs  # OrganSystem
 var creatures = null  # CreatureSystem: creature upkeep
 var runes = null      # RuneSystem: socketed runes cost mana
+var halls = null      # HallSystem (Design 4.3): vein halls and crypts
 
 
 func setup(state, organ_system) -> void:
@@ -164,7 +165,7 @@ func rates(dt: float = 0.0) -> Array:
 			break
 		var body: Dictionary = s.bodies[k]
 		var bd := Reg.get_def(str(body["id"]))
-		var speed := _digest_speed(body, dt)
+		var speed: float = _digest_speed(body, dt) * (halls.digest_mult(uid) if halls != null else 1.0)
 		var y: Dictionary = bd.get("yield", {})
 		for r in y:
 			out.append({"res": str(r), "amount": float(y[r]) / float(bd["mass"]) * speed, "source": "Transmutation"})
@@ -176,6 +177,8 @@ func rates(dt: float = 0.0) -> Array:
 		total += float(heal[uid])
 	if total > 0.0:
 		out.append({"res": "resource.biomass", "amount": -total * float(eco("regen_cost")), "source": "Regeneration"})
+	if halls != null and halls.vein_rate() > 0.0:
+		out.append({"res": "resource.biomass", "amount": halls.vein_rate(), "source": "Halls: veins"})
 	# Ivara's people live in your halls and feed on your mana (Mushroom Depths alliance)
 	if int(s.mods.get("mana_bonus_x10", 0)) > 0:
 		out.append({"res": "resource.energy", "amount": float(s.mods["mana_bonus_x10"]) / 10.0, "source": "Gift: Mana Well"})

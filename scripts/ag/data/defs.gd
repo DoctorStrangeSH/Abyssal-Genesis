@@ -691,7 +691,7 @@ const BIOMES := {
 		"waves": {
 			"cost": {"enemy.pilgrim": 6.0, "enemy.zealot": 10.0, "enemy.burner": 11.0, "enemy.knight": 14.0},
 			"from_wave": {"enemy.pilgrim": 1, "enemy.zealot": 1, "enemy.burner": 2, "enemy.knight": 2},
-			"budget_base": 32.0, "budget_per_wave": 60.0,
+			"budget_base": 30.0, "budget_per_wave": 56.0,
 		}},
 	"biome.nerve": {"name": "Nerve Labyrinth", "desc": "Violet halls threaded with living memory. The Chorus of minds you keep reaches up through the threads and seizes structures; name them, or build away from the threads.",
 		"act": 4, "boss_id": "boss.chorus", "factions": ["faction.chorus", "faction.brood", "faction.order"], "tiles": "nerve", "rule": "chorus",
@@ -845,6 +845,9 @@ const STORY := {
 	"brann_devour": {"resource.biomass": 40.0, "resource.genome": 20.0},
 	"tendency": {"h_mid": 0.25, "h_high": 0.6, "zf_balanced": 0.1, "zf_gorged": 0.4},
 }
+
+## Design 4.3 (hall_system.gd): what claimed halls give. A hall is claimed while one of your structures stands in it.
+const HALLS := {"vein_rate": 1.5, "crypt_digest": 2.0, "trap_period": 3.0, "trap_damage": 14.0, "shrine_level": 2}
 
 ## Design 4.2: what a new campaign (flag "gated") opens step by step, so the first sprout is not a wall of buttons.
 ## A rule opens the thing when ANY of its conditions holds: "sprouts" sprouts played, or "rooted" biome rooted.

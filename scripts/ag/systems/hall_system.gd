@@ -1,0 +1,111 @@
+extends Node
+## Design 4.3: halls with a purpose. Every hall of the floor plan has a kind (grid.room_kind, set by map_gen):
+## a hall is yours ("claimed") while one of your structures stands in it, joined to the Core by rune channels. A claimed hall gives what its kind
+## promises, so the big dungeon is worth spreading into:
+##   vein   - essence seeps out of old veins (a rate line "Halls: veins")
+##   crypt  - an Altar standing in a crypt transmutes faster (old bones)
+##   shrine - the first time you claim it, it gives you a rune of level 2
+##   trap   - EDEN machinery wakes up: invaders inside take damage every few seconds
+##   plain  - nothing; the Core's hall is "core"
+## The decision: where to spread, what to protect, which halls the invaders should walk through.
+
+const Defs = preload("res://scripts/ag/data/defs.gd")
+
+var s
+var organs
+var creatures
+var runes
+var _claimed: Array = []
+var _claimed_tick := -1
+
+
+func setup(state, organ_system, creature_system, rune_system) -> void:
+	s = state
+	organs = organ_system
+	creatures = creature_system
+	runes = rune_system
+
+
+func k(key: String):
+	return Defs.HALLS[key]
+
+
+func kind(ri: int) -> String:
+	var g = s.grid
+	return str(g.room_kind[ri]) if ri >= 0 and ri < g.room_kind.size() else "plain"
+
+
+## Halls with at least one of your structures in them (the Core's hall always).
+func claimed() -> Array:
+	if _claimed_tick == int(s.tick):
+		return _claimed
+	var out: Array = [s.grid.heart_room]
+	for o in s.organs:
+		if not bool(s.organs[o].get("connected", false)):
+			continue   # a structure cut off from the Core holds nothing
+		for c in organs.cells_of(int(o)):
+			var ri: int = s.grid.room[s.grid.idx(c)]
+			if ri >= 0 and not out.has(ri):
+				out.append(ri)
+	out.sort()
+	_claimed = out
+	_claimed_tick = int(s.tick)
+	return out
+
+
+func is_claimed(ri: int) -> bool:
+	return claimed().has(ri)
+
+
+func claimed_of(kind_id: String) -> Array:
+	var out: Array = []
+	for ri in claimed():
+		if kind(int(ri)) == kind_id:
+			out.append(int(ri))
+	return out
+
+
+## Read by economy.rates(): essence from claimed vein halls.
+func vein_rate() -> float:
+	return float(claimed_of("vein").size()) * float(k("vein_rate"))
+
+
+## Read by economy digestion: an Altar in a claimed crypt works faster.
+func digest_mult(organ_uid: int) -> float:
+	for c in organs.cells_of(organ_uid):
+		var ri: int = s.grid.room[s.grid.idx(c)]
+		if ri >= 0 and kind(ri) == "crypt":
+			return float(k("crypt_digest"))
+	return 1.0
+
+
+func tick(dt: float) -> void:
+	# shrines: a rune the first time they are claimed
+	for ri in claimed_of("shrine"):
+		var key := str(ri)
+		if not s.halls_used.has(key):
+			s.halls_used[key] = true
+			var pool: Array = Defs.RUNES.keys()
+			pool.sort()
+			var r: RandomNumberGenerator = s.rng.get_rng("events")
+			var rid: String = str(pool[r.randi_range(0, pool.size() - 1)])
+			runes.add_rune(rid, int(k("shrine_level")))
+			s.count("shrines")
+			s.fx.emit("shrine", s.grid.room_center(ri), 0.0)
+	# traps: old machinery bites invaders in claimed trap halls
+	if str(s.phase) != "wave":
+		return
+	s.trap_t = float(s.trap_t) + dt
+	if s.trap_t < float(k("trap_period")):
+		return
+	s.trap_t = 0.0
+	var traps := claimed_of("trap")
+	if traps.is_empty():
+		return
+	for e in creatures.team_units("order"):
+		if not s.units.has(e):
+			continue
+		var ri: int = s.grid.room[s.grid.idx(creatures.cell_of(s.units[e]))]
+		if ri >= 0 and traps.has(ri):
+			creatures.hurt(-1, int(e), float(k("trap_damage")), "EDEN machinery", "physical", "")
+			s.fx.emit("trap", int(e), 0.0)

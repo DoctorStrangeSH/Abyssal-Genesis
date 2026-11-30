@@ -34,6 +34,7 @@ const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
 const FirstSteps = preload("res://scripts/ag/ui/first_steps.gd")
 const AlertOverlay = preload("res://scripts/ag/ui/alert_overlay.gd")
+const Minimap = preload("res://scripts/ag/ui/minimap.gd")
 const CMD_ICONS := {"command.focus": "ui.focus", "command.protect": "ui.protect", "command.seal": "ui.seal", "command.regen": "ui.regen"}
 const Narrative = preload("res://scripts/ag/story/narrative_rules.gd")
 const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
@@ -544,6 +545,19 @@ func _build_hud() -> void:
 	alert.view = view
 	alert.cam = cam
 	layer.add_child(alert)
+	# Design 4.3: the floor plan in the bottom-right corner (click to look there)
+	var mm := Minimap.new()
+	mm.sp = sp
+	mm.view = view
+	mm.cam = cam
+	mm.position = Vector2(1280 - 168 - 12, 92)
+	mm.size = Vector2(168, 90)
+	mm.on_jump = func(c: Vector2i):
+		cam.position = view.cell_center(c)
+		_clamp_cam()
+	mm.mouse_entered.connect(func(): hover_text = Loc.t("The floor plan: halls by kind, yours outlined. Click to look there."))
+	mm.mouse_exited.connect(func(): hover_text = "")
+	layer.add_child(mm)
 	# --- top strip: resources left, creature count, panel buttons right
 	var strip := Panel.new()
 	strip.position = Vector2.ZERO
@@ -934,6 +948,28 @@ func _open_structure(uid: int) -> void:
 		sg.add_child(b)
 	if hidden > 0:
 		breed_box.add_child(UI.label(Loc.t("%d more creatures wait in the deep.") % hidden, 12, UI.MUTED))
+
+
+const HALL_TIPS := {
+	"vein": "Hall of veins: claimed, it gives +%s essence per second.",
+	"crypt": "Crypt: an Altar of Transmutation standing here works %s times faster.",
+	"shrine": "Shrine: the first time you claim it, it gives you a level II rune.",
+	"trap": "Old EDEN machinery: claimed, it hits invaders in this hall every few seconds.",
+}
+
+## Design 4.3: what this hall is and whether it is yours. A hall is claimed while one of your structures stands in it.
+func _hall_tip(c: Vector2i) -> String:
+	var ri: int = sp.state.grid.room[sp.state.grid.idx(c)]
+	if ri < 0:
+		return ""
+	var k: String = sp.halls.kind(ri)
+	if not HALL_TIPS.has(k):
+		return ""
+	var arg := str(Defs.HALLS["vein_rate"]) if k == "vein" else (str(Defs.HALLS["crypt_digest"]) if k == "crypt" else "")
+	var line: String = Loc.t(HALL_TIPS[k]) % arg if arg != "" else Loc.t(HALL_TIPS[k])
+	if k == "shrine" and sp.state.halls_used.has(str(ri)):
+		line = Loc.t("Shrine: its rune is already yours.")
+	return line + "\n" + (Loc.t("This hall is yours.") if sp.halls.is_claimed(ri) else Loc.t("Build any structure here to claim it."))
 
 
 ## Design 4.2: is a structure or creature still closed in this campaign?
@@ -1943,6 +1979,12 @@ func _process(delta: float) -> void:
 				text += "\n" + Loc.t("[G] evolution of this line")
 			if str(u["def"]) == "species.zero":
 				text += "\n" + Loc.t("Level %d · [Q] Bone Storm %s") % [int(u["level"]), Loc.t("ready") if float(u["storm_cd"]) <= 0.0 else "%d s" % ceili(float(u["storm_cd"]))]
+	if text == "" and tool == "" and g.in_bounds(c) and g.is_floor(c) and run_mode:
+		text = _hall_tip(c)
+	elif text != "" and tool == "" and g.in_bounds(c) and run_mode and view.hover_uid < 0:
+		var ht := _hall_tip(c)
+		if ht != "":
+			text += "\n" + ht
 	if modal.visible or sp.story.active() or pause_panel.visible:
 		text = ""   # the map is behind the reward / end window, a scene or the pause menu
 	if hover_text != "":

@@ -47,6 +47,7 @@ var bulkhead := PackedByteArray()    # 1 = a sealed quarantine bulkhead (White L
 
 var rooms: Array = []                # Array of Rect2i
 var heart_room: int = -1
+var room_kind: Array = []            # Design 4.3: per hall "core"/"plain"/"vein"/"crypt"/"shrine"/"trap"
 var entrances: Array = []            # Array of Vector2i on the map border
 
 
@@ -69,6 +70,7 @@ func resize(width: int, height: int) -> void:
 	bulkhead = PackedByteArray(); bulkhead.resize(n); bulkhead.fill(0)
 	fire = PackedFloat32Array(); fire.resize(n); fire.fill(0.0)
 	rooms = []
+	room_kind = []
 	heart_room = -1
 	entrances = []
 
@@ -158,7 +160,7 @@ func to_dict() -> Dictionary:
 	for e in entrances:
 		es.append([e.x, e.y])
 	return {
-		"w": w, "h": h, "rooms": rs, "heart_room": heart_room, "entrances": es,
+		"w": w, "h": h, "rooms": rs, "heart_room": heart_room, "entrances": es, "room_kind": room_kind.duplicate(),
 		"floor": Marshalls.raw_to_base64(floor), "tissue": Marshalls.raw_to_base64(tissue),
 		"room": Marshalls.raw_to_base64(room.to_byte_array()), "organ": Marshalls.raw_to_base64(organ.to_byte_array()),
 		"channel": Marshalls.raw_to_base64(channel), "scar": Marshalls.raw_to_base64(scar.to_byte_array()),
@@ -195,6 +197,8 @@ static func from_dict(d: Dictionary):
 	for rr in d.get("rooms", []):
 		g.rooms.append(Rect2i(int(rr[0]), int(rr[1]), int(rr[2]), int(rr[3])))
 	g.heart_room = int(d.get("heart_room", -1))
+	for k in d.get("room_kind", []):
+		g.room_kind.append(str(k))
 	for e in d.get("entrances", []):
 		g.entrances.append(Vector2i(int(e[0]), int(e[1])))
 	return g

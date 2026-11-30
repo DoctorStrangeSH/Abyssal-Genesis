@@ -24,6 +24,7 @@ const ResonanceSystem = preload("res://scripts/ag/systems/resonance_system.gd")
 const ChorusSystem = preload("res://scripts/ag/systems/chorus_system.gd")
 const DrillSystem = preload("res://scripts/ag/systems/drill_system.gd")
 const RootSong = preload("res://scripts/ag/systems/root_song.gd")
+const HallSystem = preload("res://scripts/ag/systems/hall_system.gd")
 const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
 
@@ -52,6 +53,7 @@ var resonance: ResonanceSystem
 var chorus: ChorusSystem
 var drill: DrillSystem
 var root_song: RootSong
+var halls: HallSystem
 var campaign = null         # CampaignState: decisions and story flags (a fresh one when none is given)
 var speed := 1.0
 var _acc := 0.0
@@ -91,6 +93,9 @@ func _init() -> void:
 	spores = SporeSystem.new()
 	spores.name = "Spores"
 	add_child(spores)
+	halls = HallSystem.new()
+	halls.name = "Halls"
+	add_child(halls)
 	root_song = RootSong.new()
 	root_song.name = "RootSong"
 	add_child(root_song)
@@ -254,6 +259,8 @@ func _wire() -> void:
 	bosses.drill = drill
 	root_song.setup(state, creatures)
 	creatures.root_song = root_song
+	halls.setup(state, organs, creatures, runes)
+	economy.halls = halls
 	fire.runes = runes
 	creatures.fire = fire
 	bosses.fire = fire
@@ -298,5 +305,6 @@ func step() -> void:
 	chorus.tick(TICK)
 	drill.tick(TICK)
 	root_song.tick(TICK)
+	halls.tick(TICK)
 	if state.phase != "sandbox":
 		story.tick(TICK)

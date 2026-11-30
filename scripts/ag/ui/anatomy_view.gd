@@ -320,6 +320,13 @@ func add_fx(kind: String, target, amount: float) -> void:
 		"song":
 			_burst(p, SOULS, 18)
 			Sfx.play_at("ag/hit_wisp", p if p.x >= 0.0 else cell_center(sp.organs.cells_of(sp.organs.heart_uid())[0]), 0.0, 0.3)
+		"shrine":
+			_burst(p, Color("b48cff"), 22)
+			floaters.append({"p": p + Vector2(0, -14), "text": "+1", "col": Color("b48cff"), "age": 0.0})
+			Sfx.play_at("ag/hit_wisp", p, 0.0, 0.2)
+		"trap":
+			_burst(p, Color("ff9a4a"), 6)
+			Sfx.play_at("ag/hit_metal", p, -6.0, 0.15)
 		"sunburst_warn":
 			if target is Vector2i:
 				burst_marks.append({"cell": target, "r": amount, "t0": t})
@@ -466,6 +473,7 @@ func _draw() -> void:
 		for x in g.w:
 			_draw_wall_face(g, Vector2i(x, y))
 	_draw_decor(g)
+	_draw_halls(g)
 	for e in g.entrances:
 		_draw_entrance(e)
 		if forecast_cells.has(e):
@@ -1160,6 +1168,46 @@ func _draw_song_marks() -> void:
 			var p := unit_screen_pos(u) + Vector2(0, 6)
 			var k := fmod(t * 0.8 + float(uid) * 0.13, 1.0)
 			draw_arc(p, 3.0 + 6.0 * k, 0.0, TAU, 16, Color("cfe0ff", 0.6 * (1.0 - k)), 1.0)
+
+
+const HALL_COL := {"vein": Color("5fd3c8"), "crypt": Color("e8dcc0"), "shrine": Color("b48cff"), "trap": Color("ff9a4a")}
+
+## Design 4.3: halls with a kind carry a small plaque in their corner and a faint tint; claimed halls glow.
+func _draw_halls(g) -> void:
+	if sp.halls == null:
+		return
+	for ri in g.rooms.size():
+		var k: String = sp.halls.kind(ri)
+		if not HALL_COL.has(k):
+			continue
+		var col: Color = HALL_COL[k]
+		var mine: bool = sp.halls.is_claimed(ri)
+		var rect: Rect2i = g.rooms[ri]
+		var rr := Rect2(ORIGIN + Vector2(rect.position) * CS, Vector2(rect.size) * CS)
+		draw_rect(rr, Color(col, 0.07 if mine else 0.03))
+		if mine:
+			draw_rect(rr.grow(-1), Color(col, 0.25 + 0.1 * sin(t * 1.5 + ri)), false, 1.0)
+		var p := rr.position + Vector2(9, 9)
+		var a := 1.0 if mine else 0.55
+		draw_rect(Rect2(p - Vector2(7, 7), Vector2(14, 14)), Color("15101e", 0.85 * a))
+		draw_rect(Rect2(p - Vector2(7, 7), Vector2(14, 14)), Color(col, 0.9 * a), false, 1.0)
+		match k:
+			"vein":
+				draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(4, 0), p + Vector2(0, 5), p + Vector2(-4, 0)]), Color(col, a))
+			"crypt":
+				draw_circle(p + Vector2(0, -1), 4.0, Color(col, a))
+				draw_rect(Rect2(p + Vector2(-2, 2), Vector2(4, 3)), Color(col, a))
+				draw_rect(Rect2(p + Vector2(-2, -2), Vector2(1, 2)), Color("15101e"))
+				draw_rect(Rect2(p + Vector2(1, -2), Vector2(1, 2)), Color("15101e"))
+			"shrine":
+				draw_arc(p, 4.5, 0.0, TAU, 16, Color(col, a), 1.5)
+				draw_circle(p, 1.5 + (0.0 if sp.state.halls_used.has(str(ri)) else 0.8 * absf(sin(t * 3.0))), Color(col, a))
+			"trap":
+				draw_circle(p, 3.0, Color(col, a))
+				for i in 4:
+					var dv := Vector2.RIGHT.rotated(PI * 0.5 * i + (t * 1.5 if mine and str(sp.state.phase) == "wave" else 0.0)) * 4.5
+					draw_rect(Rect2(p + dv - Vector2(1, 1), Vector2(2, 2)), Color(col, a))
+				draw_circle(p, 1.0, Color("15101e"))
 
 
 ## The Dawn Archon: circles of light about to burst.

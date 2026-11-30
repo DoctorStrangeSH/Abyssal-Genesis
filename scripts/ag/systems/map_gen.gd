@@ -25,6 +25,7 @@ static func generate(rng, biome_id: String = "biome.catacombs", w: int = W, h: i
 	var slot_room := _place_rooms(g, r, plan["slots"])
 	_connect_rooms(g, r, plan["links"], slot_room, 0.0 if biome_id == "biome.roots" else 0.4)   # the Roots need narrow passages to grow over
 	_add_entrances(g, r, plan["slots"], slot_room)
+	_hall_kinds(g, r)
 	_decorate(g, r, biome_id)
 	return g
 
@@ -169,6 +170,32 @@ static func _connect_rooms(g, r: RandomNumberGenerator, links: Array, slot_room:
 			for y2 in range(top.end.y, bottom.position.y):
 				for k in ([-1, 0, 1] if wide else [0]):
 					_carve(g, Vector2i(x2 + k, y2))
+
+
+## Design 4.3: every hall gets a kind. The halls with entrances stay plain (the invaders' doorstep).
+static func _hall_kinds(g, r: RandomNumberGenerator) -> void:
+	g.room_kind = []
+	for i in g.rooms.size():
+		g.room_kind.append("core" if i == g.heart_room else "plain")
+	var free: Array = []
+	for i in g.rooms.size():
+		if i == g.heart_room:
+			continue
+		var has_door := false
+		for e in g.entrances:
+			var rect: Rect2i = g.rooms[i]
+			if rect.grow(4).has_point(e):
+				has_door = true
+		if not has_door:
+			free.append(i)
+	for i in range(free.size() - 1, 0, -1):
+		var j := r.randi_range(0, i)
+		var tmp = free[i]
+		free[i] = free[j]
+		free[j] = tmp
+	var kinds := ["vein", "shrine", "crypt", "trap", "vein", "trap"]
+	for n in mini(kinds.size(), free.size()):
+		g.room_kind[free[n]] = kinds[n]
 
 
 ## The surface reaches down into the halls on the edge of the plan that lie farthest from the Core,

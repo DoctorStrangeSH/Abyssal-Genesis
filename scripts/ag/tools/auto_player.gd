@@ -44,6 +44,38 @@ func pick(sp, policy: String = "greedy") -> void:
 	sp.invasions.choose(best)
 
 
+func _claim_hall(sp) -> void:
+	var g = sp.state.grid
+	var hc: Vector2i = sp.organs.cells_of(sp.organs.heart_uid())[0]
+	var best := -1
+	var bd := INF
+	for ri in g.rooms.size():
+		if not ["vein", "crypt", "shrine"].has(sp.halls.kind(ri)) or sp.halls.is_claimed(ri):
+			continue
+		var d := Vector2(g.room_center(ri)).distance_to(Vector2(hc))
+		if d < bd:
+			bd = d
+			best = ri
+	if best < 0:
+		return
+	var def_id := "organ.stomach" if sp.halls.kind(best) == "crypt" else "organ.mana_crystal"
+	var rect: Rect2i = g.rooms[best]
+	for y in range(rect.position.y + 1, rect.end.y - 1):
+		for x in range(rect.position.x + 1, rect.end.x - 1):
+			var c := Vector2i(x, y)
+			if not sp.organs.can_place(def_id, c)["ok"]:
+				continue
+			var route: Array = sp.organs.channel_route(c)
+			if route.size() > 12 or sp.economy.amount("resource.biomass") < 40.0 + 2.0 * route.size():
+				return
+			if sp.organs.place(def_id, c) < 0:
+				continue
+			for rc in route:
+				if rc != c:
+					sp.organs.lay_channel(rc)
+			return
+
+
 func _linked_spot(sp, def_id: String) -> Vector2i:
 	var g = sp.state.grid
 	if sp.organs.heart_uid() < 0:
@@ -93,6 +125,9 @@ func play(sp) -> void:
 			for dx in range(-1, 2):
 				if not placed and sp.organs.can_place("organ.nerve_node", b + Vector2i(dx, dy))["ok"]:
 					placed = sp.organs.place("organ.nerve_node", b + Vector2i(dx, dy)) >= 0
+	# Design 4.3: spread into a useful hall (veins, a crypt, a shrine) with a channel and a Mana Crystal
+	if sp.halls != null and str(sp.state.phase) == "prep" and sp.economy.amount("resource.biomass") > 110.0 and int(sp.state.wave) >= 2 and sp.halls.claimed().size() < 3 and OS.get_cmdline_user_args().has("--claim"):
+		_claim_hall(sp)
 	# Nerve Labyrinth: name the voices in seized structures while mana lasts
 	if sp.chorus != null:
 		for uid in sp.state.organs.keys():
