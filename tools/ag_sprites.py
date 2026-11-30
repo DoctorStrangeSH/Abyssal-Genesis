@@ -2354,6 +2354,43 @@ SPRITES["decor.gold"] = [
 "................",
 ]
 
+SPRITES["organ.gene_chamber"] = [  # Genetic Chamber: a glass vessel of golden light on a stone base
+"................",
+".....kkkkkk.....",
+"....kwWWWWek....",
+"....kkkkkkkk....",
+"....kCGggGCk....",
+"....kCgGGgck....",
+"....kcGggGck....",
+"....kCgGGgck....",
+"....kcGggGck....",
+"....kCgGGgCk....",
+"....kkkkkkkk....",
+"...kwwwwwwwwk...",
+"..kwWwwwwwwWwk..",
+"..keeeeeeeeeek..",
+"..kkkkkkkkkkkk..",
+"................",
+]
+WIDE["organ.fungal_womb"] = [  # Fungal Womb: a ring of glowing mushroom caps around a mossy stone bowl
+"................................",
+"........kkkk........kkkk........",
+".......kNnnvk......kNnnvk.......",
+"......kNNnnnvk....kNNnnnvk......",
+"......kkkkkkkk....kkkkkkkk......",
+"..kkkk...knk........knk...kkkk..",
+".kNnnvk..knk..kkkk..knk..kNnnvk.",
+".kkkkkk..knk.kNnnvk.knk..kkkkkk.",
+"...knk...knk.kkkkkk.knk...knk...",
+"..kkkkkkkkkkkkknkkkkkkkkkkkkkk..",
+".kwwwwwwwwwwwwwwwwwwwwwwwwwwwwk.",
+".kwvnvnvnvnvnvnvnvnvnvnvnvnvnwk.",
+".kweeeeeeeeeeeeeeeeeeeeeeeeeewk.",
+"..keeeeeeeeeeeeeeeeeeeeeeeeeek..",
+"..kkkkkkkkkkkkkkkkkkkkkkkkkkkk..",
+"................................",
+]
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     made = {}

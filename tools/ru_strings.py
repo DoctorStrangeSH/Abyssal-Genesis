@@ -2256,4 +2256,9 @@ RU = {
 "vault": "сокровищница",
 "Economy": "Экономика",
 "Defence and care": "Оборона и уход",
+"Fungal Womb": "Грибная матка",
+"Calls the spore folk: Puffcaps, Oozes, Soul Wisps. Each of its brood bursts into a poison cloud when it falls. Works half as fast again in the Mushroom Depths.": "Призывает споровый народ: Пухлошляпок, Слизней, Огоньков души. Каждое её существо при гибели лопается ядовитым облаком. В Грибных глубинах работает в полтора раза быстрее.",
+"Genetic Chamber": "Генетическая камера",
+"Creatures summoned at a Gate or nest within 2 cells of it are born 15% stronger: more health, harder blows.": "Существа, призванные во Вратах или гнезде в пределах 2 клеток от неё, рождаются на 15% сильнее: больше здоровья, сильнее удары.",
+"a spore burst": "споровый выброс",
 }

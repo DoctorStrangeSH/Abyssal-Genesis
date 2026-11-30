@@ -220,9 +220,9 @@ func _show_loadout(biome: String) -> void:
 	var count_l := UI.label("", 16, UI.GOLD)
 	v.add_child(count_l)
 	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 10)
+	grid.columns = 4   # Design 5.11: 14 machines in the pool, four to a row
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
 	v.add_child(grid)
 	var cards := {}
 	var refresh := func():
@@ -234,7 +234,7 @@ func _show_loadout(biome: String) -> void:
 	for id in campaign.loadout_choices():
 		var d: Dictionary = Defs.ORGANS[id]
 		var card := PanelContainer.new()
-		card.custom_minimum_size = Vector2(366, 96)
+		card.custom_minimum_size = Vector2(276, 88)
 		card.mouse_filter = Control.MOUSE_FILTER_STOP
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
@@ -242,7 +242,7 @@ func _show_loadout(biome: String) -> void:
 		card.add_child(row)
 		var ic := TextureRect.new()
 		ic.texture = Kit.tex(id)
-		ic.custom_minimum_size = Vector2(64, 48) if (d["footprint"] as Array).size() > 1 else Vector2(48, 48)
+		ic.custom_minimum_size = Vector2(48, 32) if (d["footprint"] as Array).size() > 1 else Vector2(40, 40)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -253,12 +253,15 @@ func _show_loadout(biome: String) -> void:
 		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		col.add_theme_constant_override("separation", 2)
 		row.add_child(col)
-		var nl := UI.label(Loc.t(str(d["name"])), 16, UI.GOLD)
+		var nl := UI.label(Loc.t(str(d["name"])), 14, UI.GOLD)
 		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		col.add_child(nl)
-		var dl := UI.label(Loc.t(str(d["desc"])), 12, PAPER)
+		var dl := UI.label(Loc.t(str(d["desc"])), 11, PAPER)
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		dl.custom_minimum_size = Vector2(270, 0)
+		dl.custom_minimum_size = Vector2(196, 0)
+		dl.max_lines_visible = 3   # the full text is in the card's tooltip
+		dl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		card.tooltip_text = Loc.t(str(d["name"])) + "\n" + Loc.t(str(d["desc"]))
 		dl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		col.add_child(dl)
 		var cid: String = id

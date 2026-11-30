@@ -293,6 +293,11 @@ func add_fx(kind: String, target, amount: float) -> void:
 			_burst(p, MAGIC, 10)
 		"brand_hit":
 			_burst(p, FIRE, 20)
+		"spore_burst":
+			_burst(p, Color("9fd46a"), 16)
+		"gene_boost":
+			_burst(p, TREASURE, 10)
+			floaters.append({"p": p + Vector2(0, -14), "text": "+", "col": TREASURE, "age": 0.0})
 		"sabotage":
 			_burst(p, FIRE, 14)
 			floaters.append({"p": p + Vector2(0, -12), "text": "!", "col": FIRE, "age": 0.0})
@@ -944,7 +949,7 @@ func _draw_organ(uid: int) -> void:
 		draw_texture_rect(tx, Rect2(r.position + Vector2(0, r.size.y - tx.get_height()), Vector2(tx.get_width(), tx.get_height())), false, mod)
 	else:
 		draw_rect(r.grow(-2), Color(MAGIC, mod.a))
-	if def_id == "organ.incubator" or def_id == "organ.hunter_nest" or def_id == "organ.bone_cradle":
+	if def_id in ["organ.incubator", "organ.hunter_nest", "organ.bone_cradle", "organ.fungal_womb"]:
 		_draw_summon_portal(uid, r)
 	if uid == hover_uid or uid == selected_uid:
 		draw_rect(r.grow(1), Color(TREASURE, 0.9), false, 1.0)

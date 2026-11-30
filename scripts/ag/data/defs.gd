@@ -104,6 +104,20 @@ const ORGANS := {
 		"cost": {"resource.biomass": 25}, "hp": 120, "upkeep": {"resource.energy": 0.3}, "produces": {},
 		"guards": 3,
 	},
+	"organ.fungal_womb": {
+		"name": "Fungal Womb", "desc": "Calls the spore folk: Puffcaps, Oozes, Soul Wisps. Each of its brood bursts into a poison cloud when it falls. Works half as fast again in the Mushroom Depths.",
+		"category": "production", "footprint": [Vector2i(0, 0), Vector2i(1, 0)],
+		"cost": {"resource.biomass": 40, "resource.genome": 12}, "hp": 130, "upkeep": {"resource.energy": 0.7}, "produces": {},
+		"summoner": true, "rune_slots": 1, "weak": {"fire": 0.35},
+		"nest": ["species.puffcap", "species.blood_tick", "species.lymphatic"],
+		"nest_speed": 1.15, "born_burst": 18.0, "biome_bonus": {"biome.fungal": 1.5},
+	},
+	"organ.gene_chamber": {
+		"name": "Genetic Chamber", "desc": "Creatures summoned at a Gate or nest within 2 cells of it are born 15% stronger: more health, harder blows.",
+		"category": "production", "footprint": [Vector2i(0, 0)],
+		"cost": {"resource.biomass": 40, "resource.genome": 15}, "hp": 110, "upkeep": {"resource.energy": 0.6}, "produces": {},
+		"gene_boost": {"radius": 2.5, "mult": 0.15},
+	},
 	"organ.bone_turret": {
 		"name": "Bone Turret", "desc": "Shoots the nearest invader within 4 cells. Guards a far hall when your creatures are busy elsewhere.",
 		"category": "defense", "footprint": [Vector2i(0, 0)],
@@ -208,7 +222,7 @@ const SPECIES := {
 		"name": "Puffcap", "desc": "A small walking mushroom from Ivara's grottoes. Mends creatures near it, and its spores poison whatever it touches.",
 		"role": "support", "stats": {"hp": 40, "atk": 3, "armor": 0, "speed": 0.8, "sight": 6.0, "upkeep": 0.2},
 		"damage": "poison",
-		"traits": ["trait.heal_aura", "trait.infect"], "breed": {"kind": "spore", "time": 18.0, "cost": {"resource.biomass": 16, "resource.genome": 5}},
+		"traits": ["trait.heal_aura", "trait.infect"], "home": "organ.fungal_womb", "breed": {"kind": "spore", "time": 18.0, "cost": {"resource.biomass": 16, "resource.genome": 5}},
 		"unlock": "biome.fungal",
 	},
 	"species.lantern": {
@@ -969,7 +983,7 @@ const LOADOUT := {
 	"base": ["organ.stomach", "organ.incubator"],
 	"pool": ["organ.mana_crystal", "organ.nerve_node", "organ.ore_drill", "organ.sensor", "organ.hunter_nest",
 		"organ.bone_cradle", "organ.bone_turret", "organ.guard_post", "organ.regen_tissue", "organ.rune_forge",
-		"organ.sacrifice_altar", "organ.parasite_heart"],
+		"organ.sacrifice_altar", "organ.parasite_heart", "organ.fungal_womb", "organ.gene_chamber"],
 	"slots": 5,
 	"blueprint_waves": [1, 3, 5],
 }
@@ -1008,6 +1022,8 @@ const PROGRESSION := {
 	"organ.bone_turret": {"sprouts": 1},
 	"organ.guard_post": {"sprouts": 1},
 	"organ.sacrifice_altar": {"sprouts": 2},
+	"organ.gene_chamber": {"sprouts": 3},
+	"organ.fungal_womb": {"sprouts": 4, "rooted": "biome.roots"},
 	"organ.parasite_heart": {"sprouts": 3},
 	"organ.hunter_nest": {"sprouts": 2, "rooted": "biome.catacombs"},
 	"organ.bone_cradle": {"sprouts": 3, "rooted": "biome.roots"},

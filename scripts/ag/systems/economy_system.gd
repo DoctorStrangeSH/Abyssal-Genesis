@@ -409,6 +409,12 @@ func level_mult(uid: int) -> float:
 
 ## Design 5.4: a machine in the hall kind that suits it works better (Defs.HALL_AFFINITY).
 func hall_mult(uid: int) -> float:
+	var bb: Dictionary = Reg.get_def(str(s.organs[uid]["def"])).get("biome_bonus", {})
+	var biome_k := float(bb.get(str(s.biome_id), 1.0))   # the Fungal Womb in the Mushroom Depths
+	return biome_k * _hall_kind_mult(uid)
+
+
+func _hall_kind_mult(uid: int) -> float:
 	var aff: Dictionary = Defs.HALL_AFFINITY.get(str(s.organs[uid]["def"]), {})
 	if aff.is_empty() or halls == null:
 		return 1.0

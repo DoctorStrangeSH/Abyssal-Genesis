@@ -27,11 +27,11 @@ const FX_SOUND := {
 	"wave_started": "escape", "wave_cleared": "combo", "sprout_rooted": "level", "lightning": "ability", "rebirth": "level",
 }
 
-const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.hunter_nest", "organ.bone_cradle", "organ.bone_turret", "organ.guard_post", "organ.sacrifice_altar", "organ.parasite_heart", "channel", "cut"]
+const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.hunter_nest", "organ.bone_cradle", "organ.bone_turret", "organ.guard_post", "organ.sacrifice_altar", "organ.parasite_heart", "organ.fungal_womb", "organ.gene_chamber", "channel", "cut"]
 ## Design 5.10: the dock groups machines in families; a family button opens its row above the dock.
 const FAMILIES := [
 	["economy", "Economy", "organ.stomach", ["organ.stomach", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.parasite_heart"]],
-	["creatures", "Creatures", "organ.incubator", ["organ.incubator", "organ.hunter_nest", "organ.bone_cradle", "organ.sacrifice_altar"]],
+	["creatures", "Creatures", "organ.incubator", ["organ.incubator", "organ.hunter_nest", "organ.bone_cradle", "organ.fungal_womb", "organ.gene_chamber", "organ.sacrifice_altar"]],
 	["defense", "Defence and care", "organ.bone_turret", ["organ.nerve_node", "organ.sensor", "organ.bone_turret", "organ.guard_post", "organ.regen_tissue"]],
 ]
 var flyouts := {}          # family -> PanelContainer above the dock

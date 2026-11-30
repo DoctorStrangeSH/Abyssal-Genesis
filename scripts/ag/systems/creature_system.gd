@@ -245,6 +245,7 @@ func _tick_breeding(dt: float) -> void:
 			if born >= 0:
 				s.units[born]["gate"] = int(inc)
 				_nest_gift(s.units[born], nd)
+				_gene_boost(s.units[born], int(inc))
 				q.remove_at(0)
 				b["progress"] = 0.0
 
@@ -329,6 +330,25 @@ func sacrifice(altar: int) -> bool:
 	return true
 
 
+## Design 5.11: a working Genetic Chamber near the summoner makes the newborn stronger.
+func _gene_boost(u: Dictionary, summoner: int) -> void:
+	var at: Vector2 = Vector2(organs.cells_of(summoner)[0])
+	for o in s.organs:
+		var gb: Dictionary = Reg.get_def(str(s.organs[o]["def"])).get("gene_boost", {})
+		if gb.is_empty() or not economy.is_working(int(o)):
+			continue
+		if Vector2(organs.cells_of(int(o))[0]).distance_to(at) > float(gb["radius"]):
+			continue
+		var st: Dictionary = Reg.get_def(str(u["def"])).get("stats", {})
+		u["bonus_hp"] = float(u["bonus_hp"]) + float(st.get("hp", 0.0)) * float(gb["mult"])
+		u["bonus_atk"] = float(u.get("bonus_atk", 0.0)) + float(st.get("atk", 0.0)) * float(gb["mult"])
+		u["gene_boosted"] = true
+		_restat(u)
+		u["hp"] = float(u["max_hp"])
+		s.fx.emit("gene_boost", int(u["uid"]), 0.0)
+		return   # one chamber is enough; more do not stack
+
+
 ## A nest's brood is born tougher (Bone Cradle) or fiercer (Hunter's Nest).
 func _nest_gift(u: Dictionary, nest_def: Dictionary) -> void:
 	var st: Dictionary = Reg.get_def(str(u["def"])).get("stats", {})
@@ -339,6 +359,8 @@ func _nest_gift(u: Dictionary, nest_def: Dictionary) -> void:
 	if float(nest_def.get("born_atk", 0.0)) > 0.0:
 		u["bonus_atk"] = float(u.get("bonus_atk", 0.0)) + float(st.get("atk", 0.0)) * float(nest_def["born_atk"])
 		changed = true
+	if float(nest_def.get("born_burst", 0.0)) > 0.0:
+		u["death_burst"] = float(nest_def["born_burst"])   # the Fungal Womb's brood bursts when it falls
 	if changed:
 		_restat(u)
 		u["hp"] = float(u["max_hp"])
@@ -1306,6 +1328,14 @@ func _die(uid: int, killer: int) -> void:
 		chorus.on_death(u)
 	if spores != null:
 		spores.on_death(u)
+	if float(u.get("death_burst", 0.0)) > 0.0:   # Design 5.11: a poison cloud from the Fungal Womb's brood
+		var bp := pos_of(u)
+		for e in team_units(ORDER if team == ABYSS else ABYSS):
+			if s.units.has(e) and pos_of(s.units[e]).distance_to(bp) <= 1.6:
+				_hurt_unit(-1, e, float(u["death_burst"]), "a spore burst", "poison", "Fungal Womb")
+		if spores != null and spores.active():
+			spores.plant(cell_of(u), 1)
+		s.fx.emit("spore_burst", cell_of(u), 0.0)
 	if runes != null:
 		runes.on_death(u, killer)
 	var lh: Dictionary = u.get("last_hit", {})
