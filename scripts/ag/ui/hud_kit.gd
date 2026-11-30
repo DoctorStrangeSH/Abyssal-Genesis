@@ -134,7 +134,32 @@ static func flat(bg: Color, border: Color, radius: int = 6, margin: int = 6, wid
 static func panel(margin: int = 8) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", box(INK_SOFT, EDGE, 8, margin))
+	animate_open(p)
 	return p
+
+
+## Design 4.7 UI pass: a panel fades in (and rises 6 px) whenever it becomes visible.
+static func animate_open(c: CanvasItem) -> void:
+	c.visibility_changed.connect(func():
+		if not c.visible or not c.is_inside_tree():
+			return
+		c.modulate.a = 0.0
+		var tw := c.create_tween()
+		tw.tween_property(c, "modulate:a", 1.0, 0.14))
+
+
+## A panel header: pixel font in gold over a thin gold rule (one look for every panel).
+static func header(text: String, size: int = 16) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	var l := UI.label(text, size, GOLD)
+	pixel(l, size)
+	v.add_child(l)
+	var rule := ColorRect.new()
+	rule.color = Color(GOLD, 0.35)
+	rule.custom_minimum_size = Vector2(0, 2)
+	v.add_child(rule)
+	return v
 
 
 ## A square button with a pixel icon, a key letter in the corner and an optional small caption below.

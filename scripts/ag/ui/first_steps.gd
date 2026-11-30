@@ -47,6 +47,7 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 3)
 	add_child(box)
 	position = Vector2(10, 46)
+	Kit.animate_open(self)
 
 
 ## The chapter to teach now: the first unfinished one whose subject is open ({} when all are done).
@@ -70,7 +71,7 @@ func _build(ch: Dictionary) -> void:
 	for c in box.get_children():
 		c.queue_free()
 	rows = {}
-	box.add_child(UI.label(Loc.t(str(ch["title"])), 14, Kit.GOLD))
+	box.add_child(Kit.header(Loc.t(str(ch["title"]))))
 	for s in ch["steps"]:
 		var l := UI.label("", 12, Kit.PAPER)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

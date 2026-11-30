@@ -123,6 +123,7 @@ var relic_row: HBoxContainer   # Design 4.4: relics and the omen in the top stri
 var relic_seen := -1
 var mind_more := 0
 var first_steps
+var minimap
 var speed_btn: Button
 var alert
 var autosave_t := 0.0
@@ -553,6 +554,7 @@ func _build_hud() -> void:
 	layer.add_child(alert)
 	# Design 4.3: the floor plan in the bottom-right corner (click to look there)
 	var mm := Minimap.new()
+	minimap = mm
 	mm.sp = sp
 	mm.view = view
 	mm.cam = cam
@@ -860,7 +862,7 @@ func _open_structure(uid: int) -> void:
 	if uid < 0:
 		return
 	var o: Dictionary = sp.state.organs[uid]
-	breed_box.add_child(UI.label(Loc.t(str(Reg.get_def(str(o["def"]))["name"])), 15, UI.GOLD))
+	breed_box.add_child(Kit.header(Loc.t(str(Reg.get_def(str(o["def"]))["name"]))))
 	var slots: int = sp.runes.slots(uid)
 	if slots > 0:
 		breed_box.add_child(UI.label(Loc.t("Rune sockets: %d of %d · aura %d cells") % [(o.get("runes", []) as Array).size(), slots, int(sp.runes.aura_radius(uid))], 12, UI.MUTED))
@@ -915,7 +917,7 @@ func _open_structure(uid: int) -> void:
 			breed_box.add_child(grid)
 	if str(o["def"]) != "organ.incubator":
 		return
-	breed_box.add_child(UI.label(Loc.t("Summoning Gate: call a creature"), 15, UI.GOLD))
+	breed_box.add_child(Kit.header(Loc.t("Summoning Gate: call a creature")))
 	breed_box.add_child(UI.label(Loc.t("Right-click a creature: the traits of its line"), 11, UI.MUTED))
 	var sg := GridContainer.new()
 	sg.columns = 2
@@ -1075,7 +1077,7 @@ func _open_genes(line: String) -> void:
 		return
 	var is_organ := Reg.kind_of(line) == "organ"
 	var present: Array = sp.genetics.line_mutations(line)
-	gene_box.add_child(UI.label(Loc.t("Evolution: %s") % Loc.t(str(Reg.get_def(line)["name"])), 15, UI.GOLD))
+	gene_box.add_child(Kit.header(Loc.t("Evolution: %s") % Loc.t(str(Reg.get_def(line)["name"]))))
 	gene_box.add_child(UI.label(Loc.t("Trait slots: %d of %d") % [present.size(), sp.genetics.slots(line)], 13, UI.MUTED))
 	for m in present:
 		gene_box.add_child(UI.label("• " + Loc.t(str(Reg.get_def(str(m))["name"])), 13, Color(0.75, 0.55, 1.0)))
@@ -1554,7 +1556,7 @@ func _refresh_bag() -> void:
 	bag_sig = sig
 	for ch in bag_box.get_children():
 		ch.queue_free()
-	bag_box.add_child(UI.label(Loc.t("Runes  [I]"), 15, UI.GOLD))
+	bag_box.add_child(Kit.header(Loc.t("Runes  [I]")))
 	var groups := {}
 	for rid in sp.runes.free_runes():
 		var r: Dictionary = sp.state.runes[rid]
@@ -1565,7 +1567,10 @@ func _refresh_bag() -> void:
 	var keys: Array = groups.keys()
 	keys.sort()
 	if keys.is_empty():
-		bag_box.add_child(UI.label(Loc.t("No free runes. Runes in structures are shown on their panels."), 12, UI.MUTED))
+		var none := UI.label(Loc.t("No free runes. Runes in structures are shown on their panels."), 12, UI.MUTED)
+		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		none.custom_minimum_size = Vector2(340, 0)   # keeps the bag clear of the phase pill
+		bag_box.add_child(none)
 	for key in keys:
 		var ids: Array = groups[key]
 		var row := HBoxContainer.new()
@@ -2098,6 +2103,8 @@ func _process(delta: float) -> void:
 	_refresh_run()
 	breed_panel.reset_size()
 	breed_panel.position = Vector2(1270.0 - breed_panel.size.x, 46.0)
+	if minimap != null:
+		minimap.visible = not breed_panel.visible   # the structure panel takes the top-right corner
 	if view.selected_uid >= 0 and sp.state.organs.has(view.selected_uid):
 		var ssig := str(sp.state.organs[view.selected_uid].get("runes", [])) + str(sp.runes.free_runes().size())
 		for rid in sp.state.organs[view.selected_uid].get("runes", []):
