@@ -421,6 +421,21 @@ func _turrets(dt: float) -> void:
 		od["shot_cd"] = float(tdef["period"])
 		s.fx.emit("turret_shot", organs.cells_of(int(o))[0], float(best))
 		_hurt_unit(-1, best, float(tdef["damage"]) * economy.level_mult(int(o)), "a bone turret", "physical", "Bone Turret")
+		if runes != null and s.units.has(best) and not runes.socketed(int(o)).is_empty():   # Design 6.6: a guard socket arms the shots
+			var tr: Dictionary = runes.structure_runes(int(o))
+			if int(tr.get("rune.fire", 0)) > 0:
+				runes.ignite(best, int(tr["rune.fire"]), "Bone Turret")
+			if int(tr.get("rune.ice", 0)) > 0 and s.units.has(best):
+				runes.chill(best, int(tr["rune.ice"]))
+			if int(tr.get("rune.lightning", 0)) > 0 and s.units.has(best):
+				var bp := pos_of(s.units[best])
+				var left := int(tr["rune.lightning"])
+				for e in team_units(ORDER):
+					if left <= 0:
+						break
+					if e != best and pos_of(s.units[e]).distance_to(bp) <= 2.5:
+						_hurt_unit(-1, e, float(tdef["damage"]) * 0.4, "lightning", "lightning", "Bone Turret")
+						left -= 1
 
 
 # ------------------------------------------------------------------ Zero

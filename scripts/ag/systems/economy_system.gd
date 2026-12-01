@@ -161,6 +161,8 @@ func rates(dt: float = 0.0) -> Array:
 				out.append({"res": str(r), "amount": float(copied[r]), "source": name})
 		var up: Dictionary = d.get("upkeep", {})
 		var upm := 1.0 + float(s.mods.get("echo_upkeep_pct", 0)) / 100.0   # Echoes of Genesis: heavy stones
+		if runes != null:
+			upm *= 1.0 - runes.craft_value(uid, "rune.thrift") / 100.0   # Design 6.6
 		for r in up:
 			out.append({"res": str(r), "amount": -float(up[r]) * upm, "source": name})
 		if float(o.get("upkeep_extra", 0.0)) > 0.0:
@@ -427,7 +429,8 @@ func parasite_copy(uid: int) -> Dictionary:
 ## Output multiplier of a strengthened structure (level 1..3), its hall and an Ancient Symbiont beside it.
 func level_mult(uid: int) -> float:
 	var lv: int = clampi(int(s.organs[uid].get("level", 1)), 1, 3)
-	return float(Defs.ORE["level_mult"][lv - 1]) * hall_mult(uid) * symbiont_mult(uid)
+	var ab: float = runes.craft_value(uid, "rune.abundance") if runes != null else 0.0   # Design 6.6
+	return float(Defs.ORE["level_mult"][lv - 1]) * hall_mult(uid) * symbiont_mult(uid) * (1.0 + ab / 100.0)
 
 
 ## Design 5.12: own creatures (not Zero) within `radius` cells of the structure.

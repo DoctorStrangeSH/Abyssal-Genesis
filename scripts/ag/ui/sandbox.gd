@@ -380,6 +380,9 @@ func _refresh_roster() -> void:
 		roster_box.add_child(_roster_row(uid))
 
 
+const SOCKET_HINT := {"war": "War sockets: the runes go with every creature this machine calls.",
+	"guard": "Guard sockets: an aura for creatures nearby (a turret uses the elements itself).",
+	"craft": "Craft sockets: runes of the economy work on the machine itself."}
 const RARITY_COL := {"common": Color("ddd5c5"), "rare": Color("6fb7ff"), "legendary": Color("ffb347")}
 
 
@@ -1193,7 +1196,7 @@ func rune_desc(rune_id: String, level: int) -> String:
 	var d := Reg.get_def(rune_id)
 	var v: float = sp.runes.lv(rune_id, level)
 	var vs := str(snappedf(v, 0.1)).trim_suffix(".0")
-	return Loc.t(str(d["desc"])) % vs + "\n" + Loc.t("Mana: %s per second") % str(snappedf(sp.runes.rune_mana(rune_id, level), 0.1))
+	return Loc.t(str(d["desc"])) % vs + "\n" + Loc.t("Fits: %s.") % sp.runes.fits_text(rune_id) + "\n" + Loc.t("Mana: %s per second") % str(snappedf(sp.runes.rune_mana(rune_id, level), 0.1))
 
 
 ## Any structure: rune sockets (with recipe preview), and summoning for a Gate.
@@ -1294,7 +1297,8 @@ func _open_structure(uid: int) -> void:
 	_risky_rows(uid)
 	var slots: int = sp.runes.slots(uid)
 	if slots > 0:
-		breed_box.add_child(UI.label(Loc.t("Rune sockets: %d of %d · aura %d cells") % [(o.get("runes", []) as Array).size(), slots, int(sp.runes.aura_radius(uid))], 12, UI.MUTED))
+		var skind: String = sp.runes.socket_kind(uid)   # Design 6.6
+		breed_box.add_child(UI.label(Loc.t("Rune sockets: %d of %d · aura %d cells") % [(o.get("runes", []) as Array).size(), slots, int(sp.runes.aura_radius(uid))] + "\n" + Loc.t(str(SOCKET_HINT[skind])), 12, UI.MUTED))
 		for rid in o.get("runes", []):
 			var row := HBoxContainer.new()
 			var active: bool = bool(sp.state.runes[rid]["active"])
@@ -1318,8 +1322,12 @@ func _open_structure(uid: int) -> void:
 			breed_box.add_child(UI.label(Loc.t("Set a rune:"), 12, UI.MUTED))
 			var grid := GridContainer.new()
 			grid.columns = 2
+			var elsewhere := 0
 			for rid in free:
 				var ok: Dictionary = sp.runes.can_socket(rid, uid)
+				if not (Defs.RUNE_SOCKETS[skind] as Array).has(str(sp.state.runes[rid]["rune"])):
+					elsewhere += 1   # Design 6.6: runes that do not work here are not offered here
+					continue
 				var b := Kit.small_button(rune_label(rid), 150, 34)
 				b.add_theme_font_size_override("font_size", 12)
 				Kit.rune_on_button(b, str(sp.state.runes[rid]["rune"]))
@@ -1339,11 +1347,13 @@ func _open_structure(uid: int) -> void:
 				if ok.has("warn"):
 					tip += "\n" + Loc.t(str(ok["warn"]))
 				if not ok["ok"]:
-					tip += "\n" + Loc.t(str(ok["reason"]))
+					tip += "\n" + (Loc.t(str(ok["reason"])) % str(ok["arg"]) if ok.has("arg") else Loc.t(str(ok["reason"])))
 				b.mouse_entered.connect(func(): hover_text = tip)
 				b.mouse_exited.connect(func(): hover_text = "")
 				grid.add_child(b)
 			breed_box.add_child(grid)
+			if elsewhere > 0:
+				breed_box.add_child(UI.label(Loc.t("Runes in the bag that work elsewhere: %d.") % elsewhere, 11, UI.MUTED))
 	var od := Reg.get_def(str(o["def"]))
 	if not bool(od.get("summoner", false)):
 		return
@@ -2835,7 +2845,9 @@ func _process(delta: float) -> void:
 	_refresh_bag()
 	_refresh_run()
 	breed_panel.reset_size()
-	breed_panel.position = Vector2(1270.0 - breed_panel.size.x, 46.0)
+	var bx := 1270.0 - breed_panel.size.x
+	# a wide panel would slide under the day pill and the Core bar: then it starts below them
+	breed_panel.position = Vector2(bx, 46.0 if bx > phase_pill.position.x + phase_pill.size.x + 4.0 else 126.0)
 	if minimap != null:
 		minimap.visible = not breed_panel.visible   # the structure panel takes the top-right corner
 	if view.selected_uid >= 0 and sp.state.organs.has(view.selected_uid):

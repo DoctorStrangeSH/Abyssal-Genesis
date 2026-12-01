@@ -97,6 +97,9 @@ static func machines(c, w: int = 340) -> Array:
 			for sid in d["nest"]:
 				names.append(Loc.t(str(Reg.get_def(str(sid))["name"])))
 			lines.append(Loc.t("Calls: %s") % ", ".join(names))
+		if int(d.get("rune_slots", 0)) > 0:   # Design 6.6
+			var sk := str(d.get("socket", "war" if bool(d.get("summoner", false)) else "guard"))
+			lines.append(Loc.t("Rune sockets: %d · for %s") % [int(d["rune_slots"]), Loc.t(str(Defs.SOCKET_NAMES[sk]))])
 		if (d["footprint"] as Array).size() > 1:
 			lines.append(Loc.t("Size: %d cells") % (d["footprint"] as Array).size())
 		out.append(_card(id, lines, open_hint(c, id), w))

@@ -83,6 +83,9 @@ func can_socket(rid: int, organ_uid: int) -> Dictionary:
 	if socketed(organ_uid).size() >= slots(organ_uid):
 		return {"ok": false, "reason": "No free rune socket here."}
 	var rune := str(s.runes[rid]["rune"])
+	var kind := socket_kind(organ_uid)
+	if not (Defs.RUNE_SOCKETS[kind] as Array).has(rune):   # Design 6.6: a rune only goes where it works
+		return {"ok": false, "reason": "This rune does not work here. It fits %s.", "arg": fits_text(rune)}
 	for other in socketed(organ_uid):
 		if str(s.runes[other]["rune"]) == rune:
 			return {"ok": false, "reason": "Identical runes do not stack in one structure: merge them instead."}
@@ -299,7 +302,7 @@ func creature_runes(u: Dictionary) -> Dictionary:
 				continue
 		var sr := structure_runes(int(uid))
 		for rune in sr:
-			if TRANSFORM.has(rune) or rune == "rune.summon":
+			if TRANSFORM.has(rune) or rune == "rune.summon" or str(Defs.RUNES[rune]["category"]) == "craft":
 				continue
 			out[rune] = maxi(int(out.get(rune, 0)), int(sr[rune]))
 	return out
@@ -664,3 +667,41 @@ func _structure_has_recipe(organ_uid: int, recipe: String) -> bool:
 		if not sr.has(r):
 			return false
 	return true
+
+
+# ------------------------------------------------------------------ Design 6.6: sockets by machine
+
+## The kind of socket a structure has: "war" (Gates and nests), "guard" (Core and defences), "craft" (economy).
+func socket_kind(organ_uid: int) -> String:
+	if not s.organs.has(organ_uid):
+		return "guard"
+	return kind_of_def(str(s.organs[organ_uid]["def"]))
+
+
+static func kind_of_def(def_id: String) -> String:
+	var d := Reg.get_def(def_id)
+	if d.has("socket"):
+		return str(d["socket"])
+	return "war" if bool(d.get("summoner", false)) else "guard"
+
+
+## "Gates and nests, the Core and defences" — where a rune can go (English, translated piece by piece).
+static func fits_text(rune: String) -> String:
+	var parts: Array = []
+	for k in ["war", "guard", "craft"]:
+		if (Defs.RUNE_SOCKETS[k] as Array).has(rune):
+			parts.append(Loc.t(str(Defs.SOCKET_NAMES[k])))
+	return ", ".join(parts)
+
+
+## Level of an active economy rune in a working structure (0 if none). Resonance and Mirror count too.
+func craft_level(organ_uid: int, rune: String) -> int:
+	if not s.organs.has(organ_uid) or socketed(organ_uid).is_empty():
+		return 0
+	return int(structure_runes(organ_uid).get(rune, 0))
+
+
+func craft_value(organ_uid: int, rune: String) -> float:
+	var lv := craft_level(organ_uid, rune)
+	return 0.0 if lv <= 0 else float(Defs.RUNES[rune]["lv"][clampi(lv, 1, 3) - 1])
+

@@ -20,6 +20,7 @@ var s   # SproutState
 var economy = null   # EconomySystem; when set, organs and channels cost resources
 var genetics = null  # GeneticsSystem: line mutations on new organs, organ stats
 var evolution = null # EvolutionSystem: threat log
+var runes = null     # RuneSystem: the Vigil rune (Design 6.6)
 
 
 func setup(state) -> void:
@@ -405,6 +406,8 @@ func damage(uid: int, amount: float, kind: String = "physical", attacker_def: St
 	var o: Dictionary = s.organs[uid]
 	var mult := 1.0 - float((d.get("resist", {}) as Dictionary).get(kind, 0.0)) \
 		- float((o.get("resist", {}) as Dictionary).get(kind, 0.0)) + float((d.get("weak", {}) as Dictionary).get(kind, 0.0))
+	if runes != null and runes.craft_level(uid, "rune.vigil") > 0:
+		mult *= 0.75   # Design 6.6: Vigil
 	var dealt := maxf(0.0, amount * maxf(0.0, mult))
 	if evolution != null:
 		evolution.record(kind, dealt, attacker_def, str(o["def"]))
@@ -508,6 +511,10 @@ func tick(delta: float) -> void:
 		var o: Dictionary = s.organs[uid]
 		if float(o.get("regen", 0.0)) > 0.0 and float(o["hp"]) < float(o["max_hp"]):
 			heal(int(uid), float(o["regen"]) * float(o["max_hp"]) * delta)
+		if runes != null and float(o["hp"]) < float(o["max_hp"]):
+			var vg: float = runes.craft_value(int(uid), "rune.vigil")
+			if vg > 0.0:
+				heal(int(uid), vg * delta)
 		if float(o["recover"]) > 0.0:
 			o["recover"] = maxf(0.0, float(o["recover"]) - delta)
 			if float(o["recover"]) == 0.0:

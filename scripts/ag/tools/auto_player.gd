@@ -264,7 +264,8 @@ func play(sp) -> void:
 		for j in range(i + 1, free.size()):
 			if sp.state.runes.has(free[i]) and sp.state.runes.has(free[j]) and sp.runes.can_merge(free[i], free[j])["ok"]:
 				sp.runes.merge(free[i], free[j])
-	for host in [_has(sp, "organ.incubator"), sp.organs.heart_uid(), _has(sp, "organ.nerve_node")]:
+	for host in [_has(sp, "organ.incubator"), sp.organs.heart_uid(), _has(sp, "organ.nerve_node"), _has(sp, "organ.stomach"),
+			_has(sp, "organ.mana_crystal"), _has(sp, "organ.ore_drill")]:   # Design 6.6: craft runes into the economy
 		if host < 0:
 			continue
 		for rid in sp.runes.free_runes():

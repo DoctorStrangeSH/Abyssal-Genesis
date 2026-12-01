@@ -51,21 +51,21 @@ const ORGANS := {
 		"category": "central", "footprint": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)],
 		"cost": {}, "hp": 400, "upkeep": {}, "produces": {"resource.energy": 4.0, "resource.biomass": 0.6},   # ore strengthens it further (Design 5.2)
 		"storage": {"resource.biomass": 300, "resource.energy": 100, "resource.genome": 120, "resource.ore": 150},
-		"needs_channel": false, "ability": "nightfall", "slots": 2, "rune_slots": 2, "resist": {}, "weak": {"holy": 0.25},
+		"needs_channel": false, "ability": "nightfall", "slots": 2, "rune_slots": 2, "socket": "guard", "resist": {}, "weak": {"holy": 0.25},
 		"turret": {"range": 4.5, "damage": 7.0, "period": 1.0},   # Design 6.3: the Core's last stand (its hall holds few defenders)
 	},
 	"organ.stomach": {
 		"name": "Soul Cauldron", "desc": "Turns the remains of the fallen into essence and evolution shards.",
 		"category": "digestive", "footprint": [Vector2i(0, 0), Vector2i(1, 0)],
 		"cost": {"resource.biomass": 20}, "hp": 120, "upkeep": {"resource.energy": 0.5}, "produces": {},
-		"needs_channel": true, "ability": "rapid_digest", "slots": 1, "rune_slots": 1, "resist": {"poison": 0.5}, "weak": {"fire": 0.25},
+		"needs_channel": true, "ability": "rapid_digest", "slots": 1, "rune_slots": 1, "socket": "craft", "resist": {"poison": 0.5}, "weak": {"fire": 0.25},
 		"vein_bonus": {"resource.biomass": 0.6}, "vein_tissue": 4,   # Root Passages: an essence vein feeds the altar
 	},
 	"organ.incubator": {
 		"name": "Summoning Gate", "desc": "Calls creatures out of essence and shards. Shows the likely traits of each summon.",
 		"category": "production", "footprint": [Vector2i(0, 0), Vector2i(1, 0)],
 		"cost": {"resource.biomass": 30}, "hp": 100, "upkeep": {"resource.energy": 1.0}, "produces": {},
-		"needs_channel": true, "ability": "urgent_brood", "slots": 1, "rune_slots": 2, "resist": {}, "weak": {"fire": 0.25},
+		"needs_channel": true, "ability": "urgent_brood", "slots": 1, "rune_slots": 2, "socket": "war", "resist": {}, "weak": {"fire": 0.25},
 		"vein_bonus": {"resource.genome": 0.25}, "vein_tissue": 7,   # Mushroom Depths: spore caps feed the Gate
 		"summoner": true,
 	},
@@ -74,7 +74,7 @@ const ORGANS := {
 		"name": "Hunter's Nest", "desc": "Calls the hunters: Skeleton Warriors, Mimics, Wailing Skulls, Bone Reapers, Ember Salamanders, Kindred Echoes. Its brood comes faster and strikes harder.",
 		"category": "production", "footprint": [Vector2i(0, 0), Vector2i(1, 0)],
 		"cost": {"resource.biomass": 45, "resource.genome": 10}, "hp": 140, "upkeep": {"resource.energy": 0.8}, "produces": {},
-		"summoner": true, "rune_slots": 1, "weak": {"fire": 0.25},
+		"summoner": true, "rune_slots": 1, "socket": "war", "weak": {"fire": 0.25},
 		"nest": ["species.devourer", "species.nerve_stalker", "species.skull", "species.reaper", "species.salamander", "species.echo_kin"],
 		"nest_speed": 1.3, "born_atk": 0.15,
 	},
@@ -82,7 +82,7 @@ const ORGANS := {
 		"name": "Bone Cradle", "desc": "Calls the guardians: Stone Golems, Brass Thralls, Crystal Sentinels, Lantern Sprites. Each call also takes deep ore; its brood is much tougher.",
 		"category": "production", "footprint": [Vector2i(0, 0), Vector2i(1, 0)],
 		"cost": {"resource.biomass": 50, "resource.genome": 10}, "hp": 200, "upkeep": {"resource.energy": 0.8}, "produces": {},
-		"summoner": true, "rune_slots": 1,
+		"summoner": true, "rune_slots": 1, "socket": "war",
 		"nest": ["species.bone_crawler", "species.thrall", "species.crystal_guard", "species.lantern"],
 		"nest_cost": {"resource.ore": 4}, "born_hp": 0.35,
 	},
@@ -104,12 +104,13 @@ const ORGANS := {
 		"category": "defense", "footprint": [Vector2i(0, 0)],
 		"cost": {"resource.biomass": 25}, "hp": 120, "upkeep": {"resource.energy": 0.3}, "produces": {},
 		"guards": 3,
+		"rune_slots": 1, "socket": "guard",
 	},
 	"organ.fungal_womb": {
 		"name": "Fungal Womb", "desc": "Calls the spore folk: Puffcaps, Oozes, Soul Wisps. Each of its brood bursts into a poison cloud when it falls. Works half as fast again in the Mushroom Depths.",
 		"category": "production", "footprint": [Vector2i(0, 0), Vector2i(1, 0)],
 		"cost": {"resource.biomass": 40, "resource.genome": 12}, "hp": 130, "upkeep": {"resource.energy": 0.7}, "produces": {},
-		"summoner": true, "rune_slots": 1, "weak": {"fire": 0.35},
+		"summoner": true, "rune_slots": 1, "socket": "war", "weak": {"fire": 0.35},
 		"nest": ["species.puffcap", "species.blood_tick", "species.lymphatic"],
 		"nest_speed": 1.15, "born_burst": 18.0, "biome_bonus": {"biome.fungal": 1.5},
 	},
@@ -124,6 +125,7 @@ const ORGANS := {
 		"category": "production", "footprint": [Vector2i(0, 0)],
 		"cost": {"resource.biomass": 30, "resource.genome": 6}, "hp": 90, "upkeep": {}, "produces": {},
 		"soul_well": {"radius": 3.0, "mana": 0.12, "cap": 8},
+		"rune_slots": 1, "socket": "craft",
 	},
 	"organ.spore_harvester": {
 		"name": "Spore Harvester", "desc": "Gathers evolution shards from spores and spore caps within 2 cells. Worth building only where spores grow.",
@@ -136,6 +138,7 @@ const ORGANS := {
 		"category": "production", "footprint": [Vector2i(0, 0), Vector2i(1, 0)],
 		"cost": {"resource.biomass": 45, "resource.ore": 20}, "hp": 140, "upkeep": {"resource.ore": 0.12, "resource.biomass": 0.4}, "produces": {},
 		"furnace": 0.33,
+		"rune_slots": 1, "socket": "craft",
 	},
 	"organ.thorn_wall": {
 		"name": "Thorn Wall", "desc": "A cheap, tough wall of bone thorns. Whoever strikes it is hurt by a third of the blow. It may narrow a hall but never close a passage.",
@@ -166,19 +169,20 @@ const ORGANS := {
 		"category": "defense", "footprint": [Vector2i(0, 0)],
 		"cost": {"resource.biomass": 35}, "hp": 160, "upkeep": {"resource.energy": 0.4}, "produces": {},
 		"turret": {"range": 4.0, "damage": 9.0, "period": 1.4},
+		"rune_slots": 1, "socket": "guard",
 	},
 	"organ.nerve_node": {
 		"name": "Resonance Tower", "desc": "Generates magic impulses and extends the reach of your commands.",
 		"category": "transport", "footprint": [Vector2i(0, 0)],
 		"cost": {"resource.biomass": 15, "resource.genome": 5}, "hp": 70, "upkeep": {"resource.energy": 0.5},
-		"produces": {"impulse": 0.2}, "needs_channel": true, "ability": "impulse_wave", "slots": 1, "rune_slots": 2,
+		"produces": {"impulse": 0.2}, "needs_channel": true, "ability": "impulse_wave", "slots": 1, "rune_slots": 2, "socket": "guard",
 		"resist": {}, "weak": {"holy": 0.25},
 	},
 	"organ.sensor": {
 		"name": "Seer's Orb", "desc": "Foresees invasions and reveals nearby halls. Its Call chooses which faction you lure.",
 		"category": "sensory", "footprint": [Vector2i(0, 0)],
 		"cost": {"resource.biomass": 15}, "hp": 60, "upkeep": {"resource.energy": 0.5}, "produces": {},
-		"needs_channel": true, "ability": "call", "slots": 1, "rune_slots": 1, "resist": {}, "weak": {"physical": 0.25},
+		"needs_channel": true, "ability": "call", "slots": 1, "rune_slots": 1, "socket": "guard", "resist": {}, "weak": {"physical": 0.25},
 	},
 	"organ.voss_shard": {
 		"name": "Voss-beta's fragment", "desc": "A speaking-stone with a piece of Elian Voss in it. It hums her notes and gives you mana. The Archivists want it more than any rune.",
@@ -191,25 +195,27 @@ const ORGANS := {
 		"category": "energy", "footprint": [Vector2i(0, 0)],
 		"cost": {"resource.biomass": 40}, "hp": 70, "upkeep": {}, "produces": {"resource.energy": 1.6},
 		"vein_bonus": {"resource.energy": 0.8}, "vein_tissue": [1, 10],   # Catacombs: crystal vein; White Labs: an old battery
-		"needs_channel": true, "ability": "", "slots": 1, "rune_slots": 0, "resist": {}, "weak": {"physical": 0.25},
+		"needs_channel": true, "ability": "", "slots": 1, "rune_slots": 1, "socket": "craft", "resist": {}, "weak": {"physical": 0.25},
 	},
 	"organ.ore_drill": {
 		"name": "Deep Drill", "desc": "Stands on a seam of deep ore in a far hall and mines it until the seam runs dry.",
 		"category": "extraction", "footprint": [Vector2i(0, 0)],
 		"cost": {"resource.biomass": 30}, "hp": 140, "upkeep": {"resource.energy": 0.6}, "produces": {},
 		"requires_tissue": 23, "ore_drill": true,
+		"rune_slots": 1, "socket": "craft",
 	},
 	"organ.rune_forge": {
 		"name": "Rune Forge", "desc": "Turns deep ore and mana into a new rune every little while.",
 		"category": "production", "footprint": [Vector2i(0, 0), Vector2i(1, 0)],
 		"cost": {"resource.biomass": 50}, "hp": 160, "upkeep": {"resource.energy": 0.4}, "produces": {},
 		"rune_forge": true,
+		"rune_slots": 1, "socket": "craft",
 	},
 	"organ.regen_tissue": {
 		"name": "Fountain of Renewal", "desc": "Slowly mends structures and channels around it.",
 		"category": "support", "footprint": [Vector2i(0, 0)],
 		"cost": {"resource.biomass": 25}, "hp": 80, "upkeep": {"resource.energy": 0.5}, "produces": {},
-		"needs_channel": true, "ability": "emergency_regen", "slots": 1, "rune_slots": 1, "resist": {}, "weak": {"fire": 0.5},
+		"needs_channel": true, "ability": "emergency_regen", "slots": 1, "rune_slots": 1, "socket": "guard", "resist": {}, "weak": {"fire": 0.5},
 	},
 }
 
@@ -414,7 +420,7 @@ const WAVES := {
 	"entrances_per_wave": [1, 1, 2, 2, 3, 3],
 	"reward_runes": 3,
 	"reward_essence": 35.0,
-	"rune_weight": {"element": 10.0, "boost": 9.0, "summon": 4.0, "event": 6.0, "transform": 3.0},
+	"rune_weight": {"element": 10.0, "boost": 9.0, "summon": 4.0, "event": 6.0, "transform": 3.0, "craft": 7.0},
 	"level2_chance_per_wave": 0.07,
 	"boss": "boss.iron_executioner",   # the last wave of the slice
 }
@@ -449,7 +455,23 @@ const RUNES := {
 	"rune.resonance": {"name": "Resonance", "desc": "Other runes in this structure gain +1 level; its aura reaches %s cells further.", "category": "transform", "mana": 0.5, "lv": [2.0, 2.0, 2.0]},
 	"rune.transmute": {"name": "Transmutation", "desc": "Healing above full health becomes a shield (up to %s%% health).", "category": "transform", "mana": 0.2, "lv": [25.0, 35.0, 50.0]},
 	"rune.mirror": {"name": "Mirror", "desc": "Copies the strongest rune of the nearest structure within %s cells, one level lower (at least 1).", "category": "transform", "mana": 0.4, "lv": [6.0, 8.0, 10.0]},
+	# Design 6.6: runes of the economy, for the sockets of production machines
+	"rune.abundance": {"name": "Abundance", "desc": "The machine makes %s%% more.", "category": "craft", "mana": 0.2, "lv": [25.0, 45.0, 65.0]},
+	"rune.thrift": {"name": "Thrift", "desc": "The machine's upkeep is %s%% lower.", "category": "craft", "mana": 0.1, "lv": [35.0, 55.0, 75.0]},
+	"rune.vigil": {"name": "Vigil", "desc": "The machine mends %s health a second and takes a quarter less damage.", "category": "craft", "mana": 0.1, "lv": [2.0, 4.0, 6.0]},
 }
+
+## Design 6.6: every machine has one kind of socket, and a rune goes only where it works.
+## war = Gates and nests (runes follow the creatures they call), guard = the Core and defences (an aura
+## for creatures nearby; turrets use the elements too), craft = machines of the economy (runes on the machine).
+const RUNE_SOCKETS := {
+	"war": ["rune.fire", "rune.ice", "rune.lightning", "rune.might", "rune.haste", "rune.ward", "rune.mending",
+		"rune.rebirth", "rune.sacrifice", "rune.accumulation", "rune.spread", "rune.resonance", "rune.transmute", "rune.mirror"],
+	"guard": ["rune.fire", "rune.ice", "rune.lightning", "rune.might", "rune.haste", "rune.ward", "rune.mending",
+		"rune.summon", "rune.sacrifice", "rune.resonance", "rune.transmute", "rune.mirror"],
+	"craft": ["rune.abundance", "rune.thrift", "rune.vigil", "rune.resonance", "rune.mirror"],
+}
+const SOCKET_NAMES := {"war": "Gates and nests", "guard": "the Core and defences", "craft": "economy machines"}
 
 ## Two runes active on the same creature fuse (docs/RUNES.md 4). "glow" tints the creature.
 const RECIPES := {

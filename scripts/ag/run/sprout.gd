@@ -308,6 +308,7 @@ func _wire() -> void:
 	runes.setup(state, organs, economy, creatures)
 	creatures.runes = runes
 	economy.runes = runes
+	organs.runes = runes
 	invasions.setup(state, organs, creatures, runes, economy)
 	bosses.setup(state, organs, creatures)
 	invasions.bosses = bosses
