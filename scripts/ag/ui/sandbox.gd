@@ -46,6 +46,7 @@ const Story = preload("res://scripts/ag/data/story.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
 const FirstSteps = preload("res://scripts/ag/ui/first_steps.gd")
+const TaskPanel = preload("res://scripts/ag/ui/task_panel.gd")
 const Keys = preload("res://scripts/ag/ui/keys.gd")
 const AlertOverlay = preload("res://scripts/ag/ui/alert_overlay.gd")
 const Minimap = preload("res://scripts/ag/ui/minimap.gd")
@@ -82,6 +83,7 @@ var shot_path := ""
 var hover_at := Vector2(-1, -1)
 var shot_tool := ""
 var shot_network := false
+var shot_howto := false   # --howto: screenshot of the "How to play" window
 var shot_hall := ""   # --tool=<organ id>: screenshot with a structure in hand
 var clean := false
 var bar: ResourceBar
@@ -148,6 +150,8 @@ var relic_row: HBoxContainer   # Design 4.4: relics and the omen in the top stri
 var relic_seen := -1
 var mind_more := 0
 var first_steps
+var task_panel   # Design 6.7: tasks of the day + advisor
+var howto: Control   # Design 6.7: "How to play" window
 var minimap
 var speed_btn: Button
 var alert
@@ -197,6 +201,8 @@ func _ready() -> void:
 			shot_zoom = float(a.substr(7))
 		elif a.begins_with("--look_hall="):   # screenshot: centre on the first hall of this kind
 			shot_hall = a.substr(12)
+		elif a == "--howto":
+			shot_howto = true
 		elif a == "--network":   # screenshot: the network view
 			shot_network = true
 		elif a.begins_with("--tool="):
@@ -325,6 +331,12 @@ func _on_fx(kind: String, target, amount: float) -> void:
 			_show_banner(Loc.t("Brann surrenders!"))
 		"sabotage":
 			_show_banner(Loc.t("A sapper cut a rune channel! Machines beyond it fall asleep: click one and carve the channel again."))
+		"task_done":
+			for tk in sp.state.tasks:
+				if bool(tk["done"]) and int(tk["day"]) == int(amount) and not bool(tk.get("shown", false)):
+					tk["shown"] = true
+					_show_banner(Loc.t("Task done: %s") % Loc.t(str(sp.tasks.def_of(tk)["name"])) + " · " + task_panel.reward_text(sp.tasks.def_of(tk).get("reward", {})))
+			task_panel.flash()
 		"loot":
 			if sp.state.items.size() == 1 and int(sp.state.stats.get("items_found", 0)) == 1:
 				_show_banner(Loc.t("Loot! Open the creatures [U] and give it to someone."))
@@ -601,6 +613,74 @@ func _on_campaign_changed() -> void:
 ## Memory Archive (NARR-05/06, basic): decisions made and what the characters remember about you.
 func _fill_archive() -> void:
 	archive_label.text = Loc.t("Memory Archive  [M]") + "\n\n" + ArchiveText.build(sp.campaign)
+
+
+func campaign_ok() -> bool:
+	return sp.campaign != null
+
+
+func roster_open() -> bool:
+	return roster_panel != null and roster_panel.visible
+
+
+const HOWTO := [
+	["Night and day", "A run lasts %d days. At night time flows slowly: build, summon, set runes. Press «Meet the dawn» when you are ready. On the last day the boss comes."],
+	["The Core", "If the Core shatters, the run is lost. Everything else can be raised again."],
+	["Garrisons", "Creatures live in halls. Drag one with the mouse into a hall on the Order's road: it holds that hall. Each hall has room for only so many."],
+	["Creatures grow", "Kills give experience and levels. Each line has its own ability, and every creature is born with traits. Fallen invaders drop loot: give it out in the roster [U]."],
+	["Runes", "Every machine has its own sockets: war runes for creatures and turrets, guard runes for walls, craft runes for production."],
+	["Tasks", "Each night and day bring a task with a reward. The gold line under them says what is worth doing now."],
+]
+
+
+func _build_howto(story_canvas: CanvasLayer) -> void:
+	howto = Control.new()
+	howto.size = Vector2(1280, 720)
+	howto.mouse_filter = Control.MOUSE_FILTER_STOP
+	howto.visible = false
+	story_canvas.add_child(howto)
+	var hd := ColorRect.new()
+	hd.color = Color(0.03, 0.03, 0.08, 0.72)
+	hd.size = Vector2(1280, 720)
+	howto.add_child(hd)
+	var hp := Kit.panel(18)
+	hp.name = "Box"
+	howto.add_child(hp)
+
+
+func _show_howto() -> void:
+	var hp: PanelContainer = howto.get_node("Box")
+	for ch in hp.get_children():
+		ch.queue_free()
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	hp.add_child(v)
+	v.add_child(Kit.header(Loc.t("How to play"), 24))
+	for sec in HOWTO:
+		v.add_child(Kit.header(Loc.t(str(sec[0])), 16))
+		var txt := Loc.t(str(sec[1]))
+		if txt.contains("%d"):
+			txt = txt % int(sp.invasions.total_waves())
+		var l := UI.label(txt, 13, Kit.PAPER)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(620, 0)
+		v.add_child(l)
+	var ok := UI.primary(Loc.t("Got it"), Vector2(220, 44))
+	ok.pressed.connect(func():
+		howto.visible = false
+		sp.state.paused = false
+		if sp.campaign != null:
+			sp.campaign.flags["howto"] = true)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(ok)
+	v.add_child(row)
+	howto.visible = true
+	sp.state.paused = true
+	hp.reset_size()
+	await get_tree().process_frame
+	hp.reset_size()
+	hp.position = ((Vector2(1280, 720) - hp.size) * 0.5).floor()
 
 
 func _toggle_pause_menu() -> void:
@@ -958,6 +1038,9 @@ func _build_hud() -> void:
 	for mid in family_of:
 		first_steps.redirect[mid] = family_buttons[family_of[mid]]
 	layer.add_child(first_steps)
+	task_panel = TaskPanel.new()
+	task_panel.sp = sp
+	layer.add_child(task_panel)
 	breed_panel = Kit.panel(10)
 	breed_panel.position = Vector2(1010, 46)
 	breed_panel.visible = false
@@ -1151,11 +1234,17 @@ func _build_hud() -> void:
 	var b3 := Kit.small_button(Loc.t("Save and exit to menu"), 300, 40)
 	b3.pressed.connect(_save_and_exit)
 	pv.add_child(b3)
+	var b5 := Kit.small_button(Loc.t("How to play"), 300, 40)
+	b5.pressed.connect(func():
+		_toggle_pause_menu()
+		_show_howto())
+	pv.add_child(b5)
 	var b4 := Kit.small_button(Loc.t("Restart the run (counts as a loss)"), 300, 40)
 	b4.pressed.connect(_restart)
 	pv.add_child(b4)
 	var keys := UI.label(Loc.t("1–6 build · 7 rune channel · 8 cut · click a structure: runes and summoning\n[I] runes · [M] archive · [L] log · [Z] summon Ren · [Q] his storm\nF V T H commands · Space pause · wheel zoom · drag with the left button or arrows: move · Home: to the Core"), 12, UI.MUTED)
 	pv.add_child(keys)
+	_build_howto(story_canvas)
 	var dim := ColorRect.new()
 	dim.color = Color(0.03, 0.03, 0.08, 0.55)
 	dim.size = Vector2(1280, 720)
@@ -2804,7 +2893,7 @@ func _process(delta: float) -> void:
 		var ht := _hall_tip(c)
 		if ht != "":
 			text += "\n" + ht
-	if modal.visible or sp.story.active() or pause_panel.visible:
+	if modal.visible or sp.story.active() or pause_panel.visible or howto.visible:
 		text = ""   # the map is behind the reward / end window, a scene or the pause menu
 	if hover_text != "":
 		text = hover_text
@@ -2838,6 +2927,12 @@ func _process(delta: float) -> void:
 	if view.selected_uid >= 0 and not sp.state.organs.has(view.selected_uid):
 		_open_breeding(-1)
 	first_steps.refresh(delta, sp.story.active() or bag_panel.visible or gene_panel.visible or modal.visible)
+	var tp_top := 46.0
+	if first_steps.visible:
+		tp_top = first_steps.position.y + first_steps.size.y + 6.0
+	task_panel.refresh(delta, sp.story.active() or bag_panel.visible or gene_panel.visible or modal.visible or roster_open(), tp_top)
+	if run_mode and campaign_ok() and ((shot_path == "" and autoplay <= 0) or shot_howto) and not sp.campaign.flags.has("howto") and sp.state.phase == "prep" and not sp.story.active() and not howto.visible and not modal.visible:
+		_show_howto()
 	_refresh_offers()
 	_refresh_commands()
 	_refresh_minds()

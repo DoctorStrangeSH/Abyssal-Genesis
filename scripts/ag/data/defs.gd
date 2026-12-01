@@ -1110,6 +1110,22 @@ const QUIRKS := {
 	},
 }
 
+## Design 6.7: tasks of the day (task_system.gd). "need" grows by "per_day" each day.
+const TASKS := {
+	"night": {
+		"t.summon": {"name": "Call reinforcements", "desc": "Summon %d creatures before dawn.", "kind": "count", "stat": "creatures_born", "need": 2, "per_day": 0, "reward": {"resource.biomass": 30.0}},
+		"t.garrison": {"name": "Hold the road", "desc": "Move a creature to another hall before dawn (drag it with the mouse).", "kind": "count", "stat": "garrison_moves", "need": 1, "reward": {"resource.genome": 8.0}},
+		"t.rune": {"name": "Set a rune", "desc": "Set a rune into a machine before dawn.", "kind": "count", "stat": "runes_socketed", "need": 1, "reward": {"resource.biomass": 25.0}},
+		"t.build": {"name": "Grow the dungeon", "desc": "Build %d structures before dawn.", "kind": "count", "stat": "organs_built", "need": 1, "reward": {"resource.genome": 6.0}},
+	},
+	"day": {
+		"t.kill": {"name": "Thin their ranks", "desc": "Defeat %d invaders today.", "kind": "count", "stat": "invaders_killed", "need": 6, "per_day": 2, "reward": {"resource.genome": 10.0}},
+		"t.noloss": {"name": "Not one lost", "desc": "Get through the day without losing a creature.", "kind": "no_loss", "stat": "creatures_lost", "reward": {"rune": 1}},
+		"t.core": {"name": "Untouched", "desc": "Keep the Core above %d%% health all day.", "kind": "core", "need": 80, "reward": {"resource.biomass": 40.0}},
+		"t.skills": {"name": "Show what they can do", "desc": "Your creatures use their abilities %d times today.", "kind": "count", "stat": "skills_used", "need": 5, "per_day": 1, "reward": {"resource.genome": 10.0}},
+	},
+}
+
 ## Design 6.5: creatures grow with every kill. Level 3 = veteran (a crown), level 5 = elder (a crown and an aura,
 ## abilities recharge faster). Zero keeps his own growth (Defs.ZERO).
 const GROWTH := {"xp_per_kill": 3, "xp_boss": 12, "levels": [5, 12, 22, 35],

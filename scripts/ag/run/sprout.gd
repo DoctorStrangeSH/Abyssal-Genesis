@@ -4,6 +4,7 @@ extends Node
 
 const Sprout = preload("res://scripts/ag/run/sprout_state.gd")
 const Reg = preload("res://scripts/ag/core/registry.gd")
+const TaskSystem = preload("res://scripts/ag/systems/task_system.gd")
 const MapGen = preload("res://scripts/ag/systems/map_gen.gd")
 const OrganSystem = preload("res://scripts/ag/systems/organ_system.gd")
 const EconomySystem = preload("res://scripts/ag/systems/economy_system.gd")
@@ -48,6 +49,7 @@ var bosses: BossSystem
 var story: StorySystem
 var roots: RootSystem
 var spores: SporeSystem
+var tasks   # Design 6.7: TaskSystem
 var water: WaterSystem
 var quarantine: QuarantineSystem
 var fire: FireSpread
@@ -96,6 +98,9 @@ func _init() -> void:
 	spores = SporeSystem.new()
 	spores.name = "Spores"
 	add_child(spores)
+	tasks = TaskSystem.new()
+	tasks.name = "Tasks"
+	add_child(tasks)
 	relics = RelicSystem.new()
 	relics.name = "Relics"
 	add_child(relics)
@@ -315,6 +320,7 @@ func _wire() -> void:
 	roots.setup(state, organs, creatures)
 	invasions.roots = roots
 	spores.setup(state, organs, creatures, economy)
+	tasks.setup(state, economy, runes, organs)
 	invasions.spores = spores
 	bosses.spores = spores
 	creatures.spores = spores
@@ -398,6 +404,7 @@ func step() -> void:
 	evolution.tick(TICK)
 	minds.tick(TICK)
 	spores.tick(TICK)
+	tasks.tick(TICK)
 	water.tick(TICK)
 	quarantine.tick(TICK)
 	fire.tick(TICK)

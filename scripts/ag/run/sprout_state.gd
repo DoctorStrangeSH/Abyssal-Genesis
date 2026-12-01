@@ -62,6 +62,9 @@ var ledger := {}            # res -> {source: total change}; explains every chan
 var ore_left := {}           # Design 5.2: ore still in each seam cell ("x,y" -> amount; missing = full)
 var relics: Array = []        # relic_system.gd: relics held in this sprout (Design 4.4)
 var omen := ""                # relic_system.gd: the omen over this sprout, "" none
+var tasks: Array = []        # Design 6.7: tasks of the current night and day
+var task_day := 0
+var task_core_min := 1.0
 var items: Array = []        # Design 6.5: loot in the bag (item ids), saved
 var branches := {}           # Design 5.13: line -> chosen evolution branch id (this sprout)
 var line_kills := {}         # Design 5.13: line -> invaders its creatures killed (this sprout)
@@ -117,7 +120,7 @@ func to_dict() -> Dictionary:
 		"rebirths": rebirths.duplicate(true),
 		"phase": phase, "phase_t": phase_t, "wave": wave, "next_wave": next_wave.duplicate(true),
 		"spawn_queue": spawn_queue.duplicate(true), "reward": reward.duplicate(true), "story": story.duplicate(true), "mods": mods.duplicate(true), "roots_plan": roots_plan.duplicate(true), "spores_plan": spores_plan.duplicate(true), "water_plan": water_plan.duplicate(true), "water_t": water_t, "quarantine_plan": quarantine_plan.duplicate(),
-		"lockdown_cells": lockdown_cells.duplicate(true), "lockdown_t": lockdown_t, "vent_t": vent_t, "song_t": song_t, "chorus_t": chorus_t, "chorus_target": chorus_target, "drill_plan": drill_plan.duplicate(true), "drill_t": drill_t, "verse_t": verse_t, "root_t": root_t, "halls_used": halls_used.duplicate(), "trap_t": trap_t, "relics": relics.duplicate(), "omen": omen, "ore_left": ore_left.duplicate(), "branches": branches.duplicate(), "items": items.duplicate(), "line_kills": line_kills.duplicate(),
+		"lockdown_cells": lockdown_cells.duplicate(true), "lockdown_t": lockdown_t, "vent_t": vent_t, "song_t": song_t, "chorus_t": chorus_t, "chorus_target": chorus_target, "drill_plan": drill_plan.duplicate(true), "drill_t": drill_t, "verse_t": verse_t, "root_t": root_t, "halls_used": halls_used.duplicate(), "trap_t": trap_t, "relics": relics.duplicate(), "omen": omen, "ore_left": ore_left.duplicate(), "branches": branches.duplicate(), "items": items.duplicate(), "tasks": tasks.duplicate(true), "task_day": task_day, "task_core_min": task_core_min, "line_kills": line_kills.duplicate(),
 	}
 
 
@@ -267,6 +270,15 @@ static func from_dict(d: Dictionary):
 	var ol = d.get("ore_left", {})
 	if ol is Dictionary:
 		s.ore_left = (ol as Dictionary).duplicate()
+	var tks = d.get("tasks", [])
+	if tks is Array:
+		s.tasks = (tks as Array).duplicate(true)
+		for tk in s.tasks:
+			tk["day"] = int(tk["day"])
+			tk["need"] = int(tk["need"])
+			tk["base"] = int(tk["base"])
+	s.task_day = int(d.get("task_day", 0))
+	s.task_core_min = float(d.get("task_core_min", 1.0))
 	var its = d.get("items", [])
 	if its is Array:
 		for it in its:

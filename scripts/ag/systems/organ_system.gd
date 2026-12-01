@@ -373,6 +373,7 @@ func place(def_id: String, at: Vector2i) -> int:
 	if genetics != null:
 		genetics.on_organ_placed(uid)
 	recompute(true)
+	s.count("organs_built")
 	s.fx.emit("organ_grow", uid, 0.0)
 	return uid
 
