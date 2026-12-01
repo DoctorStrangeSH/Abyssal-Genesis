@@ -52,6 +52,7 @@ const ORGANS := {
 		"cost": {}, "hp": 400, "upkeep": {}, "produces": {"resource.energy": 4.0, "resource.biomass": 0.6},   # ore strengthens it further (Design 5.2)
 		"storage": {"resource.biomass": 300, "resource.energy": 100, "resource.genome": 120, "resource.ore": 150},
 		"needs_channel": false, "ability": "nightfall", "slots": 2, "rune_slots": 2, "resist": {}, "weak": {"holy": 0.25},
+		"turret": {"range": 4.5, "damage": 7.0, "period": 1.0},   # Design 6.3: the Core's last stand (its hall holds few defenders)
 	},
 	"organ.stomach": {
 		"name": "Soul Cauldron", "desc": "Turns the remains of the fallen into essence and evolution shards.",
@@ -593,7 +594,7 @@ const BOSSES := {
 	},
 	"boss.first_hunger": {
 		"name": "First Hunger", "desc": "A wild knot of roots and hunger that never grew a mind. It is what you would be without one.",
-		"faction": "faction.wild", "biome": "biome.roots", "stats": {"hp": 1450, "atk": 24, "armor": 4, "speed": 0.75, "sight": 5.0},
+		"faction": "faction.wild", "biome": "biome.roots", "stats": {"hp": 1200, "atk": 22, "armor": 4, "speed": 0.75, "sight": 5.0},
 		"damage": "physical", "sentient": false, "goal": "organ",
 		"phases": [
 			{"hp_below": 1.0, "abilities": ["devour"], "telegraph": 0.0, "title": "Gnawing",
@@ -1065,6 +1066,13 @@ const LOADOUT := {
 	"slots": 5,
 	"blueprint_waves": [1, 3, 5],
 }
+
+## Design 6.3: garrisons. Every creature belongs to a hall and fights only there. A hall holds as many creatures
+## as its size allows; the Core's hall holds very few and takes no Gates or nests, so the dungeon must be held
+## hall by hall. Creatures that find no room wait in reserve (they only defend themselves).
+const GARRISON := {"small": 4, "medium": 6, "large": 9, "core": 3, "medium_area": 50, "large_area": 90,
+	"home_atk": 0.25, "home_guard": 0.2,   # home ground: +25% damage dealt, -20% damage taken in its own hall
+	"reach_out": 1.5}   # a garrison may hit an enemy this far outside its hall (doorways)
 
 ## Design 5.13: evolution branches. When a line's creatures have killed `kills` invaders in a sprout, the
 ## line may take one branch for the rest of the sprout: every creature of the line, alive or to come.

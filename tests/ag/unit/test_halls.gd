@@ -8,6 +8,7 @@ const Defs = preload("res://scripts/ag/data/defs.gd")
 
 func _run(seed_value: int):
 	var sp = SproutRoot.new()
+	sp.give_first_gate = false   # Design 6.3: these tests start from an empty dungeon
 	sp.start_run(seed_value, "biome.catacombs")
 	for i in 3:
 		sp.story.poll()

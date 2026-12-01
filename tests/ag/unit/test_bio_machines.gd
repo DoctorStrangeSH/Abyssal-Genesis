@@ -24,8 +24,8 @@ func _run(biome: String = "biome.catacombs"):
 func _place(sp, def_id: String) -> int:
 	var hc: Vector2i = sp.organs.cells_of(sp.organs.heart_uid())[0]
 	var spots: Array = []
-	for dy in range(-4, 5):
-		for dx in range(-5, 6):
+	for dy in range(-14, 15):   # Design 6.3: Gates and nests stand outside the Core's hall
+		for dx in range(-14, 15):
 			spots.append(hc + Vector2i(dx, dy))
 	spots.sort_custom(func(a, b): return Vector2(a).distance_to(Vector2(hc)) < Vector2(b).distance_to(Vector2(hc)))
 	for c in spots:

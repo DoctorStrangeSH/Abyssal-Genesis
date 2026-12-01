@@ -3,6 +3,7 @@ extends Node
 ## View and HUD read `state` and call methods here or on the systems.
 
 const Sprout = preload("res://scripts/ag/run/sprout_state.gd")
+const Reg = preload("res://scripts/ag/core/registry.gd")
 const MapGen = preload("res://scripts/ag/systems/map_gen.gd")
 const OrganSystem = preload("res://scripts/ag/systems/organ_system.gd")
 const EconomySystem = preload("res://scripts/ag/systems/economy_system.gd")
@@ -169,7 +170,43 @@ func start_run(seed_value: int, biome_id: String = "biome.catacombs", campaign_i
 	relics.roll_omen(int(campaign.sprouts))
 	spores.seed_patches()
 	invasions.begin()
+	_first_gate()
 	story.begin()
+
+
+## Design 6.3: Gates may not stand in the Core's hall, so every run opens with one Summoning Gate already built,
+## free, in the nearest hall the Order must cross, joined to the Core by a channel.
+var give_first_gate := true   # tests of an empty dungeon turn it off
+
+
+func _first_gate() -> void:
+	if organs.heart_uid() < 0 or not give_first_gate:
+		return
+	var road: Array = creatures.route_halls()
+	var hc := Vector2(organs.cells_of(organs.heart_uid())[0])
+	road.sort_custom(func(a, b): return Vector2(state.grid.room_center(a)).distance_to(hc) < Vector2(state.grid.room_center(b)).distance_to(hc))
+	for ri in road:
+		var mid: Vector2i = state.grid.room_center(ri)
+		var spots: Array = []
+		var r: Rect2i = state.grid.rooms[ri]
+		for y in range(r.position.y, r.end.y):
+			for x in range(r.position.x, r.end.x):
+				spots.append(Vector2i(x, y))
+		spots.sort_custom(func(a, b): return Vector2(a).distance_to(hc) < Vector2(b).distance_to(hc))
+		for c in spots:
+			if not bool(organs.can_place("organ.incubator", c)["ok"]):
+				continue
+			var info: Dictionary = organs.join_info("organ.incubator", c)
+			if not bool(info["reachable"]) and not bool(info["joined"]):
+				continue
+			var free: Dictionary = (Reg.get_def("organ.incubator").get("cost", {}) as Dictionary).duplicate()
+			var rc: Dictionary = organs.route_cost(info["route"])
+			for res in rc:
+				free[res] = float(free.get(res, 0.0)) + float(rc[res])
+			for res in free:
+				economy.apply(str(res), float(free[res]), "The first Gate")
+			if organs.place_joined("organ.incubator", c) >= 0:
+				return
 
 
 ## Echoes of Genesis: every distortion up to `depth` (Defs.ECHO). Kept in s.mods, so a saved echo stays an echo.

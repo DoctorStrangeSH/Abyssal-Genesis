@@ -320,6 +320,8 @@ func _on_fx(kind: String, target, amount: float) -> void:
 			_show_banner(Loc.t("Brann surrenders!"))
 		"sabotage":
 			_show_banner(Loc.t("A sapper cut a rune channel! Machines beyond it fall asleep: click one and carve the channel again."))
+		"rally":
+			_show_banner(Loc.t("The last day: every garrison leaves its hall and gathers round the Core against the boss."))
 		"branch_ready":
 			_show_banner(Loc.t("A line of your creatures has earned an evolution branch: choose it on the right."))
 		"void_pull":
@@ -476,6 +478,22 @@ func _save_and_exit() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_autosave()
+
+
+func _drop_carried(c: Vector2i) -> void:
+	var uid := view.carry_uid
+	view.carry_uid = -1
+	view.carry_room = -1
+	if not sp.state.units.has(uid):
+		return
+	var ri: int = sp.creatures.hall_at(c)
+	if ri == int(sp.state.units[uid].get("hall", -1)):
+		return
+	var r: Dictionary = sp.creatures.assign(uid, ri)
+	if bool(r["ok"]):
+		sp.state.count("garrison_moves")
+	if not bool(r["ok"]):
+		_show_banner(Loc.t(str(r["reason"])) % str(r["arg"]) if r.has("arg") else Loc.t(str(r["reason"])))
 
 
 ## Design 6.1: start the same biome again with a new map. A run in progress counts as lost.
@@ -1255,16 +1273,19 @@ func _hall_tip(c: Vector2i) -> String:
 	var ri: int = sp.state.grid.room[sp.state.grid.idx(c)]
 	if ri < 0:
 		return ""
+	var gar := Loc.t("Garrison: %d of %d creatures. They fight only in this hall.") % [sp.creatures.garrison(ri).size(), sp.creatures.capacity(ri)]
+	if ri == sp.state.grid.heart_room:
+		gar += "\n" + Loc.t("The Core's hall: few defenders fit here and no Gates or nests. Stop the Order in the halls before it.")
 	var k: String = sp.halls.kind(ri)
 	if not HALL_TIPS.has(k):
-		return ""
+		return gar
 	var arg := str(Defs.HALLS["vein_rate"]) if k == "vein" else (str(Defs.HALLS["crypt_digest"]) if k == "crypt" else "")
 	var line: String = Loc.t(HALL_TIPS[k]) % arg if arg != "" else Loc.t(HALL_TIPS[k])
 	if k == "shrine" and sp.state.halls_used.has(str(ri)):
 		line = Loc.t("Shrine: its rune is already yours.")
 	if k == "vault" and sp.state.halls_used.has("v" + str(ri)):
 		line = Loc.t("Vault: its relic is already yours.")
-	return line + "\n" + (Loc.t("This hall is yours.") if sp.halls.is_claimed(ri) else Loc.t("Build any structure here to claim it."))
+	return gar + "\n" + line + "\n" + (Loc.t("This hall is yours.") if sp.halls.is_claimed(ri) else Loc.t("Build any structure here to claim it."))
 
 
 ## Design 4.2: is a structure or creature still closed in this campaign?
@@ -2174,6 +2195,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventMouseMotion and panning:
 		cam.position -= e.relative / cam.zoom.x
 		_clamp_cam()
+	elif e is InputEventMouseMotion and view.carry_uid >= 0:
+		view.carry_room = sp.creatures.hall_at(view.cell_at(view.get_global_mouse_position()))
 	elif e is InputEventMouseMotion and drag_from.x >= 0.0 and tool == "" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		# Design 6.1: drag the map with the left button on the floor
 		if dragging or e.position.distance_to(drag_from) > 6.0:
@@ -2193,11 +2216,21 @@ func _unhandled_input(e: InputEvent) -> void:
 			if e.pressed and alert.click(e.position):
 				_clamp_cam()
 				return
+			if not e.pressed and view.carry_uid >= 0:   # Design 6.3: drop a creature into a hall
+				_drop_carried(c)
+				return
 			drag_from = e.position if e.pressed else Vector2(-1, -1)
 			if not e.pressed:
 				dragging = false
 			painting = e.pressed
 			if e.pressed:
+				if tool == "" and run_mode:
+					var cu := _unit_under(view.get_global_mouse_position())
+					if cu >= 0 and str(sp.state.units[cu]["team"]) == "abyss" and str(sp.state.units[cu]["def"]) != "species.zero":
+						view.carry_uid = cu
+						view.carry_room = sp.creatures.hall_at(c)
+						drag_from = Vector2(-1, -1)
+						return
 				if tool == "":
 					var ou: int = sp.state.grid.organ_at(c) if sp.state.grid.in_bounds(c) else -1
 					var fid := _find_at(c)
@@ -2533,6 +2566,10 @@ func _process(delta: float) -> void:
 				text += "\n" + Loc.t("Runes: %s") % ", ".join(rl)
 			for rc in u.get("recipes", []):
 				text += "\n✦ %s — %s" % [Loc.t(str(Defs.RECIPES[rc]["name"])), Loc.t(str(Defs.RECIPES[rc]["desc"]))]
+			if str(u["team"]) == "abyss" and str(u["def"]) != "species.zero":
+				var hri := int(u.get("hall", -1))
+				text += "\n" + (Loc.t("Holds this hall: %d of %d. Drag it to another hall to move it.") % [sp.creatures.garrison(hri).size(), sp.creatures.capacity(hri)] if hri >= 0 \
+					else Loc.t("In reserve: it only defends itself. Drag it into a hall."))
 			var mk: Array = []
 			for m in sp.creatures.marks(u):   # Design 5.13: what the marks over its head mean
 				mk.append(Loc.t(str(MARK_TEXT[str(m)])))

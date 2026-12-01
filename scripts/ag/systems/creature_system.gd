@@ -258,6 +258,8 @@ func _tick_breeding(dt: float) -> void:
 				s.units[born]["gate"] = int(inc)
 				_nest_gift(s.units[born], nd)
 				_gene_boost(s.units[born], int(inc))
+				if s.phase != "sandbox":
+					auto_assign(born, hall_at(organs.cells_of(int(inc))[0]))
 				q.remove_at(0)
 				b["progress"] = 0.0
 
@@ -275,7 +277,17 @@ func synergy_mult(a: Dictionary, victim: Dictionary) -> float:
 		m *= 1.0 + float(Defs.SYNERGY["sapped"])
 	if str(a["team"]) == ABYSS and _role(a) == "parasite":
 		victim["sapped_t"] = float(Defs.SYNERGY["sapped_time"])
+	if s.phase != "sandbox":   # Design 6.3: home ground — a garrison fights harder in its own hall
+		if str(a["team"]) == ABYSS and _at_home(a):
+			m *= 1.0 + float(Defs.GARRISON["home_atk"])
+		if str(victim["team"]) == ABYSS and _at_home(victim):
+			m *= 1.0 - float(Defs.GARRISON["home_guard"])
 	return m
+
+
+func _at_home(u: Dictionary) -> bool:
+	var ri := int(u.get("hall", -1))
+	return ri >= 0 and hall_at(cell_of(u)) == ri
 
 
 func _role(u: Dictionary) -> String:
@@ -505,6 +517,11 @@ func tick(dt: float) -> void:
 	_tick_breeding(dt)
 	_turrets(dt)
 	_posts()
+	_rally()
+	if int(s.tick) % 10 == 5 and s.phase != "sandbox":   # Design 6.3: every creature without a place (old saves, odd births) finds one
+		for cu in team_units(ABYSS):
+			if not s.units[cu].has("hall") and str(s.units[cu]["def"]) != "species.zero":
+				auto_assign(cu, hall_at(cell_of(s.units[cu])))
 	for uid in _uids():
 		if not s.units.has(uid):
 			continue
@@ -658,10 +675,10 @@ func _think_creature(u: Dictionary, dt: float) -> void:
 	var cur := int(u["target"])
 	if str(u["state"]) == "engage" and str(u["target_kind"]) == "unit" and s.units.has(cur) \
 			and not bool(s.units[cur].get("hidden", false)) and pos_of(s.units[cur]).distance_to(center) <= radius * 1.5 \
-			and _within_leash(u, s.units[cur], 1.5):
+			and _within_leash(u, s.units[cur], 1.5) and in_my_hall(u, s.units[cur]):
 		return
 	var enemies: Array = _visible_enemies(u, center, radius)
-	enemies = enemies.filter(func(e): return _within_leash(u, s.units[e], 1.0))
+	enemies = enemies.filter(func(e): return _within_leash(u, s.units[e], 1.0) and in_my_hall(u, s.units[e]))
 	var attacker := int(u["aggro"])
 	if float(u["aggro_t"]) > 0.0 and s.units.has(attacker) and not bool(s.units[attacker].get("hidden", false)):
 		_set_target(u, attacker, "unit", "engage")
@@ -682,9 +699,26 @@ func _think_creature(u: Dictionary, dt: float) -> void:
 			best = int(u["target"])
 		_set_target(u, best, "unit", "engage")
 		return
+	if rallied() and str(u["def"]) != "species.zero" and role != "support":   # Design 6.3: the last day — hunt
+		var prey := -1
+		var pd := INF
+		for e in team_units(ORDER):
+			if bool(s.units[e].get("hidden", false)):
+				continue
+			var dd := pos_of(s.units[e]).distance_to(me)
+			if dd < pd:
+				pd = dd
+				prey = e
+		if prey >= 0:
+			_set_target(u, prey, "unit", "engage")
+			return
 	# no enemy seen: answer an organ under attack
 	if role != "ambusher" and role != "support" and not bool(u.get("ignores_alarm", false)):
 		var alert := _nearest_alert(me)
+		if alert >= 0 and s.phase != "sandbox" and not rallied() and int(u.get("hall", -1)) >= 0 and hall_at(organs.cells_of(alert)[0]) != int(u["hall"]):
+			alert = -1   # Design 6.3: a garrison does not leave its hall
+		if alert >= 0 and s.phase != "sandbox" and not rallied() and int(u.get("hall", -1)) < 0 and str(u["def"]) != "species.zero":
+			alert = -1   # the reserve does not answer alarms
 		if alert >= 0:
 			_set_target(u, alert, "guard", "protect")
 			return
@@ -903,6 +937,7 @@ func _posts() -> void:
 			var k: int = int(held.get(int(o), 0))
 			var hc: Vector2i = stand[k % stand.size()]
 			gu["post"] = int(o)
+			gu["hall"] = hall_at(organs.cells_of(int(o))[0])
 			gu["home"] = [hc.x, hc.y]
 			gu["path"] = []
 			if str(gu["state"]) == "idle":
@@ -1557,4 +1592,212 @@ func marks(u: Dictionary) -> Array:
 		if bool(u.get("elite", false)):
 			out.append("elite")
 	return out
+
+
+# ------------------------------------------------------------------ Design 6.3: garrisons
+
+func hall_at(c: Vector2i) -> int:
+	var g = s.grid
+	return int(g.room[g.idx(c)]) if g.in_bounds(c) else -1
+
+
+## Design 6.3: on the boss's day every garrison leaves its hall and the whole Abyss hunts together.
+func rallied() -> bool:
+	return str(s.phase) == "wave" and not str(s.next_wave.get("boss", "")).is_empty() and int(s.wave) >= int(s.next_wave.get("number", 0))
+
+
+## On the boss's day the creatures gather round the Core; when it is over they go back to their halls.
+func _rally() -> void:
+	var on := rallied()
+	if on == bool(s.mods.get("rally", false)):
+		return
+	s.mods["rally"] = on
+	var hu: int = organs.heart_uid()
+	if hu < 0:
+		return
+	# they gather round the Core (meeting the boss further out was measured worse: 30% vs 60% in Root Passages)
+	var ring: Array = []
+	var hc: Vector2i = organs.cells_of(hu)[0]
+	for dy in range(-4, 6):
+		for dx in range(-4, 6):
+			var c := hc + Vector2i(dx, dy)
+			if s.grid.in_bounds(c) and s.grid.walkable(c) and hall_at(c) == s.grid.heart_room:
+				ring.append(c)
+	ring.sort_custom(func(a, b): return Vector2(a).distance_to(Vector2(hc)) < Vector2(b).distance_to(Vector2(hc)))
+	var k := 0
+	for uid in team_units(ABYSS):
+		var u: Dictionary = s.units[uid]
+		if str(u["def"]) == "species.zero":
+			continue
+		if on:
+			if ring.is_empty():
+				break
+			u["hall_home"] = (u["home"] as Array).duplicate()
+			var c: Vector2i = ring[(k * 2) % ring.size()]
+			u["home"] = [c.x, c.y]
+			k += 1
+		elif u.has("hall_home"):
+			u["home"] = u["hall_home"]
+			u.erase("hall_home")
+		u["path"] = []
+		if str(u["state"]) in ["idle", "recover"]:
+			_set_target(u, -1, "", "return")
+	if on:
+		s.fx.emit("rally", -1, 0.0)
+
+
+func capacity(ri: int) -> int:
+	var g = s.grid
+	if ri < 0 or ri >= g.rooms.size():
+		return 0
+	if ri == g.heart_room:
+		return int(Defs.GARRISON["core"])
+	var r: Rect2i = g.rooms[ri]
+	var area := r.size.x * r.size.y
+	if area >= int(Defs.GARRISON["large_area"]):
+		return int(Defs.GARRISON["large"])
+	if area >= int(Defs.GARRISON["medium_area"]):
+		return int(Defs.GARRISON["medium"])
+	return int(Defs.GARRISON["small"])
+
+
+## Creatures stationed in a hall (Zero walks free).
+func garrison(ri: int) -> Array:
+	var out: Array = []
+	for uid in team_units(ABYSS):
+		if int(s.units[uid].get("hall", -1)) == ri and str(s.units[uid]["def"]) != "species.zero":
+			out.append(uid)
+	return out
+
+
+func reserve() -> Array:
+	var out: Array = []
+	for uid in team_units(ABYSS):
+		var u: Dictionary = s.units[uid]
+		if int(u.get("hall", -1)) < 0 and str(u["def"]) != "species.zero":
+			out.append(uid)
+	return out
+
+
+## May this creature fight that enemy? Garrisons fight in their hall (and just past its doorways),
+## the reserve only what stands right next to it; Zero has his own leash.
+func in_my_hall(u: Dictionary, target: Dictionary) -> bool:
+	if str(u["team"]) != ABYSS or str(u["def"]) == "species.zero" or s.phase == "sandbox":
+		return true   # the sandbox (developer testbed) keeps free-roaming creatures
+	if rallied():
+		return true   # the last day: the whole Abyss rises against the boss
+	var ri := int(u.get("hall", -1))
+	if ri < 0:
+		return pos_of(target).distance_to(pos_of(u)) <= reach(u) + 1.0
+	if hall_at(cell_of(target)) == ri:
+		return true
+	var r: Rect2i = s.grid.rooms[ri]
+	var tp := pos_of(target)
+	var out := float(Defs.GARRISON["reach_out"])
+	return tp.x >= r.position.x - out and tp.y >= r.position.y - out and tp.x <= r.end.x - 1 + out and tp.y <= r.end.y - 1 + out
+
+
+## Station a creature in a hall. Refused when the hall is full or not a hall.
+func assign(uid: int, ri: int) -> Dictionary:
+	if not s.units.has(uid) or str(s.units[uid]["team"]) != ABYSS or str(s.units[uid]["def"]) == "species.zero":
+		return {"ok": false, "reason": "Only your creatures stand in garrisons."}
+	if ri < 0:
+		return {"ok": false, "reason": "Creatures stand in halls, not in corridors."}
+	var u: Dictionary = s.units[uid]
+	if int(u.get("hall", -1)) == ri:
+		return {"ok": true}
+	var here: Array = garrison(ri)
+	if here.size() >= capacity(ri):
+		return {"ok": false, "reason": "This hall is full (%s).", "arg": "%d / %d" % [here.size(), capacity(ri)]}
+	u["hall"] = ri
+	var hc := _post_cell(ri, here.size())
+	u["home"] = [hc.x, hc.y]
+	u.erase("post")
+	u["path"] = []
+	if str(u["state"]) in ["idle", "recover", "return"]:
+		_set_target(u, -1, "", "return")
+	s.fx.emit("garrison", uid, float(ri))
+	return {"ok": true}
+
+
+func unassign(uid: int) -> void:
+	if s.units.has(uid):
+		s.units[uid]["hall"] = -1
+
+
+var _route_halls: Array = []
+var _route_key := -1
+
+
+## Halls the Order crosses on its way from any entrance to the Core (cached per map change).
+func route_halls() -> Array:
+	if _route_key == int(s.grid_version) and not _route_halls.is_empty():
+		return _route_halls
+	_route_key = int(s.grid_version)
+	_route_halls = []
+	var hu: int = organs.heart_uid()
+	if hu < 0:
+		return _route_halls
+	paths.ensure()
+	var goal: Array = paths.stand_cells(organs.cells_of(hu))
+	var hits := {}
+	for e in s.grid.entrances:
+		var seen := {}
+		for c in paths.path_to_any(e, goal, 3):
+			var ri := hall_at(c)
+			if ri >= 0 and ri != s.grid.heart_room and not seen.has(ri):
+				seen[ri] = true
+				hits[ri] = int(hits.get(ri, 0)) + 1
+	_route_halls = hits.keys()
+	# the halls every road crosses first (chokepoints), then the ones nearer the Core
+	var hc := Vector2(organs.cells_of(hu)[0])
+	_route_halls.sort_custom(func(a, b):
+		if int(hits[a]) != int(hits[b]):
+			return int(hits[a]) > int(hits[b])
+		return Vector2(s.grid.room_center(a)).distance_to(hc) < Vector2(s.grid.room_center(b)).distance_to(hc))
+	return _route_halls
+
+
+## Where a newborn stands by default: its summoner's hall if the Order passes there, else the nearest hall
+## with room on the Order's road, else the Core's hall, else any hall with room, else the reserve.
+## The player moves them by dragging; this only makes a sensible first guess.
+func auto_assign(uid: int, prefer: int) -> void:
+	var road: Array = route_halls()
+	if prefer >= 0 and road.has(prefer) and bool(assign(uid, prefer)["ok"]):
+		return
+	for ri in road:   # chokepoints first
+		if bool(assign(uid, ri)["ok"]):
+			return
+	if bool(assign(uid, s.grid.heart_room)["ok"]):
+		return
+	var at := pos_of(s.units[uid])
+	var best := -1
+	var bd := INF
+	for ri in s.grid.rooms.size():
+		if ri == s.grid.heart_room or garrison(ri).size() >= capacity(ri):
+			continue
+		var d := at.distance_to(Vector2(s.grid.room_center(ri)))
+		if d < bd:
+			bd = d
+			best = ri
+	if best >= 0 and bool(assign(uid, best)["ok"]):
+		return
+	s.units[uid]["hall"] = -1
+
+
+## Floor cells of a hall where the garrison waits: spread from the middle, free of structures.
+func _post_cell(ri: int, k: int) -> Vector2i:
+	var g = s.grid
+	var r: Rect2i = g.rooms[ri]
+	var mid: Vector2i = g.room_center(ri)
+	var cells: Array = []
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			var c := Vector2i(x, y)
+			if g.is_floor(c) and g.organ_at(c) < 0 and hall_at(c) == ri:
+				cells.append(c)
+	if cells.is_empty():
+		return mid
+	cells.sort_custom(func(a, b): return Vector2(a).distance_to(Vector2(mid)) < Vector2(b).distance_to(Vector2(mid)))
+	return cells[(k * 3) % cells.size()]
 

@@ -209,6 +209,8 @@ func _has(sp, def_id: String) -> int:
 func play(sp) -> void:
 	beat += 1
 	story(sp)
+	if beat % 10 == 3:
+		_garrisons(sp)
 	for line in sp.creatures.branch_ready():   # Design 5.13: defenders take Bulwark, the rest Fury
 		var role := str(Reg.get_def(str(line)).get("role", ""))
 		sp.creatures.choose_branch(str(line), "branch.bulwark" if role == "defender" else "branch.fury")
@@ -296,3 +298,32 @@ func play(sp) -> void:
 	var hu: int = sp.organs.heart_uid()
 	if hu >= 0 and float(sp.state.organs[hu]["hp"]) < 0.5 * float(sp.state.organs[hu]["max_hp"]):
 		sp.commands.issue("command.regen", null)
+
+
+## Design 6.3: what a careful player does by dragging: the Core's hall gets its two, then the chokepoint
+## halls of the Order's road are filled in order; the rest stay where they are.
+func _garrisons(sp) -> void:
+	if str(sp.state.phase) == "wave" and sp.creatures.rallied():
+		return
+	var order: Array = [sp.state.grid.heart_room]
+	order.append_array(sp.creatures.route_halls())
+	var units: Array = []
+	for uid in sp.creatures.team_units("abyss"):
+		var u: Dictionary = sp.state.units[uid]
+		if str(u["def"]) != "species.zero" and not u.has("post") and str(u["state"]) != "engage":
+			units.append(uid)
+	var want := {}   # uid -> hall
+	var k := 0
+	for ri in order:
+		var cap: int = sp.creatures.capacity(ri)
+		for i in cap:
+			if k >= units.size():
+				break
+			want[units[k]] = ri
+			k += 1
+	for uid in want:
+		if int(sp.state.units[uid].get("hall", -1)) != int(want[uid]):
+			sp.creatures.unassign(uid)
+	for uid in want:
+		sp.creatures.assign(uid, int(want[uid]))
+

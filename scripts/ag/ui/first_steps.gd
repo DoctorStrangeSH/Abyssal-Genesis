@@ -9,8 +9,8 @@ const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 ## chapter: flag, title, "needs" (what must be open for it to show), steps [id, text, dock button or ""]
 const CHAPTERS := [
 	{"flag": "first_steps", "title": "First steps", "needs": "", "steps": [
-		["gate", "Build a Summoning Gate [2] next to the Core", "organ.incubator"],
-		["summon", "Click the Gate and summon a creature", ""],
+		["summon", "Your Summoning Gate stands in the next hall, on the Order's road. Click it and summon a creature", ""],
+		["garrison", "Drag a creature with the mouse into another hall: it will hold that hall", ""],
 		["altar", "Build a Soul Cauldron [1]: remains become essence", "organ.stomach"],
 		["rune", "Click a structure and set a rune into it", ""],
 		["wave", "Hold the first wave", ""],
@@ -129,6 +129,8 @@ func is_done(id: String) -> bool:
 			return int(st.stats.get("runes_merged", 0)) > 0
 		"network":
 			return net_seen
+		"garrison":
+			return int(st.stats.get("garrison_moves", 0)) > 0
 		"nest":
 			return _has("organ.hunter_nest") or _has("organ.bone_cradle") or _has("organ.fungal_womb")
 		"branch":

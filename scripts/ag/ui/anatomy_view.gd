@@ -1356,10 +1356,18 @@ func _draw_hall_decor(g) -> void:
 		draw_texture_rect(tx, r, false, mod)
 
 
+var carry_uid := -1          # Design 6.3: a creature being dragged to another hall
+var carry_room := -1
+var _route_key := ""
+var _routes: Array = []
+
+
 func _draw_halls(g) -> void:
 	if sp.halls == null:
 		return
 	_draw_hall_decor(g)
+	_draw_route(g)
+	_draw_garrisons(g)
 	for ri in g.rooms.size():
 		var k: String = sp.halls.kind(ri)
 		if not HALL_COL.has(k):
@@ -1636,4 +1644,68 @@ func _draw_marks() -> void:
 			draw_rect(Rect2(p.floor() + Vector2(-1, 0), Vector2(3, 1)), Color(c, 0.75))
 			draw_rect(Rect2(p.floor() + Vector2(0, -1), Vector2(1, 3)), Color(c, 0.75))
 			p.x += 5.0
+
+
+## Design 6.3: how many creatures hold each hall, and where a dragged creature would go.
+func _draw_garrisons(g) -> void:
+	var font: Font = Kit.pixel_font()
+	for ri in g.rooms.size():
+		var cap: int = sp.creatures.capacity(ri)
+		if cap <= 0:
+			continue
+		var n: int = sp.creatures.garrison(ri).size()
+		var rect: Rect2i = g.rooms[ri]
+		var rr := Rect2(ORIGIN + Vector2(rect.position) * CS, Vector2(rect.size) * CS)
+		if carry_uid >= 0 and ri == carry_room:
+			var ok: bool = n < cap or int(sp.state.units.get(carry_uid, {}).get("hall", -1)) == ri
+			draw_rect(rr, Color(Color("7fd18b") if ok else Color("e0504a"), 0.16))
+			draw_rect(rr.grow(-1), Color(Color("7fd18b") if ok else Color("e0504a"), 0.8), false, 2.0)
+		var txt := "%d/%d" % [n, cap]
+		var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+		var p := Vector2(rr.end.x - w - 12, rr.position.y + 3)
+		var col := Color("e7b85f") if n > 0 else Color(0.6, 0.58, 0.7)
+		if n >= cap:
+			col = Color("ffd27a")
+		draw_rect(Rect2(p - Vector2(10, 1), Vector2(w + 13, 10)), Color("15101e", 0.85))
+		draw_rect(Rect2(p - Vector2(10, 1), Vector2(w + 13, 10)), Color(col, 0.6), false, 1.0)
+		# a little shield
+		draw_colored_polygon(PackedVector2Array([p + Vector2(-8, 1), p + Vector2(-3, 1), p + Vector2(-3, 5), p + Vector2(-5.5, 8), p + Vector2(-8, 5)]), col)
+		draw_string(font, p + Vector2(0, 7), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, col)
+	if carry_uid >= 0 and sp.state.units.has(carry_uid):
+		var from := unit_screen_pos(sp.state.units[carry_uid])
+		var to := get_global_mouse_position()
+		draw_dashed_line(from, to, Color(1, 1, 1, 0.7), 1.0, 3.0)
+		draw_circle(to, 3.0, Color(1, 1, 1, 0.8))
+
+
+## Design 6.3: by night, the road the Order will take tomorrow — from every entrance to the Core.
+func _draw_route(g) -> void:
+	if str(sp.state.phase) != "prep":
+		return
+	var q: Array = sp.state.next_wave.get("queue", [])
+	var hu: int = sp.organs.heart_uid()
+	if q.is_empty() or hu < 0:
+		return
+	var key := "%d:%d" % [int(sp.state.next_wave.get("number", 0)), int(sp.state.grid_version)]
+	if key != _route_key:
+		_route_key = key
+		_routes = []
+		var ents := {}
+		for item in q:
+			ents[Vector2i(int(item["cell"][0]), int(item["cell"][1]))] = true
+		var goal: Array = sp.creatures.paths.stand_cells(sp.organs.cells_of(hu))
+		for e in ents:
+			var path: Array = sp.creatures.paths.path_to_any(e, goal)
+			if not path.is_empty():
+				_routes.append(path)
+	var k := fmod(t * 6.0, 4.0)
+	for path in _routes:
+		for i in range(0, path.size() - 1):
+			if (i + int(k)) % 4 != 0:
+				continue
+			var c := cell_center(path[i])
+			draw_circle(c, 1.6, Color("ff9a5c", 0.85))
+		if not path.is_empty():
+			var e := cell_center(path[0])
+			draw_arc(e, 6.0 + sin(t * 4.0), 0.0, TAU, 16, Color("ff9a5c", 0.8), 1.0)
 

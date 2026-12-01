@@ -85,6 +85,8 @@ func can_place(def_id: String, at: Vector2i) -> Dictionary:
 			return {"ok": false, "reason": "An invader stands there."}
 	if s.phase != "sandbox" and blocks_passage(footprint_cells(def_id, at)):
 		return {"ok": false, "reason": "It would wall off a passage. Structures must leave a way through; seals close passages for a while."}
+	if s.phase != "sandbox" and bool(d.get("summoner", false)) and in_core_hall(def_id, at):
+		return {"ok": false, "reason": "Gates and nests cannot stand in the Core's hall. Build them in the halls the Order must cross."}
 	if s.phase != "sandbox" and def_id != "organ.voss_shard" and in_core_hall(def_id, at) and core_hall_count() >= core_hall_cap():
 		return {"ok": false, "reason": "The Core's hall is full. Build in the other halls: a rune channel carries the network there."}
 	if d.has("requires_tissue"):   # the Deep Drill stands only on a seam of deep ore

@@ -31,21 +31,25 @@ func _summoner(sp, sid: String) -> int:
 	sp.economy.apply("resource.ore", 20.0, "test")
 	var hu: int = sp.organs.heart_uid()
 	var hc: Vector2i = sp.organs.cells_of(hu)[0]
-	for dy in range(-4, 5):
-		for dx in range(-5, 6):
-			var n: int = sp.organs.place(home, hc + Vector2i(dx, dy))
-			if n >= 0:
-				return n
+	return _near(sp, home, hc)
+
+
+## Design 6.3: summoners stand outside the Core's hall; the nearest spot that joins the network.
+func _near(sp, def_id: String, hc: Vector2i) -> int:
+	var spots: Array = []
+	for dy in range(-14, 15):
+		for dx in range(-14, 15):
+			spots.append(hc + Vector2i(dx, dy))
+	spots.sort_custom(func(a, b): return Vector2(a).distance_to(Vector2(hc)) < Vector2(b).distance_to(Vector2(hc)))
+	for c in spots:
+		var n: int = sp.organs.place_joined(def_id, c)
+		if n >= 0:
+			return n
 	return -1
 
 
 func _gate(sp) -> int:
-	var hu: int = sp.organs.heart_uid()
-	for c in sp.creatures.paths.stand_cells(sp.organs.cells_of(hu)):
-		var g: int = sp.organs.place("organ.incubator", c)
-		if g >= 0:
-			return g
-	return -1
+	return _near(sp, "organ.incubator", sp.organs.cells_of(sp.organs.heart_uid())[0])
 
 
 func test_locked_until_rooted() -> void:

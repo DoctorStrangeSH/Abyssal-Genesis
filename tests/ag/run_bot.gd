@@ -49,6 +49,11 @@ func _ready() -> void:
 				for b in sp.bosses.bosses():
 					var bu: Dictionary = sp.state.units[b]
 					print("  run %d t %d boss hp %d/%d phase %d state %s structures %d creatures %d target %s %s pos %s path %d stuck %s" % [i, t, bu["hp"], bu["max_hp"], bu["phase"], bu["state"], sp.state.organs.size(), sp.creatures.team_units("abyss").size(), bu["target_kind"], bu["target"], sp.creatures.pos_of(bu), (bu["path"] as Array).size(), bu.get("still_t", 0)])
+					var stc := {}
+					for cu in sp.creatures.team_units("abyss"):
+						var key := "%s/h%d" % [sp.state.units[cu]["state"], int(sp.state.units[cu].get("hall", -1))]
+						stc[key] = int(stc.get(key, 0)) + 1
+					print("    rally %s creatures %s" % [str(sp.state.mods.get("rally", false)), str(stc)])
 					if str(bu["target_kind"]) == "organ" and sp.state.organs.has(int(bu["target"])):
 						print("    organ %s cells %s stand %s walk(24,13)=%s" % [sp.state.organs[int(bu["target"])]["def"], sp.organs.cells_of(int(bu["target"])), sp.creatures.paths.stand_cells(sp.organs.cells_of(int(bu["target"]))), sp.state.grid.walkable(Vector2i(24, 13))])
 			sp.step()

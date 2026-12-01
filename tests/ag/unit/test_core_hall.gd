@@ -53,8 +53,13 @@ func test_a_strengthened_gate_summons_faster() -> void:
 	var sp = _run()
 	var hc: Vector2i = sp.organs.cells_of(sp.organs.heart_uid())[0]
 	var gate := -1
-	for d in [Vector2i(-2, 0), Vector2i(2, 0), Vector2i(0, -1), Vector2i(0, 2)]:
-		gate = sp.organs.place("organ.incubator", hc + d)
+	var spots: Array = []
+	for dy in range(-14, 15):   # Design 6.3: outside the Core's hall
+		for dx in range(-14, 15):
+			spots.append(hc + Vector2i(dx, dy))
+	spots.sort_custom(func(a, b): return Vector2(a).distance_to(Vector2(hc)) < Vector2(b).distance_to(Vector2(hc)))
+	for c in spots:
+		gate = sp.organs.place_joined("organ.incubator", c)
 		if gate >= 0:
 			break
 	check(gate >= 0, "a Gate")
