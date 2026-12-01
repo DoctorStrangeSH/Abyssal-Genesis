@@ -63,7 +63,7 @@ func test_forecast_equals_fact() -> void:
 		check(absf(fact - float(f[r]["net"])) < 0.001, "%s: forecast %.3f, fact %.3f" % [r, f[r]["net"], fact])
 	# the forecast explains itself line by line
 	check(f[E]["lines"].has("Abyss Core"), "energy line for the Heart")
-	check(f[E]["lines"].has("Altar of Transmutation"), "energy line for the Stomach upkeep")
+	check(f[E]["lines"].has("Soul Cauldron"), "energy line for the Stomach upkeep")
 	check(f[B]["lines"].has("Roots"), "biomass line for the roots")
 	sp.free()
 

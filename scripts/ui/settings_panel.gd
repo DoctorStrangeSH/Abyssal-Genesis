@@ -56,9 +56,10 @@ func _ready() -> void:
 			lang_row.add_child(b)
 		v.add_child(lang_row)
 
-	v.add_child(_check(Loc.t("Planning mode: time stops while you hold a card or an item"), Meta.auto_pause, func(on: bool):
-		Meta.auto_pause = on
-	))
+	if not _abyssal():   # Fallen Below only: Abyssal Genesis has no cards or items in hand (owner, 01.12.2026)
+		v.add_child(_check(Loc.t("Planning mode: time stops while you hold a card or an item"), Meta.auto_pause, func(on: bool):
+			Meta.auto_pause = on
+		))
 	v.add_child(_check(Loc.t("Fullscreen"), Meta.fullscreen, func(on: bool):
 		Meta.fullscreen = on
 		Meta.apply_window()
@@ -209,4 +210,9 @@ func _open_keys() -> void:
 func _refresh_keys() -> void:
 	for act in key_buttons:
 		(key_buttons[act] as Button).text = Keys.label(Keys.key_of(str(act)))
+
+
+func _abyssal() -> bool:
+	var sc := get_tree().current_scene
+	return OS.has_feature("ag_proto") or (sc != null and sc.scene_file_path.begins_with("res://scenes/ag/"))
 

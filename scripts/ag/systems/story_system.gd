@@ -383,7 +383,10 @@ func _end_sprout(won: bool) -> void:
 	s.story["ended"] = "won" if won else "lost"
 	var closed_before: Array = c.closed_ids()
 	c.sprouts += 1
-	var gain := int(s.stats.get("waves_cleared", 0)) * int(Defs.SLEEP["memory_per_wave"]) + (int(Defs.SLEEP["memory_rooted"]) if won else 0)
+	var wave_mem := int(s.stats.get("waves_cleared", 0)) * int(Defs.SLEEP["memory_per_wave"])
+	if not won:
+		wave_mem = int(floor(float(wave_mem) * float(Defs.SLEEP["memory_lost_share"])))
+	var gain := wave_mem + (int(Defs.SLEEP["memory_rooted"]) if won else 0)
 	gain += int(Defs.SLEEP["gifts"]["sleep.deep_memory"]["memory"]) * c.gift_level("sleep.deep_memory")
 	var echo := int(s.mods.get("echo", 0))
 	if won and echo > 0:   # Echoes of Genesis: rooting at depth N opens depth N+1

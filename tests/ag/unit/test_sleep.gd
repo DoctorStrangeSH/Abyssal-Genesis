@@ -17,7 +17,10 @@ func test_memory_from_waves_and_rooting() -> void:
 		sp.state.stats["waves_cleared"] = 5
 		sp.state.phase = "won" if won else "lost"
 		sp.story.tick(0.0)
-		var want := 5 * int(Defs.SLEEP["memory_per_wave"]) + (int(Defs.SLEEP["memory_rooted"]) if won else 0)
+		var waves := 5 * int(Defs.SLEEP["memory_per_wave"])
+		if not won:   # Design 6.1: a lost run keeps a share of its wave memory
+			waves = int(floor(float(waves) * float(Defs.SLEEP["memory_lost_share"])))
+		var want := waves + (int(Defs.SLEEP["memory_rooted"]) if won else 0)
 		eq(c.memory, want, "memory for %s" % ("rooting" if won else "a burned sprout"))
 		eq(int(sp.state.story["memory"]), want, "shown in the summary")
 		sp.story.tick(0.0)
@@ -28,9 +31,9 @@ func test_memory_from_waves_and_rooting() -> void:
 func test_buying_gifts() -> void:
 	var c = Campaign.new()
 	check(not c.buy_gift("sleep.deep_roots"), "no memory, no gift")
-	c.memory = 20
+	c.memory = 60
 	check(c.buy_gift("sleep.deep_roots"), "buy")
-	eq(c.memory, 20 - int(Defs.SLEEP["gifts"]["sleep.deep_roots"]["cost"]), "memory spent")
+	eq(c.memory, 60 - int(Defs.SLEEP["gifts"]["sleep.deep_roots"]["cost"]), "memory spent")
 	var g: Dictionary = Defs.SLEEP["gifts"]["sleep.deep_roots"]
 	eq(c.gift_cost("sleep.deep_roots"), int(g["cost"]) + int(g["step"]), "the next level costs more")
 	for i in int(g["max"]) - 1:

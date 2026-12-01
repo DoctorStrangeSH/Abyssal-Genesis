@@ -1090,7 +1090,7 @@ KEEPER_HALF = [
 ]
 
 WIDE = {
-"organ.stomach": [  # Altar of Transmutation
+"organ.stomach": [  # Soul Cauldron
 "................................",
 "..............kkkk..............",
 ".............kMmmMk.............",

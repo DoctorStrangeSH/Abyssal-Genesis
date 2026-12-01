@@ -11,6 +11,7 @@ func _campaign():
 	c.flags["prologue"] = true
 	c.flags["gated"] = true
 	c.sprouts = 5
+	c.sprouts_rooted = 5
 	c.rooted = ["biome.catacombs", "biome.roots"]
 	return c
 

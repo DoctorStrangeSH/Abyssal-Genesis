@@ -11,7 +11,7 @@ const CHAPTERS := [
 	{"flag": "first_steps", "title": "First steps", "needs": "", "steps": [
 		["gate", "Build a Summoning Gate [2] next to the Core", "organ.incubator"],
 		["summon", "Click the Gate and summon a creature", ""],
-		["altar", "Build an Altar of Transmutation [1]: remains become essence", "organ.stomach"],
+		["altar", "Build a Soul Cauldron [1]: remains become essence", "organ.stomach"],
 		["rune", "Click a structure and set a rune into it", ""],
 		["wave", "Hold the first wave", ""],
 	]},

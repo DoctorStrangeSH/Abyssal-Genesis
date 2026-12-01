@@ -131,6 +131,8 @@ var idle_play := false
 var open_def := ""
 var until_reward := -1
 var biome_arg := ""
+var drag_from := Vector2(-1, -1)   # Design 6.1: left-button drag of the map
+var dragging := false
 var echo_arg := 0   # --echo=N: an Echoes of Genesis sprout at depth N (screenshots, bots)
 var pause_panel: Control
 var dock: PanelContainer
@@ -213,6 +215,7 @@ func _ready() -> void:
 			if OS.get_cmdline_user_args().has("--unlock"):   # screenshots: every biome rooted, every creature open
 				campaign.rooted = Defs.BIOMES.keys()
 				campaign.sprouts = 5
+				campaign.sprouts_rooted = 5
 			if OS.get_cmdline_user_args().has("--gated"):   # screenshots: a brand-new campaign
 				campaign.flags["gated"] = true
 			save_campaign = false
@@ -471,6 +474,23 @@ func _save_and_exit() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_autosave()
+
+
+## Design 6.1: start the same biome again with a new map. A run in progress counts as lost.
+func _restart() -> void:
+	sp.state.paused = false
+	if run_mode and save_campaign:
+		if not sp.invasions.is_over():
+			sp.state.lost = true
+			sp.story._end_sprout(false)
+		Saves.discard_sprout()
+		Saves.save_campaign(campaign)
+	Saves.next_biome = str(sp.state.biome_id)
+	Saves.next_run = "new"
+	if not run_mode or not save_campaign:
+		_new_map(randi() % 100000)
+		return
+	get_tree().change_scene_to_file("res://scenes/ag/run.tscn")
 
 
 ## The sprout ended: remember the summary and go to the Sleep.
@@ -819,7 +839,7 @@ func _build_hud() -> void:
 	speed_btn.mouse_exited.connect(func(): hover_text = "")
 	pill_row.add_child(speed_btn)
 	forecast_label = UI.label("", 12, Color(0.86, 0.84, 0.95))
-	forecast_label.position = Vector2(240, 80)
+	forecast_label.position = Vector2(240, 102)   # under the Core bar (Design 6.1)
 	forecast_label.size = Vector2(800, 18)
 	forecast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	forecast_label.add_theme_color_override("font_outline_color", Color(0.03, 0.03, 0.06))
@@ -913,7 +933,10 @@ func _build_hud() -> void:
 	var b3 := Kit.small_button(Loc.t("Save and exit to menu"), 300, 40)
 	b3.pressed.connect(_save_and_exit)
 	pv.add_child(b3)
-	var keys := UI.label(Loc.t("1–6 build · 7 rune channel · 8 cut · click a structure: runes and summoning\n[I] runes · [M] archive · [L] log · [Z] summon Ren · [Q] his storm\nF V T H commands · Space pause · wheel zoom · middle button / arrows move · Home: to the Core"), 12, UI.MUTED)
+	var b4 := Kit.small_button(Loc.t("Restart the run (counts as a loss)"), 300, 40)
+	b4.pressed.connect(_restart)
+	pv.add_child(b4)
+	var keys := UI.label(Loc.t("1–6 build · 7 rune channel · 8 cut · click a structure: runes and summoning\n[I] runes · [M] archive · [L] log · [Z] summon Ren · [Q] his storm\nF V T H commands · Space pause · wheel zoom · drag with the left button or arrows: move · Home: to the Core"), 12, UI.MUTED)
 	pv.add_child(keys)
 	var dim := ColorRect.new()
 	dim.color = Color(0.03, 0.03, 0.08, 0.55)
@@ -1175,7 +1198,7 @@ const HALL_KIND_NAMES := {"vein": "hall of veins", "crypt": "crypt", "shrine": "
 
 const HALL_TIPS := {
 	"vein": "Hall of veins: claimed, it gives +%s essence per second.",
-	"crypt": "Crypt: an Altar of Transmutation standing here works %s times faster.",
+	"crypt": "Crypt: a Soul Cauldron standing here works %s times faster.",
 	"shrine": "Shrine: the first time you claim it, it gives you a level II rune.",
 	"trap": "Old EDEN machinery: claimed, it hits invaders in this hall every few seconds.",
 	"vault": "Vault: claim it to take the relic inside, but its guardian will wake up.",
@@ -1483,6 +1506,44 @@ func _refresh_commands() -> void:
 		fly.position = Vector2(floorf(fx), dock.position.y - fly.size.y - 4.0)
 	phase_pill.reset_size()
 	phase_pill.position = Vector2(floorf((1280.0 - phase_pill.size.x) * 0.5), 42.0)
+	_refresh_core_bar()
+
+
+## Design 6.1: the Core's health is always on screen, under the phase pill: it is the one thing to protect.
+var core_bar: Control
+
+
+func _refresh_core_bar() -> void:
+	if core_bar == null:
+		core_bar = Control.new()
+		core_bar.custom_minimum_size = Vector2(220, 18)
+		core_bar.size = Vector2(220, 18)
+		core_bar.mouse_filter = Control.MOUSE_FILTER_PASS
+		core_bar.tooltip_text = ""
+		core_bar.draw.connect(_draw_core_bar)
+		core_bar.mouse_entered.connect(func(): hover_text = Loc.t("The Core. If it shatters, the run is lost. Every other structure can be rebuilt."))
+		core_bar.mouse_exited.connect(func(): hover_text = "")
+		phase_pill.get_parent().add_child(core_bar)
+	core_bar.visible = phase_pill.visible and sp.organs.heart_uid() >= 0
+	core_bar.position = Vector2(floorf((1280.0 - 220.0) * 0.5), phase_pill.position.y + phase_pill.size.y + 4.0)
+	core_bar.queue_redraw()
+
+
+func _draw_core_bar() -> void:
+	var hu: int = sp.organs.heart_uid()
+	if hu < 0:
+		return
+	var o: Dictionary = sp.state.organs[hu]
+	var f := clampf(float(o["hp"]) / maxf(1.0, float(o["max_hp"])), 0.0, 1.0)
+	var col := Color("51c8d6").lerp(Color("e0504a"), 1.0 - f) if f < 0.5 else Color("51c8d6")
+	core_bar.draw_rect(Rect2(0, 0, 220, 18), Color(0.04, 0.03, 0.07, 0.9))
+	core_bar.draw_rect(Rect2(2, 2, 216.0 * f, 14), col)
+	core_bar.draw_rect(Rect2(0, 0, 220, 18), Color(Kit.GOLD, 0.6), false, 1.0)
+	var font := ThemeDB.fallback_font
+	var txt := Loc.t("Core %d / %d") % [roundi(float(o["hp"])), roundi(float(o["max_hp"]))]
+	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	core_bar.draw_string(font, Vector2((220.0 - w) * 0.5 + 1, 14), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0, 0, 0, 0.8))
+	core_bar.draw_string(font, Vector2((220.0 - w) * 0.5, 13), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
 
 
 func _refresh_minds() -> void:
@@ -1757,9 +1818,15 @@ func _build_modal() -> void:
 		for l in lines:
 			box.add_child(UI.label(l, 14, Color(0.92, 0.9, 1.0)))
 		box.add_child(UI.label(Loc.t("Memory gained: +%d") % int(sp.state.story.get("memory", 0)), 15, Color("51c8d6")))
-		var nb := UI.primary(Loc.t("Fall asleep"), Vector2(260, 44))
+		var brow := HBoxContainer.new()
+		brow.add_theme_constant_override("separation", 10)
+		box.add_child(brow)
+		var nb := UI.primary(Loc.t("Fall asleep"), Vector2(220, 44))
 		nb.pressed.connect(_fall_asleep)
-		box.add_child(nb)
+		brow.add_child(nb)
+		var rb := Kit.small_button(Loc.t("Play again"), 200, 44)
+		rb.pressed.connect(_restart)
+		brow.add_child(rb)
 
 
 const CATEGORY_NAMES := {"element": "Element", "boost": "Boost", "summon": "Summoning", "event": "Event", "transform": "Transformation"}
@@ -2066,6 +2133,12 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventMouseMotion and panning:
 		cam.position -= e.relative / cam.zoom.x
 		_clamp_cam()
+	elif e is InputEventMouseMotion and drag_from.x >= 0.0 and tool == "" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		# Design 6.1: drag the map with the left button on the floor
+		if dragging or e.position.distance_to(drag_from) > 6.0:
+			dragging = true
+			cam.position -= e.relative / cam.zoom.x
+			_clamp_cam()
 	elif e is InputEventMouseButton and modal.visible:
 		return
 	elif e is InputEventMouseButton:
@@ -2079,6 +2152,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			if e.pressed and alert.click(e.position):
 				_clamp_cam()
 				return
+			drag_from = e.position if e.pressed else Vector2(-1, -1)
+			if not e.pressed:
+				dragging = false
 			painting = e.pressed
 			if e.pressed:
 				if tool == "":
@@ -2387,7 +2463,7 @@ func _process(delta: float) -> void:
 		var left: float = float(sp.state.ore_left.get("%d,%d" % [c.x, c.y], Defs.ORE["stock"]))
 		text = Loc.t("A seam of deep ore: %d left. Build a Deep Drill [7] on it; ore strengthens structures and feeds the Rune Forge.") % int(left) if left > 0.0 else Loc.t("This seam has run dry. Look for another one in the far halls.")
 	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_VEIN:
-		text = Loc.t("Essence vein. An Altar of Transmutation [1] built on it gives +%s essence per second. Seekers come for that essence.") % str(Defs.ORGANS["organ.stomach"]["vein_bonus"]["resource.biomass"])
+		text = Loc.t("Essence vein. A Soul Cauldron [1] built on it gives +%s essence per second. Seekers come for that essence.") % str(Defs.ORGANS["organ.stomach"]["vein_bonus"]["resource.biomass"])
 	elif g.in_bounds(c) and not g.is_floor(c) and g.tissue_at(c) == Grid.T_ROOT:
 		text = Loc.t("Living roots grew over this passage.")
 	elif g.in_bounds(c) and g.tissue_at(c) == 1:

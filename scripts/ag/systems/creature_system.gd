@@ -791,7 +791,7 @@ func _invader_goal(u: Dictionary) -> int:
 		if ob >= 0:
 			return ob
 	if str(d.get("goal", "")) == "loot":
-		# the nearest Altar of Transmutation, otherwise the Core itself
+		# the nearest Soul Cauldron, otherwise the Core itself
 		var alt := -1
 		var ad := 1 << 30
 		var ks: Array = s.organs.keys()

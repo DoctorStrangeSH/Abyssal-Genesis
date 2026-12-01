@@ -69,7 +69,7 @@ func is_open(id: String) -> bool:
 		return true
 	if unlocked.has(id):
 		return true   # bought in the Grimoire
-	if rule.has("sprouts") and sprouts >= int(rule["sprouts"]):
+	if rule.has("sprouts") and sprouts_rooted >= int(rule["sprouts"]):   # Design 6.1: only won runs open things
 		return true
 	return rule.has("rooted") and rooted.has(str(rule["rooted"]))
 

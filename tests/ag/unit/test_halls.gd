@@ -176,6 +176,7 @@ func test_omens_only_after_the_first_sprout() -> void:
 		eq(str(sp.state.omen), "", "the first sprout is calm")
 		sp.free()
 	c.sprouts = 3
+	c.sprouts_rooted = 3
 	for sd in range(20, 32):
 		var sp2 = SproutRoot.new()
 		sp2.start_run(sd, "biome.catacombs", c)

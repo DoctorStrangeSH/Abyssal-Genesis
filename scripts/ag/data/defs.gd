@@ -54,7 +54,7 @@ const ORGANS := {
 		"needs_channel": false, "ability": "nightfall", "slots": 2, "rune_slots": 2, "resist": {}, "weak": {"holy": 0.25},
 	},
 	"organ.stomach": {
-		"name": "Altar of Transmutation", "desc": "Turns the remains of the fallen into essence and evolution shards.",
+		"name": "Soul Cauldron", "desc": "Turns the remains of the fallen into essence and evolution shards.",
 		"category": "digestive", "footprint": [Vector2i(0, 0), Vector2i(1, 0)],
 		"cost": {"resource.biomass": 20}, "hp": 120, "upkeep": {"resource.energy": 0.5}, "produces": {},
 		"needs_channel": true, "ability": "rapid_digest", "slots": 1, "rune_slots": 1, "resist": {"poison": 0.5}, "weak": {"fire": 0.25},
@@ -536,7 +536,7 @@ const ENEMIES := {
 	"enemy.burner": {"name": "Burner Priest", "desc": "Sets organs alight. Sees what hides in the dark.",
 		"faction": "faction.order", "goal": "organ", "stats": {"hp": 60, "atk": 8, "armor": 1, "speed": 0.8, "sight": 6.0}, "damage": "fire", "body": "body.burner",
 		"counters": ["fire"], "sees_hidden": true, "sentient": true},
-	"enemy.seeker": {"name": "Seeker", "desc": "Runs for your altar or the Core, grabs essence and flees for the exit. Catch them and the essence comes back.",
+	"enemy.seeker": {"name": "Seeker", "desc": "Runs for your Soul Cauldron or the Core, grabs essence and flees for the exit. Catch them and the essence comes back.",
 		"faction": "faction.seekers", "goal": "loot", "loot": 25.0, "stats": {"hp": 45, "atk": 4, "armor": 0, "speed": 1.25, "sight": 5.0}, "damage": "physical", "body": "body.seeker",
 		"counters": [], "sees_hidden": false, "sentient": true},
 	"enemy.brann": {"name": "Brann", "desc": "Captain of the Free Seekers. He does not fight to the death: beaten, he surrenders.",
@@ -984,7 +984,7 @@ const STORY := {
 ## Sources: a relic option among the rewards after waves in `RELIC_WAVES`, and Vault halls. "icon" = a sprite id.
 const RELICS := {
 	"relic.thick_moss": {"name": "Thick Moss", "desc": "Every structure has a quarter more health.", "icon": "organ.regen_tissue"},
-	"relic.hungry_altar": {"name": "Hungry Altar", "desc": "Altars of Transmutation work half again as fast.", "icon": "organ.stomach"},
+	"relic.hungry_altar": {"name": "Hungry Cauldron", "desc": "Soul Cauldrons work half again as fast.", "icon": "organ.stomach"},
 	"relic.lantern_eye": {"name": "Lantern Eye", "desc": "You see every coming wave in full, even without a Seer's Orb.", "icon": "organ.sensor"},
 	"relic.twin_gate": {"name": "Twin Gate", "desc": "Summoning takes a third less time.", "icon": "organ.incubator"},
 	"relic.old_bones": {"name": "Old Bones", "desc": "Your creatures have a fifth more health.", "icon": "species.devourer"},
@@ -1033,14 +1033,14 @@ const ECHO := {
 ## of waiting for Defs.PROGRESSION. "opens" ids go into campaign.unlocked; relic ids listed here stay out of the
 ## relic pool until bought.
 const GRIMOIRE := {
-	"grim.sensor": {"opens": ["organ.sensor"], "cost": 3},
-	"grim.devourer": {"opens": ["species.devourer"], "cost": 3},
-	"grim.stalker": {"opens": ["species.nerve_stalker"], "cost": 5},
-	"grim.nerve_node": {"opens": ["organ.nerve_node"], "cost": 6},
-	"grim.regen": {"opens": ["organ.regen_tissue"], "cost": 6},
-	"grim.wisp": {"opens": ["species.lymphatic"], "cost": 6},
-	"grim.relics_halls": {"name": "Relics of the Halls", "opens": ["relic.vein_compass", "relic.trap_oil", "relic.shrine_key"], "cost": 5},
-	"grim.relics_war": {"name": "Relics of War", "opens": ["relic.grave_bell", "relic.glass_rune", "relic.iron_will"], "cost": 7},
+	"grim.sensor": {"opens": ["organ.sensor"], "cost": 6},
+	"grim.devourer": {"opens": ["species.devourer"], "cost": 6},
+	"grim.stalker": {"opens": ["species.nerve_stalker"], "cost": 10},
+	"grim.nerve_node": {"opens": ["organ.nerve_node"], "cost": 12},
+	"grim.regen": {"opens": ["organ.regen_tissue"], "cost": 12},
+	"grim.wisp": {"opens": ["species.lymphatic"], "cost": 12},
+	"grim.relics_halls": {"name": "Relics of the Halls", "opens": ["relic.vein_compass", "relic.trap_oil", "relic.shrine_key"], "cost": 10},
+	"grim.relics_war": {"name": "Relics of War", "opens": ["relic.grave_bell", "relic.glass_rune", "relic.iron_will"], "cost": 14},
 }
 
 ## Design 4.3 (hall_system.gd): what claimed halls give. A hall is claimed while one of your structures stands in it.
@@ -1135,23 +1135,24 @@ const PROGRESSION := {
 const SLEEP := {
 	"memory_per_wave": 1,
 	"memory_rooted": 4,
+	"memory_lost_share": 0.5,   # Design 6.1: a lost run keeps half of its wave memory
 	# Three branches; every further level of a gift costs "step" more memory (cost + step * level).
 	"branches": ["roots", "runes", "creatures"],
 	"branch_names": {"roots": "The Core and its halls", "runes": "Runes", "creatures": "Creatures"},
 	"gifts": {
-		"sleep.deep_roots": {"name": "Deep Roots", "desc": "+40 essence at the start of every sprout.", "cost": 3, "step": 2, "max": 3, "essence": 40.0, "branch": "roots"},
-		"sleep.mana_well": {"name": "Mana Well", "desc": "+0.5 mana per second, all sprout long.", "cost": 4, "step": 3, "max": 3, "mana": 0.5, "branch": "roots"},
-		"sleep.thick_core": {"name": "Thick Crystal", "desc": "+25% health for the Core.", "cost": 4, "step": 2, "max": 2, "hp": 0.25, "branch": "roots"},
-		"sleep.iron_bark": {"name": "Stone Memory", "desc": "+15% health for every structure you build.", "cost": 5, "step": 3, "max": 2, "hp": 0.15, "branch": "roots"},
-		"sleep.old_rune": {"name": "Remembered Rune", "desc": "Your first rune is offered at level II.", "cost": 4, "step": 0, "max": 1, "branch": "runes"},
-		"sleep.rune_memory": {"name": "Pocketful of Runes", "desc": "Every sprout starts with a random rune in your bag.", "cost": 5, "step": 4, "max": 2, "branch": "runes"},
-		"sleep.wide_choice": {"name": "Wider Dreams", "desc": "Rewards offer 4 runes instead of 3.", "cost": 6, "step": 0, "max": 1, "branch": "runes"},
-		"sleep.core_socket": {"name": "Third Socket", "desc": "The Core holds one more rune.", "cost": 9, "step": 0, "max": 1, "branch": "runes"},
-		"sleep.early_ren": {"name": "Ren Wakes Early", "desc": "Ren comes with the sprout: Zero starts summoned, for free.", "cost": 5, "step": 0, "max": 1, "branch": "creatures"},
-		"sleep.quick_gates": {"name": "Open Gates", "desc": "Summoning takes 15% less time.", "cost": 4, "step": 3, "max": 2, "time": 0.15, "branch": "creatures"},
-		"sleep.hardy_lines": {"name": "Hardy Lines", "desc": "+10% health for every creature you summon.", "cost": 5, "step": 3, "max": 2, "hp": 0.1, "branch": "creatures"},
-		"sleep.wide_set": {"name": "A Wider Set", "desc": "Every sprout takes one more machine with it.", "cost": 6, "step": 4, "max": 2, "branch": "roots"},
-		"sleep.deep_memory": {"name": "Deep Memory", "desc": "+2 memory from every sprout, rooted or burned.", "cost": 6, "step": 0, "max": 1, "memory": 2, "branch": "creatures"},
+		"sleep.deep_roots": {"name": "Deep Roots", "desc": "+40 essence at the start of every sprout.", "cost": 6, "step": 4, "max": 3, "essence": 40.0, "branch": "roots"},
+		"sleep.mana_well": {"name": "Mana Well", "desc": "+0.5 mana per second, all sprout long.", "cost": 8, "step": 6, "max": 3, "mana": 0.5, "branch": "roots"},
+		"sleep.thick_core": {"name": "Thick Crystal", "desc": "+25% health for the Core.", "cost": 8, "step": 4, "max": 2, "hp": 0.25, "branch": "roots"},
+		"sleep.iron_bark": {"name": "Stone Memory", "desc": "+15% health for every structure you build.", "cost": 10, "step": 6, "max": 2, "hp": 0.15, "branch": "roots"},
+		"sleep.old_rune": {"name": "Remembered Rune", "desc": "Your first rune is offered at level II.", "cost": 8, "step": 0, "max": 1, "branch": "runes"},
+		"sleep.rune_memory": {"name": "Pocketful of Runes", "desc": "Every sprout starts with a random rune in your bag.", "cost": 10, "step": 8, "max": 2, "branch": "runes"},
+		"sleep.wide_choice": {"name": "Wider Dreams", "desc": "Rewards offer 4 runes instead of 3.", "cost": 12, "step": 0, "max": 1, "branch": "runes"},
+		"sleep.core_socket": {"name": "Third Socket", "desc": "The Core holds one more rune.", "cost": 18, "step": 0, "max": 1, "branch": "runes"},
+		"sleep.early_ren": {"name": "Ren Wakes Early", "desc": "Ren comes with the sprout: Zero starts summoned, for free.", "cost": 10, "step": 0, "max": 1, "branch": "creatures"},
+		"sleep.quick_gates": {"name": "Open Gates", "desc": "Summoning takes 15% less time.", "cost": 8, "step": 6, "max": 2, "time": 0.15, "branch": "creatures"},
+		"sleep.hardy_lines": {"name": "Hardy Lines", "desc": "+10% health for every creature you summon.", "cost": 10, "step": 6, "max": 2, "hp": 0.1, "branch": "creatures"},
+		"sleep.wide_set": {"name": "A Wider Set", "desc": "Every sprout takes one more machine with it.", "cost": 12, "step": 8, "max": 2, "branch": "roots"},
+		"sleep.deep_memory": {"name": "Deep Memory", "desc": "+2 memory from every sprout, rooted or burned.", "cost": 12, "step": 0, "max": 1, "memory": 2, "branch": "creatures"},
 	},
 }
 

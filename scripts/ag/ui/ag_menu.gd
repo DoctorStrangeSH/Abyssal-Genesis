@@ -58,6 +58,7 @@ func _ready() -> void:
 		campaign.memory = 11
 		campaign.sprouts = 1
 		campaign.sprouts_rooted = 1
+		campaign.sprouts_rooted = 1
 		campaign.decisions = {"Z1": "let_speak", "E2": "archive"}
 		if sleep_tab == "grimoire":
 			campaign.flags["gated"] = true
@@ -82,6 +83,7 @@ func _ready() -> void:
 		Saves.next_screen = ""
 		campaign.flags["gated"] = true
 		campaign.sprouts = 5
+		campaign.sprouts_rooted = 5
 		campaign.rooted = ["biome.catacombs", "biome.roots"]
 		_show_loadout("biome.catacombs")
 	elif Saves.next_screen == "sleep":
@@ -105,6 +107,7 @@ func _ready() -> void:
 		Saves.next_screen = ""
 		campaign.flags["gated"] = true
 		campaign.sprouts = 3
+		campaign.sprouts_rooted = 3
 		campaign.rooted = ["biome.catacombs", "biome.roots"]
 		_show_archive()
 	else:

@@ -12,7 +12,9 @@ func test_a_new_campaign_opens_step_by_step() -> void:
 	check(not c.is_open("organ.nerve_node"), "no Tower at first")
 	check(c.is_open("organ.incubator"), "the Gate is there")
 	c.sprouts = 2
-	check(c.is_open("organ.nerve_node"), "two sprouts later")
+	check(not c.is_open("organ.nerve_node"), "lost runs open nothing (Design 6.1)")
+	c.sprouts_rooted = 2
+	check(c.is_open("organ.nerve_node"), "two won runs later")
 	var old = Campaign.new()
 	check(old.is_open("organ.nerve_node"), "an old campaign has everything")
 
@@ -35,10 +37,10 @@ func test_closed_things_are_refused_in_a_sprout() -> void:
 func test_the_grimoire_opens_early_and_costs_memory() -> void:
 	var c = Campaign.new()
 	c.flags["gated"] = true
-	c.memory = 10
+	c.memory = 22
 	eq(c.grimoire_state("grim.nerve_node"), "can", "affordable")
 	check(c.buy_grimoire("grim.nerve_node"), "bought")
-	eq(c.memory, 10 - int(Defs.GRIMOIRE["grim.nerve_node"]["cost"]), "memory spent")
+	eq(c.memory, 22 - int(Defs.GRIMOIRE["grim.nerve_node"]["cost"]), "memory spent")
 	check(c.is_open("organ.nerve_node"), "the Tower is open now")
 	eq(c.grimoire_state("grim.nerve_node"), "bought", "marked")
 	check(not c.buy_grimoire("grim.nerve_node"), "only once")
@@ -69,6 +71,7 @@ func test_the_first_sprout_of_a_new_campaign_is_a_gentle_tutorial() -> void:
 	eq(sp.invasions.total_waves(), int(Defs.WAVES["tutorial_waves"]) + 1, "fewer waves, then the boss")
 	sp.free()
 	c.sprouts = 1
+	c.sprouts_rooted = 1
 	var sp2 = SproutRoot.new()
 	sp2.start_run(5, "biome.catacombs", c)
 	eq(int(sp2.state.mods.get("tutorial", 0)), 0, "the second sprout is the real one")
