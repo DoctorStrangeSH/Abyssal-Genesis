@@ -125,6 +125,8 @@ var archive_panel: PanelContainer
 var roster_panel: PanelContainer
 var roster_box: VBoxContainer
 var roster_sig := ""
+var loot_flow: HFlowContainer
+var roster_item := -1   # Design 6.5: the bag item picked to be put on a creature
 var archive_label: Label
 var autoplay := 0
 var until_boss := -1
@@ -323,6 +325,9 @@ func _on_fx(kind: String, target, amount: float) -> void:
 			_show_banner(Loc.t("Brann surrenders!"))
 		"sabotage":
 			_show_banner(Loc.t("A sapper cut a rune channel! Machines beyond it fall asleep: click one and carve the channel again."))
+		"loot":
+			if sp.state.items.size() == 1 and int(sp.state.stats.get("items_found", 0)) == 1:
+				_show_banner(Loc.t("Loot! Open the creatures [U] and give it to someone."))
 		"rally":
 			_show_banner(Loc.t("The last day: every garrison leaves its hall and gathers round the Core against the boss."))
 		"branch_ready":
@@ -352,15 +357,16 @@ func _refresh_roster() -> void:
 		if ha != hb:
 			return ha > hb
 		return a < b)
-	var sig := ""
+	var sig := "%d|%s|" % [roster_item, ",".join(sp.state.items)]
 	for uid in ids:
 		var u: Dictionary = sp.state.units[uid]
-		sig += "%d:%d:%d:%d;" % [uid, int(u.get("hall", -1)), int(float(u["hp"]) / 5.0), int(float(u.get("skill_cd", 0.0)) > 0.0)]
+		sig += "%d:%d:%d:%d:%d:%s;" % [uid, int(u.get("hall", -1)), int(float(u["hp"]) / 5.0), int(float(u.get("skill_cd", 0.0)) > 0.0), int(u.get("level", 1)), ",".join(u.get("items", []))]
 	if sig == roster_sig:
 		return
 	roster_sig = sig
 	for ch in roster_box.get_children():
 		ch.queue_free()
+	_fill_loot()
 	var last_hall := -999
 	for uid in ids:
 		var u: Dictionary = sp.state.units[uid]
@@ -372,6 +378,31 @@ func _refresh_roster() -> void:
 			var title := Loc.t("Ren") if ri == -2 else (Loc.t("Reserve") if ri < 0 else _hall_title(ri))
 			roster_box.add_child(UI.label(title, 13, UI.GOLD))
 		roster_box.add_child(_roster_row(uid))
+
+
+const RARITY_COL := {"common": Color("ddd5c5"), "rare": Color("6fb7ff"), "legendary": Color("ffb347")}
+
+
+func _fill_loot() -> void:
+	for ch in loot_flow.get_children():
+		ch.queue_free()
+	if sp.state.items.is_empty():
+		loot_flow.add_child(UI.label(Loc.t("Loot: nothing yet. Fallen invaders sometimes drop things your creatures can wear."), 12, UI.MUTED))
+		return
+	loot_flow.add_child(UI.label(Loc.t("Loot — pick a thing, then a creature (two things each):") if roster_item < 0 else Loc.t("Now click the creature that should wear it."), 12, UI.GOLD))
+	for i in sp.state.items.size():
+		var idd: Dictionary = Defs.ITEMS[str(sp.state.items[i])]
+		var b := Kit.small_button(Loc.t(str(idd["name"])), 0, 24)
+		b.add_theme_color_override("font_color", RARITY_COL[str(idd["rarity"])])
+		if i == roster_item:
+			b.add_theme_stylebox_override("normal", Kit.flat(Color(0.2, 0.15, 0.05), Kit.GOLD, 2, 4))
+		var ii: int = i
+		b.mouse_entered.connect(func(): hover_text = Loc.t(str(idd["name"])) + ": " + Loc.t(str(idd["desc"])))
+		b.mouse_exited.connect(func(): hover_text = "")
+		b.pressed.connect(func():
+			roster_item = -1 if roster_item == ii else ii
+			roster_sig = "")
+		loot_flow.add_child(b)
 
 
 func _hall_title(ri: int) -> String:
@@ -395,6 +426,11 @@ func _roster_row(uid: int) -> Control:
 	row.mouse_filter = Control.MOUSE_FILTER_STOP
 	row.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and sp.state.units.has(uid):
+			if roster_item >= 0 and str(sp.state.units[uid]["def"]) != "species.zero":
+				sp.creatures.equip(roster_item, uid)
+				roster_item = -1
+				roster_sig = ""
+				return
 			cam.position = view.unit_screen_pos(sp.state.units[uid])
 			_clamp_cam())
 	var h := HBoxContainer.new()
@@ -413,7 +449,7 @@ func _roster_row(uid: int) -> Control:
 	col.add_theme_constant_override("separation", 0)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(col)
-	var top := "%s  ·  %d / %d" % [Loc.t(str(d["name"])), ceili(float(u["hp"])), int(float(u["max_hp"]))]
+	var top := "%s  ·  %s %d  ·  %d / %d" % [Loc.t(str(d["name"])), Loc.t("lv."), int(u.get("level", 1)), ceili(float(u["hp"])), int(float(u["max_hp"]))]
 	var sk: Dictionary = sp.creatures.skill_of(u)
 	if not sk.is_empty():
 		top += "  ·  " + Loc.t(str(sk["name"])) + ("" if float(u.get("skill_cd", 0.0)) <= 0.0 else " (%d s)" % ceili(float(u["skill_cd"])))
@@ -433,6 +469,19 @@ func _roster_row(uid: int) -> Control:
 		qrow.add_child(ql)
 	if s_branch(u) != "":
 		qrow.add_child(UI.label(Loc.t(str(Defs.BRANCHES["options"][s_branch(u)]["name"])), 11, Color("e7b85f")))
+	var its: Array = u.get("items", [])
+	for si in its.size():   # Design 6.5: what it wears; a click takes it off
+		var idd: Dictionary = Defs.ITEMS[str(its[si])]
+		var ib := Kit.small_button("◆ " + Loc.t(str(idd["name"])), 0, 20)
+		ib.add_theme_color_override("font_color", RARITY_COL[str(idd["rarity"])])
+		ib.add_theme_font_size_override("font_size", 11)
+		var slot: int = si
+		ib.mouse_entered.connect(func(): hover_text = Loc.t(str(idd["name"])) + ": " + Loc.t(str(idd["desc"])) + "\n" + Loc.t("Click to take it off."))
+		ib.mouse_exited.connect(func(): hover_text = "")
+		ib.pressed.connect(func():
+			sp.creatures.unequip(uid, slot)
+			roster_sig = "")
+		qrow.add_child(ib)
 	if (u.get("quirks", []) as Array).is_empty() and s_branch(u) == "":
 		var nl := UI.label(Loc.t("no quirks"), 11, UI.MUTED)
 		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1050,8 +1099,13 @@ func _build_hud() -> void:
 	rv.add_child(Kit.header(Loc.t("Creatures  [U]")))
 	var rhint := UI.label(Loc.t("Click a row to look at the creature. Drag creatures on the map between halls."), 12, UI.MUTED)
 	rv.add_child(rhint)
+	loot_flow = HFlowContainer.new()   # Design 6.5: loot in the bag
+	loot_flow.custom_minimum_size = Vector2(620, 0)
+	loot_flow.add_theme_constant_override("h_separation", 4)
+	loot_flow.add_theme_constant_override("v_separation", 4)
+	rv.add_child(loot_flow)
 	var rs := ScrollContainer.new()
-	rs.custom_minimum_size = Vector2(620, 400)
+	rs.custom_minimum_size = Vector2(620, 360)
 	rs.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	rv.add_child(rs)
 	roster_box = VBoxContainer.new()

@@ -1082,11 +1082,38 @@ const QUIRKS := {
 		"quirk.timid": {"name": "Timid", "desc": "-15% strength.", "good": false, "effect": {"atk_mult": 0.85}, "excludes": ["quirk.fierce"]},
 		"quirk.sluggish": {"name": "Sluggish", "desc": "-15% speed.", "good": false, "effect": {"speed_mult": 0.85}, "excludes": ["quirk.quick"]},
 		"quirk.lightshy": {"name": "Light-shy", "desc": "Holy light hurts it 30% more.", "good": false, "effect": {"weak": {"holy": 0.3}}},
-		"quirk.glutton": {"name": "Glutton", "desc": "Eats 0.15 more mana a second.", "good": false, "effect": {"upkeep_extra": 0.15}},
+		"quirk.glutton": {"name": "Glutton", "desc": "Eats 0.15 more mana a second.", "good": false, "effect": {"upkeep": 0.15}},
 		"quirk.berserk": {"name": "Berserk", "desc": "+35% strength, -15% health.", "good": true, "bad": true, "effect": {"atk_mult": 1.35, "hp_mult": 0.85}},
 		"quirk.hulking": {"name": "Hulking", "desc": "+30% health, -20% speed.", "good": true, "bad": true, "effect": {"hp_mult": 1.3, "speed_mult": 0.8}},
 	},
 }
+
+## Design 6.5: creatures grow with every kill. Level 3 = veteran (a crown), level 5 = elder (a crown and an aura,
+## abilities recharge faster). Zero keeps his own growth (Defs.ZERO).
+const GROWTH := {"xp_per_kill": 3, "xp_boss": 12, "levels": [5, 12, 22, 35],
+	"per_level": {"hp": 0.1, "atk": 0.08}, "elder_skill_cd": 0.7}
+
+## Design 6.5: fallen invaders may drop things your creatures can wear (two slots each). Items stay in the run;
+## a creature that dies leaves its items in the bag.
+const ITEMS := {
+	"item.rusty_blade": {"name": "Rusty Blade", "desc": "+15% strength.", "rarity": "common", "effect": {"atk_mult": 1.15}},
+	"item.bone_buckler": {"name": "Bone Buckler", "desc": "+2 armour.", "rarity": "common", "effect": {"armor": 2.0}},
+	"item.pilgrim_boots": {"name": "Pilgrim's Boots", "desc": "+15% speed.", "rarity": "common", "effect": {"speed_mult": 1.15}},
+	"item.waxed_cloak": {"name": "Waxed Cloak", "desc": "Fire hurts 30% less.", "rarity": "common", "effect": {"resist": {"fire": 0.3}}},
+	"item.healing_moss": {"name": "Healing Moss", "desc": "Heals 0.8 health a second.", "rarity": "common", "effect": {"regen": 0.8}},
+	"item.iron_ring": {"name": "Iron Ring", "desc": "+12% health.", "rarity": "common", "effect": {"hp_mult": 1.12}},
+	"item.knight_sword": {"name": "Knight's Sword", "desc": "+30% strength.", "rarity": "rare", "effect": {"atk_mult": 1.3}},
+	"item.holy_plate": {"name": "Holy-forged Plate", "desc": "+4 armour; holy light hurts 25% less.", "rarity": "rare", "effect": {"armor": 4.0, "resist": {"holy": 0.25}}},
+	"item.burner_brand": {"name": "Burner's Brand", "desc": "+20% strength; fire hurts 40% less.", "rarity": "rare", "effect": {"atk_mult": 1.2, "resist": {"fire": 0.4}}},
+	"item.spiked_collar": {"name": "Spiked Collar", "desc": "Whoever strikes it takes 3 damage.", "rarity": "rare", "effect": {"thorns": 3.0}},
+	"item.swift_charm": {"name": "Swift Charm", "desc": "The ability recharges 25% faster.", "rarity": "rare", "effect": {}, "skill_cd": 0.75},
+	"item.moss_heart": {"name": "Heart of Moss", "desc": "+10% health; heals 2 a second.", "rarity": "rare", "effect": {"hp_mult": 1.1, "regen": 2.0}},
+	"item.executioner_axe": {"name": "Executioner's Axe", "desc": "+60% strength, -10% speed.", "rarity": "legendary", "effect": {"atk_mult": 1.6, "speed_mult": 0.9}},
+	"item.archon_halo": {"name": "Halo of Dawn", "desc": "+40% health, heals 2 a second; holy light hurts half as much.", "rarity": "legendary", "effect": {"hp_mult": 1.4, "regen": 2.0, "resist": {"holy": 0.5}}},
+	"item.crown_deep": {"name": "Crown of the Deep", "desc": "+25% health, strength and speed; the ability recharges 20% faster.", "rarity": "legendary", "effect": {"hp_mult": 1.25, "atk_mult": 1.25, "speed_mult": 1.25}, "skill_cd": 0.8},
+}
+const LOOT := {"chance": 0.08, "by_enemy": {"enemy.knight": 0.18, "enemy.raider": 0.2, "enemy.burner": 0.12, "enemy.zealot": 0.12},
+	"elite": 0.5, "rarity": {"common": 70.0, "rare": 26.0, "legendary": 4.0}, "slots": 2}
 
 ## Design 6.4: every line has its own ability. It fires by itself in battle when it is ready (cooldown, seconds).
 const SKILLS := {

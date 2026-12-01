@@ -475,6 +475,7 @@ func feed_zero(z: Dictionary, xp: int, heal: float) -> void:
 
 func _gain_xp(u: Dictionary, amount: int) -> void:
 	if str(u["def"]) != "species.zero":
+		_grow(u, amount)
 		return
 	var z: Dictionary = Defs.ZERO["species.zero"]
 	var levels: Array = z["xp_levels"]
@@ -1402,6 +1403,9 @@ func _die(uid: int, killer: int) -> void:
 		s.fx.emit("spore_burst", cell_of(u), 0.0)
 	if team == ORDER and s.units.has(killer) and str(s.units[killer]["team"]) == ABYSS:
 		_count_line_kill(str(s.units[killer]["def"]))
+	if team == ABYSS:
+		for it in u.get("items", []):   # Design 6.5: the gear goes back to the bag
+			s.items.append(str(it))
 	if runes != null:
 		runes.on_death(u, killer)
 	var lh: Dictionary = u.get("last_hit", {})
@@ -1432,7 +1436,10 @@ func _die(uid: int, killer: int) -> void:
 				k["bonus_hp"] = float(k["bonus_hp"]) + ai("gorge_hp")
 				_restat(k)
 				k["hp"] = minf(float(k["max_hp"]), float(k["hp"]) + ai("gorge_hp"))
-			_gain_xp(k, int(Defs.ZERO["species.zero"]["xp_per_kill"]))
+			_gain_xp(k, int(Defs.ZERO["species.zero"]["xp_per_kill"]) if str(k["def"]) == "species.zero" \
+				else int(Defs.GROWTH["xp_boss"] if bool(u.get("boss", false)) else Defs.GROWTH["xp_per_kill"]))
+		if s.phase != "sandbox":
+			_drop_loot(u, killer)
 	else:
 		s.count("creatures_lost")
 		if bool(u.get("spores", false)):
@@ -1930,8 +1937,87 @@ func use_skill(u: Dictionary) -> bool:
 					return false
 	if not s.units.has(uid):
 		return true
-	u["skill_cd"] = float(sk["cd"])
+	u["skill_cd"] = float(sk["cd"]) * skill_cd_mult(u)
 	s.count("skills_used")
 	s.fx.emit("skill", uid, 0.0)
+	return true
+
+
+# ------------------------------------------------------------------ Design 6.5: growth and loot
+
+func _grow(u: Dictionary, amount: int) -> void:
+	if str(u["team"]) != ABYSS:
+		return
+	var levels: Array = Defs.GROWTH["levels"]
+	u["xp"] = int(u["xp"]) + amount
+	while int(u["level"]) - 1 < levels.size() and int(u["xp"]) >= int(levels[int(u["level"]) - 1]):
+		u["level"] = int(u["level"]) + 1
+		var st: Dictionary = Reg.get_def(str(u["def"]))["stats"]
+		u["bonus_hp"] = float(u["bonus_hp"]) + float(st["hp"]) * float(Defs.GROWTH["per_level"]["hp"])
+		u["bonus_atk"] = float(u["bonus_atk"]) + float(st["atk"]) * float(Defs.GROWTH["per_level"]["atk"])
+		_restat(u)
+		u["hp"] = minf(float(u["max_hp"]), float(u["hp"]) + float(u["max_hp"]) * 0.3)
+		s.count("levels_gained")
+		s.fx.emit("creature_level", int(u["uid"]), float(u["level"]))
+
+
+func skill_cd_mult(u: Dictionary) -> float:
+	var m := float(Defs.GROWTH["elder_skill_cd"]) if int(u.get("level", 1)) >= 5 else 1.0
+	for it in u.get("items", []):
+		m *= float(Defs.ITEMS[str(it)].get("skill_cd", 1.0))
+	return m
+
+
+func _drop_loot(u: Dictionary, killer: int) -> void:
+	if not s.units.has(killer) or str(s.units[killer]["team"]) != ABYSS:
+		return
+	var r: RandomNumberGenerator = s.rng.get_rng("relics")
+	var boss := bool(u.get("boss", false))
+	var chance := 1.0 if boss else (float(Defs.LOOT["elite"]) if bool(u.get("elite", false)) \
+		else float(Defs.LOOT["by_enemy"].get(str(u["def"]), Defs.LOOT["chance"])))
+	if r.randf() >= chance:
+		return
+	var rarity := "legendary"
+	if not boss:
+		var w: Dictionary = Defs.LOOT["rarity"]
+		var x := r.randf() * (float(w["common"]) + float(w["rare"]) + float(w["legendary"]))
+		rarity = "common" if x < float(w["common"]) else ("rare" if x < float(w["common"]) + float(w["rare"]) else "legendary")
+	var pool: Array = []
+	for id in Defs.ITEMS:
+		if str(Defs.ITEMS[id]["rarity"]) == rarity:
+			pool.append(str(id))
+	pool.sort()
+	var it: String = pool[r.randi_range(0, pool.size() - 1)]
+	s.items.append(it)
+	s.count("items_found")
+	s.fx.emit("loot", cell_of(u), float(Defs.ITEMS.keys().find(it)))
+
+
+func equip(item_index: int, uid: int) -> bool:
+	if item_index < 0 or item_index >= s.items.size() or not s.units.has(uid):
+		return false
+	var u: Dictionary = s.units[uid]
+	if str(u["team"]) != ABYSS:
+		return false
+	if not u.has("items"):
+		u["items"] = []
+	if (u["items"] as Array).size() >= int(Defs.LOOT["slots"]):
+		s.items.append(str((u["items"] as Array).pop_front()))   # the oldest goes back to the bag
+	(u["items"] as Array).append(str(s.items[item_index]))
+	s.items.remove_at(item_index)
+	_restat(u)
+	s.fx.emit("equip", uid, 0.0)
+	return true
+
+
+func unequip(uid: int, slot: int) -> bool:
+	if not s.units.has(uid):
+		return false
+	var its: Array = s.units[uid].get("items", [])
+	if slot < 0 or slot >= its.size():
+		return false
+	s.items.append(str(its[slot]))
+	its.remove_at(slot)
+	_restat(s.units[uid])
 	return true
 

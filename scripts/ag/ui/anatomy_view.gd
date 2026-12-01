@@ -297,6 +297,18 @@ func add_fx(kind: String, target, amount: float) -> void:
 			_burst(p, Color("9fd46a"), 16)
 		"branch_taken":
 			_burst(p, TREASURE, 12)
+		"creature_level":
+			_burst(p, Color("e7b85f") if amount < 5.0 else Color("c79be8"), 18)
+			floaters.append({"p": p + Vector2(0, -20), "text": Loc.t("Level %d") % int(amount), "col": Color("ffd27a"), "age": 0.0})
+		"loot":
+			var ids: Array = Defs.ITEMS.keys()
+			var iid: String = str(ids[int(amount)]) if int(amount) >= 0 and int(amount) < ids.size() else ""
+			if iid != "":
+				var rc: Color = RARITY_COL.get(str(Defs.ITEMS[iid]["rarity"]), Color.WHITE)
+				_burst(p, rc, 16)
+				floaters.append({"p": p + Vector2(0, -14), "text": "+ " + Loc.t(str(Defs.ITEMS[iid]["name"])), "col": rc, "age": 0.0})
+		"equip":
+			_burst(p, Color("e7b85f"), 8)
 		"skill":   # Design 6.4: a line's ability fires — its name rises over the creature
 			if target is int and sp.state.units.has(target):
 				var sk: Dictionary = Defs.SKILLS.get(str(sp.state.units[target]["def"]), {})
@@ -1363,6 +1375,7 @@ func _draw_hall_decor(g) -> void:
 		draw_texture_rect(tx, r, false, mod)
 
 
+const RARITY_COL := {"common": Color("ddd5c5"), "rare": Color("6fb7ff"), "legendary": Color("ffb347")}
 const SKILL_COL := {"slam": Color("e7b85f"), "acid": Color("9fd46a"), "lunge": Color("ff8a5c"), "double": Color("ff8a5c"),
 	"mend": Color("7fe0c8"), "chain": Color("8fc7ff"), "spin": Color("ff8a5c"), "shock": Color("c9f6fb"), "spore": Color("9fd46a"),
 	"flash": Color("fff4c8"), "breath": Color("ff7a3a"), "ward": Color("a8d8ff"), "fade": Color("c79be8")}
@@ -1643,6 +1656,8 @@ const MARK_COL := {"pack": Color("ff8a5c"), "shield": Color("8fc7ff"), "sapped":
 func _draw_marks() -> void:
 	for uid in sp.state.units:
 		var u: Dictionary = sp.state.units[uid]
+		if str(u["team"]) == "abyss" and str(u["def"]) != "species.zero" and int(u.get("level", 1)) >= 3:
+			_draw_rank(u)
 		var marks: Array = sp.creatures.marks(u)
 		if marks.is_empty():
 			continue
@@ -1719,3 +1734,18 @@ func _draw_route(g) -> void:
 			var e := cell_center(path[0])
 			draw_arc(e, 6.0 + sin(t * 4.0), 0.0, TAU, 16, Color("ff9a5c", 0.8), 1.0)
 
+
+## Design 6.5: a veteran (level 3+) wears a little crown; an elder (level 5) also glows from below.
+func _draw_rank(u: Dictionary) -> void:
+	var p := unit_screen_pos(u)
+	var elder := int(u.get("level", 1)) >= 5
+	var col := Color("c79be8") if elder else Color("e7b85f")
+	if elder:
+		var k := 0.5 + 0.5 * sin(t * 2.5 + float(int(u["uid"])))
+		draw_arc(p + Vector2(0, 6), 6.5, 0.0, TAU, 20, Color(col, 0.35 + 0.3 * k), 1.0)
+	var c := (p + Vector2(0, -12)).floor()
+	draw_rect(Rect2(c + Vector2(-3, 0), Vector2(7, 2)), Color("1a1222"))
+	draw_rect(Rect2(c + Vector2(-3, -2), Vector2(1, 2)), col)
+	draw_rect(Rect2(c + Vector2(0, -3), Vector2(1, 3)), col)
+	draw_rect(Rect2(c + Vector2(3, -2), Vector2(1, 2)), col)
+	draw_rect(Rect2(c + Vector2(-3, 0), Vector2(7, 1)), col)

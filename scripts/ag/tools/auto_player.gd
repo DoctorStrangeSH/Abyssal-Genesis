@@ -211,6 +211,8 @@ func play(sp) -> void:
 	story(sp)
 	if beat % 10 == 3:
 		_garrisons(sp)
+	if beat % 10 == 4:
+		_wear_loot(sp)
 	for line in sp.creatures.branch_ready():   # Design 5.13: defenders take Bulwark, the rest Fury
 		var role := str(Reg.get_def(str(line)).get("role", ""))
 		sp.creatures.choose_branch(str(line), "branch.bulwark" if role == "defender" else "branch.fury")
@@ -326,4 +328,18 @@ func _garrisons(sp) -> void:
 			sp.creatures.unassign(uid)
 	for uid in want:
 		sp.creatures.assign(uid, int(want[uid]))
+
+
+## Design 6.5: loot goes to the toughest creature with a free slot.
+func _wear_loot(sp) -> void:
+	while not sp.state.items.is_empty():
+		var best := -1
+		var bh := -1.0
+		for uid in sp.creatures.team_units("abyss"):
+			var u: Dictionary = sp.state.units[uid]
+			if str(u["def"]) != "species.zero" and (u.get("items", []) as Array).size() < 2 and float(u["max_hp"]) > bh:
+				bh = float(u["max_hp"])
+				best = uid
+		if best < 0 or not sp.creatures.equip(0, best):
+			return
 

@@ -221,6 +221,8 @@ func recompute_unit(u: Dictionary) -> void:
 		effects.append(Reg.get_def(str(x)).get("effect", {}))
 	for t in u.get("traits", []):
 		effects.append(Reg.get_def(str(t)).get("effect", {}))
+	for it in u.get("items", []):   # Design 6.5: what it wears
+		effects.append(Defs.ITEMS[str(it)]["effect"])
 	for q in u.get("quirks", []):   # Design 6.4: quirks from birth
 		effects.append(Defs.QUIRKS["pool"][str(q)]["effect"])
 	var br := str(s.branches.get(str(u["def"]), "")) if s != null and str(u.get("team", "")) == "abyss" else ""
