@@ -101,6 +101,7 @@ func test_new_gifts_change_the_sprout() -> void:
 	if g >= 0:
 		check(float(sp.state.organs[g]["max_hp"]) > float(Defs.ORGANS["organ.incubator"]["hp"]), "Stone Memory: tougher structures")
 	check(sp.creatures.breed_time("species.bone_crawler") < float(Defs.SPECIES["species.bone_crawler"]["breed"]["time"]), "Open Gates: faster summons")
+	sp.state.mods["no_quirks"] = 1   # Design 6.4: compare without random quirks
 	var z: int = sp.creatures.spawn_creature("species.bone_crawler", cell + Vector2i(0, 1))
 	if z >= 0:
 		check(float(sp.state.units[z]["max_hp"]) > float(Defs.SPECIES["species.bone_crawler"]["stats"]["hp"]), "Hardy Lines: tougher creatures")

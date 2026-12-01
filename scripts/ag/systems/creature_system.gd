@@ -127,6 +127,10 @@ func spawn_creature(species_id: String, cell: Vector2i) -> int:
 	if d.is_empty() or not s.grid.walkable(cell):
 		return -1
 	var uid := _new_unit(species_id, ABYSS, cell, d)
+	if species_id != "species.zero" and s.phase != "sandbox" and int(s.mods.get("no_quirks", 0)) == 0:
+		_roll_quirks(s.units[uid])
+	if Defs.SKILLS.has(species_id):
+		s.units[uid]["skill_cd"] = float(Defs.SKILLS[species_id]["cd"]) * 0.5
 	if genetics != null:
 		genetics.on_creature_born(s.units[uid])
 	var hp_pct := int(s.mods.get("creature_hp_pct", 0))
@@ -522,6 +526,8 @@ func tick(dt: float) -> void:
 		for cu in team_units(ABYSS):
 			if not s.units[cu].has("hall") and str(s.units[cu]["def"]) != "species.zero":
 				auto_assign(cu, hall_at(cell_of(s.units[cu])))
+			if not s.units[cu].has("skill_cd") and Defs.SKILLS.has(str(s.units[cu]["def"])):
+				s.units[cu]["skill_cd"] = 0.0   # creatures from saves made before Design 6.4
 	for uid in _uids():
 		if not s.units.has(uid):
 			continue
@@ -534,6 +540,10 @@ func tick(dt: float) -> void:
 			continue
 		if str(u["team"]) == ABYSS:
 			_think_creature(u, dt)
+			if u.has("skill_cd") and s.phase != "sandbox":
+				use_skill(u)   # Design 6.4
+				if not s.units.has(uid):
+					continue
 		else:
 			_think_invader(u)
 		_act(u, dt)
@@ -568,6 +578,8 @@ func _timers(u: Dictionary, dt: float) -> void:
 			_set_target(u, -1, "", "idle")
 			s.fx.emit("charm_end", int(u["uid"]), 0.0)
 	u["stun_t"] = maxf(0.0, float(u.get("stun_t", 0.0)) - dt)
+	if u.has("skill_cd"):
+		u["skill_cd"] = maxf(0.0, float(u["skill_cd"]) - dt)
 	if float(u.get("burn_t", 0.0)) > 0.0:
 		u["burn_t"] = maxf(0.0, float(u["burn_t"]) - dt)
 		u["hp"] = float(u["hp"]) - float(u.get("burn_dps", 0.0)) * dt
@@ -1800,4 +1812,126 @@ func _post_cell(ri: int, k: int) -> Vector2i:
 		return mid
 	cells.sort_custom(func(a, b): return Vector2(a).distance_to(Vector2(mid)) < Vector2(b).distance_to(Vector2(mid)))
 	return cells[(k * 3) % cells.size()]
+
+
+# ------------------------------------------------------------------ Design 6.4: quirks and abilities
+
+func _roll_quirks(u: Dictionary) -> void:
+	var r: RandomNumberGenerator = s.rng.get_rng("breeding")
+	var ch: Array = Defs.QUIRKS["chances"]
+	var x := r.randf()
+	var n := 0 if x < float(ch[0]) else (1 if x < float(ch[0]) + float(ch[1]) else 2)
+	var pool: Array = (Defs.QUIRKS["pool"] as Dictionary).keys()
+	pool.sort()
+	var got: Array = []
+	var guard := 0
+	while got.size() < n and guard < 20:
+		guard += 1
+		var q: String = pool[r.randi_range(0, pool.size() - 1)]
+		if got.has(q):
+			continue
+		var clash := false
+		for g in got:
+			if (Defs.QUIRKS["pool"][q].get("excludes", []) as Array).has(g) or (Defs.QUIRKS["pool"][g].get("excludes", []) as Array).has(q):
+				clash = true
+		if not clash:
+			got.append(q)
+	u["quirks"] = got
+
+
+func skill_of(u: Dictionary) -> Dictionary:
+	return Defs.SKILLS.get(str(u["def"]), {})
+
+
+## Fires the line's ability when it is ready and there is a reason to: an enemy in reach, or (healers and
+## shields) a hurt ally near. Returns true when it fired.
+func use_skill(u: Dictionary) -> bool:
+	var sk := skill_of(u)
+	if sk.is_empty() or float(u.get("skill_cd", 0.0)) > 0.0 or float(u.get("stun_t", 0.0)) > 0.0:
+		return false
+	var me := pos_of(u)
+	var uid := int(u["uid"])
+	var foes: Array = team_units(ORDER if str(u["team"]) == ABYSS else ABYSS)
+	var friends: Array = team_units(str(u["team"]))
+	var tgt := int(u["target"]) if str(u["target_kind"]) == "unit" and s.units.has(int(u["target"])) else -1
+	var in_reach := tgt >= 0 and pos_of(s.units[tgt]).distance_to(me) <= reach(u) + 0.5
+	var kind := str(sk["kind"])
+	var atk := float(u.get("atk", 5.0))
+	var dkind := str(Reg.get_def(str(u["def"])).get("damage", "physical"))
+	var label := str(sk["name"])
+	match kind:
+		"mend", "ward", "spore":
+			var hurt := false
+			for f in friends:
+				var fu: Dictionary = s.units[f]
+				if pos_of(fu).distance_to(me) <= float(sk["radius"]) and float(fu["hp"]) < float(fu["max_hp"]) * 0.8:
+					hurt = true
+			if not hurt and not (kind == "ward" and in_reach) and not (kind == "spore" and in_reach):
+				return false
+			for f in friends:
+				var fu: Dictionary = s.units[f]
+				if pos_of(fu).distance_to(me) > float(sk["radius"]):
+					continue
+				if kind == "ward":
+					fu["shield"] = maxf(float(fu.get("shield", 0.0)), float(sk["amount"]))
+				else:
+					_heal_unit(fu, float(sk["amount"]))
+			if kind == "spore":
+				for e in foes:
+					if s.units.has(e) and pos_of(s.units[e]).distance_to(me) <= float(sk["radius"]):
+						s.units[e]["infect_t"] = ai("infect_time")
+						s.units[e]["infect_by"] = str(u["def"])
+		"fade":
+			if not in_reach or bool(u.get("hidden", false)):
+				return false
+			u["hidden"] = true
+			u["first_strike_ready"] = true
+		_:
+			if not in_reach:
+				return false
+			var tp := pos_of(s.units[tgt])
+			match kind:
+				"slam":
+					for e in foes:
+						if s.units.has(e) and pos_of(s.units[e]).distance_to(me) <= float(sk["radius"]):
+							s.units[e]["stun_t"] = maxf(float(s.units[e].get("stun_t", 0.0)), float(sk["time"]))
+							_hurt_unit(uid, e, atk * float(sk["mult"]), label, dkind)
+				"acid", "breath":
+					for e in foes:
+						if s.units.has(e) and pos_of(s.units[e]).distance_to(tp) <= float(sk["radius"]):
+							_hurt_unit(uid, e, atk * float(sk["mult"]), label, "poison" if kind == "acid" else "fire")
+							if s.units.has(e) and kind == "acid":
+								s.units[e]["infect_t"] = ai("infect_time")
+								s.units[e]["infect_by"] = str(u["def"])
+				"lunge":
+					_hurt_unit(uid, tgt, atk * float(sk["mult"]), label, dkind)
+				"double":
+					_hurt_unit(uid, tgt, atk, label, dkind)
+				"chain":
+					_hurt_unit(uid, tgt, atk * float(sk["mult"]), label, dkind)
+					var left := int(sk["count"])
+					for e in foes:
+						if left <= 0:
+							break
+						if e != tgt and s.units.has(e) and pos_of(s.units[e]).distance_to(tp) <= 3.0:
+							_hurt_unit(uid, e, atk * float(sk["mult"]), label, dkind)
+							left -= 1
+				"spin":
+					for e in foes:
+						if s.units.has(e) and pos_of(s.units[e]).distance_to(me) <= float(sk["radius"]):
+							_hurt_unit(uid, e, atk * float(sk["mult"]), label, dkind)
+				"shock", "flash":
+					for e in foes:
+						if s.units.has(e) and pos_of(s.units[e]).distance_to(tp) <= float(sk["radius"]):
+							s.units[e]["stun_t"] = maxf(float(s.units[e].get("stun_t", 0.0)), float(sk["time"]))
+							if kind == "shock":
+								_hurt_unit(uid, e, atk * float(sk["mult"]), label, "lightning")
+				_:
+					return false
+	if not s.units.has(uid):
+		return true
+	u["skill_cd"] = float(sk["cd"])
+	s.count("skills_used")
+	s.fx.emit("skill", uid, 0.0)
+	return true
 

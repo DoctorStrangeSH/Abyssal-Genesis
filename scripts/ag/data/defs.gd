@@ -1067,6 +1067,44 @@ const LOADOUT := {
 	"blueprint_waves": [1, 3, 5],
 }
 
+## Design 6.4: quirks. Every creature is born with 0-2 random quirks — good, bad or both at once — so two
+## golems are never quite the same and choosing who holds the gate matters. Effects use the mutation keys.
+const QUIRKS := {
+	"chances": [0.3, 0.55, 0.15],   # no quirk / one / two
+	"pool": {
+		"quirk.thick": {"name": "Thick-skinned", "desc": "+20% health.", "good": true, "effect": {"hp_mult": 1.2}},
+		"quirk.fierce": {"name": "Fierce", "desc": "+20% strength.", "good": true, "effect": {"atk_mult": 1.2}},
+		"quirk.quick": {"name": "Quick", "desc": "+20% speed.", "good": true, "effect": {"speed_mult": 1.2}},
+		"quirk.stony": {"name": "Stony", "desc": "+2 armour.", "good": true, "effect": {"armor": 2.0}},
+		"quirk.mending": {"name": "Self-mending", "desc": "Heals 1 health a second.", "good": true, "effect": {"regen": 1.0}},
+		"quirk.emberproof": {"name": "Emberproof", "desc": "Fire hurts it 40% less.", "good": true, "effect": {"resist": {"fire": 0.4}}},
+		"quirk.frail": {"name": "Frail", "desc": "-20% health.", "good": false, "effect": {"hp_mult": 0.8}, "excludes": ["quirk.thick"]},
+		"quirk.timid": {"name": "Timid", "desc": "-15% strength.", "good": false, "effect": {"atk_mult": 0.85}, "excludes": ["quirk.fierce"]},
+		"quirk.sluggish": {"name": "Sluggish", "desc": "-15% speed.", "good": false, "effect": {"speed_mult": 0.85}, "excludes": ["quirk.quick"]},
+		"quirk.lightshy": {"name": "Light-shy", "desc": "Holy light hurts it 30% more.", "good": false, "effect": {"weak": {"holy": 0.3}}},
+		"quirk.glutton": {"name": "Glutton", "desc": "Eats 0.15 more mana a second.", "good": false, "effect": {"upkeep_extra": 0.15}},
+		"quirk.berserk": {"name": "Berserk", "desc": "+35% strength, -15% health.", "good": true, "bad": true, "effect": {"atk_mult": 1.35, "hp_mult": 0.85}},
+		"quirk.hulking": {"name": "Hulking", "desc": "+30% health, -20% speed.", "good": true, "bad": true, "effect": {"hp_mult": 1.3, "speed_mult": 0.8}},
+	},
+}
+
+## Design 6.4: every line has its own ability. It fires by itself in battle when it is ready (cooldown, seconds).
+const SKILLS := {
+	"species.bone_crawler": {"name": "Ground Slam", "desc": "Stuns every invader next to it for 1.5 s.", "kind": "slam", "cd": 10.0, "radius": 1.6, "time": 1.5, "mult": 0.5},
+	"species.blood_tick": {"name": "Acid Spray", "desc": "Poisons its target and everyone around it.", "kind": "acid", "cd": 8.0, "radius": 1.6, "mult": 0.6},
+	"species.devourer": {"name": "Lunge", "desc": "A savage blow for double damage.", "kind": "lunge", "cd": 8.0, "mult": 2.0},
+	"species.nerve_stalker": {"name": "Snap", "desc": "Bites twice in one breath.", "kind": "double", "cd": 7.0},
+	"species.lymphatic": {"name": "Soul Mend", "desc": "Heals every creature within 2.5 cells for 18.", "kind": "mend", "cd": 9.0, "radius": 2.5, "amount": 18.0},
+	"species.skull": {"name": "Wail", "desc": "A cold bolt that leaps to two more invaders.", "kind": "chain", "cd": 9.0, "count": 2, "mult": 0.8},
+	"species.reaper": {"name": "Harvest", "desc": "A full turn of the scythe: every invader around takes 1.5x damage.", "kind": "spin", "cd": 10.0, "radius": 1.7, "mult": 1.5},
+	"species.thrall": {"name": "Shock", "desc": "Stuns its target and everyone next to it for 1 s.", "kind": "shock", "cd": 10.0, "radius": 1.5, "time": 1.0, "mult": 0.5},
+	"species.puffcap": {"name": "Spore Puff", "desc": "Heals creatures and poisons invaders within 2 cells.", "kind": "spore", "cd": 10.0, "radius": 2.0, "amount": 10.0},
+	"species.lantern": {"name": "Flash", "desc": "Blinds every invader around its target for 1.2 s.", "kind": "flash", "cd": 12.0, "radius": 2.0, "time": 1.2},
+	"species.salamander": {"name": "Flame Breath", "desc": "Burns its target and everyone next to it.", "kind": "breath", "cd": 9.0, "radius": 1.5, "mult": 1.2},
+	"species.crystal_guard": {"name": "Crystal Ward", "desc": "Shields every creature within 2 cells for 25 damage.", "kind": "ward", "cd": 14.0, "radius": 2.0, "amount": 25.0},
+	"species.echo_kin": {"name": "Fade", "desc": "Vanishes again; its next bite strikes from hiding.", "kind": "fade", "cd": 12.0},
+}
+
 ## Design 6.3: garrisons. Every creature belongs to a hall and fights only there. A hall holds as many creatures
 ## as its size allows; the Core's hall holds very few and takes no Gates or nests, so the dungeon must be held
 ## hall by hall. Creatures that find no room wait in reserve (they only defend themselves).

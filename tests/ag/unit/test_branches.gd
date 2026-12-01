@@ -12,6 +12,7 @@ func test_a_line_earns_and_takes_a_branch() -> void:
 	c.flags["prologue"] = true
 	var sp = SproutRoot.new()
 	sp.start_run(12, "biome.catacombs", c)
+	sp.state.mods["no_quirks"] = 1   # Design 6.4: compare without random quirks
 	for i in 3:
 		sp.story.poll()
 		sp.story.skip()

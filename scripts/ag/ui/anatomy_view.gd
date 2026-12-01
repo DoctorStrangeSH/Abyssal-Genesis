@@ -297,6 +297,13 @@ func add_fx(kind: String, target, amount: float) -> void:
 			_burst(p, Color("9fd46a"), 16)
 		"branch_taken":
 			_burst(p, TREASURE, 12)
+		"skill":   # Design 6.4: a line's ability fires — its name rises over the creature
+			if target is int and sp.state.units.has(target):
+				var sk: Dictionary = Defs.SKILLS.get(str(sp.state.units[target]["def"]), {})
+				if not sk.is_empty():
+					var col: Color = SKILL_COL.get(str(sk["kind"]), TREASURE)
+					_burst(p, col, 14)
+					floaters.append({"p": p + Vector2(0, -18), "text": Loc.t(str(sk["name"])), "col": col, "age": 0.0})
 		"fusion":
 			_burst(p, MAGIC, 22)
 			floaters.append({"p": p + Vector2(0, -16), "text": "+", "col": MAGIC, "age": 0.0})
@@ -1356,6 +1363,9 @@ func _draw_hall_decor(g) -> void:
 		draw_texture_rect(tx, r, false, mod)
 
 
+const SKILL_COL := {"slam": Color("e7b85f"), "acid": Color("9fd46a"), "lunge": Color("ff8a5c"), "double": Color("ff8a5c"),
+	"mend": Color("7fe0c8"), "chain": Color("8fc7ff"), "spin": Color("ff8a5c"), "shock": Color("c9f6fb"), "spore": Color("9fd46a"),
+	"flash": Color("fff4c8"), "breath": Color("ff7a3a"), "ward": Color("a8d8ff"), "fade": Color("c79be8")}
 var carry_uid := -1          # Design 6.3: a creature being dragged to another hall
 var carry_room := -1
 var _route_key := ""

@@ -122,6 +122,9 @@ var story_panel: PanelContainer
 var story_sig := ""
 var whisper_label: Label
 var archive_panel: PanelContainer
+var roster_panel: PanelContainer
+var roster_box: VBoxContainer
+var roster_sig := ""
 var archive_label: Label
 var autoplay := 0
 var until_boss := -1
@@ -338,6 +341,111 @@ func _on_fx(kind: String, target, amount: float) -> void:
 const MARK_TEXT := {"pack": "Hunts as a pack: +15% damage", "shield": "Behind a defender's shield: -15% damage taken",
 	"sapped": "Sapped by a parasite: takes +20% damage", "hybrid": "Hybrid", "branch": "Evolved line", "void": "Pulled from the void",
 	"elite": "Elite"}
+
+
+## Design 6.4: every creature in one list, by hall: health, ability, quirks. A click looks at it.
+func _refresh_roster() -> void:
+	var ids: Array = sp.creatures.team_units("abyss")
+	ids.sort_custom(func(a, b):
+		var ha := int(sp.state.units[a].get("hall", -1))
+		var hb := int(sp.state.units[b].get("hall", -1))
+		if ha != hb:
+			return ha > hb
+		return a < b)
+	var sig := ""
+	for uid in ids:
+		var u: Dictionary = sp.state.units[uid]
+		sig += "%d:%d:%d:%d;" % [uid, int(u.get("hall", -1)), int(float(u["hp"]) / 5.0), int(float(u.get("skill_cd", 0.0)) > 0.0)]
+	if sig == roster_sig:
+		return
+	roster_sig = sig
+	for ch in roster_box.get_children():
+		ch.queue_free()
+	var last_hall := -999
+	for uid in ids:
+		var u: Dictionary = sp.state.units[uid]
+		var ri := int(u.get("hall", -1))
+		if str(u["def"]) == "species.zero":
+			ri = -2
+		if ri != last_hall:
+			last_hall = ri
+			var title := Loc.t("Ren") if ri == -2 else (Loc.t("Reserve") if ri < 0 else _hall_title(ri))
+			roster_box.add_child(UI.label(title, 13, UI.GOLD))
+		roster_box.add_child(_roster_row(uid))
+
+
+func _hall_title(ri: int) -> String:
+	var k: String = sp.halls.kind(ri) if sp.halls != null else ""
+	var name := Loc.t("The Core's hall") if ri == sp.state.grid.heart_room else (_cap(Loc.t(str(HALL_KIND_NAMES[k]))) if HALL_KIND_NAMES.has(k) else Loc.t("Hall %d") % (ri + 1))
+	if ri != sp.state.grid.heart_room and HALL_KIND_NAMES.has(k):
+		name += " №%d" % (ri + 1)
+	return "%s · %d / %d" % [name, sp.creatures.garrison(ri).size(), sp.creatures.capacity(ri)]
+
+
+static func _cap(s0: String) -> String:
+	return s0.substr(0, 1).to_upper() + s0.substr(1) if s0 != "" else s0
+
+
+func _roster_row(uid: int) -> Control:
+	var u: Dictionary = sp.state.units[uid]
+	var d := Reg.get_def(str(u["def"]))
+	var row := PanelContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_theme_stylebox_override("panel", Kit.flat(Color(0.08, 0.07, 0.12, 0.9), Color(0.25, 0.22, 0.32), 2, 4))
+	row.mouse_filter = Control.MOUSE_FILTER_STOP
+	row.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and sp.state.units.has(uid):
+			cam.position = view.unit_screen_pos(sp.state.units[uid])
+			_clamp_cam())
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(h)
+	var ic := TextureRect.new()
+	ic.texture = Kit.tex(str(u["def"]))
+	ic.custom_minimum_size = Vector2(32, 32)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(ic)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(col)
+	var top := "%s  ·  %d / %d" % [Loc.t(str(d["name"])), ceili(float(u["hp"])), int(float(u["max_hp"]))]
+	var sk: Dictionary = sp.creatures.skill_of(u)
+	if not sk.is_empty():
+		top += "  ·  " + Loc.t(str(sk["name"])) + ("" if float(u.get("skill_cd", 0.0)) <= 0.0 else " (%d s)" % ceili(float(u["skill_cd"])))
+	var tl := UI.label(top, 13, Color(0.93, 0.9, 1.0))
+	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(tl)
+	var qrow := HBoxContainer.new()
+	qrow.add_theme_constant_override("separation", 6)
+	qrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(qrow)
+	for q in u.get("quirks", []):
+		var qd: Dictionary = Defs.QUIRKS["pool"][str(q)]
+		var qc := Color("e7b85f") if bool(qd.get("bad", false)) and bool(qd.get("good", false)) else (Color("7fd18b") if bool(qd.get("good", false)) else Color("e0705a"))
+		var ql := UI.label(Loc.t(str(qd["name"])), 11, qc)
+		ql.mouse_filter = Control.MOUSE_FILTER_PASS
+		ql.tooltip_text = Loc.t(str(qd["desc"]))
+		qrow.add_child(ql)
+	if s_branch(u) != "":
+		qrow.add_child(UI.label(Loc.t(str(Defs.BRANCHES["options"][s_branch(u)]["name"])), 11, Color("e7b85f")))
+	if (u.get("quirks", []) as Array).is_empty() and s_branch(u) == "":
+		var nl := UI.label(Loc.t("no quirks"), 11, UI.MUTED)
+		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		qrow.add_child(nl)
+	return row
+
+
+func _quirk_text(u: Dictionary) -> String:
+	var parts: Array = []
+	for q in u.get("quirks", []):
+		var qd: Dictionary = Defs.QUIRKS["pool"][str(q)]
+		parts.append("%s (%s)" % [Loc.t(str(qd["name"])), Loc.t(str(qd["desc"]))])
+	return ", ".join(parts)
 
 
 func s_branch(u: Dictionary) -> String:
@@ -688,6 +796,13 @@ func _build_hud() -> void:
 	count_label = UI.label("", 14, UI.MUTED)
 	count_label.position = Vector2(752, 10)
 	layer.add_child(count_label)
+	count_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	count_label.mouse_entered.connect(func(): hover_text = Loc.t("Your creatures: halls, abilities, quirks [U]"))
+	count_label.mouse_exited.connect(func(): hover_text = "")
+	count_label.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			roster_panel.visible = not roster_panel.visible
+			roster_sig = "")
 	relic_row = HBoxContainer.new()
 	relic_row.position = Vector2(880, 6)
 	relic_row.add_theme_constant_override("separation", 3)
@@ -925,6 +1040,24 @@ func _build_hud() -> void:
 	archive_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	archive_label.custom_minimum_size = Vector2(480, 0)
 	archive_panel.add_child(archive_label)
+	roster_panel = Kit.panel(10)   # Design 6.4: the roster of creatures
+	roster_panel.position = Vector2(330, 122)
+	roster_panel.visible = false
+	layer.add_child(roster_panel)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 6)
+	roster_panel.add_child(rv)
+	rv.add_child(Kit.header(Loc.t("Creatures  [U]")))
+	var rhint := UI.label(Loc.t("Click a row to look at the creature. Drag creatures on the map between halls."), 12, UI.MUTED)
+	rv.add_child(rhint)
+	var rs := ScrollContainer.new()
+	rs.custom_minimum_size = Vector2(620, 400)
+	rs.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rv.add_child(rs)
+	roster_box = VBoxContainer.new()
+	roster_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	roster_box.add_theme_constant_override("separation", 3)
+	rs.add_child(roster_box)
 	var story_canvas := CanvasLayer.new()
 	story_canvas.layer = 5
 	add_child(story_canvas)
@@ -1675,6 +1808,10 @@ func _mind_card(m: Dictionary) -> PanelContainer:
 
 ## Run mode: phase line, forecast, the reward choice and the end screen.
 func _refresh_run() -> void:
+	if roster_panel != null and roster_panel.visible:
+		_refresh_roster()
+	if roster_panel != null:
+		offer_box.visible = not roster_panel.visible
 	_refresh_bench()
 	_refresh_story()
 	_update_music(get_process_delta_time())
@@ -1944,7 +2081,11 @@ func _autoplay_shot() -> void:
 		cam.position = view.cell_center(sp.organs.cells_of(hu)[0])
 	for b in sp.bosses.bosses():
 		cam.position = view.unit_screen_pos(sp.state.units[b])
-	if open_def == "bag":
+	if open_def == "roster":   # Design 6.4 screenshot
+		roster_panel.visible = true
+		roster_sig = ""
+		_refresh_roster()
+	elif open_def == "bag":
 		bag_panel.visible = true
 		bag_sig = ""
 	elif open_def != "":
@@ -2102,6 +2243,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		if sp.story.active():
 			if k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER] and not sp.story.at_choice():
 				sp.story.advance()
+			return
+		if run_mode and k == KEY_U:
+			roster_panel.visible = not roster_panel.visible
+			roster_sig = ""
 			return
 		if run_mode and k == KEY_M:
 			archive_panel.visible = not archive_panel.visible
@@ -2566,6 +2711,12 @@ func _process(delta: float) -> void:
 				text += "\n" + Loc.t("Runes: %s") % ", ".join(rl)
 			for rc in u.get("recipes", []):
 				text += "\n✦ %s — %s" % [Loc.t(str(Defs.RECIPES[rc]["name"])), Loc.t(str(Defs.RECIPES[rc]["desc"]))]
+			var sk: Dictionary = sp.creatures.skill_of(u)
+			if not sk.is_empty() and str(u["team"]) == "abyss":   # Design 6.4
+				var cdl := float(u.get("skill_cd", 0.0))
+				text += "\n" + Loc.t("Ability: %s — %s") % [Loc.t(str(sk["name"])), Loc.t(str(sk["desc"]))] + ("" if cdl <= 0.0 else "  (%d s)" % ceili(cdl))
+			if not (u.get("quirks", []) as Array).is_empty():
+				text += "\n" + Loc.t("Quirks: %s") % _quirk_text(u)
 			if str(u["team"]) == "abyss" and str(u["def"]) != "species.zero":
 				var hri := int(u.get("hall", -1))
 				text += "\n" + (Loc.t("Holds this hall: %d of %d. Drag it to another hall to move it.") % [sp.creatures.garrison(hri).size(), sp.creatures.capacity(hri)] if hri >= 0 \
