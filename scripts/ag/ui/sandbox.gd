@@ -233,6 +233,7 @@ func _ready() -> void:
 		var loaded = Saves.load_sprout()
 		if loaded != null:
 			sp.resume(loaded, campaign)
+			sp.night_scale = float(Defs.WAVES["night_scale"])
 			_after_start()
 			resumed = true
 	Saves.next_run = ""
@@ -268,6 +269,7 @@ func _new_map(sd: int) -> void:
 		var echo := echo_arg if echo_arg > 0 else Saves.next_echo
 		Saves.next_echo = 0
 		sp.start_run(sd, biome, campaign, echo)
+		sp.night_scale = float(Defs.WAVES["night_scale"])   # Design 6.2: long, calm nights in the playable run
 		if echo > 0:
 			call_deferred("_show_banner", Loc.t("Echo of Genesis · depth %d") % echo)
 		if str(sp.state.omen) != "":   # Design 4.4: say what lies over this sprout
@@ -328,7 +330,7 @@ func _on_fx(kind: String, target, amount: float) -> void:
 			_show_banner(Loc.t("%d of your creatures are enthralled!") % int(amount))
 		"wave_started":
 			if not sp.invasions.is_boss_wave(int(amount)):
-				_show_banner(Loc.t("Wave %d") % int(amount))
+				_show_banner(Loc.t("Day %d") % int(amount))
 
 
 const MARK_TEXT := {"pack": "Hunts as a pack: +15% damage", "shield": "Behind a defender's shield: -15% damage taken",
@@ -558,8 +560,9 @@ func _fit_banner() -> void:
 	banner.size = Vector2(w, 0)
 	# an autowrapped label measures its text only at its final width: take the content height, not the old size
 	var sb: StyleBox = banner.get_theme_stylebox("normal")
-	var hgt: float = float(banner.get_content_height()) + (sb.get_minimum_size().y if sb != null else 0.0) if banner.autowrap_mode != TextServer.AUTOWRAP_OFF \
-		else banner.get_combined_minimum_size().y
+	var lines := maxi(1, banner.get_line_count())
+	var hgt: float = float(lines * banner.get_line_height()) + float(maxi(0, lines - 1) * banner.get_theme_constant("line_spacing")) \
+		+ (sb.get_minimum_size().y if sb != null else 0.0)
 	banner.size = Vector2(w, hgt)
 	banner.position = Vector2(floorf((1280.0 - banner.size.x) * 0.5), 120)
 	banner_t = 3.5
@@ -830,8 +833,15 @@ func _build_hud() -> void:
 	Kit.pixel(phase_label, 16)
 	phase_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pill_row.add_child(phase_label)
-	phase_btn = Kit.small_button(Loc.t("Call the wave now"), 0, 24)
-	phase_btn.pressed.connect(func(): sp.invasions.start_wave())
+	day_dial = Control.new()   # Design 6.2: moon by night, sun by day
+	day_dial.custom_minimum_size = Vector2(26, 26)
+	day_dial.draw.connect(_draw_day_dial)
+	pill_row.add_child(day_dial)
+	pill_row.move_child(day_dial, 0)
+	phase_btn = Kit.small_button(Loc.t("Meet the dawn"), 0, 24)
+	phase_btn.pressed.connect(func(): sp.dawn())
+	phase_btn.mouse_entered.connect(func(): hover_text = Loc.t("Start the day now. The rest of the night still brings its income and summoning."))
+	phase_btn.mouse_exited.connect(func(): hover_text = "")
 	pill_row.add_child(phase_btn)
 	speed_btn = Kit.small_button("×1", 36, 24)
 	speed_btn.pressed.connect(_toggle_speed)
@@ -1507,10 +1517,36 @@ func _refresh_commands() -> void:
 	phase_pill.reset_size()
 	phase_pill.position = Vector2(floorf((1280.0 - phase_pill.size.x) * 0.5), 42.0)
 	_refresh_core_bar()
+	if day_dial != null:
+		day_dial.queue_redraw()
+	view.modulate = view.modulate.lerp(Color(0.72, 0.76, 0.98) if sp.state.phase == "prep" else Color.WHITE, 0.05)   # night tint
 
 
 ## Design 6.1: the Core's health is always on screen, under the phase pill: it is the one thing to protect.
 var core_bar: Control
+var day_dial: Control
+
+
+func _draw_day_dial() -> void:
+	var c := Vector2(13, 13)
+	var night: bool = sp.state.phase == "prep" or sp.state.phase == "reward"
+	day_dial.draw_circle(c, 12.0, Color(0.05, 0.05, 0.12) if night else Color(0.35, 0.22, 0.06))
+	var frac := 1.0
+	if sp.state.phase == "prep":
+		var full := float(Defs.WAVES["first_prep"] if int(sp.state.next_wave.get("number", 1)) <= 1 else Defs.WAVES["prep"])
+		frac = clampf(float(sp.state.phase_t) / maxf(1.0, full), 0.0, 1.0)
+	elif sp.state.phase == "wave":
+		var foes: int = sp.creatures.team_units("order").size() + sp.state.spawn_queue.size()
+		frac = clampf(float(foes) / maxf(1.0, float(maxi(foes, int(sp.state.stats.get("wave_size", foes))))), 0.0, 1.0)
+	day_dial.draw_arc(c, 11.0, -PI * 0.5, -PI * 0.5 + TAU * frac, 24, Color(Kit.GOLD, 0.9), 2.0)
+	if night:   # a crescent moon
+		day_dial.draw_circle(c, 6.0, Color("e8e4ff"))
+		day_dial.draw_circle(c + Vector2(3, -2), 5.5, Color(0.05, 0.05, 0.12))
+	else:       # the sun
+		day_dial.draw_circle(c, 5.0, Color("ffd27a"))
+		for i in 8:
+			var a := TAU * float(i) / 8.0
+			day_dial.draw_line(c + Vector2.from_angle(a) * 6.5, c + Vector2.from_angle(a) * 8.5, Color("ffd27a"), 1.5)
 
 
 func _refresh_core_bar() -> void:
@@ -1645,9 +1681,14 @@ func _refresh_run() -> void:
 	var total: int = sp.invasions.total_waves()
 	match str(sp.state.phase):
 		"prep":
-			phase_label.text = Loc.t("Preparation · wave %d of %d in %d s") % [int(sp.state.next_wave["number"]), total, ceili(float(sp.state.phase_t))]
+			var left := ceili(sp.night_left())
+			var nd := int(sp.state.next_wave["number"])
+			phase_label.text = (Loc.t("Night before day %d of %d · dawn in %d:%02d") % [nd, total, left / 60, left % 60])
+			if sp.state.paused:
+				phase_label.text += "  ·  " + Loc.t("paused")
 		"wave":
-			phase_label.text = Loc.t("Wave %d of %d · invaders: %d") % [sp.state.wave, total, sp.creatures.team_units("order").size() + sp.state.spawn_queue.size()]
+			var foes: int = sp.creatures.team_units("order").size() + sp.state.spawn_queue.size()
+			phase_label.text = (Loc.t("Day %d of %d · the boss · invaders: %d") if sp.state.wave >= total else Loc.t("Day %d of %d · invaders: %d")) % [sp.state.wave, total, foes]
 			if alert.core_attacked():
 				phase_label.text += "  ·  " + Loc.t("The Core is under attack!")
 		"reward":
@@ -1696,7 +1737,7 @@ func _build_modal() -> void:
 	box.add_theme_constant_override("separation", 8)
 	modal.add_child(box)
 	if ph == "reward":
-		var title := Loc.t("Choose your first rune") if sp.state.wave == 0 else Loc.t("Wave %d repelled. Choose a reward") % sp.state.wave
+		var title := Loc.t("Choose your first rune") if sp.state.wave == 0 else Loc.t("Day %d is won. Choose a reward") % sp.state.wave
 		box.add_child(UI.label(title, 20, UI.GOLD))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
@@ -1809,7 +1850,7 @@ func _build_modal() -> void:
 		box.add_child(UI.label(Loc.t("The sprout has taken root") if won else Loc.t("The Core has shattered"), 22, UI.GOLD if won else Color(1.0, 0.6, 0.5)))
 		var st: Dictionary = sp.state.stats
 		var lines := [
-			Loc.t("Waves repelled: %d of %d") % [int(st.get("waves_cleared", 0)), sp.invasions.total_waves()],
+			Loc.t("Days survived: %d of %d") % [int(st.get("waves_cleared", 0)), sp.invasions.total_waves()],
 			Loc.t("Invaders defeated: %d") % int(st.get("invaders_killed", 0)),
 			Loc.t("Creatures summoned: %d · fallen: %d") % [int(st.get("creatures_born", 0)), int(st.get("creatures_lost", 0))],
 			Loc.t("Fusions discovered: %d") % sp.state.book.size(),

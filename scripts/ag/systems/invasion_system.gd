@@ -226,6 +226,7 @@ func start_wave() -> void:
 	if drill != null:
 		drill.apply()
 	s.spawn_queue = (s.next_wave["queue"] as Array).duplicate(true)
+	s.stats["wave_size"] = s.spawn_queue.size()   # Design 6.2: the day dial counts down from it
 	creatures.void_pull(s.wave)
 	var el := int(s.mods.get("echo_elites", 0))
 	if el > 0 and not s.spawn_queue.is_empty():   # Echoes of Genesis: knights of the echo

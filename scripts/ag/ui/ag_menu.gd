@@ -681,7 +681,7 @@ func _show_sleep(summary: Dictionary) -> void:
 		var won := bool(summary.get("won", false))
 		left.add_child(UI.label(Loc.t("The sprout has taken root") if won else Loc.t("The Core has shattered"), 20, UI.GOLD if won else Color(1.0, 0.6, 0.5)))
 		for line in [
-			Loc.t("Waves repelled: %d of %d") % [int(summary["waves"]), int(summary["total"])],
+			Loc.t("Days survived: %d of %d") % [int(summary["waves"]), int(summary["total"])],
 			Loc.t("Invaders defeated: %d") % int(summary["kills"]),
 			Loc.t("Creatures summoned: %d · fallen: %d") % [int(summary["born"]), int(summary["lost"])],
 			Loc.t("Fusions discovered: %d") % int(summary["fusions"]),

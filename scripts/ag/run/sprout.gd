@@ -317,13 +317,33 @@ func _wire() -> void:
 	creatures.story = story
 
 
+var night_scale := 1.0   # Design 6.2: the playable run sets Defs.WAVES.night_scale
+
+
 func _process(delta: float) -> void:
 	if state == null or state.time_stopped() or state.lost:
 		return
-	_acc += delta * speed
+	_acc += delta * speed * (night_scale if state.phase == "prep" else 1.0)
 	while _acc >= TICK:
 		_acc -= TICK
 		step()
+
+
+## Design 6.2: the night before each day is the old preparation stretched in real time (night_scale, set by the
+## playable run; bots and tests keep 1.0, so the balance does not change). Meeting the dawn plays the rest of the
+## night at once: the same income and summoning as waiting it out.
+func dawn() -> void:
+	var guard := 0
+	while state != null and state.phase == "prep" and not state.lost and guard < 4000:
+		if story != null and story.active():
+			return
+		step()
+		guard += 1
+
+
+## Real seconds left until dawn at the current speed.
+func night_left() -> float:
+	return float(state.phase_t) / maxf(0.01, night_scale * speed)
 
 
 ## One fixed simulation tick (also called directly by tests).

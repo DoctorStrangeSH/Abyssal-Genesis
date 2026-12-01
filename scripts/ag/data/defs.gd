@@ -400,6 +400,7 @@ const WAVES := {
 	"count": 6,
 	"first_prep": 45.0,
 	"prep": 30.0,
+	"night_scale": 0.2,          # Design 6.2: in the playable run the night (prep) is 5x longer in real time: 2.5 min
 	"budget_base": 24.0,
 	"budget_per_wave": 16.0,
 	"early_ramp": [1.0, 0.7, 0.85],
