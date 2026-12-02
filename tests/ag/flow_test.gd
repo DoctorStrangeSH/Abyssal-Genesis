@@ -41,6 +41,7 @@ func _ready() -> void:
 	_check(h != 0, "state hash")
 	_check(not Saves.has_sprout(), "ironman: the file is consumed")
 	_check(run.sp.campaign.act == 1, "campaign loaded (Act I)")
+	await _garrison_controls(run)
 	run.sp.state.phase = "lost"
 	run.sp.state.lost = true
 	await _frames(3)
@@ -54,6 +55,50 @@ func _ready() -> void:
 	_check(not menu.sleep_lines.is_empty(), "while you slept")
 	print("FLOW TEST: %d failed" % fails)
 	get_tree().quit()
+
+
+func _garrison_controls(run) -> void:
+	run.sp.story.skip()
+	run.sp.state.paused = true
+	run.howto.hide()
+	run.modal.hide()
+	var g = run.sp.state.grid
+	var ri: int = g.heart_room
+	var at: Vector2i = run.sp.creatures.spawn_cell_near(run.sp.organs.heart_uid())
+	var uid: int = run.sp.creatures.spawn_creature("species.bone_crawler", at)
+	if uid < 0:
+		_check(false, "a creature is available to select")
+		return
+	run.sp.creatures.assign(uid, ri)
+	var target := 0 if ri != 0 else 1
+	var to: Vector2i = g.room_center(target)
+	var transform: Transform2D = run.view.get_global_transform_with_canvas()
+	var unit_pos: Vector2 = transform * run.view.unit_screen_pos(run.sp.state.units[uid])
+	var hall_pos: Vector2 = transform * run.view.cell_center(to)
+	_mouse(run, unit_pos, true)
+	_mouse(run, unit_pos, false)
+	_check(run.view.carry_uid == uid, "click selects a creature")
+	_mouse(run, hall_pos, true)
+	_mouse(run, hall_pos, false)
+	_check(int(run.sp.state.units[uid]["hall"]) == target, "a second click assigns it to another hall")
+	run.sp.creatures.assign(uid, ri)
+	_mouse(run, unit_pos, true)
+	_mouse(run, hall_pos, false)
+	_check(int(run.sp.state.units[uid]["hall"]) == target, "dragging assigns it too")
+	_mouse(run, unit_pos, true)
+	_mouse(run, hall_pos, false, true)
+	await _frames(1)
+	_check(run.view.carry_uid == -1, "release captured by the HUD clears the drag")
+
+
+func _mouse(run, pos: Vector2, pressed: bool, over_hud := false) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	event.position = pos
+	run._input(event)
+	if not over_hud:
+		run._unhandled_input(event)
 
 
 func _frames(n: int) -> void:

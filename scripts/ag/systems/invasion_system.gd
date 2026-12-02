@@ -8,6 +8,7 @@ extends Node
 
 const Reg = preload("res://scripts/ag/core/registry.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
+const STARTER_FUSIONS := ["recipe.plasma", "recipe.static_frost", "recipe.rift"]
 
 var relics = null   # RelicSystem (Design 4.4): relic rewards, omens, Lantern Eye, Glass Rune
 var s
@@ -251,6 +252,14 @@ func _wave_cleared() -> void:
 
 
 func _offer_reward() -> void:
+	if s.wave == 0 and int(s.mods.get("tutorial", 0)) > 0:
+		var starters: Array = []
+		var level := int(s.mods.get("first_rune_level", 1))
+		for recipe in STARTER_FUSIONS:
+			starters.append({"recipe": recipe, "rune": Defs.RECIPES[recipe]["runes"][0], "level": level})
+		s.reward = {"options": starters, "essence": float(w("reward_essence"))}
+		s.phase = "reward"
+		return
 	var r: RandomNumberGenerator = s.rng.get_rng("events")
 	var weights := {}
 	for id in _sorted(Defs.RUNES):
@@ -304,8 +313,12 @@ func choose(index: int) -> bool:
 	elif index >= 0 and index < opts.size() and (opts[index] as Dictionary).has("relic"):
 		relics.add(str(opts[index]["relic"]))
 	elif index >= 0 and index < opts.size():
-		runes.add_rune(str(opts[index]["rune"]), int(opts[index]["level"]))
-		s.count("rewards_runes")
+		var option: Dictionary = opts[index]
+		var recipe := str(option.get("recipe", ""))
+		var granted: Array = Defs.RECIPES[recipe]["runes"] if recipe != "" else [option["rune"]]
+		for rune in granted:
+			runes.add_rune(str(rune), int(option["level"]))
+			s.count("rewards_runes")
 	elif index == -1:
 		economy.apply("resource.biomass", float(s.reward["essence"]), "Reward")
 		s.count("rewards_essence")

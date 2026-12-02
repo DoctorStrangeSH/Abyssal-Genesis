@@ -1,4 +1,14 @@
-# Fallen Below
+# Abyssal Genesis
+
+Построй подземелье, собери комбинацию рун и призови существ, которые будут защищать Ядро. До рассвета можно менять состав гарнизонов и решать, какие залы держать.
+
+Открой `project.godot` в Godot 4.7 и нажми **F5**. В первом забеге доступны три комбинации рун. Вставь обе руны выбранной пары во Врата призыва и вызови существо. Для перевода гарнизона нажми на существо, затем на зал. Также работает перетаскивание. ПКМ или Esc отменяют выбор.
+
+[Сценарий плейтеста](docs/PLAYTEST.md) · [Дизайн](docs/GDD.md)
+
+## Fallen Below
+
+Предыдущий режим доступен через сцену `res://scenes/main_menu.tscn` (**F6** в редакторе) и пресет **Windows Desktop**.
 
 *Loop Hero in reverse: build the dungeon, kill the heroes, raise them as your army. Only the dead remember who they were.*
 
@@ -8,7 +18,7 @@ Roguelite с непрямым управлением на **Godot 4.7**. Пол�
 
 1. Скачай Godot 4.7: https://godotengine.org/download (обычная версия, не .NET).
 2. Запусти Godot → **Import** → выбери `project.godot` из этой папки.
-3. Нажми **F5** (Run Project).
+3. Открой `res://scenes/main_menu.tscn` и нажми **F6** (Run Current Scene).
 
 ## Как играть
 

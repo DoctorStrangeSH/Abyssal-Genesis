@@ -42,6 +42,9 @@ var pillars: Array = []      # Design 6.8: {"p", "col", "age", "len"}: light col
 var rings: Array = []        # Design 6.8: {"p", "col", "age", "r"}: shock rings on heavy blows and deaths
 var facing := {}             # uid -> -1 / 1
 var last_pos := {}
+var previous_unit_positions := {}
+var previous_unit_tick := -1
+var draw_zoom := 1.0
 var last_def := {}           # uid -> def id (kept after death for the corpse)
 var last_cd := {}
 var acts := {}               # uid -> {"k": "attack"|"hurt", "t0"}: one-shot animations
@@ -54,6 +57,7 @@ var chorus_marks := {}       # organ uid -> t0: the Chorus is reaching for this 
 var flood_marks: Array = []  # {"cell", "t0"}: the Keeper is about to flood here             # art/ag/ext/anim.json (pack animation strips) or {}
 var _tex := {}
 var bolts: Array = []        # lightning: {"p", "age"}
+var lightning_links: Array = []
 var forecast_cells: Array = []   # entrances of the next wave (shown with a Seer's Orb)
 
 const RUNE_COL := {
@@ -66,6 +70,8 @@ const RUNE_COL := {
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sp.before_live_step.connect(_capture_unit_positions)
+	sp.started.connect(_reset_unit_positions)
 
 
 ## Licensed pack art (art/ag/ext/, imported by tools/ag_import_pack.py) wins over the hand-made sprites.
@@ -88,6 +94,10 @@ func anim_info(def_id: String) -> Dictionary:
 	return _anim.get(def_id, {})
 
 
+func _snap_sprite(p: Vector2) -> Vector2:
+	return (p * draw_zoom).round() / draw_zoom
+
+
 ## Draws one frame of a pack animation strip (32x32 frames) with the feet on the unit's spot.
 func _draw_anim(def_id: String, state: String, frame: int, p: Vector2, face: int, mod: Color) -> bool:
 	var info := anim_info(def_id)
@@ -100,11 +110,11 @@ func _draw_anim(def_id: String, state: String, frame: int, p: Vector2, face: int
 	var src := Rect2(clampi(frame, 0, n - 1) * 32, 0, 32, 32)
 	var top := p.y + 4.0 - float(info["foot"])
 	if face < 0:   # mirrored around the feet (negative rect sizes are not drawn for regions)
-		draw_set_transform(Vector2(floorf(p.x) + 1.0, 0.0), 0.0, Vector2(-1, 1))
-		draw_texture_rect_region(tx, Rect2(Vector2(-float(info["cx"]), floorf(top)), Vector2(32, 32)), src, mod)
+		draw_set_transform(_snap_sprite(Vector2(p.x + 1.0, 0.0)), 0.0, Vector2(-1, 1))
+		draw_texture_rect_region(tx, Rect2(_snap_sprite(Vector2(-float(info["cx"]), top)), Vector2(32, 32)), src, mod)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
-		draw_texture_rect_region(tx, Rect2(Vector2(floorf(p.x - float(info["cx"])), floorf(top)), Vector2(32, 32)), src, mod)
+		draw_texture_rect_region(tx, Rect2(_snap_sprite(Vector2(p.x - float(info["cx"]), top)), Vector2(32, 32)), src, mod)
 	return true
 
 
@@ -223,12 +233,44 @@ func organ_rect(uid: int) -> Rect2:
 	return r
 
 
-func unit_screen_pos(u: Dictionary) -> Vector2:
+func _reset_unit_positions() -> void:
+	previous_unit_positions.clear()
+	previous_unit_tick = -1
+
+
+func _capture_unit_positions() -> void:
+	previous_unit_positions.clear()
+	previous_unit_tick = sp.state.tick
+	for uid in sp.state.units:
+		previous_unit_positions[uid] = _unit_world_pos(sp.state.units[uid])
+
+
+func _unit_world_pos(u: Dictionary) -> Vector2:
 	return ORIGIN + (Vector2(float(u["pos"][0]), float(u["pos"][1])) + Vector2(0.5, 0.5)) * CS
+
+
+func unit_screen_pos(u: Dictionary) -> Vector2:
+	var now := _unit_world_pos(u)
+	if previous_unit_tick + 1 != sp.state.tick or sp.state.time_stopped():
+		return now
+	var before: Vector2 = previous_unit_positions.get(int(u["uid"]), now)
+	# A pushed or teleported unit should appear at its new location immediately.
+	return before.lerp(now, sp.frame_progress()) if before.distance_squared_to(now) <= CS * CS else now
 
 
 ## Visible feedback for state.fx events.
 func add_fx(kind: String, target, amount: float) -> void:
+	if kind == "lightning_link":
+		var a: Vector2 = (target["from"] + Vector2(0.5, 0.5)) * CS + Vector2(0, -5)
+		var b: Vector2 = (target["to"] + Vector2(0.5, 0.5)) * CS + Vector2(0, -5)
+		var normal := (b - a).orthogonal().normalized()
+		var points := PackedVector2Array([a, a.lerp(b, 0.28) + normal * 3.0, a.lerp(b, 0.55) - normal * 4.0, a.lerp(b, 0.78) + normal * 2.0, b])
+		var recipe := str(target["recipe"])
+		var col := Color(Defs.RECIPES[recipe]["glow"]) if recipe != "" else Color("f2e46b")
+		lightning_links.append({"points": points, "age": 0.0, "color": col})
+		if lightning_links.size() > 40:
+			lightning_links.pop_front()
+		return
 	var p := Vector2(-1, -1)
 	if target is int and sp.state.units.has(target):
 		p = unit_screen_pos(sp.state.units[target])
@@ -507,6 +549,9 @@ func _process(delta: float) -> void:
 	for b in bolts:
 		b["age"] = float(b["age"]) + delta
 	bolts = bolts.filter(func(b): return float(b["age"]) < 0.2)
+	for link in lightning_links:
+		link["age"] += delta
+	lightning_links = lightning_links.filter(func(link): return float(link["age"]) < 0.24)
 	for k in flash.keys():
 		flash[k] = float(flash[k]) - delta
 		if float(flash[k]) <= 0.0:
@@ -556,14 +601,20 @@ func _draw() -> void:
 	if sp == null or sp.state == null or sp.state.grid == null:
 		return
 	var g = sp.state.grid
+	var camera := get_viewport().get_camera_2d()
+	draw_zoom = camera.zoom.x if camera != null else 1.0
 	draw_rect(Rect2(ORIGIN - Vector2(64, 64), world_size() + Vector2(128, 128)), ABYSS.darkened(0.35))
-	for y in g.h:
-		for x in g.w:
+	var world_bounds := (get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()).grow(CS * 3.0)
+	var first := cell_at(world_bounds.position).clamp(Vector2i.ZERO, Vector2i(g.w, g.h))
+	var last := (cell_at(world_bounds.end) + Vector2i.ONE).clamp(Vector2i.ZERO, Vector2i(g.w, g.h))
+	for y in range(first.y, last.y):
+		for x in range(first.x, last.x):
 			_draw_cell(g, Vector2i(x, y))
-	for y in g.h:
-		for x in g.w:
-			_draw_wall_face(g, Vector2i(x, y))
-	_draw_decor(g)
+	if _pack_set() == "":
+		for y in range(first.y, last.y):
+			for x in range(first.x, last.x):
+				_draw_wall_face(g, Vector2i(x, y))
+	_draw_decor(g, first, last)
 	_draw_halls(g)
 	for e in g.entrances:
 		_draw_entrance(e)
@@ -610,6 +661,10 @@ func _draw() -> void:
 	_draw_network(g)
 	_draw_reach(g)
 	_draw_ghost(g)
+	for link in lightning_links:
+		var alpha: float = 1.0 - link["age"] / 0.24
+		draw_polyline(link["points"], Color(link["color"], alpha * 0.55), 4.0)
+		draw_polyline(link["points"], Color(link["color"].lightened(0.65), alpha), 1.5)
 	for b in bolts:
 		var bp: Vector2 = (b["p"] as Vector2).floor()
 		var pts := PackedVector2Array([bp + Vector2(0, -24), bp + Vector2(3, -16), bp + Vector2(-2, -10), bp + Vector2(2, -4), bp])
@@ -909,13 +964,13 @@ func _decorated_wall(n: int) -> bool:
 
 
 ## Pack decoration (purely visual, never on structures or channels): torches on walls, bones and barrels on floors.
-func _draw_decor(g) -> void:
+func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 	if _pack_set() == "":
 		return
 	var torch_frame := int(t * 8.0) % 6
 	var catacombs := str(sp.state.biome_id) == "biome.catacombs"
-	for y in g.h:
-		for x in g.w:
+	for y in range(first.y, last.y):
+		for x in range(first.x, last.x):
 			var c := Vector2i(x, y)
 			var n := _shade(c)
 			var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS))
@@ -1218,7 +1273,7 @@ func _draw_unit(u: Dictionary) -> void:
 	if str(u["team"]) == "abyss" and bool(sp.state.starving):
 		mod = mod * Color(0.8, 0.8, 0.9)
 	var sz := 24.0 if is_boss else 16.0
-	var dst := Rect2((p + Vector2(-sz * 0.5, -sz + 5.0 + bob)).floor(), Vector2(sz, sz))
+	var dst := Rect2(_snap_sprite(p + Vector2(-sz * 0.5, -sz + 5.0 + bob)), Vector2(sz, sz))
 	var st := "move" if moving else "idle"
 	var t0 := float(uid) * 0.37
 	if acts.has(uid):
@@ -1238,8 +1293,18 @@ func _draw_unit(u: Dictionary) -> void:
 		if squash != 0.0:
 			var w := sz + 2.0 * squash
 			var h := sz - squash
-			dst = Rect2(Vector2(floorf(p.x - w * 0.5), dst.end.y - h), Vector2(w, h))
-		if int(facing.get(uid, 1)) < 0:
+			dst = Rect2(_snap_sprite(Vector2(p.x - w * 0.5, dst.end.y - h)), Vector2(w, h))
+		var walk := tex("walk." + def_id) if st == "move" else null
+		var mirrored := int(facing.get(uid, 1)) < 0
+		if walk != null:
+			var frame := posmod(int(t * 8.0 + uid), 4)
+			if mirrored:
+				draw_set_transform(Vector2(dst.get_center().x, 0), 0.0, Vector2(-1, 1))
+				dst.position.x = -dst.size.x / 2.0
+			draw_texture_rect_region(walk, dst, Rect2(frame * 16, 0, 16, 16), mod)
+			if mirrored:
+				draw_set_transform(Vector2.ZERO)
+		elif mirrored:
 			draw_texture_rect(tx, Rect2(dst.position + Vector2(dst.size.x, 0), Vector2(-dst.size.x, dst.size.y)), false, mod)
 		else:
 			draw_texture_rect(tx, dst, false, mod)
@@ -1441,7 +1506,7 @@ const RARITY_COL := {"common": Color("ddd5c5"), "rare": Color("6fb7ff"), "legend
 const SKILL_COL := {"slam": Color("e7b85f"), "acid": Color("9fd46a"), "lunge": Color("ff8a5c"), "double": Color("ff8a5c"),
 	"mend": Color("7fe0c8"), "chain": Color("8fc7ff"), "spin": Color("ff8a5c"), "shock": Color("c9f6fb"), "spore": Color("9fd46a"),
 	"flash": Color("fff4c8"), "breath": Color("ff7a3a"), "ward": Color("a8d8ff"), "fade": Color("c79be8")}
-var carry_uid := -1          # Design 6.3: a creature being dragged to another hall
+var carry_uid := -1          # a creature selected for reassignment
 var carry_room := -1
 var _route_key := ""
 var _routes: Array = []
@@ -1767,9 +1832,11 @@ func _draw_garrisons(g) -> void:
 		draw_string(font, p + Vector2(0, 7), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, col)
 	if carry_uid >= 0 and sp.state.units.has(carry_uid):
 		var from := unit_screen_pos(sp.state.units[carry_uid])
-		var to := get_global_mouse_position()
-		draw_dashed_line(from, to, Color(1, 1, 1, 0.7), 1.0, 3.0)
-		draw_circle(to, 3.0, Color(1, 1, 1, 0.8))
+		draw_arc(from + Vector2(0, 4), 9.0, 0.0, TAU, 24, Color("a9f3e1"), 1.5)
+		if carry_room >= 0:
+			var to := get_global_mouse_position()
+			draw_dashed_line(from, to, Color(1, 1, 1, 0.7), 1.0, 3.0)
+			draw_circle(to, 3.0, Color(1, 1, 1, 0.8))
 
 
 ## Design 6.3: by night, the road the Order will take tomorrow — from every entrance to the Core.

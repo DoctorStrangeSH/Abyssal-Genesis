@@ -2539,6 +2539,35 @@ BIG["organ.fusion_chamber"] = [  # Fusion Chamber: two glass vats joined by a ca
 "................................................",
 ]
 
+def starter_walks():
+    """Original walk strips for the first two summons, with a shared baseline."""
+    golem = SPRITES["species.bone_crawler"]
+    ooze = SPRITES["species.blood_tick"]
+    golem_left = golem[:13] + ["...kWwek..kewek.", "..kWwwek..kkkk..", "..kkkkkk........"]
+    golem_right = [r[::-1] for r in golem_left]
+    ooze_gather = [
+        "................", "......kkkk......", "....kkNNnnkk....", "...kNNNnnnnnk...",
+        "...kNNnnnnnnk...", "...kNkCnnkCnk...", "...kNkknnkknk...", "...knnnnnnnnk...",
+        "...knnnkknnnk...", "...knnnnnnnvk...", "...knnnnnnnvk...", "...kvnnnnnvvk...",
+        "....kvvvvvvk....", ".....kkkkkk.....", "................", "................",
+    ]
+    ooze_lunge = [
+        "................", "................", "................", "................",
+        "........kkkk....", ".....kkkNNnnkk..", "...kkNNnnnnnnnk.", "..kNNnnkCnnkCnnk",
+        ".kNNnnnkknnkknnk", "kNnnnnnnnnnnnnnk", "knnnnnnnnkknnnvk", "kvnnnnnnnnnnnvvk",
+        ".kkvvvvvvvvvvkk.", "...kkkkkkkkkk...", "................", "................",
+    ]
+    for species, frames in {
+        "species.bone_crawler": [golem, golem_left, golem, golem_right],
+        "species.blood_tick": [ooze, ooze_gather, ooze, ooze_lunge],
+    }.items():
+        strip = Image.new("RGBA", (16 * len(frames), 16))
+        name = "walk." + species
+        for i, frame in enumerate(frames):
+            strip.paste(render(frame, 16, 16, name), (16 * i, 0))
+        yield name, strip
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     made = {}
@@ -2556,6 +2585,7 @@ def main():
     for k in GLYPHS:
         made["icon." + k] = rune_icon(k)
     made.update(tiles())
+    made.update(starter_walks())
     mines_tiles(made)
     labs_tiles(made)
     ash_tiles(made)
