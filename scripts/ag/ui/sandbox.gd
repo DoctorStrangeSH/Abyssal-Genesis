@@ -1176,9 +1176,10 @@ func _build_hud() -> void:
 	speed_btn.mouse_entered.connect(func(): hover_text = Loc.t("Game speed ×1 / ×2 [Tab]"))
 	speed_btn.mouse_exited.connect(func(): hover_text = "")
 	pill_row.add_child(speed_btn)
-	forecast_label = UI.label("", 12, Color(0.86, 0.84, 0.95))
-	forecast_label.position = Vector2(240, 102)   # under the Core bar (Design 6.1)
-	forecast_label.size = Vector2(800, 18)
+	forecast_label = UI.label("", 13, Color("ffcfab"))
+	forecast_label.position = Vector2(240, 108)
+	forecast_label.size = Vector2(800, 20)
+	forecast_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	forecast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	forecast_label.add_theme_color_override("font_outline_color", Color(0.03, 0.03, 0.06))
 	forecast_label.add_theme_constant_override("outline_size", 4)
@@ -2046,7 +2047,6 @@ func _refresh_run() -> void:
 	phase_btn.visible = on and sp.state.phase == "prep"
 	phase_btn.disabled = sp.dawn_requested
 	phase_btn.text = Loc.t("Starting the wave…") if sp.dawn_requested else Loc.t("Meet the dawn")
-	view.forecast_cells = []
 	if not on:
 		modal.visible = false
 		modal_dim.visible = false
@@ -2081,10 +2081,9 @@ func _refresh_run() -> void:
 				var parts: Array = []
 				for k in f["counts"]:
 					parts.append("%s ×%d" % [Loc.t(str(Reg.get_def(k)["name"])), int(f["counts"][k])])
-				forecast_label.text = Loc.t("Next wave: %s · entrances marked on the map") % ", ".join(parts)
-				view.forecast_cells = f["entrances"]
+				forecast_label.text = Loc.t("Next wave: %s · Follow the arrows") % ", ".join(parts)
 			else:
-				forecast_label.text = Loc.t("Next wave: %d invaders. A Seer's Orb would show who and from where.") % int(f["size"])
+				forecast_label.text = Loc.t("Next wave: %d invaders · Follow the arrows") % int(f["size"])
 		if not (sp.state.spores_plan as Array).is_empty() and sp.state.phase == "prep":
 			forecast_label.text += "  ·  " + Loc.t("Spores will spread to %d cells (marked)") % (sp.state.spores_plan as Array).size()
 		var rp: Dictionary = sp.state.roots_plan
@@ -3004,20 +3003,7 @@ func _process(delta: float) -> void:
 		text = ""   # the map is behind the reward / end window, a scene or the pause menu
 	if hover_text != "":
 		text = hover_text
-	if tip.text != text:
-		tip.text = text
-		var longest := 0
-		for ln in text.split("\n"):
-			longest = maxi(longest, ln.length())
-		var wrap := longest > 72
-		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
-		tip.custom_minimum_size = Vector2(560 if wrap else 0, 0)
-		tip.reset_size()
-	tip.visible = text != ""
-	var tp := mouse + Vector2(16, 18)
-	if dock != null and mouse.y > dock.position.y - 10.0:
-		tp = Vector2(mouse.x - tip.size.x * 0.5, dock.position.y - tip.size.y - 8.0)   # above the dock, never over it
-	tip.position = tp.clamp(Vector2.ZERO, (get_viewport().get_visible_rect().size - tip.size).max(Vector2.ZERO))
+	_update_map_tip(text, mouse)
 	info.visible = not run_mode and not bag_panel.visible and not gene_panel.visible
 	_refresh_relics()
 	count_label.text = Loc.t("Creatures: %d") % sp.creatures.team_units("abyss").size() + ("   ⏸ " + Loc.t("Paused") if sp.state.paused else "")
@@ -3058,6 +3044,36 @@ func _process(delta: float) -> void:
 			_open_structure(view.selected_uid)
 	if sp.state.lost:
 		info.text = Loc.t("The Core has shattered. The sprout fades. [R] new map")
+
+
+func _update_map_tip(text: String, mouse: Vector2) -> void:
+	if tip.text != text:
+		tip.text = text
+		if not text.is_empty():
+			var width := 0.0
+			var font := tip.get_theme_font("font")
+			var font_size := tip.get_theme_font_size("font_size")
+			for line in text.split("\n"):
+				width = maxf(width, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+			var padding := tip.get_theme_stylebox("normal").get_minimum_size().x
+			var ideal := ceilf(width + padding + 1.0)
+			var limit := minf(430.0, get_viewport().get_visible_rect().size.x - 16.0)
+			tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if ideal > limit else TextServer.AUTOWRAP_OFF
+			tip.size.x = minf(ideal, limit)
+			# A wrapped Label calculates its minimum height using its assigned width.
+			tip.size.y = tip.get_minimum_size().y
+	tip.visible = not text.is_empty()
+	if not tip.visible:
+		return
+	var screen := get_viewport().get_visible_rect().size
+	var tp := mouse + Vector2(16, 18)
+	if tp.x + tip.size.x > screen.x:
+		tp.x = mouse.x - tip.size.x - 12.0
+	if tp.y + tip.size.y > screen.y:
+		tp.y = mouse.y - tip.size.y - 12.0
+	if dock != null and mouse.y > dock.position.y - 10.0:
+		tp.y = dock.position.y - tip.size.y - 8.0
+	tip.position = tp.clamp(Vector2.ZERO, (screen - tip.size).max(Vector2.ZERO))
 
 
 func _unit_under(p: Vector2, garrison_only := false) -> int:

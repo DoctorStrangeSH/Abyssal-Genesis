@@ -2702,3 +2702,8 @@ RU.update({
     "Move a creature to another hall before dawn. Click the creature, then the hall.": "До рассвета переведи существо в другой зал. Нажми на существо, затем на зал.",
     "Starting the wave…": "Начинается волна…",
 })
+
+RU.update({
+    "Next wave: %d invaders · Follow the arrows": "Следующая волна: %d захватчиков · Маршрут отмечен стрелками",
+    "Next wave: %s · Follow the arrows": "Следующая волна: %s · Маршрут отмечен стрелками",
+})

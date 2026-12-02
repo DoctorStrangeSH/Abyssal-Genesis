@@ -58,7 +58,6 @@ var flood_marks: Array = []  # {"cell", "t0"}: the Keeper is about to flood here
 var _tex := {}
 var bolts: Array = []        # lightning: {"p", "age"}
 var lightning_links: Array = []
-var forecast_cells: Array = []   # entrances of the next wave (shown with a Seer's Orb)
 
 const RUNE_COL := {
 	"rune.fire": Color("e47b51"), "rune.ice": Color("9fe8ff"), "rune.lightning": Color("f2e46b"), "rune.might": Color("ff9a6a"),
@@ -236,6 +235,8 @@ func organ_rect(uid: int) -> Rect2:
 func _reset_unit_positions() -> void:
 	previous_unit_positions.clear()
 	previous_unit_tick = -1
+	_route_key = ""
+	_routes.clear()
 
 
 func _capture_unit_positions() -> void:
@@ -616,13 +617,10 @@ func _draw() -> void:
 				_draw_wall_face(g, Vector2i(x, y))
 	_draw_decor(g, first, last)
 	_draw_halls(g)
+	_draw_channels(g)
 	for e in g.entrances:
 		_draw_entrance(e)
-		if forecast_cells.has(e):
-			var fp := cell_center(e)
-			draw_arc(fp, 12.0 + 2.0 * sin(t * 5.0), 0.0, TAU, 24, Color(FIRE, 0.9), 1.0)
-			draw_arc(fp, 16.0 + 2.0 * sin(t * 5.0), 0.0, TAU, 24, Color(FIRE, 0.4), 1.0)
-	_draw_channels(g)
+	_draw_route()
 	_draw_roots_plan()
 	_draw_spores_plan()
 	_draw_water_plan()
@@ -645,6 +643,7 @@ func _draw() -> void:
 		else:
 			_draw_unit(sp.state.units[it[2]])
 	_draw_marks()
+	_draw_garrisons(g)
 	if str(sp.state.biome_id) == "biome.labs":   # old lamps: now and then the whole hall blinks
 		var fl := fmod(t * 0.37, 7.0)
 		if fl < 0.08 or (fl > 0.16 and fl < 0.2):
@@ -1074,6 +1073,7 @@ func _draw_organ(uid: int) -> void:
 	if flash.has(uid):
 		mod = Color(2.2, 2.2, 2.2)
 	var tx := tex(def_id)
+	var gate := tex("field.gate") if def_id == "organ.incubator" else null
 	# soft magic light under working structures
 	if st != "disabled" and st != "asleep" and st != "dormant":
 		var lc := MAGIC
@@ -1091,6 +1091,9 @@ func _draw_organ(uid: int) -> void:
 			var a := t * 1.2 + TAU * k / 3.0
 			var mp := r.get_center() + Vector2(cos(a) * 15.0, sin(a) * 5.0 - 6.0)
 			draw_rect(Rect2(mp.floor(), Vector2(1, 1)), SOULS if sin(a) > 0.0 else Color(SOULS, 0.4))
+	elif gate != null:
+		var frame := (int(t * 7.0) % 4) if bool(o["connected"]) and st not in ["asleep", "dormant", "disabled"] else 0
+		draw_texture_rect_region(gate, Rect2(r.position + Vector2(0, r.size.y - 24), Vector2(32, 24)), Rect2(frame * 32, 0, 32, 24), mod)
 	elif tx != null:
 		draw_texture_rect(tx, Rect2(r.position + Vector2(0, r.size.y - tx.get_height()), Vector2(tx.get_width(), tx.get_height())), false, mod)
 	else:
@@ -1102,15 +1105,18 @@ func _draw_organ(uid: int) -> void:
 		if not (o.get("runes", []) as Array).is_empty():
 			var rad: float = sp.runes.aura_radius(uid) * CS
 			draw_arc(r.get_center(), rad, 0.0, TAU, 64, Color(MAGIC, 0.35), 1.0)
+	var sockets: Array = o.get("runes", [])
 	var rk := 0
-	for rid in o.get("runes", []):
+	for rid in sockets:
 		if not sp.state.runes.has(rid):
 			continue
 		var rr: Dictionary = sp.state.runes[rid]
 		var rc: Color = RUNE_COL.get(str(rr["rune"]), MAGIC)
 		if not bool(rr["active"]) or st == "disabled":
 			rc = Color(0.4, 0.42, 0.55)
-		var pp := (r.position + Vector2(r.size.x * 0.5 - 4 + rk * 6, -6 + roundf(sin(t * 2.0 + rk) * 1.0))).floor()
+		var rune_x := r.size.x * 0.5 - 2 + (rk - (sockets.size() - 1) * 0.5) * 6.0
+		var rune_y := -14.0 if gate != null else -6.0
+		var pp := (r.position + Vector2(rune_x, rune_y + roundf(sin(t * 2.0 + rk)))).floor()
 		draw_rect(Rect2(pp + Vector2(1, 0), Vector2(2, 4)), rc)
 		draw_rect(Rect2(pp + Vector2(0, 1), Vector2(4, 2)), rc)
 		for l in int(rr["level"]) - 1:
@@ -1516,8 +1522,6 @@ func _draw_halls(g) -> void:
 	if sp.halls == null:
 		return
 	_draw_hall_decor(g)
-	_draw_route(g)
-	_draw_garrisons(g)
 	for ri in g.rooms.size():
 		var k: String = sp.halls.kind(ri)
 		if not HALL_COL.has(k):
@@ -1805,43 +1809,49 @@ func _draw_marks() -> void:
 			p.x += 5.0
 
 
-## Design 6.3: how many creatures hold each hall, and where a dragged creature would go.
+## Show a post only where there is a garrison or a player is choosing its destination.
 func _draw_garrisons(g) -> void:
+	if str(sp.state.phase) == "sandbox":
+		return
+	var counts := {}
+	for u in sp.state.units.values():
+		var hall := int(u.get("hall", -1))
+		if hall >= 0 and u["team"] == "abyss" and u["def"] != "species.zero":
+			counts[hall] = int(counts.get(hall, 0)) + 1
+	var carried: Dictionary = sp.state.units.get(carry_uid, {})
+	var home := int(carried.get("hall", -1))
 	var font: Font = Kit.pixel_font()
 	for ri in g.rooms.size():
-		var cap: int = sp.creatures.capacity(ri)
-		if cap <= 0:
+		var n := int(counts.get(ri, 0))
+		var target: bool = not carried.is_empty() and ri == carry_room
+		if n == 0 and not target:
 			continue
-		var n: int = sp.creatures.garrison(ri).size()
+		var cap: int = sp.creatures.capacity(ri)
 		var rect: Rect2i = g.rooms[ri]
 		var rr := Rect2(ORIGIN + Vector2(rect.position) * CS, Vector2(rect.size) * CS)
-		if carry_uid >= 0 and ri == carry_room:
-			var ok: bool = n < cap or int(sp.state.units.get(carry_uid, {}).get("hall", -1)) == ri
-			draw_rect(rr, Color(Color("7fd18b") if ok else Color("e0504a"), 0.16))
-			draw_rect(rr.grow(-1), Color(Color("7fd18b") if ok else Color("e0504a"), 0.8), false, 2.0)
+		var col := Color("a9f3e1") if n < cap else TREASURE
+		if target:
+			var ok: bool = n < cap or home == ri
+			col = Color("a9f3e1") if ok else Color("ff7870")
+			draw_rect(rr, Color(col, 0.09))
+			draw_rect(rr.grow(-1), Color(col, 0.8), false, 1.5)
 		var txt := "%d/%d" % [n, cap]
 		var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
-		var p := Vector2(rr.end.x - w - 12, rr.position.y + 3)
-		var col := Color("e7b85f") if n > 0 else Color(0.6, 0.58, 0.7)
-		if n >= cap:
-			col = Color("ffd27a")
-		draw_rect(Rect2(p - Vector2(10, 1), Vector2(w + 13, 10)), Color("15101e", 0.85))
-		draw_rect(Rect2(p - Vector2(10, 1), Vector2(w + 13, 10)), Color(col, 0.6), false, 1.0)
-		# a little shield
-		draw_colored_polygon(PackedVector2Array([p + Vector2(-8, 1), p + Vector2(-3, 1), p + Vector2(-3, 5), p + Vector2(-5.5, 8), p + Vector2(-8, 5)]), col)
-		draw_string(font, p + Vector2(0, 7), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, col)
-	if carry_uid >= 0 and sp.state.units.has(carry_uid):
-		var from := unit_screen_pos(sp.state.units[carry_uid])
+		var badge := Rect2(rr.end.x - w - 21.0, rr.position.y + 3.0, w + 18.0, 12.0)
+		draw_rect(badge, Color("15101e", 0.96))
+		draw_rect(badge, Color(col, 0.7), false, 1.0)
+		draw_texture(tex("field.shield"), badge.position + Vector2(1, 0), col)
+		draw_string(font, badge.position + Vector2(14, 9), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, col)
+	if not carried.is_empty():
+		var from := unit_screen_pos(carried)
 		draw_arc(from + Vector2(0, 4), 9.0, 0.0, TAU, 24, Color("a9f3e1"), 1.5)
 		if carry_room >= 0:
-			var to := get_global_mouse_position()
-			draw_dashed_line(from, to, Color(1, 1, 1, 0.7), 1.0, 3.0)
-			draw_circle(to, 3.0, Color(1, 1, 1, 0.8))
+			draw_dashed_line(from, get_global_mouse_position(), Color(1, 1, 1, 0.55), 1.0, 3.0)
 
 
-## Design 6.3: by night, the road the Order will take tomorrow — from every entrance to the Core.
-func _draw_route(g) -> void:
-	if str(sp.state.phase) != "prep":
+## Show the planned advance, from the scheduled entrance towards the Core.
+func _draw_route() -> void:
+	if str(sp.state.phase) != "prep" or show_network or show_reach:
 		return
 	var q: Array = sp.state.next_wave.get("queue", [])
 	var hu: int = sp.organs.heart_uid()
@@ -1857,18 +1867,24 @@ func _draw_route(g) -> void:
 		var goal: Array = sp.creatures.paths.stand_cells(sp.organs.cells_of(hu))
 		for e in ents:
 			var path: Array = sp.creatures.paths.path_to_any(e, goal)
-			if not path.is_empty():
-				_routes.append(path)
-	var k := fmod(t * 6.0, 4.0)
+			path.push_front(e)
+			_routes.append(path)
+	var marked := {}
 	for path in _routes:
-		for i in range(0, path.size() - 1):
-			if (i + int(k)) % 4 != 0:
+		var entry := cell_center(path[0])
+		draw_texture(tex("field.entry"), entry + Vector2(-6, -13))
+		for i in range(path.size() - 1):
+			var c: Vector2i = path[i]
+			if marked.has(c):
 				continue
-			var c := cell_center(path[i])
-			draw_circle(c, 1.6, Color("ff9a5c", 0.85))
-		if not path.is_empty():
-			var e := cell_center(path[0])
-			draw_arc(e, 6.0 + sin(t * 4.0), 0.0, TAU, 16, Color("ff9a5c", 0.8), 1.0)
+			marked[c] = true
+			var here := cell_center(c)
+			var ahead := cell_center(path[i + 1])
+			draw_line(here, ahead, Color(FIRE, 0.36), 1.0)
+			if i > 0 and i % 4 == 0:
+				draw_set_transform(here, (ahead - here).angle())
+				draw_texture(tex("field.route"), Vector2(-6, -6))
+				draw_set_transform(Vector2.ZERO)
 
 
 ## Design 6.5: a veteran (level 3+) wears a little crown; an elder (level 5) also glows from below.

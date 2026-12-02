@@ -42,6 +42,11 @@ func _ready() -> void:
 	_check(not Saves.has_sprout(), "ironman: the file is consumed")
 	_check(run.sp.campaign.act == 1, "campaign loaded (Act I)")
 	await _garrison_controls(run)
+	run._update_map_tip("Gate", Vector2(1270, 695))
+	run._update_map_tip("Summoning Gate\n" + "This structure gives the garrison the power of the equipped runes. ".repeat(3), Vector2(1270, 695))
+	var bounds: Rect2 = run.get_viewport().get_visible_rect()
+	var tooltip: Rect2 = run.tip.get_rect()
+	_check(tooltip.size.y < 160 and bounds.encloses(tooltip), "a wrapped tooltip stays compact and on the map")
 	run.sp.state.phase = "lost"
 	run.sp.state.lost = true
 	await _frames(3)

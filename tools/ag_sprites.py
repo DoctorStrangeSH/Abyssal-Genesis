@@ -4,7 +4,7 @@ Hand-drawn as character maps in the approved palette; writes art/ag/<id>.png (1 
 and art/ag/_sheet.png (4x preview). Re-run after editing: python3 tools/ag_sprites.py
 These are prototype placeholders to judge the style, not final assets."""
 import os, random
-from PIL import Image
+from PIL import Image, ImageDraw
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "art", "ag")
 
@@ -2568,6 +2568,71 @@ def starter_walks():
         yield name, strip
 
 
+def battlefield_sprites():
+    """Original UI marks and four portal frames on the dungeon's 16 px grid."""
+    symbols = {
+        "field.route": [
+            "............", "............", ".....kk.....", ".....kFk....",
+            "......kFk...", "kkkkkkkFGk..", "kfoffffFGGk.", "kkkkkkkFGk..",
+            "......kFk...", ".....kFk....", ".....kk.....", "............",
+        ],
+        "field.shield": [
+            "............", "............", "..kkkkkkkk..", "..kCCcccCk..",
+            "..kCccccck..", "..kcbbccck..", "...kcbbck...", "...kcccbk...",
+            "....kcbk....", ".....kk.....", "............", "............",
+        ],
+        "field.entry": [
+            "............", "....kkkk....", "...kwWwek...", "..kwWwwwek..",
+            "..kwkkkkek..", "..kekrrkek..", "..kekrFkek..", "..kekfFkek..",
+            "..kekfokekk.", ".kwekkkkewk.", ".keeeeeeeek.", "..kkkkkkkk..",
+        ],
+    }
+    for name, rows in symbols.items():
+        yield name, render(rows, 12, 12, name)
+
+    stone = Image.new("RGBA", (32, 24))
+    draw = ImageDraw.Draw(stone)
+
+    def block(rect, key):
+        draw.rectangle(rect, fill=P[key] + (255,))
+
+    block((1, 20, 30, 23), "k")
+    block((2, 20, 29, 21), "t")
+    block((2, 22, 29, 22), "s")
+    for x in (3, 23):
+        block((x, 7, x + 5, 20), "k")
+        block((x + 1, 9, x + 4, 19), "S")
+        block((x + 1, 9, x + 1, 19), "t")
+        for y in (11, 15, 19):
+            block((x + 1, y, x + 4, y), "s")
+        block((x - 1, 7, x + 6, 9), "k")
+        block((x, 7, x + 5, 7), "e")
+        block((x + 1, 8, x + 4, 8), "t")
+        block((x + 2, 12, x + 3, 14), "m")
+        block((x + 2, 12, x + 2, 12), "M")
+    for rect in ((6, 5, 25, 7), (8, 3, 23, 6), (11, 1, 20, 4)):
+        block(rect, "k")
+    for rect in ((7, 5, 24, 6), (10, 3, 21, 4), (12, 1, 19, 2)):
+        block(rect, "t")
+    block((13, 2, 18, 4), "w")
+    block((15, 2, 16, 5), "M")
+    block((15, 3, 16, 3), "C")
+
+    strip = Image.new("RGBA", (32 * 4, 24))
+    for frame in range(4):
+        portal = Image.new("RGBA", stone.size)
+        floor = ImageDraw.Draw(portal)
+        floor.polygon([(10, 8), (13, 6), (18, 6), (21, 8), (22, 19), (9, 19)], fill=P["d"])
+        for j, (x, y) in enumerate([(11, 12), (13, 9), (14, 16), (16, 11), (18, 14), (20, 10), (19, 18)]):
+            py = 8 + (y - 8 + frame + j % 2) % 11
+            floor.point((x, py), fill=P["M" if j % 3 else "C"])
+        floor.line([(10, 18), (13, 16 - frame % 2), (16, 18), (20, 16)], fill=P["m"])
+        portal.alpha_composite(stone)
+        strip.paste(portal, (frame * 32, 0))
+    yield "organ.incubator", strip.crop((0, 0, 32, 24))
+    yield "field.gate", strip
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     made = {}
@@ -2586,6 +2651,7 @@ def main():
         made["icon." + k] = rune_icon(k)
     made.update(tiles())
     made.update(starter_walks())
+    made.update(battlefield_sprites())
     mines_tiles(made)
     labs_tiles(made)
     ash_tiles(made)
