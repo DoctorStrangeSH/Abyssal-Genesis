@@ -1620,7 +1620,11 @@ func _hall_tip(c: Vector2i) -> String:
 	var ri: int = sp.state.grid.room[sp.state.grid.idx(c)]
 	if ri < 0:
 		return ""
-	var gar := Loc.t("Garrison: %d of %d creatures. They fight only in this hall.") % [sp.creatures.garrison(ri).size(), sp.creatures.capacity(ri)]
+	var posted: int = sp.creatures.garrison(ri).size()
+	var gar := Loc.t("Garrison: %d of %d creatures. They fight only in this hall.") % [posted, sp.creatures.capacity(ri)]
+	if view.is_interception_post(ri):
+		var hint := Loc.t("Empty interception post: select a creature, then click this hall.") if posted == 0 else Loc.t("Interception post staffed. This hall is on the expected route.")
+		gar = hint + "\n" + gar
 	if ri == sp.state.grid.heart_room:
 		gar += "\n" + Loc.t("The Core's hall: few defenders fit here and no Gates or nests. Stop the Order in the halls before it.")
 	var k: String = sp.halls.kind(ri)
@@ -2081,9 +2085,9 @@ func _refresh_run() -> void:
 				var parts: Array = []
 				for k in f["counts"]:
 					parts.append("%s ×%d" % [Loc.t(str(Reg.get_def(k)["name"])), int(f["counts"][k])])
-				forecast_label.text = Loc.t("Next wave: %s · Follow the arrows") % ", ".join(parts)
+				forecast_label.text = Loc.t("Next wave: %s · Amber shields mark empty posts") % ", ".join(parts)
 			else:
-				forecast_label.text = Loc.t("Next wave: %d invaders · Follow the arrows") % int(f["size"])
+				forecast_label.text = Loc.t("Next wave: %d invaders · Amber shields mark empty posts") % int(f["size"])
 		if not (sp.state.spores_plan as Array).is_empty() and sp.state.phase == "prep":
 			forecast_label.text += "  ·  " + Loc.t("Spores will spread to %d cells (marked)") % (sp.state.spores_plan as Array).size()
 		var rp: Dictionary = sp.state.roots_plan

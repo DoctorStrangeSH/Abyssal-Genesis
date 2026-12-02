@@ -2665,5 +2665,9 @@
  "x1.5 damage vs undead": "×1.5 урона по нежити",
  "you bear them": "вам не страшны",
  "your pump's current": "ток твоего насоса",
- "★ the canon of this campaign. An echo of the Primordial Core lets you choose at the Heart again.": "★ — канон этой кампании. Эхо Первозданного ядра позволяет снова сделать выбор у Сердца."
+ "★ the canon of this campaign. An echo of the Primordial Core lets you choose at the Heart again.": "★ — канон этой кампании. Эхо Первозданного ядра позволяет снова сделать выбор у Сердца.",
+ "Empty interception post: select a creature, then click this hall.": "Пост перехвата пуст: выбери существо, затем нажми на этот зал.",
+ "Interception post staffed. This hall is on the expected route.": "Пост занят. Этот зал на предполагаемом пути волны.",
+ "Next wave: %d invaders · Amber shields mark empty posts": "Следующая волна: %d захватчиков · Янтарные щиты: пустые посты",
+ "Next wave: %s · Amber shields mark empty posts": "Следующая волна: %s · Янтарные щиты: пустые посты"
 }

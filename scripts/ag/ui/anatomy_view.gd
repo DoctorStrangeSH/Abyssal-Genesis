@@ -237,6 +237,7 @@ func _reset_unit_positions() -> void:
 	previous_unit_tick = -1
 	_route_key = ""
 	_routes.clear()
+	_route_posts.clear()
 
 
 func _capture_unit_positions() -> void:
@@ -1516,6 +1517,7 @@ var carry_uid := -1          # a creature selected for reassignment
 var carry_room := -1
 var _route_key := ""
 var _routes: Array = []
+var _route_posts := {}
 
 
 func _draw_halls(g) -> void:
@@ -1809,7 +1811,7 @@ func _draw_marks() -> void:
 			p.x += 5.0
 
 
-## Show a post only where there is a garrison or a player is choosing its destination.
+## Show assigned garrisons and early interception posts during preparation.
 func _draw_garrisons(g) -> void:
 	if str(sp.state.phase) == "sandbox":
 		return
@@ -1821,15 +1823,20 @@ func _draw_garrisons(g) -> void:
 	var carried: Dictionary = sp.state.units.get(carry_uid, {})
 	var home := int(carried.get("hall", -1))
 	var font: Font = Kit.pixel_font()
+	var show_posts := _route_visible() and str(sp.state.next_wave.get("boss", "")).is_empty()
 	for ri in g.rooms.size():
 		var n := int(counts.get(ri, 0))
+		var empty_post := show_posts and n == 0 and _route_posts.has(ri)
 		var target: bool = not carried.is_empty() and ri == carry_room
-		if n == 0 and not target:
+		if n == 0 and not target and not empty_post:
 			continue
 		var cap: int = sp.creatures.capacity(ri)
 		var rect: Rect2i = g.rooms[ri]
 		var rr := Rect2(ORIGIN + Vector2(rect.position) * CS, Vector2(rect.size) * CS)
-		var col := Color("a9f3e1") if n < cap else TREASURE
+		var col := Color("a9f3e1") if n < cap else Color("9fbfff")
+		if empty_post:
+			col = TREASURE
+			draw_rect(rr.grow(-1), Color(col, 0.45), false, 1.0)
 		if target:
 			var ok: bool = n < cap or home == ri
 			col = Color("a9f3e1") if ok else Color("ff7870")
@@ -1849,26 +1856,68 @@ func _draw_garrisons(g) -> void:
 			draw_dashed_line(from, get_global_mouse_position(), Color(1, 1, 1, 0.55), 1.0, 3.0)
 
 
-## Show the planned advance, from the scheduled entrance towards the Core.
-func _draw_route() -> void:
-	if str(sp.state.phase) != "prep" or show_network or show_reach:
-		return
+## First non-Core hall on each reachable route. Several entrances may share a post.
+static func interception_posts(paths: Array, core_hall: int, hall_at: Callable) -> Dictionary:
+	var posts := {}
+	for path in paths:
+		for cell in path:
+			var hall := int(hall_at.call(cell))
+			if hall == core_hall:
+				break
+			if hall >= 0:
+				posts[hall] = true
+				break
+	return posts
+
+
+func _route_visible() -> bool:
+	return str(sp.state.phase) == "prep" and not show_network and not show_reach
+
+
+func is_interception_post(hall: int) -> bool:
+	if not _route_visible() or not str(sp.state.next_wave.get("boss", "")).is_empty():
+		return false
+	_refresh_routes()
+	return _route_posts.has(hall)
+
+
+func _refresh_routes() -> void:
 	var q: Array = sp.state.next_wave.get("queue", [])
 	var hu: int = sp.organs.heart_uid()
 	if q.is_empty() or hu < 0:
+		_route_key = ""
+		_routes.clear()
+		_route_posts.clear()
 		return
-	var key := "%d:%d" % [int(sp.state.next_wave.get("number", 0)), int(sp.state.grid_version)]
-	if key != _route_key:
-		_route_key = key
-		_routes = []
-		var ents := {}
-		for item in q:
-			ents[Vector2i(int(item["cell"][0]), int(item["cell"][1]))] = true
-		var goal: Array = sp.creatures.paths.stand_cells(sp.organs.cells_of(hu))
-		for e in ents:
-			var path: Array = sp.creatures.paths.path_to_any(e, goal)
-			path.push_front(e)
-			_routes.append(path)
+	var ents := {}
+	for item in q:
+		var entry := Vector2i(int(item["cell"][0]), int(item["cell"][1]))
+		if sp.state.grid.in_bounds(entry):
+			ents[entry] = true
+	var entries := ents.keys()
+	entries.sort()
+	var key := "%d:%d:%d:%s" % [int(sp.state.next_wave.get("number", 0)), int(sp.state.grid_version), hu, str(entries)]
+	if key == _route_key:
+		return
+	_route_key = key
+	_routes.clear()
+	var reachable: Array = []
+	var goal: Array = sp.creatures.paths.stand_cells(sp.organs.cells_of(hu))
+	for e in entries:
+		var path: Array = sp.creatures.paths.path_to_any(e, goal)
+		var can_reach := not path.is_empty() or goal.has(e)
+		path.push_front(e)
+		_routes.append(path)
+		if can_reach:
+			reachable.append(path)
+	_route_posts = interception_posts(reachable, int(sp.state.grid.heart_room), sp.creatures.hall_at)
+
+
+## Show the approximate advance from the scheduled entrance towards the Core.
+func _draw_route() -> void:
+	if not _route_visible():
+		return
+	_refresh_routes()
 	var marked := {}
 	for path in _routes:
 		var entry := cell_center(path[0])

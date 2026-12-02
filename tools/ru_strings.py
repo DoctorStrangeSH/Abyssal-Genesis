@@ -2706,4 +2706,8 @@ RU.update({
 RU.update({
     "Next wave: %d invaders · Follow the arrows": "Следующая волна: %d захватчиков · Маршрут отмечен стрелками",
     "Next wave: %s · Follow the arrows": "Следующая волна: %s · Маршрут отмечен стрелками",
+    "Empty interception post: select a creature, then click this hall.": "Пост перехвата пуст: выбери существо, затем нажми на этот зал.",
+    "Interception post staffed. This hall is on the expected route.": "Пост занят. Этот зал на предполагаемом пути волны.",
+    "Next wave: %d invaders · Amber shields mark empty posts": "Следующая волна: %d захватчиков · Янтарные щиты: пустые посты",
+    "Next wave: %s · Amber shields mark empty posts": "Следующая волна: %s · Янтарные щиты: пустые посты"
 })
