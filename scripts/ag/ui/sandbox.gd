@@ -3287,7 +3287,7 @@ func _process(delta: float) -> void:
 	var tp_top := 46.0
 	if first_steps.visible:
 		tp_top = first_steps.position.y + first_steps.size.y + 6.0
-	task_panel.refresh(delta, sp.story.active() or bag_panel.visible or gene_panel.visible or modal.visible or roster_open(), tp_top)
+	task_panel.refresh(delta, sp.story.active() or bag_panel.visible or gene_panel.visible or modal.visible or roster_open() or pause_panel.visible or howto.visible or settings_open != null, tp_top)
 	if run_mode and campaign_ok() and ((shot_path == "" and autoplay <= 0) or shot_howto) and not sp.campaign.flags.has("howto") and sp.state.phase == "prep" and not sp.story.active() and not howto.visible and not modal.visible:
 		_show_howto(true)
 	_refresh_offers()

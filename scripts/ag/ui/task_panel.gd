@@ -11,6 +11,8 @@ const RES_FMT := {"resource.biomass": "+%d essence", "resource.genome": "+%d evo
 
 var sp
 var box: VBoxContainer
+var content: VBoxContainer
+var collapse_button: Button
 var rows: Array = []
 var advice: Label
 var flash_t := 0.0
@@ -22,17 +24,35 @@ func _ready() -> void:
 	box = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 3)
 	add_child(box)
-	box.add_child(Kit.header(Loc.t("Tasks of the day")))
+	collapse_button = Kit.refine_hud_button(Kit.small_button("", 290, 28))
+	collapse_button.pressed.connect(func():
+		Meta.compact_tasks = not Meta.compact_tasks
+		_sync_compact()
+		Meta.save_game()
+	)
+	box.add_child(collapse_button)
+	content = VBoxContainer.new()
+	content.add_theme_constant_override("separation", 3)
+	box.add_child(content)
 	for i in 2:
 		var l := UI.label("", 12, Kit.PAPER)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size = Vector2(290, 0)
-		box.add_child(l)
+		content.add_child(l)
 		rows.append(l)
 	advice = UI.label("", 12, Color(0.95, 0.82, 0.5))
 	advice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	advice.custom_minimum_size = Vector2(290, 0)
-	box.add_child(advice)
+	content.add_child(advice)
+	_sync_compact()
+
+
+func _sync_compact() -> void:
+	var collapsed := Meta.compact_tasks
+	content.visible = not collapsed
+	collapse_button.text = ("%s  %s" % ["+" if collapsed else "−", Loc.t("Tasks of the day")])
+	collapse_button.tooltip_text = Loc.t("Show tasks" if collapsed else "Hide tasks")
+	reset_size.call_deferred()
 
 
 func reward_text(rw: Dictionary) -> String:
@@ -100,6 +120,8 @@ func refresh(delta: float, blocked: bool, top: float) -> void:
 		return
 	visible = true
 	position = Vector2(10, top)
+	if not content.visible:
+		return
 	for i in rows.size():
 		var l: Label = rows[i]
 		if i >= s.tasks.size():

@@ -21,6 +21,7 @@ func _ready() -> void:
 	get_tree().change_scene_to_file("res://scenes/ag/menu.tscn")
 	await _frames(5)
 	_check(get_tree().current_scene.name == "Menu", "menu opens")
+	await _display_settings()
 	get_tree().current_scene._start("new")
 	await _frames(10)
 	var run = get_tree().current_scene
@@ -54,6 +55,7 @@ func _ready() -> void:
 	_check(not Saves.has_sprout(), "ironman: the file is consumed")
 	_check(run.sp.campaign.act == 1, "campaign loaded (Act I)")
 	await _garrison_controls(run)
+	await _task_collapse(run)
 	await _presentation(run)
 	await _creature_card(run)
 	run._update_map_tip("Gate", Vector2(1270, 695))
@@ -73,12 +75,64 @@ func _ready() -> void:
 	_check(menu.campaign.sprouts == 1, "the sprout is counted")
 	_check(not menu.sleep_lines.is_empty(), "while you slept")
 	print("FLOW TEST: %d failed" % fails)
-	get_tree().quit()
+	get_tree().quit(1 if fails > 0 else 0)
+
+
+func _display_settings() -> void:
+	var layout = preload("res://scripts/ui/display_layout.gd")
+	_check(layout.window_target(Vector2i(1920, 1080), Vector2i(2560, 1440)) == Vector2i(1920, 1080), "Full HD preset fits a larger monitor unchanged")
+	var small: Vector2i = layout.window_target(Vector2i(1920, 1080), Vector2i(1366, 768))
+	_check(small.x <= 1342 and small.y <= 720 and absf(float(small.x) / float(small.y) - 16.0 / 9.0) < 0.01, "a large preset fits a small work area without changing its aspect")
+	_check(layout.centered_in(Rect2i(1920, 0, 1920, 1080), Vector2i(1280, 720)) == Vector2i(2240, 180), "window centers on the selected monitor")
+	var menu := get_tree().current_scene
+	menu._open_settings()
+	var settings: Control = menu.settings_open
+	await _frames(3)
+	_check(settings.get_global_rect().is_equal_approx(settings.get_viewport_rect()), "settings shade fills the playable canvas")
+	var picker := settings.find_child("WindowSize", true, false) as OptionButton
+	_check(picker != null and picker.item_count == 7 and picker.get_item_text(5) == "1920 × 1080", "graphics settings offer Full HD and other desktop presets")
+	if picker != null:
+		var panel := picker.get_parent().get_parent().get_parent() as Control
+		_check(settings.get_viewport().get_visible_rect().encloses(panel.get_global_rect()), "the complete settings dialog fits the logical screen")
+		if "--display-preset-probe" in OS.get_cmdline_user_args():
+			Meta.no_save = true
+			picker.select(5)
+			picker.item_selected.emit(5)
+			await _frames(5)
+			_check(Meta.window_preset == Vector2i(1920, 1080) and DisplayServer.window_get_size() == Vector2i(1920, 1080), "changing resolution in settings resizes the real desktop window")
+	settings._close()
+	await _frames(2)
+	_check(menu.settings_open == null, "closing settings returns to the menu")
+
+
+func _task_collapse(run) -> void:
+	var tasks: Control = run.task_panel
+	var toggle: Button = tasks.collapse_button
+	var was_compact: bool = Meta.compact_tasks
+	Meta.no_save = true
+	if was_compact:
+		toggle.pressed.emit()
+	await _frames(2)
+	var expanded_h: float = tasks.size.y
+	toggle.pressed.emit()
+	await _frames(3)
+	_check(Meta.compact_tasks and not tasks.content.visible and tasks.size.y < expanded_h, "collapsing objectives frees map space")
+	toggle.pressed.emit()
+	await _frames(2)
+	_check(not Meta.compact_tasks and tasks.content.visible, "expanding objectives restores their contents")
+	Meta.compact_tasks = was_compact
+	tasks._sync_compact()
 
 
 func _hud_layout(run) -> void:
 	await _frames(2)
 	var screen: Rect2 = run.get_viewport().get_visible_rect()
+	if DisplayServer.get_name() != "headless":
+		var actual := DisplayServer.window_get_size()
+		print("  screen: %dx%d" % [actual.x, actual.y])
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--expect-window="):
+				_check("%dx%d" % [actual.x, actual.y] == arg.trim_prefix("--expect-window="), "actual client window matches the requested mode")
 	var phase: Rect2 = run.phase_pill.get_rect()
 	var core: Rect2 = run.core_bar.get_rect()
 	var forecast: Rect2 = run.forecast_label.get_rect()
@@ -133,7 +187,10 @@ func _garrison_controls(run) -> void:
 
 func _presentation(run) -> void:
 	var motion = run.view.ritual_motion
-	_check(not motion.beats.is_empty(), "a summon creates a presentation beat")
+	var home: Vector2i = run.sp.creatures.spawn_cell_near(run.sp.organs.heart_uid())
+	var births: int = motion.beats.size()
+	var newborn: int = run.sp.creatures.spawn_creature("species.bone_crawler", home)
+	_check(newborn >= 0 and motion.beats.size() == births + 1 and motion.beats.back()["birth"], "a summon creates a presentation beat")
 	var before: int = motion.beats.size()
 	var allies: Array = run.sp.creatures.team_units("abyss")
 	if not allies.is_empty():
@@ -145,11 +202,12 @@ func _presentation(run) -> void:
 			run.banner.hide()
 			run.get_viewport().warp_mouse(Vector2(1258, 47))
 			await _frames(2)
-			var home: Vector2i = run.sp.creatures.spawn_cell_near(run.sp.organs.heart_uid())
 			run.view.add_fx("creature_born", home, 0.0)
 			await RenderingServer.frame_post_draw
 			var screen := run.get_viewport().get_texture().get_image() as Image
 			_check(screen != null and screen.save_png(arg.trim_prefix("--polish-screenshot=")) == OK, "rendered the live dungeon and HUD")
+			if "--display-preset-probe" in OS.get_cmdline_user_args():
+				_check(screen != null and screen.get_size() == Vector2i(1920, 1080), "the rendered game fills the resized Full HD window")
 	motion.advance(run.view.t + 1.0)
 	_check(motion.beats.is_empty(), "short-lived world effects expire")
 

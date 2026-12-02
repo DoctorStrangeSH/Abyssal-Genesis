@@ -1,4 +1,9 @@
 {
+  "Window size": "Размер окна",
+  "Fullscreen uses your monitor. Large windows fit the available desktop.": "В полноэкранном режиме используется разрешение монитора. Большие окна подстраиваются под рабочий стол.",
+  "Automatic": "Автоматически",
+  "Show tasks": "Показать задания",
+  "Hide tasks": "Свернуть задания",
  "\n\nCosts %d %s from this run's harvest at the start of each day.": "\n\nСтоит %d (%s) из добычи забега в начале каждого дня.",
  "\n\nEaten: ": "\n\nСъедено: ",
  "\n\nFound in this run: survive to keep it.": "\n\nНайдена в этом забеге: выживи, чтобы оставить.",

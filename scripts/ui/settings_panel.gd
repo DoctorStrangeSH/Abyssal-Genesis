@@ -5,24 +5,27 @@ extends Control
 signal closed
 
 const UI = preload("res://scripts/ui/ui_style.gd")
+const DisplayLayout = preload("res://scripts/ui/display_layout.gd")
 
 var allow_language := true  # changing language mid-run would leave half the screen untranslated
 var language_changed := false
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	size = Vector2(1280, 720)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var shade := ColorRect.new()
 	shade.color = Color(0, 0, 0, 0.6)
-	shade.size = Vector2(1280, 720)
 	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
 	var panel := UI.panel()
 	panel.custom_minimum_size = Vector2(520, 0)
-	panel.position = Vector2(380, 120)
-	add_child(panel)
+	center.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	panel.add_child(v)
@@ -60,10 +63,23 @@ func _ready() -> void:
 		v.add_child(_check(Loc.t("Planning mode: time stops while you hold a card or an item"), Meta.auto_pause, func(on: bool):
 			Meta.auto_pause = on
 		))
+	var resolution := _window_picker()
 	v.add_child(_check(Loc.t("Fullscreen"), Meta.fullscreen, func(on: bool):
 		Meta.fullscreen = on
 		Meta.apply_window()
+		resolution.disabled = on
 	))
+	var display_row := HBoxContainer.new()
+	display_row.add_theme_constant_override("separation", 12)
+	var display_label := UI.label(Loc.t("Window size"), 16)
+	display_label.custom_minimum_size.x = 150
+	display_row.add_child(display_label)
+	display_row.add_child(resolution)
+	v.add_child(display_row)
+	var display_hint := UI.label(Loc.t("Fullscreen uses your monitor. Large windows fit the available desktop."), 13, UI.MUTED)
+	display_hint.custom_minimum_size.x = 480
+	display_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(display_hint)
 
 	var kb := UI.button(Loc.t("Keys…"), Vector2(220, 40))
 	kb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -74,6 +90,29 @@ func _ready() -> void:
 	done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	done.pressed.connect(_close)
 	v.add_child(done)
+
+
+func _window_picker() -> OptionButton:
+	var picker := OptionButton.new()
+	picker.name = "WindowSize"
+	picker.custom_minimum_size = Vector2(245, 36)
+	picker.add_theme_font_size_override("font_size", 15)
+	picker.add_item(Loc.t("Automatic"), 0)
+	var selected := 0
+	for w in DisplayLayout.WINDOW_PRESETS:
+		picker.add_item("%d × %d" % [w.x, w.y])
+		if w == Meta.window_preset:
+			selected = picker.item_count - 1
+	picker.select(selected)
+	picker.disabled = Meta.fullscreen
+	picker.item_selected.connect(func(index: int):
+		if index < 0 or index > DisplayLayout.WINDOW_PRESETS.size():
+			return
+		Meta.window_preset = DisplayLayout.WINDOW_PRESETS[index - 1] if index > 0 else Vector2i.ZERO
+		Meta.apply_window(true)
+		Meta.save_game()
+	)
+	return picker
 
 
 func _slider_row(text: String, value: float, on_change: Callable, click_preview: bool = false) -> HBoxContainer:
