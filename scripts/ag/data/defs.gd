@@ -1268,6 +1268,19 @@ const SLEEP := {
 	},
 }
 
+## Design 6.9: the Bestiary. A line of creatures learns from its kills across the whole campaign; once it has
+## killed enough, memory buys it a rank that every next run keeps.
+const BESTIARY := {
+	"ranks": [
+		{"name": "Blooded", "desc": "+15% health for every creature of this line.", "kills": 4, "cost": 6, "hp_mult": 1.15},
+		{"name": "Seasoned", "desc": "+15% attack for every creature of this line.", "kills": 15, "cost": 10, "atk_mult": 1.15},
+		{"name": "Awakened", "desc": "Its ability recharges 30% faster, and the line takes on a new, gilded look.", "kills": 40, "cost": 16, "skill_cd": 0.7},
+	],
+	# Design 6.9 memory rework: what a run is remembered for
+	"memory_per_task": 1,
+	"memory_per_boss": 2,
+}
+
 const DECISIONS := {
 	"decision.Z1": {"name": "Aurelia at the wall", "act": 1, "options": ["let_speak", "silence"]},
 	"decision.E1": {"name": "Brann's surrender", "act": 1, "options": ["spare", "devour"]},

@@ -31,6 +31,8 @@ var minds_to_zero: int = 0
 # --- the Sleep (stage 11)
 var memory: int = 0         # earned by sprouts, spent on gifts
 var gifts := {}             # gift id -> level
+var line_kills := {}        # Design 6.9: species id -> kills by that line across the campaign
+var bestiary := {}          # Design 6.9: species id -> rank bought (1..3)
 
 # --- stats
 var sprouts: int = 0
@@ -170,7 +172,7 @@ func to_dict() -> Dictionary:
 		"canon_ending": canon_ending, "echo_depth_max": echo_depth_max,
 		"minds": {"digested": minds_digested, "archived": minds_archived, "zero": minds_to_zero},
 		"sprouts": sprouts, "sprouts_rooted": sprouts_rooted, "veteran": veteran,
-		"memory": memory, "gifts": gifts, "loadout": loadout,
+		"memory": memory, "gifts": gifts, "loadout": loadout, "line_kills": line_kills, "bestiary": bestiary,
 	}
 
 
@@ -202,6 +204,12 @@ static func from_dict(d: Dictionary):
 	c.veteran = bool(d.get("veteran", false))
 	c.memory = maxi(0, int(d.get("memory", 0)))
 	c.loadout = _strings(d.get("loadout", []))
+	for key in ["line_kills", "bestiary"]:
+		var bd = d.get(key, {})
+		if bd is Dictionary:
+			for k in bd:
+				if Reg.has(Reg.resolve(str(k))):
+					(c.get(key) as Dictionary)[Reg.resolve(str(k))] = int(bd[k])
 	var g = d.get("gifts", {})
 	if g is Dictionary:
 		for k in g:
@@ -239,6 +247,33 @@ func buy_gift(id: String) -> bool:
 		return false
 	memory -= gift_cost(id)
 	gifts[id] = gift_level(id) + 1
+	return true
+
+
+func rank_of(species: String) -> int:
+	return int(bestiary.get(species, 0))
+
+
+## Design 6.9: {"ok", "reason", "arg"} for the next Bestiary rank of a line.
+func can_rank(species: String) -> Dictionary:
+	var ranks: Array = load("res://scripts/ag/data/defs.gd").BESTIARY["ranks"]
+	var r := rank_of(species)
+	if r >= ranks.size():
+		return {"ok": false, "reason": "The line is fully awakened."}
+	var nx: Dictionary = ranks[r]
+	if int(line_kills.get(species, 0)) < int(nx["kills"]):
+		return {"ok": false, "reason": "The line needs %d kills.", "arg": int(nx["kills"])}
+	if memory < int(nx["cost"]):
+		return {"ok": false, "reason": "Not enough memory."}
+	return {"ok": true, "reason": ""}
+
+
+func buy_rank(species: String) -> bool:
+	if not can_rank(species)["ok"]:
+		return false
+	var ranks: Array = load("res://scripts/ag/data/defs.gd").BESTIARY["ranks"]
+	memory -= int(ranks[rank_of(species)]["cost"])
+	bestiary[species] = rank_of(species) + 1
 	return true
 
 

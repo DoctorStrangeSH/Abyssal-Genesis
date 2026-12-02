@@ -45,6 +45,8 @@ func _ready() -> void:
 			Saves.next_screen = "biomes"
 		elif a == "--loadout":   # screenshot: the build screen of a campaign that has opened every machine
 			Saves.next_screen = "loadout"
+		elif a == "--bestiary":   # screenshot: the Bestiary page of a campaign with some kills
+			sleep_tab = "bestiary"
 		elif a == "--grimoire":   # screenshot: the Grimoire page of a new campaign
 			sleep_tab = "grimoire"
 		elif a == "--keys":   # screenshot: the key rebinding panel
@@ -63,6 +65,11 @@ func _ready() -> void:
 		campaign.sprouts_rooted = 1
 		campaign.sprouts_rooted = 1
 		campaign.decisions = {"Z1": "let_speak", "E2": "archive"}
+		if sleep_tab == "bestiary":
+			campaign.memory = 24
+			campaign.rooted = ["biome.catacombs", "biome.roots"]
+			campaign.line_kills = {"species.devourer": 52, "species.bone_crawler": 18, "species.blood_tick": 6, "species.skull": 3, "species.lymphatic": 9}
+			campaign.bestiary = {"species.devourer": 3, "species.bone_crawler": 1}
 		if sleep_tab == "grimoire":
 			campaign.flags["gated"] = true
 			campaign.unlock("grim.devourer")
@@ -223,7 +230,7 @@ func _draw() -> void:
 	var c := Vector2(930, 400)
 	# rune ring on the floor
 	var ring := Vector2(c.x, c.y + 96)
-	for i in 36:
+	for i in (36 if on_main else 0):
 		var ang := TAU * float(i) / 36.0 + t * 0.15
 		var q := ring + Vector2(cos(ang) * 170.0, sin(ang) * 46.0)
 		var lit := 0.5 + 0.5 * sin(t * 2.0 + float(i) * 0.7)
@@ -773,6 +780,92 @@ func _grimoire_board(summary: Dictionary) -> Control:
 	return grid
 
 
+const ROMAN := ["", "I", "II", "III"]
+
+
+## Design 6.9: the Bestiary. One card per line: its kills over the campaign, its rank pips and the next rank.
+func _bestiary_board(summary: Dictionary) -> Control:
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 6)
+	var ranks: Array = Defs.BESTIARY["ranks"]
+	for sid in Defs.SPECIES:
+		var d: Dictionary = Defs.SPECIES[sid]
+		var known: bool = str(d.get("unlock", "")) == "" or campaign.rooted.has(str(d.get("unlock", "")))
+		if campaign.flags.has("gated") and not campaign.is_open(str(sid)) and str(d.get("unlock", "")) == "":
+			known = false
+		var rk: int = campaign.rank_of(str(sid))
+		var kills := int(campaign.line_kills.get(str(sid), 0))
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", Kit.box(Color(0.09, 0.07, 0.13, 0.95), Color(Kit.GOLD, 0.6) if rk >= 3 else Color(0.36, 0.3, 0.46), 0, 6))
+		card.custom_minimum_size = Vector2(236, 0)
+		var hr := HBoxContainer.new()
+		hr.add_theme_constant_override("separation", 6)
+		card.add_child(hr)
+		var ic := TextureRect.new()
+		ic.texture = Kit.tex(str(sid))
+		ic.custom_minimum_size = Vector2(40, 40)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		if not known:
+			ic.modulate = Color(0, 0, 0, 0.7)
+		elif rk >= 3:
+			ic.modulate = Color(1.25, 1.12, 0.8)
+		hr.add_child(ic)
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 1)
+		hr.add_child(cv)
+		var pips := ""
+		for i in ranks.size():
+			pips += "◆" if i < rk else "◇"
+		var nl := UI.label((Loc.t(str(d["name"])) if known else "???") + "  " + pips, 13, UI.GOLD if rk >= 3 else PAPER)
+		nl.clip_text = true
+		nl.custom_minimum_size = Vector2(180, 0)
+		cv.add_child(nl)
+		if not known:
+			var why := Loc.t("Opens when %s takes root") % Loc.t(str(Defs.BIOMES.get(str(d.get("unlock", "")), {}).get("name", "?"))) if str(d.get("unlock", "")) != "" else Loc.t("Not opened yet")
+			var wl := UI.label(why, 11, UI.MUTED)
+			wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			wl.custom_minimum_size = Vector2(180, 0)
+			cv.add_child(wl)
+			grid.add_child(card)
+			continue
+		if rk >= ranks.size():
+			cv.add_child(UI.label(Loc.t("Kills: %d · fully awakened") % kills, 11, Color(0.85, 0.82, 0.95)))
+			grid.add_child(card)
+			continue
+		var nx: Dictionary = ranks[rk]
+		cv.add_child(UI.label(Loc.t("Kills: %d / %d") % [mini(kills, int(nx["kills"])), int(nx["kills"])], 11, Color(0.85, 0.82, 0.95)))
+		var b := Kit.small_button(Loc.t("%s %s · %d memory") % [Loc.t(str(nx["name"])), ROMAN[rk + 1], int(nx["cost"])], 180, 24)
+		var chk: Dictionary = campaign.can_rank(str(sid))
+		b.disabled = not bool(chk["ok"])
+		var tip := Loc.t(str(nx["desc"]))
+		if not bool(chk["ok"]):
+			var reason := Loc.t(str(chk["reason"]))
+			if chk.has("arg"):
+				reason = reason % int(chk["arg"])
+			tip += "\n" + reason
+		b.tooltip_text = tip
+		var sidv: String = str(sid)
+		b.pressed.connect(func():
+			if campaign.buy_rank(sidv):
+				Saves.save_campaign(campaign)
+				Sfx.play("level")
+				_show_sleep(summary))
+		cv.add_child(b)
+		grid.add_child(card)
+	var wrap := VBoxContainer.new()
+	wrap.add_theme_constant_override("separation", 6)
+	var ex := UI.label(Loc.t("Lines that kill learn: ranks stay forever") + ". " + Loc.t("Ranks: I +15% health · II +15% attack · III the ability recharges 30% faster and a gilded look."), 12, UI.MUTED)
+	ex.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ex.custom_minimum_size = Vector2(740, 0)
+	wrap.add_child(ex)
+	wrap.add_child(grid)
+	return wrap
+
+
 func _show_sleep(summary: Dictionary) -> void:
 	_clear()
 	if not summary.is_empty() and sleep_lines.is_empty():
@@ -796,6 +889,14 @@ func _show_sleep(summary: Dictionary) -> void:
 		]:
 			left.add_child(UI.label(line, 14, PAPER))
 		left.add_child(UI.label(Loc.t("Memory gained: +%d") % int(summary.get("memory", 0)), 16, CYAN))
+		var mp: Array = summary.get("memory_parts", [])
+		if mp.size() >= 4:   # Design 6.9: where the memory came from
+			var parts: Array = []
+			for pair in [[0, "days %d"], [1, "rooting %d"], [2, "tasks %d"], [3, "bosses %d"]]:
+				if int(mp[int(pair[0])]) > 0:
+					parts.append(Loc.t(str(pair[1])) % int(mp[int(pair[0])]))
+			if not parts.is_empty():
+				left.add_child(UI.label("  " + " · ".join(parts), 12, UI.MUTED))
 		for sid in summary.get("opened", []):   # rooting a biome opens a creature for the Gates
 			var orow := HBoxContainer.new()
 			orow.add_theme_constant_override("separation", 8)
@@ -832,8 +933,11 @@ func _show_sleep(summary: Dictionary) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 14)
 	head.add_child(UI.label(Loc.t("Memory: %d") % campaign.memory, 20, CYAN))
-	if campaign.flags.has("gated"):   # Design 4.5: two pages, gifts and the Grimoire
-		for tab in [["gifts", Loc.t("Gifts")], ["grimoire", Loc.t("Grimoire")]]:
+	var tabs: Array = [["gifts", Loc.t("Gifts")], ["bestiary", Loc.t("Bestiary")]]
+	if campaign.flags.has("gated"):   # Design 4.5: the Grimoire page
+		tabs.insert(1, ["grimoire", Loc.t("Grimoire")])
+	if true:   # Design 6.9: the Bestiary page is always there
+		for tab in tabs:
 			var tb := Kit.button(str(tab[1]), Vector2(130, 32))
 			tb.disabled = sleep_tab == str(tab[0])
 			var tid: String = str(tab[0])
@@ -841,12 +945,21 @@ func _show_sleep(summary: Dictionary) -> void:
 				sleep_tab = tid
 				_show_sleep(summary))
 			head.add_child(tb)
-	var sub := UI.label(Loc.t("Open things early") if sleep_tab == "grimoire" else Loc.t("Gifts for every next sprout"), 13, UI.MUTED)
+	var sub_text := Loc.t("Gifts for every next sprout")
+	if sleep_tab == "grimoire":
+		sub_text = Loc.t("Open things early")
+	elif sleep_tab == "bestiary":
+		sub_text = ""
+	var sub := UI.label(sub_text, 13, UI.MUTED)
 	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(sub)
 	rv.add_child(head)
 	if sleep_tab == "grimoire" and campaign.flags.has("gated"):
 		rv.add_child(_grimoire_board(summary))
+		_sleep_footer(rv, summary)
+		return
+	if sleep_tab == "bestiary":
+		rv.add_child(_bestiary_board(summary))
 		_sleep_footer(rv, summary)
 		return
 	var board := HBoxContainer.new()

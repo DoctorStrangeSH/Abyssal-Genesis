@@ -228,6 +228,11 @@ func recompute_unit(u: Dictionary) -> void:
 	var br := str(s.branches.get(str(u["def"]), "")) if s != null and str(u.get("team", "")) == "abyss" else ""
 	if br != "":   # Design 5.13: the line's evolution branch
 		effects.append(Defs.BRANCHES["options"][br]["effect"])
+	if s != null and str(u.get("team", "")) == "abyss":   # Design 6.9: the line's Bestiary rank
+		var rk := int(s.mods.get("best." + str(u["def"]), 0))
+		var ranks: Array = Defs.BESTIARY["ranks"]
+		for i in mini(rk, ranks.size()):
+			effects.append(ranks[i])
 	var hp_mult := 1.0
 	var atk_mult := 1.0
 	var speed_mult := 1.0

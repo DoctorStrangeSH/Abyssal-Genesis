@@ -791,6 +791,7 @@ func _fall_asleep() -> void:
 		"kills": int(st.get("invaders_killed", 0)), "born": int(st.get("creatures_born", 0)), "lost": int(st.get("creatures_lost", 0)),
 		"fusions": sp.state.book.size(), "minutes": roundi(float(sp.state.tick) / 600.0), "memory": int(sp.state.story.get("memory", 0)),
 		"opened": (sp.state.story.get("opened", []) as Array).duplicate(),
+		"memory_parts": (sp.state.story.get("memory_parts", []) as Array).duplicate(),
 	}
 	Saves.next_screen = "sleep"
 	if save_campaign:

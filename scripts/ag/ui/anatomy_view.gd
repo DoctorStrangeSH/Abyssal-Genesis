@@ -1720,6 +1720,13 @@ func _draw_marks() -> void:
 		var u: Dictionary = sp.state.units[uid]
 		if str(u["team"]) == "abyss" and str(u["def"]) != "species.zero" and int(u.get("level", 1)) >= 3:
 			_draw_rank(u)
+		if sp.creatures.awakened(u):   # Design 6.9: an Awakened line wears a gilded glow
+			var ap := unit_screen_pos(u)
+			var k := 0.5 + 0.5 * sin(t * 3.0 + float(int(u["uid"])) * 0.7)
+			draw_arc(ap + Vector2(0, 6), 7.5, 0.0, TAU, 24, Color(Color("ffd27a"), 0.3 + 0.35 * k), 1.0)
+			for i in 3:
+				var a := t * 1.6 + TAU * float(i) / 3.0 + float(int(u["uid"]))
+				draw_rect(Rect2((ap + Vector2(cos(a) * 7.0, sin(a) * 3.0 - 4.0 - 3.0 * k)).floor(), Vector2(1, 1)), Color("fff3c4"))
 		var marks: Array = sp.creatures.marks(u)
 		if marks.is_empty():
 			continue

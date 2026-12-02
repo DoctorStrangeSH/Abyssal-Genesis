@@ -240,6 +240,8 @@ func _apply_gifts() -> void:
 		if unlock != "" and campaign.rooted.has(unlock):
 			opened.append(str(sid))
 	state.mods["species"] = opened
+	for sid in campaign.bestiary:   # Design 6.9: Bestiary ranks of each line
+		state.mods["best." + str(sid)] = int(campaign.bestiary[sid])
 	state.mods["closed"] = campaign.closed_ids()
 	# Design 5.5: open machines left out of this sprout's set wait as blueprints
 	var benched: Array = []

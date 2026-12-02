@@ -1980,7 +1980,13 @@ func skill_cd_mult(u: Dictionary) -> float:
 	var m := float(Defs.GROWTH["elder_skill_cd"]) if int(u.get("level", 1)) >= 5 else 1.0
 	for it in u.get("items", []):
 		m *= float(Defs.ITEMS[str(it)].get("skill_cd", 1.0))
+	if awakened(u):   # Design 6.9: Bestiary rank III
+		m *= float(Defs.BESTIARY["ranks"][2]["skill_cd"])
 	return m
+
+
+func awakened(u: Dictionary) -> bool:
+	return str(u.get("team", "")) == ABYSS and int(s.mods.get("best." + str(u["def"]), 0)) >= 3
 
 
 func _drop_loot(u: Dictionary, killer: int) -> void:

@@ -388,6 +388,13 @@ func _end_sprout(won: bool) -> void:
 		wave_mem = int(floor(float(wave_mem) * float(Defs.SLEEP["memory_lost_share"])))
 	var gain := wave_mem + (int(Defs.SLEEP["memory_rooted"]) if won else 0)
 	gain += int(Defs.SLEEP["gifts"]["sleep.deep_memory"]["memory"]) * c.gift_level("sleep.deep_memory")
+	# Design 6.9: tasks done and bosses slain are remembered too; every line's kills go to the Bestiary
+	var task_mem := int(s.stats.get("tasks_done", 0)) * int(Defs.BESTIARY["memory_per_task"])
+	var boss_mem := int(s.stats.get("bosses_slain", 0)) * int(Defs.BESTIARY["memory_per_boss"])
+	gain += task_mem + boss_mem
+	s.story["memory_parts"] = [wave_mem, int(Defs.SLEEP["memory_rooted"]) if won else 0, task_mem, boss_mem]
+	for line in s.line_kills:
+		c.line_kills[str(line)] = int(c.line_kills.get(str(line), 0)) + int(s.line_kills[line])
 	var echo := int(s.mods.get("echo", 0))
 	if won and echo > 0:   # Echoes of Genesis: rooting at depth N opens depth N+1
 		c.echo_depth_max = maxi(c.echo_depth_max, echo)
