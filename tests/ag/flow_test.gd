@@ -51,6 +51,7 @@ func _ready() -> void:
 	_check(not Saves.has_sprout(), "ironman: the file is consumed")
 	_check(run.sp.campaign.act == 1, "campaign loaded (Act I)")
 	await _garrison_controls(run)
+	await _creature_card(run)
 	run._update_map_tip("Gate", Vector2(1270, 695))
 	run._update_map_tip("Summoning Gate\n" + "This structure gives the garrison the power of the equipped runes. ".repeat(3), Vector2(1270, 695))
 	var bounds: Rect2 = run.get_viewport().get_visible_rect()
@@ -103,6 +104,55 @@ func _garrison_controls(run) -> void:
 	_mouse(run, hall_pos, false, true)
 	await _frames(1)
 	_check(run.view.carry_uid == -1, "release captured by the HUD clears the drag")
+
+
+func _creature_card(run) -> void:
+	var allies: Array = run.sp.creatures.team_units("abyss")
+	_check(not allies.is_empty(), "there is an allied creature for the creature card")
+	if allies.is_empty():
+		return
+	var uid := int(allies[0])
+	var unit: Dictionary = run.sp.state.units[uid]
+	var defs = load("res://scripts/ag/data/defs.gd")
+	var item: String = defs.ITEMS.keys()[0]
+	run.sp.state.items.append(item)
+	run._toggle_creature_roster()
+	await _frames(3)
+	_check(run.roster_open() and run.roster_selected == uid, "roster selects an ally and opens its card")
+	_check(run.get_viewport().get_visible_rect().encloses(run.roster_panel.get_rect()), "roster stays inside the 1280x720 layout")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--roster-screenshot=") and DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			var screen := run.get_viewport().get_texture().get_image() as Image
+			_check(screen != null and screen.save_png(arg.trim_prefix("--roster-screenshot=")) == OK, "rendered roster screenshot")
+	var chooser := _find_card_control(run.roster_card, "OptionButton") as OptionButton
+	_check(chooser != null, "loot selector appears for a creature with room")
+	if chooser != null:
+		chooser.select(1)
+		chooser.item_selected.emit(1)
+		var gear_row: Node = chooser.get_parent()
+		var equip := gear_row.get_child(1) as Button
+		_check(not equip.disabled, "selecting gear enables the equip action")
+		equip.pressed.emit()
+		_check((unit.get("items", []) as Array).has(item), "selected creature receives the gear")
+	run.sp.state.line_kills[str(unit["def"])] = int(defs.BRANCHES["kills"])
+	run._refresh_roster()
+	var branch_controls: VBoxContainer = run.roster_card.get_child(-2).get_child(0)
+	var branch := branch_controls.get_child(1).get_child(0) as Button
+	branch.pressed.emit()
+	_check(run.sp.state.branches.has(str(unit["def"])), "the creature card can activate a real unlocked evolution")
+	run._toggle_creature_roster()
+	_check(not run.roster_open(), "closing the roster returns to the map")
+
+
+func _find_card_control(root: Node, type_name: String) -> Node:
+	if root.is_class(type_name):
+		return root
+	for child in root.get_children():
+		var found := _find_card_control(child, type_name)
+		if found != null:
+			return found
+	return null
 
 
 func _mouse(run, pos: Vector2, pressed: bool, over_hud := false) -> void:

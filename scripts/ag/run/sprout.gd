@@ -412,6 +412,7 @@ func night_left() -> float:
 
 ## One fixed simulation tick (also called directly by tests).
 func step() -> void:
+	var was_prep: bool = state.phase == "prep"
 	state.tick += 1
 	organs.tick(TICK)
 	economy.tick(TICK)
@@ -420,7 +421,10 @@ func step() -> void:
 	if state.phase != "sandbox":
 		invasions.tick(TICK)
 	bosses.tick(TICK)
-	creatures.tick(TICK)
+	# Give peaceful prep actions a real-time budget without changing any other
+	# system's clock or applying prep pacing on the transition into combat.
+	var prep_dt := TICK / maxf(0.01, night_scale) if was_prep and state.phase == "prep" else TICK
+	creatures.tick(TICK, prep_dt)
 	evolution.tick(TICK)
 	minds.tick(TICK)
 	spores.tick(TICK)

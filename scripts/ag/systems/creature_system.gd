@@ -241,6 +241,18 @@ func breed_time(species_id: String) -> float:
 	return float(Reg.get_def(species_id)["breed"]["time"]) * (1.0 - float(s.mods.get("breed_time_pct", 0)) / 100.0) / furnace
 
 
+## Nominal real seconds at game speed ×1, while this gate is powered and has room.
+func summon_seconds(incubator_uid: int, species_id: String) -> float:
+	return breed_time(species_id) / _summon_rate(incubator_uid)
+
+
+func _summon_rate(incubator_uid: int) -> float:
+	if not s.organs.has(incubator_uid):
+		return 1.0
+	var nd := Reg.get_def(str(s.organs[incubator_uid]["def"]))
+	return maxf(0.01, economy.level_mult(incubator_uid) * float(nd.get("nest_speed", 1.0)))
+
+
 func _tick_breeding(dt: float) -> void:
 	var keys: Array = s.breeding.keys()
 	keys.sort()
@@ -254,7 +266,7 @@ func _tick_breeding(dt: float) -> void:
 			continue
 		var t := breed_time(str(q[0]))
 		var nd := Reg.get_def(str(s.organs[inc]["def"]))
-		b["progress"] = minf(t, float(b["progress"]) + dt * economy.level_mult(int(inc)) * float(nd.get("nest_speed", 1.0)))   # strengthened / nest summons faster
+		b["progress"] = minf(t, float(b["progress"]) + dt * _summon_rate(int(inc)))   # strengthened / nest summons faster
 		if float(b["progress"]) >= t:
 			var c := spawn_cell_near(int(inc))
 			var born := spawn_creature(str(q[0]), c) if c.x >= 0 else -1
@@ -528,13 +540,14 @@ func upkeep_rate() -> float:
 
 # ------------------------------------------------------------------ tick
 
-func tick(dt: float) -> void:
+func tick(dt: float, prep_dt: float = -1.0) -> void:
 	paths.ensure()
+	var prep_actions: bool = s.phase == "prep" and prep_dt > dt
 	for k in s.alerts.keys():
 		s.alerts[k] = float(s.alerts[k]) - dt
 		if float(s.alerts[k]) <= 0.0 or not s.organs.has(k):
 			s.alerts.erase(k)
-	_tick_breeding(dt)
+	_tick_breeding(prep_dt if prep_actions else dt)
 	_turrets(dt)
 	_posts()
 	_rally()
@@ -544,6 +557,7 @@ func tick(dt: float) -> void:
 				auto_assign(cu, hall_at(cell_of(s.units[cu])))
 			if not s.units[cu].has("skill_cd") and Defs.SKILLS.has(str(s.units[cu]["def"])):
 				s.units[cu]["skill_cd"] = 0.0   # creatures from saves made before Design 6.4
+	var peaceful_prep: bool = prep_actions and team_units(ORDER).is_empty()
 	for uid in _uids():
 		if not s.units.has(uid):
 			continue
@@ -562,8 +576,11 @@ func tick(dt: float) -> void:
 					continue
 		else:
 			_think_invader(u)
-		_act(u, dt)
-		_watch_stuck(u, dt)
+		var move_dt := dt
+		if peaceful_prep and str(u["team"]) == ABYSS and str(u["state"]) in ["return", "retreat", "protect", "heal"]:
+			move_dt = prep_dt
+		_act(u, dt, move_dt)
+		_watch_stuck(u, move_dt)
 
 
 func _timers(u: Dictionary, dt: float) -> void:
@@ -991,16 +1008,19 @@ func _unreachable(u: Dictionary, o: int) -> bool:
 
 # ------------------------------------------------------------------ acting
 
-func _act(u: Dictionary, dt: float) -> void:
+func _act(u: Dictionary, dt: float, move_dt: float = -1.0) -> void:
+	var quick_move := move_dt > dt
+	if not quick_move:
+		move_dt = dt
 	var st := str(u["state"])
 	var me := pos_of(u)
 	match st:
 		"retreat":
-			if not _move_to(u, home_of(u), dt):
+			if not _move_to(u, home_of(u), move_dt, quick_move):
 				_adopt_home(u)
 				u["state"] = "recover"   # cannot get home: rest where it stands
 		"return":
-			if not _move_to(u, home_of(u), dt):
+			if not _move_to(u, home_of(u), move_dt, quick_move):
 				_adopt_home(u)
 				u["state"] = "idle"
 		"heal":
@@ -1013,7 +1033,7 @@ func _act(u: Dictionary, dt: float) -> void:
 				u["path"] = []
 				u["still_t"] = 0.0
 			else:
-				_move_to(u, cell_of(s.units[a]), dt)
+				_move_to(u, cell_of(s.units[a]), move_dt, quick_move)
 		"protect":
 			var o := int(u["target"])
 			if not s.organs.has(o):
@@ -1024,7 +1044,7 @@ func _act(u: Dictionary, dt: float) -> void:
 				u["path"] = []
 				u["still_t"] = 0.0
 			else:
-				_move_to_any(u, stand, dt)
+				_move_to_any(u, stand, move_dt, quick_move)
 		"flee":
 			var exit := _nearest_entrance(cell_of(u))
 			if cell_of(u) == exit:
@@ -1103,7 +1123,7 @@ func _engage_organ(u: Dictionary, dt: float) -> void:
 
 
 ## Follows (or plans) a path to `goal`. Returns false when no path exists.
-func _move_to(u: Dictionary, goal: Vector2i, dt: float) -> bool:
+func _move_to(u: Dictionary, goal: Vector2i, dt: float, quick_move: bool = false) -> bool:
 	var me := cell_of(u)
 	if me == goal:
 		_slide(u, Vector2(goal), dt)
@@ -1117,7 +1137,7 @@ func _move_to(u: Dictionary, goal: Vector2i, dt: float) -> bool:
 		u["path_t"] = ai("repath")
 		if np.is_empty():
 			return false
-	_follow(u, dt)
+	_follow(u, dt, quick_move)
 	return true
 
 
@@ -1129,7 +1149,7 @@ func _adopt_home(u: Dictionary) -> void:
 	s.count("homes_moved")
 
 
-func _move_to_any(u: Dictionary, goals: Array, dt: float) -> bool:
+func _move_to_any(u: Dictionary, goals: Array, dt: float, quick_move: bool = false) -> bool:
 	if goals.is_empty():
 		return false
 	var me := cell_of(u)
@@ -1145,7 +1165,7 @@ func _move_to_any(u: Dictionary, goals: Array, dt: float) -> bool:
 		u["path_t"] = ai("repath")
 		if np.is_empty():
 			return false
-	_follow(u, dt)
+	_follow(u, dt, quick_move)
 	return true
 
 
@@ -1156,8 +1176,27 @@ static func _pack(cells: Array) -> Array:
 	return out
 
 
-func _follow(u: Dictionary, dt: float) -> void:
+func _follow(u: Dictionary, dt: float, quick_move: bool = false) -> void:
 	var p: Array = u["path"]
+	if quick_move:
+		# Spend a single budget along checked waypoints, not straight toward
+		# the destination. A one-cell budget also keeps view interpolation smooth.
+		var distance_left := minf(1.0, _move_speed(u) * dt)
+		while distance_left > 0.0001 and not p.is_empty():
+			var waypoint := Vector2i(int(p[0][0]), int(p[0][1]))
+			if not s.grid.walkable(waypoint):
+				u["path"] = []
+				u["path_t"] = 0.0
+				return
+			var me := pos_of(u)
+			var target := Vector2(waypoint)
+			var np := me.move_toward(target, distance_left)
+			u["pos"] = [np.x, np.y]
+			if np != target:
+				return
+			distance_left -= me.distance_to(target)
+			p.remove_at(0)
+		return
 	if p.is_empty():
 		return
 	var next := Vector2i(int(p[0][0]), int(p[0][1]))
@@ -1170,14 +1209,20 @@ func _follow(u: Dictionary, dt: float) -> void:
 		p.remove_at(0)
 
 
+func _move_speed(u: Dictionary) -> float:
+	if bool(u.get("rooted", false)):
+		return 0.0
+	return float(u["speed"]) * float(u.get("rune_speed", 1.0)) * ai("move_speed") * (0.5 if float(u.get("slow_t", 0.0)) > 0.0 else 1.0) \
+		* (water.speed_mult(u) if water != null else 1.0) * (chorus.speed_mult(u) if chorus != null else 1.0) \
+		* (root_song.mult(u) if root_song != null else 1.0)
+
+
 ## Moves toward `to`; true when arrived.
 func _slide(u: Dictionary, to: Vector2, dt: float) -> bool:
 	if bool(u.get("rooted", false)):
 		return false
 	var me := pos_of(u)
-	var step: float = float(u["speed"]) * float(u.get("rune_speed", 1.0)) * ai("move_speed") * dt * (0.5 if float(u.get("slow_t", 0.0)) > 0.0 else 1.0) \
-		* (water.speed_mult(u) if water != null else 1.0) * (chorus.speed_mult(u) if chorus != null else 1.0) \
-		* (root_song.mult(u) if root_song != null else 1.0)
+	var step := _move_speed(u) * dt
 	var d := me.distance_to(to)
 	var np := to if d <= step else me + (to - me) / d * step
 	u["pos"] = [np.x, np.y]

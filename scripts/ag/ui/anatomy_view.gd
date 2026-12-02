@@ -19,6 +19,10 @@ const STONE := Color("303a56")
 const STONE_L := Color("45527a")
 const MAGIC := Color("8969d1")
 const SOULS := Color("51c8d6")
+const FLOOR_ROOM := Color("302c42")
+const FLOOR_PASSAGE := Color("232331")
+const FLOOR_CORE := Color("d2a464")
+const FLOOR_ROUTE := Color("dc795d")
 const TREASURE := Color("e7b85f")
 const NATURE := Color("73b98a")
 const FIRE := Color("e47b51")
@@ -825,10 +829,13 @@ func _draw_cell(g, c: Vector2i) -> void:
 		if g.tissue_at(c) == Grid.T_ROOT and not g.is_sealed(c):
 			_tile("tile.root_growth", r)
 		return
-	var id := "tile.%sfloor%d" % [ts, n % 4] if g.room[g.idx(c)] >= 0 else "tile.%scorridor" % ts
+	var room: int = g.room[g.idx(c)]
+	var tissue: int = g.tissue_at(c)
+	var id := "tile.%sfloor%d" % [ts, n % 4] if room >= 0 else "tile.%scorridor" % ts
 	if pk != "":
 		id = _pack_floor(g, c, pk, n)
-	match g.tissue_at(c):
+	var floor_id := id
+	match tissue:
 		Grid.T_BONE: id = "tile.crystal"
 		Grid.T_WATER: id = "tile.water"
 		Grid.T_RUIN: id = "tile.ruin" if pk == "" or posmod(c.x + c.y * 2, 5) == 0 else _pack_floor(g, c, pk, n)   # a few old plaques among the slabs, not a carpet of them
@@ -841,7 +848,13 @@ func _draw_cell(g, c: Vector2i) -> void:
 	if pk != "" and id in ["tile.crystal", "tile.vein", "tile.cap", "tile.ore"] and tex(id + "_ov") != null:
 		ov = id + "_ov"   # pack floor with our deposit on top
 		id = _pack_floor(g, c, pk, n)
-	_tile(id, r)
+	if id == floor_id or ov != "":
+		# Unify the value of empty stone without flattening deposit art, walls or decorations.
+		# Imported slabs already have softer seams; retain more of their original texture.
+		draw_rect(r, FLOOR_ROOM if room >= 0 else FLOOR_PASSAGE)
+		_tile(id, r, Color(1, 1, 1, 0.77 if pk != "" else 0.54))
+	else:
+		_tile(id, r)
 	if pk != "" and id.contains(".floorslab"):
 		_floor_light(g, c, r)
 	if ov != "":
@@ -1520,9 +1533,41 @@ var _routes: Array = []
 var _route_posts := {}
 
 
+func _hall_corners(r: Rect2, col: Color, alpha: float, length: float) -> void:
+	# Small stone inlays rather than bright boxes around every room.
+	var rect := r.grow(-3)
+	for x in [0, 1]:
+		for y in [0, 1]:
+			var dx := 1.0 if x == 0 else -1.0
+			var dy := 1.0 if y == 0 else -1.0
+			var p := rect.position + Vector2(x, y) * rect.size
+			draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), Color(col, alpha * 0.75))
+			draw_line(p, p + Vector2(dx * length, 0), Color(col, alpha), 1.0)
+			draw_line(p, p + Vector2(0, dy * length), Color(col, alpha), 1.0)
+
+
 func _draw_halls(g) -> void:
 	if sp.halls == null:
 		return
+	# Color zoning goes under hall props and the foreground treatment, not over room sprites.
+	var show_posts := _route_visible() and str(sp.state.next_wave.get("boss", "")).is_empty()
+	if show_posts:
+		_refresh_routes()
+	for ri in g.rooms.size():
+		var k: String = sp.halls.kind(ri)
+		var rect: Rect2i = g.rooms[ri]
+		var rr := Rect2(ORIGIN + Vector2(rect.position) * CS, Vector2(rect.size) * CS)
+		if ri == g.heart_room:
+			draw_rect(rr, Color(FLOOR_CORE, 0.09))
+			_hall_corners(rr, FLOOR_CORE, 0.48, 12.0)
+		elif HALL_COL.has(k):
+			var col: Color = HALL_COL[k]
+			var mine: bool = sp.halls.is_claimed(ri)
+			draw_rect(rr, Color(col, 0.08 if mine else 0.045))
+			if mine or k == "vein" or k == "vault":
+				_hall_corners(rr, col, 0.34 if mine else 0.20, 7.0)
+		if show_posts and _route_posts.has(ri):
+			_hall_corners(rr.grow(-4), FLOOR_ROUTE, 0.5, 7.0)
 	_draw_hall_decor(g)
 	for ri in g.rooms.size():
 		var k: String = sp.halls.kind(ri)
@@ -1532,13 +1577,10 @@ func _draw_halls(g) -> void:
 		var mine: bool = sp.halls.is_claimed(ri)
 		var rect: Rect2i = g.rooms[ri]
 		var rr := Rect2(ORIGIN + Vector2(rect.position) * CS, Vector2(rect.size) * CS)
-		draw_rect(rr, Color(col, 0.07 if mine else 0.03))
-		if mine:
-			draw_rect(rr.grow(-1), Color(col, 0.25 + 0.1 * sin(t * 1.5 + ri)), false, 1.0)
-		var p := rr.position + Vector2(9, 9)
-		var a := 1.0 if mine else 0.55
-		draw_rect(Rect2(p - Vector2(7, 7), Vector2(14, 14)), Color("15101e", 0.85 * a))
-		draw_rect(Rect2(p - Vector2(7, 7), Vector2(14, 14)), Color(col, 0.9 * a), false, 1.0)
+		var p := rr.position + Vector2(11, 11)
+		var a := 1.0 if mine else 0.79
+		draw_rect(Rect2(p - Vector2(8, 8), Vector2(16, 16)), Color("15101e", 0.92))
+		draw_rect(Rect2(p - Vector2(8, 8), Vector2(16, 16)), Color(col, 0.78 * a), false, 1.0)
 		match k:
 			"vein":
 				draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(4, 0), p + Vector2(0, 5), p + Vector2(-4, 0)]), Color(col, a))
@@ -1835,8 +1877,7 @@ func _draw_garrisons(g) -> void:
 		var rr := Rect2(ORIGIN + Vector2(rect.position) * CS, Vector2(rect.size) * CS)
 		var col := Color("a9f3e1") if n < cap else Color("9fbfff")
 		if empty_post:
-			col = TREASURE
-			draw_rect(rr.grow(-1), Color(col, 0.45), false, 1.0)
+			col = FLOOR_ROUTE.lightened(0.23)
 		if target:
 			var ok: bool = n < cap or home == ri
 			col = Color("a9f3e1") if ok else Color("ff7870")
@@ -1919,9 +1960,12 @@ func _draw_route() -> void:
 		return
 	_refresh_routes()
 	var marked := {}
+	var entry_icon := tex("field.entry")
+	var arrow := tex("field.route")
 	for path in _routes:
 		var entry := cell_center(path[0])
-		draw_texture(tex("field.entry"), entry + Vector2(-6, -13))
+		if entry_icon != null:
+			draw_texture(entry_icon, entry + Vector2(-6, -13))
 		for i in range(path.size() - 1):
 			var c: Vector2i = path[i]
 			if marked.has(c):
@@ -1929,10 +1973,14 @@ func _draw_route() -> void:
 			marked[c] = true
 			var here := cell_center(c)
 			var ahead := cell_center(path[i + 1])
-			draw_line(here, ahead, Color(FIRE, 0.36), 1.0)
-			if i > 0 and i % 4 == 0:
+			var direction := (ahead - here).normalized()
+			var start := here + direction * 3.0
+			var stop := ahead - direction * 3.0
+			draw_line(start, stop, Color("20151e", 0.88), 3.0)
+			draw_line(start, stop, Color(FLOOR_ROUTE, 0.74), 1.5)
+			if i > 0 and i % 4 == 0 and arrow != null:
 				draw_set_transform(here, (ahead - here).angle())
-				draw_texture(tex("field.route"), Vector2(-6, -6))
+				draw_texture(arrow, Vector2(-6, -6))
 				draw_set_transform(Vector2.ZERO)
 
 
