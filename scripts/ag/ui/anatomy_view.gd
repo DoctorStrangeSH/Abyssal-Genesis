@@ -37,6 +37,9 @@ var selected_uid := -1
 var floaters: Array = []     # {"p", "text", "col", "age"}
 var sparks: Array = []       # {"p", "col", "age", "v"}
 var flash := {}              # uid -> seconds of white hit flash
+var shake := 0.0             # Design 6.8: screen shake strength in screen pixels; the run scene shakes the camera by it
+var pillars: Array = []      # Design 6.8: {"p", "col", "age", "len"}: light columns for summons and level-ups
+var rings: Array = []        # Design 6.8: {"p", "col", "age", "r"}: shock rings on heavy blows and deaths
 var facing := {}             # uid -> -1 / 1
 var last_pos := {}
 var last_def := {}           # uid -> def id (kept after death for the corpse)
@@ -247,14 +250,31 @@ func add_fx(kind: String, target, amount: float) -> void:
 					_foley("hit", str(sp.state.units[target]["def"]), p)
 				elif kind == "organ_hit":
 					Sfx.play_at("ag/hit_stone", p, -7.0, 0.08)
+			var hcol: Color = ANCIENT if kind == "unit_hit" else FIRE
+			var big := false
+			if kind == "unit_hit" and target is int and sp.state.units.has(target):
+				var hu: Dictionary = sp.state.units[target]
+				if str(hu.get("team", "")) == "abyss":
+					hcol = Color("ff8a7a")   # your creature is hurt
+				big = amount >= 18.0 or amount >= 0.3 * float(hu.get("max_hp", 999.0))
+				if bool(hu.get("boss", false)) and amount >= 10.0:
+					big = true
+			elif kind == "organ_hit" and target is int and sp.state.organs.has(target) and str(sp.state.organs[target]["def"]) == "organ.heart":
+				add_shake(1.5)   # the Core itself is struck
+				big = amount >= 10.0
 			if amount >= 1.0:
-				floaters.append({"p": p + Vector2(0, -8), "text": str(int(round(amount))), "col": ANCIENT if kind == "unit_hit" else FIRE, "age": 0.0})
-			_burst(p, ANCIENT if kind == "unit_hit" else FIRE, 3)
+				floaters.append({"p": p + Vector2(0, -8), "text": str(int(round(amount))), "col": hcol, "age": 0.0, "big": big})
+			_burst(p, hcol, 6 if big else 3)
+			if big:
+				rings.append({"p": p, "col": hcol, "age": 0.0, "r": 10.0})
+				add_shake(1.0)
 		"zero_level":
 			floaters.append({"p": p + Vector2(0, -14), "text": "LV %d" % int(amount), "col": SOULS, "age": 0.0})
 			_burst(p, SOULS, 10)
 		"creature_born", "zero_embodied":
 			_burst(p, MAGIC, 12)
+			pillars.append({"p": p, "col": Color("b99cff"), "age": 0.0, "len": 0.7})
+			rings.append({"p": p + Vector2(0, 5), "col": MAGIC, "age": 0.0, "r": 12.0})
 		"bone_storm":
 			_burst(p, ANCIENT, 16)
 		"mind_digest":
@@ -267,6 +287,9 @@ func add_fx(kind: String, target, amount: float) -> void:
 				_burst(p, MAGIC, 8)
 		"unit_died", "organ_destroyed":
 			_burst(p, STONE_L, 10)
+			if kind == "organ_destroyed":
+				add_shake(3.0)
+				rings.append({"p": p, "col": FIRE, "age": 0.0, "r": 22.0})
 			if kind == "unit_died" and target is int and last_def.has(target):
 				_foley("death", str(last_def[target]), p)
 			if kind == "unit_died" and target is int and last_def.has(target) and _anim_len(str(last_def[target]), "death") > 0.0:
@@ -297,8 +320,18 @@ func add_fx(kind: String, target, amount: float) -> void:
 			_burst(p, Color("9fd46a"), 16)
 		"branch_taken":
 			_burst(p, TREASURE, 12)
+			pillars.append({"p": p, "col": TREASURE, "age": 0.0, "len": 0.9})
+		"boss_arrives":
+			add_shake(6.0)
+			rings.append({"p": p, "col": FIRE, "age": 0.0, "r": 40.0})
+		"boss_slain":
+			add_shake(8.0)
+			_burst(p, TREASURE, 30)
+			rings.append({"p": p, "col": Color("fff3c4"), "age": 0.0, "r": 60.0})
+			pillars.append({"p": p, "col": Color("fff3c4"), "age": 0.0, "len": 1.4})
 		"creature_level":
 			_burst(p, Color("e7b85f") if amount < 5.0 else Color("c79be8"), 18)
+			pillars.append({"p": p, "col": Color("ffd27a"), "age": 0.0, "len": 0.9})
 			floaters.append({"p": p + Vector2(0, -20), "text": Loc.t("Level %d") % int(amount), "col": Color("ffd27a"), "age": 0.0})
 		"loot":
 			var ids: Array = Defs.ITEMS.keys()
@@ -440,6 +473,10 @@ func add_fx(kind: String, target, amount: float) -> void:
 		floaters.pop_front()
 
 
+func add_shake(amount: float) -> void:
+	shake = minf(10.0, maxf(shake, amount) + amount * 0.25)
+
+
 func _burst(p: Vector2, col: Color, n: int) -> void:
 	for i in n:
 		var a := TAU * float(i) / float(n) + t
@@ -453,6 +490,13 @@ func _process(delta: float) -> void:
 	for f in floaters:
 		f["age"] = float(f["age"]) + delta
 	floaters = floaters.filter(func(f): return float(f["age"]) < 1.0)
+	for pl in pillars:
+		pl["age"] = float(pl["age"]) + delta
+	pillars = pillars.filter(func(pl): return float(pl["age"]) < float(pl["len"]))
+	for rg in rings:
+		rg["age"] = float(rg["age"]) + delta
+	rings = rings.filter(func(rg): return float(rg["age"]) < 0.4)
+	shake = maxf(0.0, shake - delta * maxf(6.0, shake * 4.0))
 	for s in sparks:
 		s["age"] = float(s["age"]) + delta
 		s["p"] = (s["p"] as Vector2) + (s["v"] as Vector2) * delta
@@ -575,12 +619,30 @@ func _draw() -> void:
 		c.a = 1.0 - float(s["age"]) / 0.45
 		draw_rect(Rect2((s["p"] as Vector2).floor(), Vector2(1, 1)), c)
 	var font := Kit.pixel_font()   # 8 px grid: crisp at any integer zoom
+	for rg in rings:
+		var k := float(rg["age"]) / 0.4
+		var rc: Color = rg["col"]
+		draw_arc(rg["p"], float(rg["r"]) * (0.3 + k), 0.0, TAU, 24, Color(rc, 0.8 * (1.0 - k)), 1.5 if float(rg["r"]) < 30.0 else 3.0)
+	for pl in pillars:
+		var k := float(pl["age"]) / float(pl["len"])
+		var pc: Color = pl["col"]
+		var hgt := 40.0 * minf(1.0, k * 4.0)
+		var wid := 6.0 * (1.0 - k) + 1.0
+		var base: Vector2 = (pl["p"] as Vector2) + Vector2(0, 6)
+		draw_rect(Rect2(base.x - wid, base.y - hgt, wid * 2.0, hgt), Color(pc, 0.35 * (1.0 - k)))
+		draw_rect(Rect2(base.x - wid * 0.4, base.y - hgt, wid * 0.8, hgt), Color(Color.WHITE, 0.5 * (1.0 - k)))
+		draw_arc(base, 8.0 + k * 6.0, 0.0, TAU, 20, Color(pc, 0.7 * (1.0 - k)), 1.0)
 	for f in floaters:
 		var col: Color = f["col"]
 		col.a = 1.0 - float(f["age"])
-		var fp: Vector2 = ((f["p"] as Vector2) + Vector2(-4, -14.0 * float(f["age"]))).floor()
-		draw_string(font, fp + Vector2(1, 1), str(f["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0, 0, 0, col.a * 0.8))
-		draw_string(font, fp, str(f["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, col)
+		var big := bool(f.get("big", false))
+		var fsz := 8
+		if big:
+			fsz = 16 if float(f["age"]) > 0.08 else 24   # pops in large, settles
+		var rise := 14.0 * float(f["age"]) if not big else 8.0 * float(f["age"])
+		var fp: Vector2 = ((f["p"] as Vector2) + Vector2(-4 - (4 if big else 0), -rise)).floor()
+		draw_string(font, fp + Vector2(1, 1), str(f["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color(0, 0, 0, col.a * 0.8))
+		draw_string(font, fp, str(f["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, col)
 
 
 func _tile(id: String, r: Rect2, mod := Color.WHITE) -> void:

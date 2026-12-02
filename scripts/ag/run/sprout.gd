@@ -50,6 +50,7 @@ var story: StorySystem
 var roots: RootSystem
 var spores: SporeSystem
 var tasks   # Design 6.7: TaskSystem
+var slowmo := 1.0   # Design 6.8: the run scene slows time for a beat when a boss falls
 var water: WaterSystem
 var quarantine: QuarantineSystem
 var fire: FireSpread
@@ -367,7 +368,7 @@ var night_scale := 1.0   # Design 6.2: the playable run sets Defs.WAVES.night_sc
 func _process(delta: float) -> void:
 	if state == null or state.time_stopped() or state.lost:
 		return
-	_acc += delta * speed * (night_scale if state.phase == "prep" else 1.0)
+	_acc += delta * speed * slowmo * (night_scale if state.phase == "prep" else 1.0)
 	while _acc >= TICK:
 		_acc -= TICK
 		step()

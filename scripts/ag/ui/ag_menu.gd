@@ -22,6 +22,9 @@ var campaign
 var screen: Control
 var t := 0.0
 var core_tex: Texture2D
+var logo_tex: Texture2D
+var tiles := {}   # Design 6.8: the Core's hall behind the main menu (pack tiles when present, our own otherwise)
+var hall_seed: Array = []
 var motes: Array = []
 var sleep_lines: Array = []
 var settings_open: Control = null
@@ -67,6 +70,12 @@ func _ready() -> void:
 	var p := "res://art/ag/organ.heart.png"
 	if ResourceLoader.exists(p):
 		core_tex = load(p)
+	if ResourceLoader.exists("res://art/ag/ui/logo.png"):
+		logo_tex = load("res://art/ag/ui/logo.png")
+	var hr := RandomNumberGenerator.new()
+	hr.seed = 11
+	for i in 400:
+		hall_seed.append(hr.randi())
 	var r := RandomNumberGenerator.new()
 	r.seed = 7
 	for i in 46:
@@ -125,8 +134,81 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func _tex(id: String) -> Texture2D:
+	if tiles.has(id):
+		return tiles[id]
+	var tx: Texture2D = null
+	for base in ["res://art/ag/ext/", "res://art/ag/"]:
+		if ResourceLoader.exists(base + id + ".png"):
+			tx = load(base + id + ".png")
+			break
+	tiles[id] = tx
+	return tx
+
+
+func _tile(id: String, r: Rect2, mod := Color.WHITE) -> void:
+	var tx := _tex(id)
+	if tx != null:
+		draw_texture_rect(tx, r, false, mod)
+
+
+const HS := 48.0   # hall tiles at 3x
+const WALL_Y := 2  # the back wall row
+
+
+## Design 6.8: a slice of the Core's hall, dim and warm: the back wall with torches and banners, slab floor,
+## the Core on its rune ring; the menu column sits in the shadow on the left.
+func _draw_hall() -> void:
+	var cols := ceili(1280.0 / HS)
+	var rows := ceili(720.0 / HS)
+	var dim := Color(0.62, 0.6, 0.72)
+	for y in rows:
+		for x in cols:
+			var r := Rect2(x * HS, y * HS, HS, HS)
+			var h := int(hall_seed[(x * 7 + y * 13) % hall_seed.size()])
+			if y < WALL_Y:
+				_tile("tile.stone.void", r, dim)
+			elif y == WALL_Y:
+				_tile("tile.stone.wall_topdec%d" % (h % 4) if h % 5 == 0 else "tile.stone.wall_top%d" % (h % 4), r, dim)
+			elif y == WALL_Y + 1:
+				_tile("tile.stone.wall_bottom%d" % (h % 4), r, dim)
+			elif y == WALL_Y + 2:
+				_tile("tile.stone.floor_n%d" % (h % 2), r, dim)
+			else:
+				var sx := x / 2
+				var sy := (y - WALL_Y - 3) / 2
+				var off := (sy % 2)
+				sx = (x + off) / 2
+				var v := int(hall_seed[(sx * 5 + sy * 11) % hall_seed.size()]) % 2
+				_tile("tile.stone.floorslab%d_%d%d" % [v, (x + off) % 2, (y - WALL_Y) % 2], r, dim)
+	# torches and banners on the back wall
+	var fr := int(t * 8.0) % 6
+	for i in 5:
+		var tx := 192.0 + i * 216.0
+		var ty := WALL_Y * HS + 10.0
+		if i % 2 == 1:
+			_tile("deco.banner_b" if i == 1 else "deco.banner_r", Rect2(tx - 24, WALL_Y * HS + 24, 48, 48), dim)
+			continue
+		var tt := _tex("deco.torch%d" % ((fr + i) % 6))
+		if tt != null:
+			draw_texture_rect(tt, Rect2(tx - 24, ty, 48, 84), false)
+		var fl := 0.8 + 0.2 * sin(t * 9.0 + i * 1.7) * sin(t * 5.3 + i)
+		for k in 4:
+			draw_circle(Vector2(tx, ty + 18), (110.0 - k * 24.0) * fl, Color(1.0, 0.62, 0.25, 0.025 + k * 0.012))
+	# shadow over the menu column and the edges
+	for i in 32:
+		var k := float(i) / 32.0
+		draw_rect(Rect2(i * 20.0, 0, 20, 720), Color(0.03, 0.03, 0.07, 0.62 * (1.0 - k) * (1.0 - k)))
+	for i in 10:
+		var a := 0.07 * (10 - i) / 10.0
+		draw_rect(Rect2(0, 720 - (i + 1) * 14.0, 1280, 14), Color(0.02, 0.02, 0.05, a * 4.0))
+		draw_rect(Rect2(0, i * 10.0, 1280, 10), Color(0.02, 0.02, 0.05, a * 3.0))
+
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BG)
+	if on_main:
+		_draw_hall()
 	for i in 12:
 		var k := float(i) / 12.0
 		draw_rect(Rect2(0, 720.0 * k, 1280, 60), Color(MAGIC, 0.018 * (1.0 - k)))
@@ -138,19 +220,31 @@ func _draw() -> void:
 		draw_rect(Rect2(pos.floor(), Vector2(2, 2)), Color(col, a))
 	if hide_core:
 		return
-	var c := Vector2(930, 380)
+	var c := Vector2(930, 400)
+	# rune ring on the floor
+	var ring := Vector2(c.x, c.y + 96)
+	for i in 36:
+		var ang := TAU * float(i) / 36.0 + t * 0.15
+		var q := ring + Vector2(cos(ang) * 170.0, sin(ang) * 46.0)
+		var lit := 0.5 + 0.5 * sin(t * 2.0 + float(i) * 0.7)
+		draw_rect(Rect2(q.floor() - Vector2(3, 3), Vector2(6, 6)), Color(Color("e7b85f"), 0.25 + 0.45 * lit))
 	for i in 5:
 		draw_circle(c, 150.0 - i * 24.0 + sin(t * 1.4) * 4.0, Color(MAGIC, 0.035 + i * 0.012))
 	if core_tex != null:
 		var sz := core_tex.get_size() * 7.0
 		draw_texture_rect(core_tex, Rect2((c - sz * 0.5 + Vector2(0, sin(t * 1.4) * 4.0)).floor(), sz), false)
+	# a slow pulse of light rising off the crystal
+	var pulse := fmod(t * 0.5, 1.0)
+	draw_arc(c + Vector2(0, -20), 40.0 + pulse * 200.0, 0.0, TAU, 48, Color(Color("c9a8ff"), 0.35 * (1.0 - pulse)), 3.0)
 
 
 var hide_core := false
+var on_main := false   # the Core's hall is drawn only behind the main menu
 
 
 func _clear() -> void:
 	hide_core = false
+	on_main = false
 	if screen != null:
 		screen.queue_free()
 	screen = Control.new()
@@ -160,13 +254,26 @@ func _clear() -> void:
 
 func _show_main() -> void:
 	_clear()
+	on_main = true
 	var v := VBoxContainer.new()
-	v.position = Vector2(110, 120)
-	v.add_theme_constant_override("separation", 12)
+	v.position = Vector2(110, 40)
+	v.add_theme_constant_override("separation", 10)
 	screen.add_child(v)
-	v.add_child(Kit.title("Abyssal Genesis", 46))
+	if logo_tex != null:
+		var lg := TextureRect.new()
+		lg.texture = logo_tex
+		lg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		lg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		lg.custom_minimum_size = logo_tex.get_size() * 3.0
+		lg.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		v.add_child(lg)
+		var tw := create_tween().set_loops()
+		tw.tween_property(lg, "modulate", Color(1.12, 1.08, 1.2), 1.6).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(lg, "modulate", Color.WHITE, 1.6).set_trans(Tween.TRANS_SINE)
+	else:
+		v.add_child(Kit.title("Abyssal Genesis", 46))
 	v.add_child(UI.label(Loc.t(str(Story.STAGES[Narrative.menu_stage(campaign)]["title"])), 18, CYAN))
-	v.add_child(_gap(18))
+	v.add_child(_gap(10))
 	if Saves.has_sprout():
 		var cb := Kit.primary(Loc.t("Continue the sprout"), Vector2(340, 52))
 		cb.pressed.connect(_start.bind("continue"))

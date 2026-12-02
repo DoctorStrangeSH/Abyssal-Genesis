@@ -316,6 +316,8 @@ func _on_fx(kind: String, target, amount: float) -> void:
 	if kind in ["wave_cleared", "sprout_rooted", "fusion", "branch_taken", "creature_born", "organ_upgraded"]:
 		_check_achievements()
 	match kind:
+		"boss_slain":
+			boss_beat()
 		"boss_arrives":
 			var bd0: Dictionary = Defs.BOSSES.get(str(sp.state.units.get(int(target), {}).get("def", "")), Defs.BOSSES["boss.iron_executioner"])
 			_show_banner(Loc.t("%s descends") % Loc.t(str(bd0["name"])) + "\n" + Loc.t(str(bd0["phases"][0]["hint"])))
@@ -615,6 +617,34 @@ func _fill_archive() -> void:
 	archive_label.text = Loc.t("Memory Archive  [M]") + "\n\n" + ArchiveText.build(sp.campaign)
 
 
+var slowmo_t := 0.0
+var white: ColorRect
+
+
+## Design 6.8: screen shake from the view, a slow-motion beat and a white flash when a boss falls.
+func _juice(delta: float) -> void:
+	if cam != null:
+		var sh: float = view.shake
+		cam.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * sh / maxf(1.0, cam.zoom.x) if sh > 0.05 and shot_path == "" else Vector2.ZERO
+	if slowmo_t > 0.0:
+		slowmo_t -= delta
+		sp.slowmo = 0.3 if slowmo_t > 0.0 else 1.0
+	if white != null:
+		white.color.a = maxf(0.0, white.color.a - delta * 1.5)
+		white.visible = white.color.a > 0.0
+
+
+func boss_beat() -> void:
+	slowmo_t = 1.4
+	if white == null:
+		white = ColorRect.new()
+		white.size = Vector2(1280, 720)
+		white.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		phase_pill.get_parent().add_child(white)
+	white.color = Color(1.0, 0.97, 0.88, 0.55)
+	white.visible = true
+
+
 func campaign_ok() -> bool:
 	return sp.campaign != null
 
@@ -643,7 +673,7 @@ func _build_howto(story_canvas: CanvasLayer) -> void:
 	hd.color = Color(0.03, 0.03, 0.08, 0.72)
 	hd.size = Vector2(1280, 720)
 	howto.add_child(hd)
-	var hp := Kit.panel(18)
+	var hp := Kit.ornate_panel(20)
 	hp.name = "Box"
 	howto.add_child(hp)
 
@@ -1158,7 +1188,7 @@ func _build_hud() -> void:
 	modal_dim.size = Vector2(1280, 720)
 	modal_dim.visible = false
 	modal = PanelContainer.new()
-	modal.add_theme_stylebox_override("panel", Kit.box(Color(0.06, 0.06, 0.12, 0.98), Color(Kit.GOLD, 0.5), 10, 16))
+	modal.add_theme_stylebox_override("panel", Kit.ornate(Color(0.06, 0.06, 0.12, 0.98), Color(Kit.GOLD, 0.5), 16))
 	modal.visible = false
 	whisper_label = UI.label("", 16, Color("51c8d6"))
 	whisper_label.position = Vector2(140, 600)
@@ -1218,7 +1248,7 @@ func _build_hud() -> void:
 	pdim.color = Color(0.03, 0.03, 0.08, 0.7)
 	pdim.size = Vector2(1280, 720)
 	pause_panel.add_child(pdim)
-	var pp := Kit.panel(14)
+	var pp := Kit.ornate_panel(16)
 	pp.position = Vector2(480, 200)
 	pause_panel.add_child(pp)
 	var pv := VBoxContainer.new()
@@ -1250,7 +1280,7 @@ func _build_hud() -> void:
 	dim.size = Vector2(1280, 720)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	story_layer.add_child(dim)
-	var sp_panel := Kit.panel(14)
+	var sp_panel := Kit.ornate_panel(16)
 	story_panel = sp_panel
 	sp_panel.position = Vector2(220, 420)
 	sp_panel.custom_minimum_size = Vector2(840, 0)
@@ -2700,6 +2730,7 @@ func _clamp_cam() -> void:
 func _process(delta: float) -> void:
 	if sp.state == null:
 		return
+	_juice(delta)
 	var pan := Vector2(float(Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_LEFT)),
 		float(Input.is_key_pressed(KEY_DOWN)) - float(Input.is_key_pressed(KEY_UP)))
 	if pan != Vector2.ZERO:

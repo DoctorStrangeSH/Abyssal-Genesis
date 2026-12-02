@@ -69,6 +69,60 @@ static func box(bg: Color, border: Color, radius: int = 6, margin: int = 6, widt
 	return s
 
 
+## Design 6.8: an ornate frame for the big windows (rewards, the end, How to play, pause, scenes): the pixel box
+## with a thin gold inner line and a gem in each corner.
+static func ornate(bg: Color, border: Color, margin: int = 14) -> StyleBox:
+	var key := "orn|%s|%s" % [bg.to_html(), border.to_html()]
+	var tx: Texture2D = _boxes.get(key)
+	if tx == null:
+		var img := Image.create(24, 24, false, Image.FORMAT_RGBA8)
+		var edge := Color(bg.lerp(Color(border, 1.0), border.a), maxf(bg.a, 0.92))
+		for ay in 12:
+			for ax in 12:
+				var dx := mini(ax, 11 - ax)
+				var dy := mini(ay, 11 - ay)
+				var ring := mini(dx, dy)
+				var col := bg
+				if dx == 0 and dy == 0:
+					col = Color(0, 0, 0, 0)
+				elif ring == 0:
+					col = Color(OUTLINE, maxf(bg.a, 0.9))
+				elif ring == 1:
+					col = edge if ay < 10 else Color(edge.darkened(0.35), edge.a)
+				elif ring == 2:
+					col = Color(OUTLINE, maxf(bg.a, 0.9) * 0.8)
+				elif ring == 3:
+					col = Color(bg.lerp(GOLD, 0.45), bg.a)
+				var gem := absi(dx - 2) + absi(dy - 2)
+				if gem == 0:
+					col = Color("fff3c4")
+				elif gem == 1:
+					col = GOLD
+				elif gem == 2 and dx <= 3 and dy <= 3:
+					col = Color(OUTLINE, 1.0)
+				img.fill_rect(Rect2i(ax * 2, ay * 2, 2, 2), col)
+		tx = ImageTexture.create_from_image(img)
+		_boxes[key] = tx
+	var s := StyleBoxTexture.new()
+	s.texture = tx
+	s.texture_margin_left = 10
+	s.texture_margin_right = 10
+	s.texture_margin_top = 10
+	s.texture_margin_bottom = 10
+	s.content_margin_left = margin
+	s.content_margin_right = margin
+	s.content_margin_top = margin
+	s.content_margin_bottom = margin
+	return s
+
+
+static func ornate_panel(margin: int = 16) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", ornate(Color(0.07, 0.06, 0.12, 0.97), Color(0.45, 0.36, 0.58), margin))
+	animate_open(p)
+	return p
+
+
 ## Pixel font (Tiny5, OFL; 8 px grid: use sizes 8, 16, 24, 32, 48 so it stays crisp).
 static func pixel_font() -> Font:
 	if _font == null:
@@ -114,7 +168,7 @@ static func title(text: String, size: int = 32, centered: bool = false) -> VBoxC
 
 static func big_panel(margin: int = 14) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", box(Color(0.10, 0.08, 0.14, 0.96), Color(0.42, 0.34, 0.54), 0, margin))
+	p.add_theme_stylebox_override("panel", ornate(Color(0.10, 0.08, 0.14, 0.96), Color(0.42, 0.34, 0.54), margin))
 	return p
 
 
