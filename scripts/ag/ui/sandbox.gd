@@ -106,6 +106,7 @@ var bag_sig := ""
 var struct_sig := ""
 var phase_label: Label
 var phase_btn: Button
+var dawn_trial_btn: Button
 var forecast_label: Label
 var rule_chip: Button        # biome rule status under the top bar (click: jump to the next pump / patch)
 var rule_jump := 0
@@ -1171,6 +1172,16 @@ func _build_hud() -> void:
 	phase_btn.mouse_entered.connect(func(): hover_text = Loc.t("Start the day now. The rest of the night still brings its income and summoning."))
 	phase_btn.mouse_exited.connect(func(): hover_text = "")
 	pill_row.add_child(phase_btn)
+	dawn_trial_btn = Kit.small_button("", 0, 24)
+	dawn_trial_btn.toggle_mode = true
+	dawn_trial_btn.toggled.connect(func(on: bool):
+		if not sp.dawn_requested and sp.invasions.set_dawn_trial(on):
+			_refresh_dawn_trial())
+	dawn_trial_btn.mouse_entered.connect(func():
+		hover_text = Loc.t("Optional: the first invader has 75% more health. Win to add one level to the offered runes (max III)."))
+	dawn_trial_btn.mouse_exited.connect(func(): hover_text = "")
+	dawn_trial_btn.visible = false
+	pill_row.add_child(dawn_trial_btn)
 	speed_btn = Kit.small_button("×1", 36, 24)
 	speed_btn.pressed.connect(_toggle_speed)
 	speed_btn.mouse_entered.connect(func(): hover_text = Loc.t("Game speed ×1 / ×2 [Tab]"))
@@ -2024,6 +2035,18 @@ func _mind_card(m: Dictionary) -> PanelContainer:
 	return card
 
 
+func _refresh_dawn_trial() -> void:
+	dawn_trial_btn.visible = sp.invasions.can_choose_dawn_trial()
+	dawn_trial_btn.disabled = sp.dawn_requested
+	var active: bool = sp.invasions.dawn_trial_selected()
+	dawn_trial_btn.set_pressed_no_signal(active)
+	var title := ("✓ " if active else "") + Loc.t("Risk: foe +75% HP → rune +1")
+	if dawn_trial_btn.text != title:
+		dawn_trial_btn.text = title
+	# A tick and warm text make the armed state visible without relying on colour.
+	dawn_trial_btn.modulate = Color("ffce81") if active else Color.WHITE
+
+
 ## Run mode: phase line, forecast, the reward choice and the end screen.
 func _refresh_run() -> void:
 	if roster_panel != null and roster_panel.visible:
@@ -2050,6 +2073,7 @@ func _refresh_run() -> void:
 	forecast_label.visible = on
 	phase_btn.visible = on and sp.state.phase == "prep"
 	phase_btn.disabled = sp.dawn_requested
+	_refresh_dawn_trial()
 	phase_btn.text = Loc.t("Starting the wave…") if sp.dawn_requested else Loc.t("Meet the dawn")
 	if not on:
 		modal.visible = false
@@ -2119,6 +2143,8 @@ func _build_modal() -> void:
 		if starter_fusions:
 			title = Loc.t("Choose your first rune combo")
 		box.add_child(UI.label(title, 20, UI.GOLD))
+		if bool(sp.state.reward.get("dawn_trial", false)):
+			box.add_child(UI.label(Loc.t("Risk paid off: offered runes are one level higher (up to III)."), 14, Kit.PAPER))
 		if starter_fusions:
 			box.add_child(UI.label(Loc.t("Put both runes into your Summoning Gate, then summon a creature to use them."), 14, Kit.PAPER))
 		var row := HBoxContainer.new()

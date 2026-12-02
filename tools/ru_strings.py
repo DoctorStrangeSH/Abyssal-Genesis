@@ -2709,5 +2709,8 @@ RU.update({
     "Empty interception post: select a creature, then click this hall.": "Пост перехвата пуст: выбери существо, затем нажми на этот зал.",
     "Interception post staffed. This hall is on the expected route.": "Пост занят. Этот зал на предполагаемом пути волны.",
     "Next wave: %d invaders · Amber shields mark empty posts": "Следующая волна: %d захватчиков · Янтарные щиты: пустые посты",
-    "Next wave: %s · Amber shields mark empty posts": "Следующая волна: %s · Янтарные щиты: пустые посты"
+    "Next wave: %s · Amber shields mark empty posts": "Следующая волна: %s · Янтарные щиты: пустые посты",
+    "Risk: foe +75% HP → rune +1": "Риск: враг +75% ОЗ → руна +1",
+    "Optional: the first invader has 75% more health. Win to add one level to the offered runes (max III).": "По желанию: у первого врага на 75% больше здоровья. Победи, и руны в награду будут на уровень выше (макс. III).",
+    "Risk paid off: offered runes are one level higher (up to III).": "Риск окупился: руны в награду на уровень выше (до III)."
 })

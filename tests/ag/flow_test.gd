@@ -26,6 +26,10 @@ func _ready() -> void:
 	_check(run.sp.story.active() and str(run.sp.state.story["current"]["id"]) == "scene.prologue", "prologue at the first sprout")
 	run.sp.story.skip()
 	run.sp.invasions.choose(0)
+	run._refresh_run()
+	_check(run.dawn_trial_btn.visible and not run.dawn_trial_btn.button_pressed, "the first dawn offers an optional trial")
+	run.dawn_trial_btn.button_pressed = true
+	_check(run.sp.invasions.dawn_trial_selected(), "the HUD arms the trial")
 	for i in 300:
 		run.sp.step()
 	var tick: int = run.sp.state.tick
@@ -39,6 +43,11 @@ func _ready() -> void:
 	run = get_tree().current_scene
 	_check(run.sp.state.tick >= tick and run.sp.state.tick - tick < 20, "continued where it stopped (%d -> %d)" % [tick, run.sp.state.tick])
 	_check(h != 0, "state hash")
+	_check(run.sp.invasions.dawn_trial_selected(), "first dawn trial survives continue")
+	run._refresh_run()
+	_check(run.dawn_trial_btn.button_pressed, "the HUD restores the selected trial")
+	run.dawn_trial_btn.button_pressed = false
+	_check(not run.sp.invasions.dawn_trial_selected(), "the HUD can cancel the trial before dawn")
 	_check(not Saves.has_sprout(), "ironman: the file is consumed")
 	_check(run.sp.campaign.act == 1, "campaign loaded (Act I)")
 	await _garrison_controls(run)

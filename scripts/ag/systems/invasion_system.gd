@@ -8,6 +8,7 @@ extends Node
 
 const Reg = preload("res://scripts/ag/core/registry.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
+const DAWN_TRIAL_ELITE_HP := 1.75
 const STARTER_FUSIONS := ["recipe.plasma", "recipe.static_frost", "recipe.rift"]
 
 var relics = null   # RelicSystem (Design 4.4): relic rewards, omens, Lantern Eye, Glass Rune
@@ -211,10 +212,32 @@ func tick(dt: float) -> void:
 		s.fx.emit("sprout_lost", -1, 0.0)
 
 
-## The player may call the wave early (no reward for it yet: the choice is tempo).
+## Optional risk on the first approach. The intent is saved with the pending wave.
+func can_choose_dawn_trial() -> bool:
+	return (str(s.phase) == "prep" and int(s.wave) == 0 and not s.lost
+		and int(s.next_wave.get("number", 0)) == 1 and str(s.next_wave.get("boss", "")) == ""
+		and not (s.next_wave.get("queue", []) as Array).is_empty())
+
+
+func dawn_trial_selected() -> bool:
+	return bool(s.next_wave.get("dawn_trial", false))
+
+
+func set_dawn_trial(enabled: bool) -> bool:
+	if not can_choose_dawn_trial():
+		return false
+	if enabled:
+		s.next_wave["dawn_trial"] = true
+	else:
+		s.next_wave.erase("dawn_trial")
+	return true
+
+
+## Dawn may be called immediately or arrive on the normal timer.
 func start_wave() -> void:
 	if str(s.phase) != "prep":
 		return
+	var trial := can_choose_dawn_trial() and dawn_trial_selected()
 	s.wave = int(s.next_wave["number"])
 	if roots != null:
 		roots.apply()
@@ -227,6 +250,9 @@ func start_wave() -> void:
 	if drill != null:
 		drill.apply()
 	s.spawn_queue = (s.next_wave["queue"] as Array).duplicate(true)
+	if trial and not s.spawn_queue.is_empty():
+		var leader: Dictionary = s.spawn_queue[0]
+		leader["elite"] = maxf(float(leader.get("elite", 0.0)), 1.0) * DAWN_TRIAL_ELITE_HP
 	s.stats["wave_size"] = s.spawn_queue.size()   # Design 6.2: the day dial counts down from it
 	creatures.void_pull(s.wave)
 	var el := int(s.mods.get("echo_elites", 0))
@@ -260,6 +286,7 @@ func _offer_reward() -> void:
 		s.reward = {"options": starters, "essence": float(w("reward_essence"))}
 		s.phase = "reward"
 		return
+	var trial := int(s.wave) == 1 and dawn_trial_selected()
 	var r: RandomNumberGenerator = s.rng.get_rng("events")
 	var weights := {}
 	for id in _sorted(Defs.RUNES):
@@ -282,6 +309,8 @@ func _offer_reward() -> void:
 			level = mini(level + 1, 3)
 		if relics != null and relics.has("relic.glass_rune"):
 			level = mini(level + 1, 3)
+		if trial:
+			level = mini(level + 1, 3)
 		options.append({"rune": str(pick), "level": level})
 	if relics != null and Defs.RELIC_WAVES.has(int(s.wave)):   # Design 4.4: a relic among the choices
 		var rel: String = relics.roll()
@@ -292,6 +321,8 @@ func _offer_reward() -> void:
 		var pick_bp: String = str(bench[s.rng.get_rng("events").randi_range(0, bench.size() - 1)])
 		options.append({"blueprint": pick_bp})
 	s.reward = {"options": options, "essence": float(w("reward_essence"))}
+	if trial:
+		s.reward["dawn_trial"] = true
 	s.phase = "reward"
 
 

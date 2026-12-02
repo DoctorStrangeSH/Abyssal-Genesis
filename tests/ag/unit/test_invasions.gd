@@ -173,3 +173,51 @@ func test_saved_mid_wave() -> void:
 	eq(b.state.state_hash(), a.state.state_hash(), "identical")
 	a.free()
 	b.free()
+
+
+func test_dawn_trial_is_opt_in_and_cancellable() -> void:
+	var sp = _run_sprout(31)
+	check(not sp.invasions.set_dawn_trial(true), "not on the starter screen")
+	sp.invasions.choose(0)
+	check(sp.invasions.can_choose_dawn_trial(), "first preparation offers a trial")
+	check(not sp.invasions.dawn_trial_selected(), "normal wave is the default")
+	check(sp.invasions.set_dawn_trial(true), "opt in")
+	var loaded = Sprout.from_dict(JSON.parse_string(JSON.stringify(sp.state.to_dict(), "", true, true)))
+	check(bool(loaded.next_wave.get("dawn_trial", false)), "choice round-trips through save")
+	check(sp.invasions.set_dawn_trial(false), "can cancel until dawn")
+	sp.invasions.start_wave()
+	check(not sp.state.spawn_queue[0].has("elite"), "no tougher invader after cancellation")
+	check(not sp.invasions.set_dawn_trial(true), "cannot turn on mid-wave")
+	sp.free()
+
+
+func test_dawn_trial_upgrades_only_the_first_wave() -> void:
+	var trial = _run_sprout(32)
+	var regular = _run_sprout(32)
+	trial.invasions.choose(0)
+	regular.invasions.choose(0)
+	trial.invasions.set_dawn_trial(true)
+	trial.invasions.start_wave()
+	regular.invasions.start_wave()
+	eq(trial.state.spawn_queue.size(), regular.state.spawn_queue.size(), "same number of enemies")
+	eq(trial.state.spawn_queue.slice(1), regular.state.spawn_queue.slice(1), "only the first enemy changes")
+	trial.invasions.tick(0.1)
+	regular.invasions.tick(0.1)
+	var enemy = trial.state.units[trial.creatures.team_units("order")[0]]
+	var base = regular.state.units[regular.creatures.team_units("order")[0]]
+	check(is_equal_approx(float(enemy["max_hp"]), float(base["max_hp"]) * 1.75), "actual spawned leader has stronger health")
+	check(bool(enemy.get("elite", false)), "leader uses the elite marker")
+	trial.invasions._wave_cleared()
+	regular.invasions._wave_cleared()
+	check(bool(trial.state.reward.get("dawn_trial", false)), "reward screen recognizes success")
+	eq(trial.state.reward["essence"], regular.state.reward["essence"], "essence alternative is unchanged")
+	for i in regular.state.reward["options"].size():
+		var before: Dictionary = regular.state.reward["options"][i]
+		var after: Dictionary = trial.state.reward["options"][i]
+		if before.has("rune"):
+			eq(after["rune"], before["rune"], "same draft with the same seed")
+			eq(int(after["level"]), mini(int(before["level"]) + 1, 3), "one extra level, max III")
+	trial.invasions.choose(0)
+	check(not trial.invasions.can_choose_dawn_trial() and not trial.invasions.dawn_trial_selected(), "trial does not carry into the next day")
+	trial.free()
+	regular.free()
