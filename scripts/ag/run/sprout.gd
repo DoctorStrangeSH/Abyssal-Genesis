@@ -34,6 +34,7 @@ const Defs = preload("res://scripts/ag/data/defs.gd")
 const TICK := 0.1
 
 signal started
+signal before_live_step
 
 var state = null
 var organs: OrganSystem
@@ -63,6 +64,11 @@ var relics: RelicSystem
 var campaign = null         # CampaignState: decisions and story flags (a fresh one when none is given)
 var speed := 1.0
 var _acc := 0.0
+var dawn_requested := false
+
+
+func frame_progress() -> float:
+	return clampf(_acc / TICK, 0.0, 1.0)
 
 
 func _init() -> void:
@@ -299,6 +305,8 @@ func _apply_gifts() -> void:
 
 
 func _wire() -> void:
+	_acc = 0.0
+	dawn_requested = false
 	organs.setup(state)
 	organs.economy = economy
 	economy.setup(state, organs)
@@ -368,24 +376,33 @@ var night_scale := 1.0   # Design 6.2: the playable run sets Defs.WAVES.night_sc
 
 
 func _process(delta: float) -> void:
+	if dawn_requested:
+		# Spend a bounded slice of each frame on the remaining night.
+		var deadline := Time.get_ticks_usec() + 3000
+		for i in 24:
+			if not _can_advance_night() or Time.get_ticks_usec() >= deadline:
+				break
+			step()
+		dawn_requested = _can_advance_night()
+		return
 	if state == null or state.time_stopped() or state.lost:
 		return
 	_acc += delta * speed * slowmo * (night_scale if state.phase == "prep" else 1.0)
 	while _acc >= TICK:
 		_acc -= TICK
+		before_live_step.emit()
 		step()
+		if state.time_stopped() or state.lost:
+			_acc = 0.0
+			break
 
 
-## Design 6.2: the night before each day is the old preparation stretched in real time (night_scale, set by the
-## playable run; bots and tests keep 1.0, so the balance does not change). Meeting the dawn plays the rest of the
-## night at once: the same income and summoning as waiting it out.
-func dawn() -> void:
-	var guard := 0
-	while state != null and state.phase == "prep" and not state.lost and guard < 4000:
-		if story != null and story.active():
-			return
-		step()
-		guard += 1
+func _can_advance_night() -> bool:
+	return state != null and state.phase == "prep" and not state.lost and not story.active()
+
+
+func request_dawn() -> void:
+	dawn_requested = _can_advance_night()
 
 
 ## Real seconds left until dawn at the current speed.

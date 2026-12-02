@@ -1114,7 +1114,7 @@ const QUIRKS := {
 const TASKS := {
 	"night": {
 		"t.summon": {"name": "Call reinforcements", "desc": "Summon %d creatures before dawn.", "kind": "count", "stat": "creatures_born", "need": 2, "per_day": 0, "reward": {"resource.biomass": 30.0}},
-		"t.garrison": {"name": "Hold the road", "desc": "Move a creature to another hall before dawn (drag it with the mouse).", "kind": "count", "stat": "garrison_moves", "need": 1, "reward": {"resource.genome": 8.0}},
+		"t.garrison": {"name": "Hold the road", "desc": "Move a creature to another hall before dawn. Click the creature, then the hall.", "kind": "count", "stat": "garrison_moves", "need": 1, "reward": {"resource.genome": 8.0}},
 		"t.rune": {"name": "Set a rune", "desc": "Set a rune into a machine before dawn.", "kind": "count", "stat": "runes_socketed", "need": 1, "reward": {"resource.biomass": 25.0}},
 		"t.build": {"name": "Grow the dungeon", "desc": "Build %d structures before dawn.", "kind": "count", "stat": "organs_built", "need": 1, "reward": {"resource.genome": 6.0}},
 	},

@@ -9,10 +9,10 @@ const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 ## chapter: flag, title, "needs" (what must be open for it to show), steps [id, text, dock button or ""]
 const CHAPTERS := [
 	{"flag": "first_steps", "title": "First steps", "needs": "", "steps": [
+		["rune", "Open the Summoning Gate and set your runes into it", ""],
 		["summon", "Your Summoning Gate stands in the next hall, on the Order's road. Click it and summon a creature", ""],
-		["garrison", "Drag a creature with the mouse into another hall: it will hold that hall", ""],
+		["garrison", "Click a creature, then click the hall it should defend", ""],
 		["altar", "Build a Soul Cauldron [1]: remains become essence", "organ.stomach"],
-		["rune", "Click a structure and set a rune into it", ""],
 		["wave", "Hold the first wave", ""],
 	]},
 	{"flag": "lesson_halls", "title": "The halls", "needs": "", "steps": [
@@ -49,6 +49,7 @@ var buttons := {}
 var rows := {}
 var t := 0.0
 var done_t := -1.0
+var progress: Label
 
 
 func _ready() -> void:
@@ -82,7 +83,9 @@ func _build(ch: Dictionary) -> void:
 	for c in box.get_children():
 		c.queue_free()
 	rows = {}
-	box.add_child(Kit.header(Loc.t(str(ch["title"]))))
+	var header := Kit.header(Loc.t(str(ch["title"])))
+	progress = header.get_child(0) as Label
+	box.add_child(header)
 	for s in ch["steps"]:
 		var l := UI.label("", 12, Kit.PAPER)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -102,8 +105,9 @@ func is_done(id: String) -> bool:
 		"altar":
 			return _has("organ.stomach")
 		"rune":
-			for rid in st.runes:
-				if int(st.runes[rid]["host"]) >= 0:
+			var required := 2 if int(st.mods.get("tutorial", 0)) > 0 else 1
+			for uid in st.organs:
+				if str(st.organs[uid]["def"]) == "organ.incubator" and sp.runes.socketed(uid).size() >= required:
 					return true
 			return false
 		"wave":
@@ -158,16 +162,19 @@ func refresh(delta: float, blocked: bool) -> void:
 		modulate.a = 1.0
 	look_t += delta
 	var current := ""
-	var all := true
+	var done := 0
 	for s in ch["steps"]:
 		var ok := is_done(str(s[0]))
 		var l: Label = rows[s[0]]
-		l.text = ("✓ " if ok else "○ ") + Loc.t(str(s[1]))
-		l.add_theme_color_override("font_color", Color(0.55, 0.85, 0.65, 0.8) if ok else (Kit.PAPER if current == "" else Color(0.7, 0.68, 0.8)))
-		if not ok and current == "":
+		l.visible = not ok and current == ""
+		if l.visible:
+			l.text = Loc.t(str(s[1]))
 			current = str(s[0])
-		all = all and ok
-	if all:
+		if ok:
+			done += 1
+	var total: int = ch["steps"].size()
+	progress.text = "%s · %d/%d" % [Loc.t(str(ch["title"])), done, total]
+	if done == total:
 		visible = not blocked
 		if done_t < 0.0:
 			done_t = 2.5

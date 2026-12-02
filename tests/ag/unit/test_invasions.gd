@@ -3,6 +3,7 @@ extends "res://tests/ag/unit_case.gd"
 const SproutRoot = preload("res://scripts/ag/run/sprout.gd")
 const Sprout = preload("res://scripts/ag/run/sprout_state.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
+const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
 
 
 func _run_sprout(seed_value: int = 2):
@@ -36,6 +37,31 @@ func test_starts_with_a_rune_choice_then_preparation() -> void:
 	eq(sp.state.phase, "prep", "preparation")
 	eq(float(sp.state.phase_t), 45.0, "45 s to prepare the first wave")
 	sp.free()
+
+
+func test_first_campaign_can_summon_each_starter_fusion() -> void:
+	for i in 3:
+		var campaign = Campaign.new()
+		campaign.flags["gated"] = true
+		var sp = SproutRoot.new()
+		sp.start_run(3, "biome.catacombs", campaign)
+		var recipe: String = sp.state.reward["options"][i]["recipe"]
+		check(sp.invasions.choose(i), "the starting pair is selectable")
+		eq(sp.runes.free_runes().size(), 2, "the chosen reward grants both runes")
+		var gate := -1
+		for uid in sp.state.organs:
+			if sp.state.organs[uid]["def"] == "organ.incubator":
+				gate = uid
+				break
+		for rid in sp.runes.free_runes():
+			check(sp.runes.socket(rid, gate), "each rune fits the starting gate")
+		check(sp.creatures.queue_breed(gate, "species.bone_crawler"), "the golem can be summoned")
+		_steps(sp, 240)
+		var allies: Array = sp.creatures.team_units("abyss")
+		eq(allies.size(), 1, "a golem has joined the defence")
+		if not allies.is_empty():
+			check(sp.state.units[allies[0]]["recipes"].has(recipe), "the summoned golem inherits the combo")
+		sp.free()
 
 
 func test_forecast_matches_the_wave_and_needs_the_seer() -> void:

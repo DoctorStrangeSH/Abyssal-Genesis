@@ -140,6 +140,8 @@ var until_reward := -1
 var biome_arg := ""
 var drag_from := Vector2(-1, -1)   # Design 6.1: left-button drag of the map
 var dragging := false
+var creature_press := Vector2.INF
+var creature_gesture := 0
 var echo_arg := 0   # --echo=N: an Echoes of Genesis sprout at depth N (screenshots, bots)
 var pause_panel: Control
 var dock: PanelContainer
@@ -293,6 +295,7 @@ func _new_map(sd: int) -> void:
 
 
 func _after_start() -> void:
+	_clear_creature_selection()
 	if cam != null and sp.organs.heart_uid() >= 0:
 		cam.position = view.cell_center(sp.organs.cells_of(sp.organs.heart_uid())[0])
 		_clamp_cam()
@@ -656,7 +659,7 @@ func roster_open() -> bool:
 const HOWTO := [
 	["Night and day", "A run lasts %d days. At night time flows slowly: build, summon, set runes. Press «Meet the dawn» when you are ready. On the last day the boss comes."],
 	["The Core", "If the Core shatters, the run is lost. Everything else can be raised again."],
-	["Garrisons", "Creatures live in halls. Drag one with the mouse into a hall on the Order's road: it holds that hall. Each hall has room for only so many."],
+	["Garrisons", "Creatures live in halls. Select a creature and click a hall, or drag it there. It will defend that hall. Each hall has room for only so many."],
 	["Creatures grow", "Kills give experience and levels. Each line has its own ability, and every creature is born with traits. Fallen invaders drop loot: give it out in the roster [U]."],
 	["Runes", "Every machine has its own sockets: war runes for creatures and turrets, guard runes for walls, craft runes for production."],
 	["Tasks", "Each night and day bring a task with a reward. The gold line under them says what is worth doing now."],
@@ -678,7 +681,7 @@ func _build_howto(story_canvas: CanvasLayer) -> void:
 	howto.add_child(hp)
 
 
-func _show_howto() -> void:
+func _show_howto(intro := false) -> void:
 	var hp: PanelContainer = howto.get_node("Box")
 	for ch in hp.get_children():
 		ch.queue_free()
@@ -686,7 +689,7 @@ func _show_howto() -> void:
 	v.add_theme_constant_override("separation", 8)
 	hp.add_child(v)
 	v.add_child(Kit.header(Loc.t("How to play"), 24))
-	for sec in HOWTO:
+	for sec in (HOWTO.slice(0, 3) if intro else HOWTO):
 		v.add_child(Kit.header(Loc.t(str(sec[0])), 16))
 		var txt := Loc.t(str(sec[1]))
 		if txt.contains("%d"):
@@ -714,6 +717,7 @@ func _show_howto() -> void:
 
 
 func _toggle_pause_menu() -> void:
+	_clear_creature_selection()
 	pause_panel.visible = not pause_panel.visible
 	sp.state.paused = pause_panel.visible
 
@@ -748,22 +752,47 @@ func _save_and_exit() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_autosave()
+	elif what == NOTIFICATION_WM_WINDOW_FOCUS_OUT and view != null:
+		_clear_creature_selection()
+		painting = false
+		panning = false
+		dragging = false
+		drag_from = Vector2(-1, -1)
+
+
+func _clear_creature_selection() -> void:
+	view.carry_uid = -1
+	view.carry_room = -1
+	creature_press = Vector2.INF
+	creature_gesture += 1
 
 
 func _drop_carried(c: Vector2i) -> void:
 	var uid := view.carry_uid
-	view.carry_uid = -1
-	view.carry_room = -1
 	if not sp.state.units.has(uid):
+		_clear_creature_selection()
 		return
 	var ri: int = sp.creatures.hall_at(c)
-	if ri == int(sp.state.units[uid].get("hall", -1)):
-		return
+	var old_hall := int(sp.state.units[uid].get("hall", -1))
 	var r: Dictionary = sp.creatures.assign(uid, ri)
 	if bool(r["ok"]):
-		sp.state.count("garrison_moves")
-	if not bool(r["ok"]):
+		_clear_creature_selection()
+		if ri != old_hall:
+			sp.state.count("garrison_moves")
+			_show_banner(Loc.t("Assigned to %s") % _hall_title(ri))
+	else:
 		_show_banner(Loc.t(str(r["reason"])) % str(r["arg"]) if r.has("arg") else Loc.t(str(r["reason"])))
+
+
+func _input(e: InputEvent) -> void:
+	if creature_press != Vector2.INF and e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
+		# A GUI control can swallow the release before the map sees it.
+		_cancel_unhandled_release.call_deferred(creature_gesture)
+
+
+func _cancel_unhandled_release(gesture: int) -> void:
+	if gesture == creature_gesture and creature_press != Vector2.INF:
+		_clear_creature_selection()
 
 
 ## Design 6.1: start the same biome again with a new map. A run in progress counts as lost.
@@ -1138,7 +1167,7 @@ func _build_hud() -> void:
 	pill_row.add_child(day_dial)
 	pill_row.move_child(day_dial, 0)
 	phase_btn = Kit.small_button(Loc.t("Meet the dawn"), 0, 24)
-	phase_btn.pressed.connect(func(): sp.dawn())
+	phase_btn.pressed.connect(sp.request_dawn)
 	phase_btn.mouse_entered.connect(func(): hover_text = Loc.t("Start the day now. The rest of the night still brings its income and summoning."))
 	phase_btn.mouse_exited.connect(func(): hover_text = "")
 	pill_row.add_child(phase_btn)
@@ -1147,9 +1176,10 @@ func _build_hud() -> void:
 	speed_btn.mouse_entered.connect(func(): hover_text = Loc.t("Game speed ×1 / ×2 [Tab]"))
 	speed_btn.mouse_exited.connect(func(): hover_text = "")
 	pill_row.add_child(speed_btn)
-	forecast_label = UI.label("", 12, Color(0.86, 0.84, 0.95))
-	forecast_label.position = Vector2(240, 102)   # under the Core bar (Design 6.1)
-	forecast_label.size = Vector2(800, 18)
+	forecast_label = UI.label("", 13, Color("ffcfab"))
+	forecast_label.position = Vector2(240, 108)
+	forecast_label.size = Vector2(800, 20)
+	forecast_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	forecast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	forecast_label.add_theme_color_override("font_outline_color", Color(0.03, 0.03, 0.06))
 	forecast_label.add_theme_constant_override("outline_size", 4)
@@ -2015,7 +2045,8 @@ func _refresh_run() -> void:
 	phase_pill.visible = on
 	forecast_label.visible = on
 	phase_btn.visible = on and sp.state.phase == "prep"
-	view.forecast_cells = []
+	phase_btn.disabled = sp.dawn_requested
+	phase_btn.text = Loc.t("Starting the wave…") if sp.dawn_requested else Loc.t("Meet the dawn")
 	if not on:
 		modal.visible = false
 		modal_dim.visible = false
@@ -2050,10 +2081,9 @@ func _refresh_run() -> void:
 				var parts: Array = []
 				for k in f["counts"]:
 					parts.append("%s ×%d" % [Loc.t(str(Reg.get_def(k)["name"])), int(f["counts"][k])])
-				forecast_label.text = Loc.t("Next wave: %s · entrances marked on the map") % ", ".join(parts)
-				view.forecast_cells = f["entrances"]
+				forecast_label.text = Loc.t("Next wave: %s · Follow the arrows") % ", ".join(parts)
 			else:
-				forecast_label.text = Loc.t("Next wave: %d invaders. A Seer's Orb would show who and from where.") % int(f["size"])
+				forecast_label.text = Loc.t("Next wave: %d invaders · Follow the arrows") % int(f["size"])
 		if not (sp.state.spores_plan as Array).is_empty() and sp.state.phase == "prep":
 			forecast_label.text += "  ·  " + Loc.t("Spores will spread to %d cells (marked)") % (sp.state.spores_plan as Array).size()
 		var rp: Dictionary = sp.state.roots_plan
@@ -2080,15 +2110,40 @@ func _build_modal() -> void:
 	modal.add_child(box)
 	if ph == "reward":
 		var title := Loc.t("Choose your first rune") if sp.state.wave == 0 else Loc.t("Day %d is won. Choose a reward") % sp.state.wave
+		var opts: Array = sp.state.reward["options"]
+		var starter_fusions: bool = not opts.is_empty() and opts[0].has("recipe")
+		if starter_fusions:
+			title = Loc.t("Choose your first rune combo")
 		box.add_child(UI.label(title, 20, UI.GOLD))
+		if starter_fusions:
+			box.add_child(UI.label(Loc.t("Put both runes into your Summoning Gate, then summon a creature to use them."), 14, Kit.PAPER))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		box.add_child(row)
-		var opts: Array = sp.state.reward["options"]
 		for i in opts.size():
 			var o: Dictionary = opts[i]
 			var card := VBoxContainer.new()
 			card.custom_minimum_size = Vector2(230, 0)
+			if o.has("recipe"):
+				var recipe: Dictionary = Defs.RECIPES[str(o["recipe"])]
+				var pair := HBoxContainer.new()
+				var names: Array[String] = []
+				for rid in recipe["runes"]:
+					pair.add_child(Kit.rune_icon(str(rid), 3))
+					names.append(Loc.t(str(Reg.get_def(str(rid))["name"])))
+				card.add_child(pair)
+				card.add_child(UI.label(Loc.t(str(recipe["name"])), 17, Color(str(recipe["glow"]))))
+				card.add_child(UI.label(" + ".join(names), 13, Kit.PAPER))
+				var effect := UI.label(Loc.t(str(recipe["desc"])), 13, Kit.PAPER)
+				effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				effect.custom_minimum_size = Vector2(230, 64)
+				effect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+				card.add_child(effect)
+				var take := Kit.small_button(Loc.t("Take both runes"), 230, 34)
+				take.pressed.connect(sp.invasions.choose.bind(i))
+				card.add_child(take)
+				row.add_child(card)
+				continue
 			if o.has("blueprint"):   # Design 5.5: a blueprint of a machine left out of the set
 				var bd: Dictionary = Reg.get_def(str(o["blueprint"]))
 				var bh := HBoxContainer.new()
@@ -2415,6 +2470,7 @@ func _select(id: String) -> void:
 	if _closed(id) or _benched(id) or (id.begins_with("cmd.") and _closed("organ.nerve_node")):
 		_show_banner(_open_hint(id if not id.begins_with("cmd.") else "organ.nerve_node"))
 		return
+	_clear_creature_selection()
 	tool = "" if tool == id else id
 	for k in buttons:
 		(buttons[k] as Button).set_pressed_no_signal(k == tool)
@@ -2455,7 +2511,9 @@ func _unhandled_input(e: InputEvent) -> void:
 					cam.position = view.cell_center(sp.organs.cells_of(sp.organs.heart_uid())[0])
 					_clamp_cam()
 			KEY_ESCAPE:
-				if run_mode and tool == "":
+				if view.carry_uid >= 0:
+					_clear_creature_selection()
+				elif run_mode and tool == "":
 					_toggle_pause_menu()
 				else:
 					_select("")
@@ -2524,20 +2582,21 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventMouseMotion and panning:
 		cam.position -= e.relative / cam.zoom.x
 		_clamp_cam()
-	elif e is InputEventMouseMotion and view.carry_uid >= 0:
-		view.carry_room = sp.creatures.hall_at(view.cell_at(view.get_global_mouse_position()))
 	elif e is InputEventMouseMotion and drag_from.x >= 0.0 and tool == "" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		# Design 6.1: drag the map with the left button on the floor
 		if dragging or e.position.distance_to(drag_from) > 6.0:
 			dragging = true
 			cam.position -= e.relative / cam.zoom.x
 			_clamp_cam()
-	elif e is InputEventMouseButton and modal.visible:
+	elif e is InputEventMouseButton and (modal.visible or sp.story.active() or pause_panel.visible or howto.visible or settings_open != null):
 		return
 	elif e is InputEventMouseButton:
-		var c := view.cell_at(view.get_global_mouse_position())
+		var world: Vector2 = view.get_global_transform_with_canvas().affine_inverse() * e.position
+		var c := view.cell_at(world)
 		if e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
-			if tool != "":
+			if view.carry_uid >= 0:
+				_clear_creature_selection()
+			elif tool != "":
 				_select("")
 			else:
 				sp.organs.cut_channel(c)
@@ -2545,8 +2604,11 @@ func _unhandled_input(e: InputEvent) -> void:
 			if e.pressed and alert.click(e.position):
 				_clamp_cam()
 				return
-			if not e.pressed and view.carry_uid >= 0:   # Design 6.3: drop a creature into a hall
-				_drop_carried(c)
+			if not e.pressed and creature_press != Vector2.INF:
+				var moved: bool = e.position.distance_to(creature_press) > 6.0
+				creature_press = Vector2.INF
+				if moved:
+					_drop_carried(c)
 				return
 			drag_from = e.position if e.pressed else Vector2(-1, -1)
 			if not e.pressed:
@@ -2554,10 +2616,17 @@ func _unhandled_input(e: InputEvent) -> void:
 			painting = e.pressed
 			if e.pressed:
 				if tool == "" and run_mode:
-					var cu := _unit_under(view.get_global_mouse_position())
-					if cu >= 0 and str(sp.state.units[cu]["team"]) == "abyss" and str(sp.state.units[cu]["def"]) != "species.zero":
+					if view.carry_uid >= 0:
+						painting = false
+						drag_from = Vector2(-1, -1)
+						_drop_carried(c)
+						return
+					var cu := _unit_under(world, true)
+					if cu >= 0:
 						view.carry_uid = cu
-						view.carry_room = sp.creatures.hall_at(c)
+						creature_press = e.position
+						creature_gesture += 1
+						painting = false
 						drag_from = Vector2(-1, -1)
 						return
 				if tool == "":
@@ -2746,7 +2815,12 @@ func _process(delta: float) -> void:
 	view.show_reach = tool != "" and not tool.begins_with("cmd.") and tool != "cut"
 	view.hover_uid = g.organ_at(c) if g.in_bounds(c) else -1
 	var text := ""
-	if tool == "channel":
+	if view.carry_uid >= 0 and (not sp.state.units.has(view.carry_uid) or modal.visible or sp.story.active() or howto.visible):
+		_clear_creature_selection()
+	if view.carry_uid >= 0:
+		view.carry_room = sp.creatures.hall_at(c)
+		text = Loc.t("Choose a hall · Right-click to cancel")
+	elif tool == "channel":
 		var ok: Dictionary = sp.organs.can_lay_channel(c) if g.in_bounds(c) else {"ok": false, "reason": "Out of bounds."}
 		view.ghost_ok = ok["ok"]
 		if Input.is_key_pressed(KEY_SHIFT) and g.in_bounds(c):
@@ -2904,8 +2978,8 @@ func _process(delta: float) -> void:
 				text += "\n" + Loc.t("Quirks: %s") % _quirk_text(u)
 			if str(u["team"]) == "abyss" and str(u["def"]) != "species.zero":
 				var hri := int(u.get("hall", -1))
-				text += "\n" + (Loc.t("Holds this hall: %d of %d. Drag it to another hall to move it.") % [sp.creatures.garrison(hri).size(), sp.creatures.capacity(hri)] if hri >= 0 \
-					else Loc.t("In reserve: it only defends itself. Drag it into a hall."))
+				text += "\n" + (Loc.t("Holds this hall: %d of %d. Click to choose a new hall.") % [sp.creatures.garrison(hri).size(), sp.creatures.capacity(hri)] if hri >= 0 \
+					else Loc.t("In reserve: it only defends itself. Click to choose a hall."))
 			var mk: Array = []
 			for m in sp.creatures.marks(u):   # Design 5.13: what the marks over its head mean
 				mk.append(Loc.t(str(MARK_TEXT[str(m)])))
@@ -2929,30 +3003,11 @@ func _process(delta: float) -> void:
 		text = ""   # the map is behind the reward / end window, a scene or the pause menu
 	if hover_text != "":
 		text = hover_text
-	tip.text = text
-	tip.visible = text != ""
-	var longest := 0
-	for ln in text.split("\n"):
-		longest = maxi(longest, ln.length())
-	var wrap := longest > 72   # long descriptions wrap at a readable width instead of crossing the screen
-	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
-	tip.custom_minimum_size = Vector2(560 if wrap else 0, 0)
-	tip.size = Vector2.ZERO
-	tip.reset_size()
-	var tp := mouse + Vector2(16, 18)
-	if dock != null and mouse.y > dock.position.y - 10.0:
-		tp = Vector2(mouse.x - tip.size.x * 0.5, dock.position.y - tip.size.y - 8.0)   # above the dock, never over it
-	tip.position = tp.clamp(Vector2.ZERO, Vector2(1280, 720) - tip.size)
-	var working := 0
-	for uid in sp.state.organs:
-		if sp.economy.is_working(int(uid)):
-			working += 1
+	_update_map_tip(text, mouse)
 	info.visible = not run_mode and not bag_panel.visible and not gene_panel.visible
 	_refresh_relics()
 	count_label.text = Loc.t("Creatures: %d") % sp.creatures.team_units("abyss").size() + ("   ⏸ " + Loc.t("Paused") if sp.state.paused else "")
-	if run_mode:
-		pass
-	else:
+	if not run_mode:
 		info.text = Loc.t("Seed %d · creatures %d · invaders %d · remains %d · %s · [I] runes [Z] Zero [E] invader [W] wave [L] log [R] new map [Space] pause") % [
 			seed_value, sp.creatures.team_units("abyss").size(), sp.creatures.team_units("order").size(), sp.state.bodies.size(),
 			Loc.t("Paused") if sp.state.paused else Loc.t("Running")]
@@ -2964,7 +3019,7 @@ func _process(delta: float) -> void:
 		tp_top = first_steps.position.y + first_steps.size.y + 6.0
 	task_panel.refresh(delta, sp.story.active() or bag_panel.visible or gene_panel.visible or modal.visible or roster_open(), tp_top)
 	if run_mode and campaign_ok() and ((shot_path == "" and autoplay <= 0) or shot_howto) and not sp.campaign.flags.has("howto") and sp.state.phase == "prep" and not sp.story.active() and not howto.visible and not modal.visible:
-		_show_howto()
+		_show_howto(true)
 	_refresh_offers()
 	_refresh_commands()
 	_refresh_minds()
@@ -2991,11 +3046,44 @@ func _process(delta: float) -> void:
 		info.text = Loc.t("The Core has shattered. The sprout fades. [R] new map")
 
 
-func _unit_under(p: Vector2) -> int:
+func _update_map_tip(text: String, mouse: Vector2) -> void:
+	if tip.text != text:
+		tip.text = text
+		if not text.is_empty():
+			var width := 0.0
+			var font := tip.get_theme_font("font")
+			var font_size := tip.get_theme_font_size("font_size")
+			for line in text.split("\n"):
+				width = maxf(width, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+			var padding := tip.get_theme_stylebox("normal").get_minimum_size().x
+			var ideal := ceilf(width + padding + 1.0)
+			var limit := minf(430.0, get_viewport().get_visible_rect().size.x - 16.0)
+			tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if ideal > limit else TextServer.AUTOWRAP_OFF
+			tip.size.x = minf(ideal, limit)
+			# A wrapped Label calculates its minimum height using its assigned width.
+			tip.size.y = tip.get_minimum_size().y
+	tip.visible = not text.is_empty()
+	if not tip.visible:
+		return
+	var screen := get_viewport().get_visible_rect().size
+	var tp := mouse + Vector2(16, 18)
+	if tp.x + tip.size.x > screen.x:
+		tp.x = mouse.x - tip.size.x - 12.0
+	if tp.y + tip.size.y > screen.y:
+		tp.y = mouse.y - tip.size.y - 12.0
+	if dock != null and mouse.y > dock.position.y - 10.0:
+		tp.y = dock.position.y - tip.size.y - 8.0
+	tip.position = tp.clamp(Vector2.ZERO, (screen - tip.size).max(Vector2.ZERO))
+
+
+func _unit_under(p: Vector2, garrison_only := false) -> int:
 	var best := -1
 	var bd := 12.0
 	for uid in sp.state.units:
-		var d: float = view.unit_screen_pos(sp.state.units[uid]).distance_to(p)
+		var u: Dictionary = sp.state.units[uid]
+		if garrison_only and (u["team"] != "abyss" or u["def"] == "species.zero"):
+			continue
+		var d := view.unit_screen_pos(u).distance_to(p)
 		if d < bd:
 			bd = d
 			best = int(uid)

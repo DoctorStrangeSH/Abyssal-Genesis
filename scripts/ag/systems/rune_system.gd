@@ -596,7 +596,10 @@ func _lightning(att_uid: int, first: int, dealt: float, from: Vector2, level: in
 			break
 		chain["hit"][best] = true
 		chain["depth"] = int(chain["depth"]) + 1
-		p = creatures.pos_of(s.units[best])
+		var next_pos: Vector2 = creatures.pos_of(s.units[best])
+		var recipe := "recipe.plasma" if rc.has("recipe.plasma") else ("recipe.static_frost" if rc.has("recipe.static_frost") else "")
+		s.fx.emit("lightning_link", {"from": p, "to": next_pos, "recipe": recipe}, 0.0)
+		p = next_pos
 		s.fx.emit("lightning", best, 0.0)
 		if rc.has("recipe.plasma"):
 			ignite(best, 1, by)

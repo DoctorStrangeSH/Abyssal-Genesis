@@ -2687,3 +2687,23 @@ RU = {
 "tasks %d": "задания %d",
 "bosses %d": "боссы %d",
 }
+
+RU.update({
+    "Choose your first rune combo": "Выбери первую комбинацию рун",
+    "Put both runes into your Summoning Gate, then summon a creature to use them.": "Вставь обе руны во Врата призыва, затем призови существо. Оно получит их силу.",
+    "Take both runes": "Взять обе руны",
+    "Open the Summoning Gate and set your runes into it": "Открой Врата призыва и вставь руны",
+    "Assigned to %s": "Назначен гарнизон: %s",
+    "Choose a hall · Right-click to cancel": "Выбери зал · ПКМ — отмена",
+    "Click a creature, then click the hall it should defend": "Нажми на существо, затем на зал, который оно будет защищать",
+    "Creatures live in halls. Select a creature and click a hall, or drag it there. It will defend that hall. Each hall has room for only so many.": "Выбери существо и нажми на зал или перетащи его туда. Существо будет защищать этот зал. Места в каждом зале ограничены.",
+    "Holds this hall: %d of %d. Click to choose a new hall.": "Защищает этот зал: %d из %d. Нажми, чтобы выбрать другой зал.",
+    "In reserve: it only defends itself. Click to choose a hall.": "В резерве: защищает только себя. Нажми, чтобы выбрать зал.",
+    "Move a creature to another hall before dawn. Click the creature, then the hall.": "До рассвета переведи существо в другой зал. Нажми на существо, затем на зал.",
+    "Starting the wave…": "Начинается волна…",
+})
+
+RU.update({
+    "Next wave: %d invaders · Follow the arrows": "Следующая волна: %d захватчиков · Маршрут отмечен стрелками",
+    "Next wave: %s · Follow the arrows": "Следующая волна: %s · Маршрут отмечен стрелками",
+})
