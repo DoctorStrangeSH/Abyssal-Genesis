@@ -13,6 +13,8 @@ func _ready() -> void:
 		get_tree().root.add_child.call_deferred(d)
 		return
 	Saves.dir = "user://ag_flowtest/"
+	if "--polish-russian" in OS.get_cmdline_user_args():
+		Loc.set_language("ru", false)
 	for f in ["campaign.json", "campaign.json.bak", "sprout.json", "sprout.json.bak"]:
 		DirAccess.remove_absolute(Saves.dir + f)
 	await _frames(2)
@@ -27,6 +29,7 @@ func _ready() -> void:
 	run.sp.story.skip()
 	run.sp.invasions.choose(0)
 	run._refresh_run()
+	await _hud_layout(run)
 	_check(run.dawn_trial_btn.visible and not run.dawn_trial_btn.button_pressed, "the first dawn offers an optional trial")
 	run.dawn_trial_btn.button_pressed = true
 	_check(run.sp.invasions.dawn_trial_selected(), "the HUD arms the trial")
@@ -51,6 +54,7 @@ func _ready() -> void:
 	_check(not Saves.has_sprout(), "ironman: the file is consumed")
 	_check(run.sp.campaign.act == 1, "campaign loaded (Act I)")
 	await _garrison_controls(run)
+	await _presentation(run)
 	await _creature_card(run)
 	run._update_map_tip("Gate", Vector2(1270, 695))
 	run._update_map_tip("Summoning Gate\n" + "This structure gives the garrison the power of the equipped runes. ".repeat(3), Vector2(1270, 695))
@@ -72,9 +76,30 @@ func _ready() -> void:
 	get_tree().quit()
 
 
+func _hud_layout(run) -> void:
+	await _frames(2)
+	var screen: Rect2 = run.get_viewport().get_visible_rect()
+	var phase: Rect2 = run.phase_pill.get_rect()
+	var core: Rect2 = run.core_bar.get_rect()
+	var forecast: Rect2 = run.forecast_label.get_rect()
+	_check(screen.encloses(phase) and screen.encloses(core) and screen.encloses(forecast), "phase, Core and forecast fit the map viewport")
+	_check(phase.end.y <= core.position.y and core.end.y <= forecast.position.y, "Core health and forecast no longer overlap the phase")
+	_check(run.phase_metric.text.contains(":") and run.phase_btn.visible, "planning time and the early-dawn action are both present")
+	_check(run.bar.get_rect().end.x <= run.count_label.position.x, "resources do not overlap roster access")
+	for family in run.family_buttons:
+		var button: Button = run.family_buttons[family]
+		_check(not button.text.is_empty() and screen.encloses(button.get_global_rect()), "the " + str(family) + " dock family is labeled and reachable")
+	_check(screen.encloses(run.dock.get_rect()), "construction dock fits the 1280x720 layout")
+	var economy_button: Button = run.family_buttons["economy"]
+	economy_button.pressed.emit()
+	_check(run.open_family == "economy" and run.flyouts["economy"].get_parent().visible, "the labeled dock still opens construction groups")
+	economy_button.pressed.emit()
+
+
 func _garrison_controls(run) -> void:
 	run.sp.story.skip()
 	run.sp.state.paused = true
+	run.sp.campaign.flags["howto"] = true
 	run.howto.hide()
 	run.modal.hide()
 	var g = run.sp.state.grid
@@ -106,6 +131,29 @@ func _garrison_controls(run) -> void:
 	_check(run.view.carry_uid == -1, "release captured by the HUD clears the drag")
 
 
+func _presentation(run) -> void:
+	var motion = run.view.ritual_motion
+	_check(not motion.beats.is_empty(), "a summon creates a presentation beat")
+	var before: int = motion.beats.size()
+	var allies: Array = run.sp.creatures.team_units("abyss")
+	if not allies.is_empty():
+		run.view.add_fx("unit_hit", int(allies[0]), 35.0)
+		_check(motion.beats.size() == before + 1 and not motion.beats.back()["birth"], "a heavy hit gets a distinct beat")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--polish-screenshot=") and DisplayServer.get_name() != "headless":
+			run.banner_t = 0.0
+			run.banner.hide()
+			run.get_viewport().warp_mouse(Vector2(1258, 47))
+			await _frames(2)
+			var home: Vector2i = run.sp.creatures.spawn_cell_near(run.sp.organs.heart_uid())
+			run.view.add_fx("creature_born", home, 0.0)
+			await RenderingServer.frame_post_draw
+			var screen := run.get_viewport().get_texture().get_image() as Image
+			_check(screen != null and screen.save_png(arg.trim_prefix("--polish-screenshot=")) == OK, "rendered the live dungeon and HUD")
+	motion.advance(run.view.t + 1.0)
+	_check(motion.beats.is_empty(), "short-lived world effects expire")
+
+
 func _creature_card(run) -> void:
 	var allies: Array = run.sp.creatures.team_units("abyss")
 	_check(not allies.is_empty(), "there is an allied creature for the creature card")
@@ -116,7 +164,7 @@ func _creature_card(run) -> void:
 	var defs = load("res://scripts/ag/data/defs.gd")
 	var item: String = defs.ITEMS.keys()[0]
 	run.sp.state.items.append(item)
-	run._toggle_creature_roster()
+	run.count_label.pressed.emit()
 	await _frames(3)
 	_check(run.roster_open() and run.roster_selected == uid, "roster selects an ally and opens its card")
 	_check(run.get_viewport().get_visible_rect().encloses(run.roster_panel.get_rect()), "roster stays inside the 1280x720 layout")

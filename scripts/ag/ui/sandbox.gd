@@ -106,6 +106,7 @@ var bag_box: VBoxContainer
 var bag_sig := ""
 var struct_sig := ""
 var phase_label: Label
+var phase_metric: Label
 var phase_btn: Button
 var dawn_trial_btn: Button
 var forecast_label: Label
@@ -114,6 +115,8 @@ var rule_jump := 0
 var boss_bar: Control
 var boss_label: Label
 var banner: Label
+const RUN_NOTICE_TIME := 3.5
+const RUN_NOTICE_Y := 170.0
 var banner_t := 0.0
 var modal: PanelContainer
 var modal_sig := ""
@@ -153,7 +156,7 @@ var pause_panel: Control
 var dock: PanelContainer
 var zero_btn: Button
 var phase_pill: PanelContainer
-var count_label: Label
+var count_label: Button
 var relic_row: HBoxContainer   # Design 4.4: relics and the omen in the top strip
 var relic_seen := -1
 var mind_more := 0
@@ -1028,8 +1031,8 @@ func _fit_banner() -> void:
 	var hgt: float = float(lines * banner.get_line_height()) + float(maxi(0, lines - 1) * banner.get_theme_constant("line_spacing")) \
 		+ (sb.get_minimum_size().y if sb != null else 0.0)
 	banner.size = Vector2(w, hgt)
-	banner.position = Vector2(floorf((1280.0 - banner.size.x) * 0.5), 120)
-	banner_t = 3.5
+	banner.position = Vector2(floorf((1280.0 - banner.size.x) * 0.5), RUN_NOTICE_Y - 9.0)
+	banner_t = RUN_NOTICE_TIME
 
 
 ## A find under the cell that the campaign has not read yet ("" if none).
@@ -1118,39 +1121,38 @@ func _build_hud() -> void:
 	mm.mouse_entered.connect(func(): hover_text = Loc.t("The floor plan: halls by kind, yours outlined. Click to look there."))
 	mm.mouse_exited.connect(func(): hover_text = "")
 	layer.add_child(mm)
-	# --- top strip: resources left, creature count, panel buttons right
+	# --- top strip: readable resource counters, roster access, relics and utility keys
 	var strip := Panel.new()
 	strip.position = Vector2.ZERO
-	strip.size = Vector2(1280, 40)
+	strip.size = Vector2(1280, 44)
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := Kit.flat(Kit.INK, Color(0, 0, 0, 0), 0, 0)
-	sb.border_color = Color(Kit.MAGIC, 0.45)
+	var sb := Kit.flat(Color("0c131a"), Color(0, 0, 0, 0), 0, 0)
+	sb.border_color = Kit.HUD_EDGE
 	sb.border_width_bottom = 1
 	strip.add_theme_stylebox_override("panel", sb)
 	layer.add_child(strip)
 	bar = ResourceBar.new()
-	bar.position = Vector2(12, 4)
+	bar.position = Vector2(8, 4)
 	layer.add_child(bar)
-	count_label = UI.label("", 14, UI.MUTED)
-	count_label.position = Vector2(752, 10)
-	layer.add_child(count_label)
-	count_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	count_label = Kit.refine_hud_button(Kit.small_button("", 144, 36))
+	count_label.position = Vector2(567, 4)
+	count_label.toggle_mode = true
+	count_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	count_label.pressed.connect(_toggle_creature_roster)
 	count_label.mouse_entered.connect(func(): hover_text = Loc.t("Your creatures: halls, abilities, quirks [U]"))
 	count_label.mouse_exited.connect(func(): hover_text = "")
-	count_label.gui_input.connect(func(ev):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			_toggle_creature_roster())
+	layer.add_child(count_label)
 	relic_row = HBoxContainer.new()
-	relic_row.position = Vector2(880, 6)
-	relic_row.add_theme_constant_override("separation", 3)
+	relic_row.position = Vector2(723, 8)
+	relic_row.add_theme_constant_override("separation", 4)
 	layer.add_child(relic_row)
 	var right := HBoxContainer.new()
-	right.position = Vector2(1280 - 5 * 38 - 8, 1)
+	right.position = Vector2(1074, 4)
 	right.add_theme_constant_override("separation", 4)
 	layer.add_child(right)
 	for spec in [["ui.channel", "N", "Network: what every machine makes, what sleeps and why", KEY_N], ["ui.runes", "I", "Runes: your bag, merging and the Rune Book", KEY_I], ["ui.archive", "M", "Memory Archive", KEY_M],
 			["ui.log", "L", "Combat log: who died and why", KEY_L], ["ui.pause", "Esc", "Pause and menu", KEY_ESCAPE]]:
-		var ib := Kit.icon_button(str(spec[0]), str(spec[1]), 36)
+		var ib := Kit.refine_hud_button(Kit.icon_button(str(spec[0]), str(spec[1]), 36))
 		var tip_s := Loc.t(str(spec[2]))
 		ib.mouse_entered.connect(func(): hover_text = tip_s)
 		ib.mouse_exited.connect(func(): hover_text = "")
@@ -1159,13 +1161,20 @@ func _build_hud() -> void:
 		right.add_child(ib)
 	# --- bottom dock: structures | channel, cut | commands | Ren
 	dock = Kit.panel(6)
+	dock.add_theme_stylebox_override("panel", Kit.hud_frame())
 	layer.add_child(dock)
 	var tools := HBoxContainer.new()
 	tools.add_theme_constant_override("separation", 4)
 	dock.add_child(tools)
 	var fam_of := {}
 	for fam in FAMILIES:
-		var fb := Kit.icon_button(str(fam[2]), "", 48)
+		var fb := Kit.refine_hud_button(Kit.icon_button(str(fam[2]), "", 48))
+		fb.text = Loc.t(str(fam[1]))
+		fb.custom_minimum_size.x = 168 if str(fam[0]) == "defense" else 123
+		fb.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		fb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		fb.add_theme_font_size_override("font_size", 13)
+		fb.add_theme_constant_override("h_separation", 6)
 		fb.toggle_mode = true
 		var fid: String = str(fam[0])
 		var names: Array = []
@@ -1176,12 +1185,13 @@ func _build_hud() -> void:
 		fb.mouse_exited.connect(func(): hover_text = "")
 		fb.pressed.connect(func(): _open_family(fid if open_family != fid else ""))
 		var arrow := UI.label("▴", 10, Color(0.85, 0.8, 0.95, 0.85))
-		arrow.position = Vector2(36, 1)
+		arrow.position = Vector2(fb.custom_minimum_size.x - 13, 4)
 		arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		fb.add_child(arrow)
 		tools.add_child(fb)
 		family_buttons[fid] = fb
 		var fly := Kit.panel(6)
+		fly.add_theme_stylebox_override("panel", Kit.hud_frame())
 		fly.visible = false
 		layer.add_child(fly)
 		var row := HBoxContainer.new()
@@ -1220,7 +1230,7 @@ func _build_hud() -> void:
 				var aff: Dictionary = Defs.HALL_AFFINITY.get(id, {})
 				for hk in aff:   # Design 5.9: say which hall suits this machine
 					desc_s += "\n" + Loc.t("Better in a %s: +%d%%") % [Loc.t(str(HALL_KIND_NAMES.get(hk, hk))), int(round((float(aff[hk]) - 1.0) * 100.0))]
-		var b := Kit.icon_button(icon_id, str(TOOL_KEYS.get(id, "")), 48)
+		var b := Kit.refine_hud_button(Kit.icon_button(icon_id, str(TOOL_KEYS.get(id, "")), 48))
 		b.toggle_mode = true
 		b.pressed.connect(_select.bind(id))
 		var tip_t := name_s + "\n" + desc_s
@@ -1265,7 +1275,7 @@ func _build_hud() -> void:
 		if not cmds_open:
 			break
 		var c: Dictionary = Defs.COMMANDS[id]
-		var b := Kit.icon_button(CMD_ICONS[id], COMMAND_KEYS[id], 48)
+		var b := Kit.refine_hud_button(Kit.icon_button(CMD_ICONS[id], COMMAND_KEYS[id], 48))
 		b.toggle_mode = true
 		b.pressed.connect(_command_pressed.bind(id))
 		var tip_text := "%s · %d ⚡\n%s" % [Loc.t(str(c["name"])), int(c["cost"]), Loc.t(str(c["desc"]))]
@@ -1274,7 +1284,7 @@ func _build_hud() -> void:
 		tools.add_child(b)
 		cmd_buttons[id] = b
 	tools.add_child(Kit.separator())
-	zero_btn = Kit.icon_button("ui.zero", "Z", 48)
+	zero_btn = Kit.refine_hud_button(Kit.icon_button("ui.zero", "Z", 48), true)
 	zero_btn.pressed.connect(func(): _press_key(KEY_Z))
 	zero_btn.mouse_entered.connect(func(): hover_text = _zero_tip())
 	zero_btn.mouse_exited.connect(func(): hover_text = "")
@@ -1297,26 +1307,35 @@ func _build_hud() -> void:
 	bag_box = VBoxContainer.new()
 	bag_panel.add_child(bag_box)
 	phase_pill = PanelContainer.new()
-	phase_pill.add_theme_stylebox_override("panel", Kit.box(Kit.INK, Color(Kit.GOLD, 0.5), 12, 8))
+	phase_pill.add_theme_stylebox_override("panel", Kit.hud_frame())
 	layer.add_child(phase_pill)
 	var pill_row := HBoxContainer.new()
-	pill_row.add_theme_constant_override("separation", 10)
+	pill_row.add_theme_constant_override("separation", 9)
 	phase_pill.add_child(pill_row)
-	phase_label = UI.label("", 14, UI.GOLD)
-	Kit.pixel(phase_label, 16)
-	phase_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pill_row.add_child(phase_label)
-	day_dial = Control.new()   # Design 6.2: moon by night, sun by day
+	day_dial = Control.new()
 	day_dial.custom_minimum_size = Vector2(26, 26)
+	day_dial.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	day_dial.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	day_dial.draw.connect(_draw_day_dial)
 	pill_row.add_child(day_dial)
-	pill_row.move_child(day_dial, 0)
-	phase_btn = Kit.small_button(Loc.t("Meet the dawn"), 0, 24)
+	var phase_readout := VBoxContainer.new()
+	phase_readout.add_theme_constant_override("separation", -2)
+	phase_readout.custom_minimum_size.x = 100.0
+	phase_readout.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	phase_readout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill_row.add_child(phase_readout)
+	phase_label = UI.label("", 11, Kit.HUD_TEAL)
+	phase_readout.add_child(phase_label)
+	phase_metric = UI.label("", 19, Color("fff0d2"))
+	phase_readout.add_child(phase_metric)
+	phase_btn = Kit.refine_hud_button(Kit.small_button(Loc.t("Meet the dawn"), 0, 30), true)
+	phase_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	phase_btn.pressed.connect(sp.request_dawn)
 	phase_btn.mouse_entered.connect(func(): hover_text = Loc.t("Start the day now. The rest of the night still brings its income and summoning."))
 	phase_btn.mouse_exited.connect(func(): hover_text = "")
 	pill_row.add_child(phase_btn)
-	dawn_trial_btn = Kit.small_button("", 0, 24)
+	dawn_trial_btn = Kit.refine_hud_button(Kit.small_button("", 0, 30))
+	dawn_trial_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	dawn_trial_btn.toggle_mode = true
 	dawn_trial_btn.toggled.connect(func(on: bool):
 		if not sp.dawn_requested and sp.invasions.set_dawn_trial(on):
@@ -1326,14 +1345,15 @@ func _build_hud() -> void:
 	dawn_trial_btn.mouse_exited.connect(func(): hover_text = "")
 	dawn_trial_btn.visible = false
 	pill_row.add_child(dawn_trial_btn)
-	speed_btn = Kit.small_button("×1", 36, 24)
+	speed_btn = Kit.refine_hud_button(Kit.small_button("×1", 36, 30))
+	speed_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	speed_btn.pressed.connect(_toggle_speed)
 	speed_btn.mouse_entered.connect(func(): hover_text = Loc.t("Game speed ×1 / ×2 [Tab]"))
 	speed_btn.mouse_exited.connect(func(): hover_text = "")
 	pill_row.add_child(speed_btn)
 	forecast_label = UI.label("", 13, Color("ffcfab"))
-	forecast_label.position = Vector2(240, 108)
-	forecast_label.size = Vector2(800, 20)
+	forecast_label.position = Vector2(250, 112)
+	forecast_label.size = Vector2(780, 20)
 	forecast_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	forecast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	forecast_label.add_theme_color_override("font_outline_color", Color(0.03, 0.03, 0.06))
@@ -1347,13 +1367,13 @@ func _build_hud() -> void:
 	rule_chip.pressed.connect(_jump_to_rule)
 	layer.add_child(rule_chip)
 	boss_bar = Control.new()
-	boss_bar.position = Vector2(390, 98)
+	boss_bar.position = Vector2(390, 133)
 	boss_bar.size = Vector2(500, 14)
 	boss_bar.visible = false
 	boss_bar.draw.connect(_draw_boss_bar)
 	layer.add_child(boss_bar)
 	boss_label = UI.label("", 14, Color(1.0, 0.75, 0.6))
-	boss_label.position = Vector2(390, 78)
+	boss_label.position = Vector2(390, 112)
 	boss_label.add_theme_color_override("font_outline_color", Color(0.03, 0.03, 0.06))
 	boss_label.add_theme_constant_override("outline_size", 4)
 	boss_label.size = Vector2(500, 18)
@@ -1761,7 +1781,7 @@ func _refresh_relics() -> void:
 		ch.queue_free()
 	if str(sp.state.omen) != "":
 		var od: Dictionary = Defs.OMENS[str(sp.state.omen)]
-		var ob := Kit.small_button("☾ " + Loc.t(str(od["name"])), 0, 28)
+		var ob := Kit.refine_hud_button(Kit.small_button("☾", 30, 28))
 		ob.add_theme_font_size_override("font_size", 12)
 		ob.add_theme_color_override("font_color", Color("ff8a8a"))
 		ob.focus_mode = Control.FOCUS_NONE
@@ -1769,8 +1789,13 @@ func _refresh_relics() -> void:
 		ob.mouse_entered.connect(func(): hover_text = otip)
 		ob.mouse_exited.connect(func(): hover_text = "")
 		relic_row.add_child(ob)
-	for rid in sp.state.relics:
+	var more_lines: Array[String] = []
+	for i in (sp.state.relics as Array).size():
+		var rid: String = str(sp.state.relics[i])
 		var rd: Dictionary = Defs.RELICS[str(rid)]
+		if i >= 7:
+			more_lines.append(Loc.t("Relic: %s") % Loc.t(str(rd["name"])) + "\n" + Loc.t(str(rd["desc"])))
+			continue
 		var tr := TextureRect.new()
 		tr.texture = Kit.tex(str(rd["icon"]))
 		tr.custom_minimum_size = Vector2(28, 28)
@@ -1782,9 +1807,15 @@ func _refresh_relics() -> void:
 		tr.mouse_entered.connect(func(): hover_text = rtip)
 		tr.mouse_exited.connect(func(): hover_text = "")
 		var fr := PanelContainer.new()
-		fr.add_theme_stylebox_override("panel", Kit.flat(Color("2a2030"), Color("e8c86a"), 1, 2))
+		fr.add_theme_stylebox_override("panel", Kit.flat(Kit.HUD_INK, Kit.HUD_EDGE, 1, 2))
 		fr.add_child(tr)
 		relic_row.add_child(fr)
+	if not more_lines.is_empty():
+		var more := Kit.refine_hud_button(Kit.small_button("+%d" % more_lines.size(), 30, 28))
+		var more_tip := "\n\n".join(more_lines)
+		more.mouse_entered.connect(func(): hover_text = more_tip)
+		more.mouse_exited.connect(func(): hover_text = "")
+		relic_row.add_child(more)
 
 
 ## Design 4.3: what this hall is and whether it is yours. A hall is claimed while one of your structures stands in it.
@@ -2082,8 +2113,12 @@ func _refresh_commands() -> void:
 		var fx := clampf(fb.global_position.x + fb.size.x * 0.5 - fly.size.x * 0.5, 8.0, 1272.0 - fly.size.x)
 		fly.position = Vector2(floorf(fx), dock.position.y - fly.size.y - 4.0)
 	phase_pill.reset_size()
-	phase_pill.position = Vector2(floorf((1280.0 - phase_pill.size.x) * 0.5), 42.0)
+	phase_pill.position = Vector2(floorf((1280.0 - phase_pill.size.x) * 0.5), 47.0)
 	_refresh_core_bar()
+	var status_y := core_bar.position.y + core_bar.size.y + 4.0
+	forecast_label.position.y = status_y
+	boss_label.position.y = status_y
+	boss_bar.position.y = status_y + 20.0
 	if day_dial != null:
 		day_dial.queue_redraw()
 	view.modulate = view.modulate.lerp(Color(0.72, 0.76, 0.98) if sp.state.phase == "prep" else Color.WHITE, 0.05)   # night tint
@@ -2097,7 +2132,7 @@ var day_dial: Control
 func _draw_day_dial() -> void:
 	var c := Vector2(13, 13)
 	var night: bool = sp.state.phase == "prep" or sp.state.phase == "reward"
-	day_dial.draw_circle(c, 12.0, Color(0.05, 0.05, 0.12) if night else Color(0.35, 0.22, 0.06))
+	day_dial.draw_circle(c, 12.0, Color("10272d") if night else Color("33271a"))
 	var frac := 1.0
 	if sp.state.phase == "prep":
 		var full := float(Defs.WAVES["first_prep"] if int(sp.state.next_wave.get("number", 1)) <= 1 else Defs.WAVES["prep"])
@@ -2105,10 +2140,10 @@ func _draw_day_dial() -> void:
 	elif sp.state.phase == "wave":
 		var foes: int = sp.creatures.team_units("order").size() + sp.state.spawn_queue.size()
 		frac = clampf(float(foes) / maxf(1.0, float(maxi(foes, int(sp.state.stats.get("wave_size", foes))))), 0.0, 1.0)
-	day_dial.draw_arc(c, 11.0, -PI * 0.5, -PI * 0.5 + TAU * frac, 24, Color(Kit.GOLD, 0.9), 2.0)
+	day_dial.draw_arc(c, 11.0, -PI * 0.5, -PI * 0.5 + TAU * frac, 24, Color(Kit.HUD_TEAL if night else Kit.HUD_AMBER, 0.9), 2.0)
 	if night:   # a crescent moon
-		day_dial.draw_circle(c, 6.0, Color("e8e4ff"))
-		day_dial.draw_circle(c + Vector2(3, -2), 5.5, Color(0.05, 0.05, 0.12))
+		day_dial.draw_circle(c, 6.0, Color("e2efdb"))
+		day_dial.draw_circle(c + Vector2(3, -2), 5.5, Color("10272d"))
 	else:       # the sun
 		day_dial.draw_circle(c, 5.0, Color("ffd27a"))
 		for i in 8:
@@ -2138,10 +2173,10 @@ func _draw_core_bar() -> void:
 		return
 	var o: Dictionary = sp.state.organs[hu]
 	var f := clampf(float(o["hp"]) / maxf(1.0, float(o["max_hp"])), 0.0, 1.0)
-	var col := Color("51c8d6").lerp(Color("e0504a"), 1.0 - f) if f < 0.5 else Color("51c8d6")
-	core_bar.draw_rect(Rect2(0, 0, 220, 18), Color(0.04, 0.03, 0.07, 0.9))
+	var col := Color("a75348") if f < 0.35 else (Color("917440") if f < 0.6 else Color("38766c"))
+	core_bar.draw_rect(Rect2(0, 0, 220, 18), Kit.HUD_INK)
 	core_bar.draw_rect(Rect2(2, 2, 216.0 * f, 14), col)
-	core_bar.draw_rect(Rect2(0, 0, 220, 18), Color(Kit.GOLD, 0.6), false, 1.0)
+	core_bar.draw_rect(Rect2(0, 0, 220, 18), Kit.HUD_EDGE, false, 1.0)
 	var font := ThemeDB.fallback_font
 	var txt := Loc.t("Core %d / %d") % [roundi(float(o["hp"])), roundi(float(o["max_hp"]))]
 	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
@@ -2250,7 +2285,10 @@ func _refresh_run() -> void:
 		boss_bar.queue_redraw()
 	banner_t = maxf(0.0, banner_t - get_process_delta_time())
 	banner.visible = banner_t > 0.0
-	banner.modulate.a = clampf(banner_t, 0.0, 1.0)
+	if banner.visible:
+		var entry := smoothstep(0.0, 0.22, RUN_NOTICE_TIME - banner_t)
+		banner.position.y = roundf(RUN_NOTICE_Y - 9.0 * (1.0 - entry))
+		banner.modulate.a = entry * smoothstep(0.0, 0.48, banner_t)
 	var on: bool = sp.state.phase != "sandbox"
 	phase_label.visible = on
 	phase_pill.visible = on
@@ -2264,24 +2302,40 @@ func _refresh_run() -> void:
 		modal_dim.visible = false
 		return
 	var total: int = sp.invasions.total_waves()
+	var accent := Kit.HUD_TEAL
+	var metric_color := Color("fff0d2")
 	match str(sp.state.phase):
 		"prep":
 			var left := ceili(sp.night_left())
 			var nd := int(sp.state.next_wave["number"])
-			phase_label.text = (Loc.t("Night before day %d of %d · dawn in %d:%02d") % [nd, total, left / 60, left % 60])
+			phase_label.text = "%s  ·  %d/%d" % [Loc.t("Night"), nd, total]
 			if sp.state.paused:
-				phase_label.text += "  ·  " + Loc.t("paused")
+				phase_label.text += "  ·  " + Loc.t("Paused")
+			phase_metric.text = "%d:%02d" % [left / 60, left % 60]
+			if left <= 10 and not sp.state.paused:
+				metric_color = Kit.HUD_AMBER
 		"wave":
 			var foes: int = sp.creatures.team_units("order").size() + sp.state.spawn_queue.size()
-			phase_label.text = (Loc.t("Day %d of %d · the boss · invaders: %d") if sp.state.wave >= total else Loc.t("Day %d of %d · invaders: %d")) % [sp.state.wave, total, foes]
+			phase_label.text = "%s  ·  %d/%d" % [Loc.t("Day"), sp.state.wave, total]
 			if alert.core_attacked():
 				phase_label.text += "  ·  " + Loc.t("The Core is under attack!")
+				accent = Color("f89576")
+			else:
+				accent = Kit.HUD_AMBER
+			phase_metric.text = Loc.t("Invaders remaining: %d") % foes
 		"reward":
-			phase_label.text = Loc.t("Choose a reward")
+			phase_label.text = Loc.t("Night")
+			phase_metric.text = Loc.t("Choose a reward")
 		"won":
-			phase_label.text = Loc.t("The sprout has taken root")
+			phase_label.text = Loc.t("Day")
+			phase_metric.text = Loc.t("The sprout has taken root")
 		"lost":
-			phase_label.text = Loc.t("The Core has shattered")
+			phase_label.text = Loc.t("Day")
+			phase_metric.text = Loc.t("The Core has shattered")
+	if phase_label.get_theme_color("font_color") != accent:
+		phase_label.add_theme_color_override("font_color", accent)
+	if phase_metric.get_theme_color("font_color") != metric_color:
+		phase_metric.add_theme_color_override("font_color", metric_color)
 	_refresh_rule_chip()
 	forecast_label.text = ""
 	if sp.state.phase == "prep" or sp.state.phase == "reward":
@@ -3221,7 +3275,8 @@ func _process(delta: float) -> void:
 	_update_map_tip(text, mouse)
 	info.visible = not run_mode and not bag_panel.visible and not gene_panel.visible
 	_refresh_relics()
-	count_label.text = Loc.t("Creatures: %d") % sp.creatures.team_units("abyss").size() + ("   ⏸ " + Loc.t("Paused") if sp.state.paused else "")
+	count_label.text = (Loc.t("Creatures: %d") % sp.creatures.team_units("abyss").size()) + "  [U]"
+	count_label.set_pressed_no_signal(roster_open())
 	if not run_mode:
 		info.text = Loc.t("Seed %d · creatures %d · invaders %d · remains %d · %s · [I] runes [Z] Zero [E] invader [W] wave [L] log [R] new map [Space] pause") % [
 			seed_value, sp.creatures.team_units("abyss").size(), sp.creatures.team_units("order").size(), sp.state.bodies.size(),

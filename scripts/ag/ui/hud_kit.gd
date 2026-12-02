@@ -304,3 +304,30 @@ static func separator(h: int = 34) -> Control:
 	c.custom_minimum_size = Vector2(1, h)
 	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return c
+
+
+## Run chrome stays quieter than reward and story frames. Gold means action;
+## teal marks interactive, informational elements and selected tools.
+const HUD_INK := Color("10181e")
+const HUD_EDGE := Color("395b61")
+const HUD_TEAL := Color("70c0b7")
+const HUD_AMBER := Color("e5be7d")
+
+
+static func hud_frame() -> StyleBox:
+	return box(Color(HUD_INK, 0.96), Color(HUD_EDGE, 0.8), 6, 7)
+
+
+static func refine_hud_button(b: Button, primary: bool = false) -> Button:
+	var base := Color("2b221c") if primary else HUD_INK
+	var rim := HUD_AMBER if primary else HUD_EDGE
+	b.add_theme_stylebox_override("normal", box(base, rim, 6, 7))
+	b.add_theme_stylebox_override("hover", box(base.lightened(0.10), HUD_AMBER if primary else HUD_TEAL, 6, 7))
+	b.add_theme_stylebox_override("pressed", box(base.lightened(0.16), HUD_AMBER, 6, 7, 2))
+	b.add_theme_stylebox_override("hover_pressed", box(base.lightened(0.20), HUD_AMBER, 6, 7, 2))
+	b.add_theme_stylebox_override("disabled", box(Color("121519"), Color("303a40"), 6, 7))
+	b.add_theme_color_override("font_color", HUD_AMBER if primary else PAPER)
+	b.add_theme_color_override("font_hover_color", Color("f2e5cf"))
+	b.add_theme_color_override("font_pressed_color", Color("f2e5cf"))
+	b.add_theme_color_override("font_disabled_color", Color("a4a7aa"))
+	return b

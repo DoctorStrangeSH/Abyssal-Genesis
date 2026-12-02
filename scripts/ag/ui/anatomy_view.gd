@@ -8,6 +8,9 @@ const Reg = preload("res://scripts/ag/core/registry.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
+const Atmosphere = preload("res://scripts/ag/ui/dungeon_atmosphere.gd")
+
+const RitualMotion = preload("res://scripts/ag/ui/ritual_motion.gd")
 
 const CS := 16.0
 const ORIGIN := Vector2(0, 0)
@@ -38,6 +41,7 @@ var show_reach := false     # a structure tool is in hand: show where it would j
 var ghost_route: Array = []
 var hover_uid := -1
 var selected_uid := -1
+var ritual_motion := RitualMotion.new()
 var floaters: Array = []     # {"p", "text", "col", "age"}
 var sparks: Array = []       # {"p", "col", "age", "v"}
 var flash := {}              # uid -> seconds of white hit flash
@@ -314,15 +318,14 @@ func add_fx(kind: String, target, amount: float) -> void:
 				floaters.append({"p": p + Vector2(0, -8), "text": str(int(round(amount))), "col": hcol, "age": 0.0, "big": big})
 			_burst(p, hcol, 6 if big else 3)
 			if big:
+				ritual_motion.add(p, t, hcol)
 				rings.append({"p": p, "col": hcol, "age": 0.0, "r": 10.0})
 				add_shake(1.0)
 		"zero_level":
 			floaters.append({"p": p + Vector2(0, -14), "text": "LV %d" % int(amount), "col": SOULS, "age": 0.0})
 			_burst(p, SOULS, 10)
 		"creature_born", "zero_embodied":
-			_burst(p, MAGIC, 12)
-			pillars.append({"p": p, "col": Color("b99cff"), "age": 0.0, "len": 0.7})
-			rings.append({"p": p + Vector2(0, 5), "col": MAGIC, "age": 0.0, "r": 12.0})
+			ritual_motion.add(p, t, Color("b99cff"), true)
 		"bone_storm":
 			_burst(p, ANCIENT, 16)
 		"mind_digest":
@@ -535,6 +538,7 @@ func _burst(p: Vector2, col: Color, n: int) -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	ritual_motion.advance(t)
 	for f in floaters:
 		f["age"] = float(f["age"]) + delta
 	floaters = floaters.filter(func(f): return float(f["age"]) < 1.0)
@@ -620,6 +624,7 @@ func _draw() -> void:
 		for y in range(first.y, last.y):
 			for x in range(first.x, last.x):
 				_draw_wall_face(g, Vector2i(x, y))
+	Atmosphere.paint(self, g, str(sp.state.biome_id), world_bounds, CS, t, draw_zoom, show_network or show_reach)
 	_draw_decor(g, first, last)
 	_draw_halls(g)
 	_draw_channels(g)
@@ -691,6 +696,7 @@ func _draw() -> void:
 		draw_rect(Rect2(base.x - wid, base.y - hgt, wid * 2.0, hgt), Color(pc, 0.35 * (1.0 - k)))
 		draw_rect(Rect2(base.x - wid * 0.4, base.y - hgt, wid * 0.8, hgt), Color(Color.WHITE, 0.5 * (1.0 - k)))
 		draw_arc(base, 8.0 + k * 6.0, 0.0, TAU, 20, Color(pc, 0.7 * (1.0 - k)), 1.0)
+	ritual_motion.draw(self, t, world_bounds)
 	for f in floaters:
 		var col: Color = f["col"]
 		col.a = 1.0 - float(f["age"])
@@ -1218,8 +1224,8 @@ func _draw_summon_portal(uid: int, r: Rect2) -> void:
 		return
 	var bp: float = sp.creatures.breed_progress(uid)
 	var c := r.get_center() + Vector2(0, 1)
-	draw_arc(c, 9.0, 0.0, TAU, 20, Color(MAGIC, 0.3), 1.0)
-	draw_arc(c, 9.0, -PI / 2.0, -PI / 2.0 + TAU * bp, 20, Color("e4d8ff"), 1.0)
+	var active: bool = sp.economy.is_working(uid) and bp < 1.0
+	RitualMotion.charge(self, c, bp, t, active)
 	draw_string(Kit.pixel_font(), r.position + Vector2(r.size.x - 6, r.size.y + 6), str(queued), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("e4d8ff"))
 
 

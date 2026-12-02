@@ -7,65 +7,72 @@ const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Reg = preload("res://scripts/ag/core/registry.gd")
 
 const SLOTS := ["resource.biomass", "resource.energy", "resource.genome", "resource.ore", "impulse"]
-const SLOT_W := 146.0
+const SLOT_W := 111.0
+const SLOT_LABELS := ["Essence", "Mana", "Shards", "Deep Ore", "Impulses"]
 const FORECAST_SECONDS := 10.0
 
 var economy
 var tip: CanvasLayer
 var labels := {}
-var nets := {}
 var t := 0.0
+var icons: Control
 var warn: Label
 
 
 func _ready() -> void:
-	size = Vector2(1120, 30)
+	size = Vector2(SLOT_W * SLOTS.size(), 36)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tip = UI.hover_tip(self)
 	for i in SLOTS.size():
 		var id: String = SLOTS[i]
-		var box := Control.new()
+		var box := Panel.new()
+		box.add_theme_stylebox_override("panel", Kit.flat(Color("141f25"), Color("2b434a"), 2, 0))
 		box.position = Vector2(i * SLOT_W, 0)
-		box.size = Vector2(SLOT_W - 10, 30)
+		box.size = Vector2(SLOT_W - 4, 36)
 		box.mouse_filter = Control.MOUSE_FILTER_PASS
 		add_child(box)
-		var l := UI.label("", 16, Color(0.95, 0.92, 1.0))
-		Kit.pixel(l, 16)
-		l.position = Vector2(30, 4)
+		var name_l := UI.label(Loc.t(SLOT_LABELS[i]), 11, Color("a2c2bf"))
+		name_l.position = Vector2(28, 2)
+		name_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		name_l.clip_text = true
+		name_l.size.x = SLOT_W - 37
+		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(name_l)
+		var l := UI.label("", 13, Color("fff0d2"))
+		l.position = Vector2(28, 16)
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.clip_text = true
+		l.size.x = 77
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.add_child(l)
 		labels[id] = l
-		var n := UI.label("", 12, UI.MUTED)
-		n.position = Vector2(112, 7)
-		box.add_child(n)
-		nets[id] = n
 		tip.bind(box, _tooltip.bind(id))
-	warn = UI.label("", 14, Color(1.0, 0.55, 0.45))
-	warn.position = Vector2(0, 40)
+	icons = Control.new()
+	icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icons.draw.connect(_draw_icons)
+	add_child(icons)
+	warn = UI.label("", 13, Color("ffc59f"))
+	warn.position = Vector2(0, 42)
+	warn.add_theme_stylebox_override("normal", Kit.box(Color("281d18"), Color("a56851"), 3, 7))
+	warn.hide()
 	add_child(warn)
-
 
 func _process(delta: float) -> void:
 	t += delta
-	queue_redraw()
+	icons.queue_redraw()
 	if economy == null or economy.s == null:
 		return
-	var f: Dictionary = economy.forecast(FORECAST_SECONDS)
 	for id in SLOTS:
 		var l: Label = labels[id]
-		var n: Label = nets[id]
 		if id == "impulse":
 			l.text = "%d / %d" % [floori(economy.s.impulses), int(economy.impulse_cap())]
-			var ir: float = economy.impulse_rate() * FORECAST_SECONDS
-			n.text = ("+%.1f" % ir) if ir > 0.0 else ""
-			n.add_theme_color_override("font_color", UI.MUTED)
 			continue
 		l.text = "%d / %d" % [floori(economy.amount(id)), int(economy.cap(id))]
-		var v: float = f[id]["net"]
-		n.text = "%s%.1f" % ["+" if v >= 0.0 else "", v]
-		n.add_theme_color_override("font_color", Color(0.55, 0.9, 0.6) if v > 0.05 else (Color(1.0, 0.45, 0.4) if v < -0.05 else UI.MUTED))
 	var asleep := 0
 	for uid in economy.s.organs:
 		if str(economy.s.organs[uid]["state"]) == "asleep":
 			asleep += 1
+	warn.visible = asleep > 0
 	warn.text = Loc.t("Structures dormant: %d — not enough mana") % asleep if asleep > 0 else ""
 
 
@@ -73,7 +80,8 @@ func _tooltip(id: String) -> String:
 	if economy == null:
 		return ""
 	if id == "impulse":
-		return Loc.t("Magic impulses") + "\n" + Loc.t("Spent on commands to creatures. Resonance Towers produce them and raise the limit.")
+		var ir: float = economy.impulse_rate() * FORECAST_SECONDS
+		return Loc.t("Magic impulses") + "\n" + Loc.t("Spent on commands to creatures. Resonance Towers produce them and raise the limit.") + "\n" + (Loc.t("Next %d seconds:") % int(FORECAST_SECONDS)) + " +%.1f" % ir
 	var d := Reg.get_def(id)
 	var f: Dictionary = economy.forecast(FORECAST_SECONDS)
 	var lines: Array = [Loc.t(str(d["name"])), Loc.t(str(d["desc"])), "", Loc.t("Next %d seconds:") % int(FORECAST_SECONDS)]
@@ -91,25 +99,25 @@ func _tooltip(id: String) -> String:
 	return "\n".join(lines)
 
 
-func _draw() -> void:
+func _draw_icons() -> void:
 	for i in SLOTS.size():
-		var c := Vector2(i * SLOT_W + 13, 15)
+		var c := Vector2(i * SLOT_W + 15, 18)
 		match SLOTS[i]:
 			"resource.biomass":   # Essence: a violet drop of magic
 				var pts0 := PackedVector2Array([c + Vector2(0, -9), c + Vector2(6, 2), c + Vector2(3, 7), c + Vector2(-3, 7), c + Vector2(-6, 2)])
-				draw_colored_polygon(pts0, Color("8969d1"))
-				draw_circle(c + Vector2(-2, 1), 2.0, Color("e4d8ff"))
+				icons.draw_colored_polygon(pts0, Color("8969d1"))
+				icons.draw_circle(c + Vector2(-2, 1), 2.0, Color("e4d8ff"))
 			"resource.energy":    # Mana: a pulsing soul-blue orb
 				var b := 1.0 + 0.1 * sin(t * 5.0)
-				draw_circle(c, 7.0 * b, Color("51c8d6"))
-				draw_circle(c + Vector2(-2, -2), 2.5, Color("c9f6fb"))
+				icons.draw_circle(c, 7.0 * b, Color("51c8d6"))
+				icons.draw_circle(c + Vector2(-2, -2), 2.5, Color("c9f6fb"))
 			"resource.genome":    # Evolution Shards: golden crystals
-				draw_colored_polygon(PackedVector2Array([c + Vector2(-2, -9), c + Vector2(2, -3), c + Vector2(0, 8), c + Vector2(-4, -2)]), Color("e7b85f"))
-				draw_colored_polygon(PackedVector2Array([c + Vector2(4, -4), c + Vector2(7, 1), c + Vector2(5, 8), c + Vector2(2, 2)]), Color("a0702c"))
+				icons.draw_colored_polygon(PackedVector2Array([c + Vector2(-2, -9), c + Vector2(2, -3), c + Vector2(0, 8), c + Vector2(-4, -2)]), Color("e7b85f"))
+				icons.draw_colored_polygon(PackedVector2Array([c + Vector2(4, -4), c + Vector2(7, 1), c + Vector2(5, 8), c + Vector2(2, 2)]), Color("a0702c"))
 			"resource.ore":       # Deep Ore: a copper nugget in dark stone
-				draw_colored_polygon(PackedVector2Array([c + Vector2(-7, 2), c + Vector2(-3, -6), c + Vector2(5, -5), c + Vector2(8, 3), c + Vector2(2, 8), c + Vector2(-5, 7)]), Color("3a2c3c"))
-				draw_colored_polygon(PackedVector2Array([c + Vector2(-3, 0), c + Vector2(0, -4), c + Vector2(4, -1), c + Vector2(1, 4)]), Color("d98c46"))
-				draw_rect(Rect2(c + Vector2(0, -3), Vector2(2, 2)), Color("ffe2a0"))
+				icons.draw_colored_polygon(PackedVector2Array([c + Vector2(-7, 2), c + Vector2(-3, -6), c + Vector2(5, -5), c + Vector2(8, 3), c + Vector2(2, 8), c + Vector2(-5, 7)]), Color("3a2c3c"))
+				icons.draw_colored_polygon(PackedVector2Array([c + Vector2(-3, 0), c + Vector2(0, -4), c + Vector2(4, -1), c + Vector2(1, 4)]), Color("d98c46"))
+				icons.draw_rect(Rect2(c + Vector2(0, -3), Vector2(2, 2)), Color("ffe2a0"))
 			"impulse":
 				var pts2 := PackedVector2Array([c + Vector2(2, -9), c + Vector2(-5, 1), c + Vector2(0, 1), c + Vector2(-2, 9), c + Vector2(5, -2), c + Vector2(0, -2)])
-				draw_colored_polygon(pts2, Color("c9f6fb"))
+				icons.draw_colored_polygon(pts2, Color("c9f6fb"))
