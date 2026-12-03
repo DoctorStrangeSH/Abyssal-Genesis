@@ -1,6 +1,7 @@
 extends Control
 ## Tactical overview. The terrain is cached; forecasts, troops and camera stay live.
 
+const CollectorArt = preload("res://scripts/ag/ui/collector_art.gd")
 const LabsArt = preload("res://scripts/ag/ui/labs_art.gd")
 const KeeperArt = preload("res://scripts/ag/ui/keeper_art.gd")
 const MinesArt = preload("res://scripts/ag/ui/mines_art.gd")
@@ -253,6 +254,18 @@ func _draw() -> void:
 		var radius := 3.0 if bool(u.get("boss", false)) else (2.1 if detailed else 1.6)
 		draw_circle(p, radius + 0.8, Color(INK, 0.95))
 		draw_circle(p, radius, FOE if foe else ALLY)
+	# Carriers are marked afresh after any successful theft, including saved encounters.
+	for u in sp.state.units.values():
+		if CollectorArt.carried(u) > 0:
+			var p := _point(sp.creatures.pos_of(u), r, cell)
+			CollectorArt.gem(self, p + Vector2(0, -4), 2.2 if detailed else 1.8)
+		var sample := CollectorArt.sample(sp, u)
+		if not sample.is_empty():
+			var tiles: Array = sp.organs.cells_of(sample["target"])
+			if not tiles.is_empty():
+				var p := _point(Vector2(tiles[0]), r, cell)
+				var solid := bool(sample["takes_rune"])
+				CollectorArt.gem(self, p + Vector2(5, 0), 2.5, CollectorArt.GOLD if solid else CollectorArt.EMPTY, false)
 	var heart: int = sp.organs.heart_uid()
 	if heart >= 0:
 		var heart_pos := _point(Vector2(sp.organs.cells_of(heart)[0]), r, cell)

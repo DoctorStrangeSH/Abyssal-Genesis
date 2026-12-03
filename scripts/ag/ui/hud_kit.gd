@@ -31,7 +31,7 @@ static var _tex := {}
 
 static func tex(id: String) -> Texture2D:
 	if not _tex.has(id):
-		var p := ObsidianArt.path(id) if id in ObsidianArt.CAST or id in ObsidianArt.MACHINES or id in [ObsidianArt.KASSIAN, ObsidianArt.HUNGER, ObsidianArt.MOTHER, ObsidianArt.KEEPER] else "res://art/ag/%s.png" % id
+		var p := ObsidianArt.path(id) if id in ObsidianArt.CAST or id in ObsidianArt.MACHINES or id in [ObsidianArt.KASSIAN, ObsidianArt.HUNGER, ObsidianArt.MOTHER, ObsidianArt.KEEPER, ObsidianArt.COLLECTOR] else "res://art/ag/%s.png" % id
 		_tex[id] = load(p) if ResourceLoader.exists(p) else null
 	return _tex[id]
 

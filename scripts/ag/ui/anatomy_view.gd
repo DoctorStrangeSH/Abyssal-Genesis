@@ -11,6 +11,7 @@ const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Atmosphere = preload("res://scripts/ag/ui/dungeon_atmosphere.gd")
 
 const RootSigns = preload("res://scripts/ag/ui/root_signs.gd")
+const CollectorArt = preload("res://scripts/ag/ui/collector_art.gd")
 const LabsArt = preload("res://scripts/ag/ui/labs_art.gd")
 const LABS_PROPS = preload("res://art/ag/obsidian/white_labs.props.png")
 const LABS_ATLAS = preload("res://art/ag/obsidian/white_labs.atlas.png")
@@ -90,6 +91,7 @@ var _labs_geometry_key := Vector2i(-1, -1)
 var _labs_doors := {}
 var _labs_terminals := []
 var _keeper_casts := {}
+var _rune_flights: Array[Dictionary] = []
 var _charged := {}           # water cells about to carry current (Flooded Mines telegraph)
 var machine_recoil := {}   # turret UID → last actual shot, presentation only
 var shots: Array = []        # {"a", "b", "age"}: bolts of ranged creatures
@@ -488,10 +490,17 @@ func add_fx(kind: String, target, amount: float) -> void:
 		"surge_warn", "false_order":
 			_burst(p, Color("c9f6fb"), 10)
 			Sfx.play_at("ag/zap", p, -8.0, 0.1)
+		"rune_carried":
+			var origin := int(amount)
+			if sp.state.organs.has(origin) and sp.state.units.has(target):
+				var at := organ_rect(origin).get_center()
+				_rune_flights.append({"from": at, "to": int(target), "age": 0.0})
 		"rune_stolen", "sample_hit":
 			_burst(p, MAGIC, 14)
 			floaters.append({"p": p + Vector2(0, -14), "text": "-", "col": MAGIC, "age": 0.0})
 			Sfx.play_at("ag/hit_metal", p, -6.0, 0.1)
+		"rune_escaped":
+			_burst(p, Color("f1a381"), 10)
 		"rune_back":
 			_burst(p, MAGIC, 12)
 			floaters.append({"p": p + Vector2(0, -14), "text": "+", "col": MAGIC, "age": 0.0})
@@ -649,6 +658,9 @@ func _draw_golem_dust(visible_world: Rect2) -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	for flight in _rune_flights:
+		flight["age"] = float(flight["age"]) + delta
+	_rune_flights = _rune_flights.filter(func(f): return float(f["age"]) < 0.36)
 	ritual_motion.advance(t)
 	if not _golem_dust.is_empty():
 		_golem_dust = _golem_dust.filter(func(d): return t - float(d["t0"]) < GOLEM_DUST_TIME)
@@ -838,6 +850,7 @@ func _draw() -> void:
 		draw_rect(Rect2((s["p"] as Vector2).floor(), Vector2(1, 1)), c)
 	for uid in _keeper_casts:
 		_draw_keeper_badges(int(uid))
+	_draw_rune_tracking()
 	var font := Kit.pixel_font()   # 8 px grid: crisp at any integer zoom
 	for rg in rings:
 		var k := float(rg["age"]) / 0.4
@@ -1588,7 +1601,7 @@ func _draw_unit(u: Dictionary) -> void:
 	var def_id := str(u["def"])
 	var squash := 0.0    # +: wider and lower (wind-up / landing), -: taller
 	var art_id := Obsidian.BARE if def_id == Obsidian.KASSIAN and bool(u.get("unhelmed", false)) else def_id
-	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER, Obsidian.MOTHER, Obsidian.KEEPER]
+	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER, Obsidian.MOTHER, Obsidian.KEEPER, Obsidian.COLLECTOR]
 	var procedural := anim_info(art_id).is_empty() or (bool(u.get("boss", false)) and not custom_boss)
 	var ground := p
 	var face := int(facing.get(uid, 1))
@@ -1703,13 +1716,27 @@ func _draw_unit(u: Dictionary) -> void:
 		imminent = "flood"
 	if imminent != "":
 		st = "quarantine" if imminent == "flood" else "surge"
+	var sample := CollectorArt.sample(sp, u)
+	var carried := CollectorArt.carried(u)
+	if not sample.is_empty():
+		st = "sample"
+		var dist := organ_rect(sample["target"]).get_center().x - p.x
+		face = -1 if dist < -1.0 else (1 if dist > 1.0 else face)
+	elif def_id == Obsidian.ARCHIVIST and carried > 0 and not acts.has(uid):
+		st = "carry"
+	elif def_id == Obsidian.COLLECTOR and int(u["phase"]) >= 3 and carried > 0 and not moving and not acts.has(uid):
+		st = "shard"
 	var info := anim_info(art_id) if not is_boss or custom_boss else {}
 	var fr := 0
 	if not info.is_empty() and (info["states"] as Dictionary).has(st):
 		fr = int((t - t0) * float(info["states"][st]["fps"]))
-		if st in ["idle", "move", "bloom"]:
+		if st in ["idle", "move", "bloom", "carry", "shard"]:
 			fr = posmod(fr, int(info["states"][st]["frames"]))
-	if st == "brand":
+	if st == "sample":
+		fr = clampi(int(float(sample["progress"]) * 6.0), 0, 5)
+	elif st == "carry" and not moving:
+		fr = 0
+	elif st == "brand":
 		fr = mini(5, int(progress * 6.0))
 	elif imminent != "":
 		var phase := int(u["phase"]) - 1
@@ -2466,6 +2493,43 @@ func _draw_ghost(g) -> void:
 ## elite invaders and sapped prey. Read straight from the state, nothing stored.
 const MARK_COL := {"pack": Color("ff8a5c"), "shield": Color("8fc7ff"), "sapped": Color("9fd46a"), "hybrid": Color("c79be8"),
 	"branch": Color("e7b85f"), "void": Color("8a5cff"), "elite": Color("ffe6a0")}
+
+
+func _draw_rune_tracking() -> void:
+	for flight in _rune_flights:
+		var uid := int(flight["to"])
+		if sp.state.units.has(uid):
+			var u: Dictionary = sp.state.units[uid]
+			if CollectorArt.carried(u) > 0:
+				var k := clampf(float(flight["age"]) / 0.36, 0.0, 1.0)
+				var dest := unit_screen_pos(u) + Vector2(0, -14 if not bool(u.get("boss", false)) else -19)
+				var at := (flight["from"] as Vector2).lerp(dest, k) + Vector2(0, -12.0 * sin(k * PI))
+				CollectorArt.gem(self, at.round(), 2.4)
+	for u in sp.state.units.values():
+		var count := CollectorArt.carried(u)
+		if count > 0:
+			var height := -36.0 if bool(u.get("boss", false)) else -26.0
+			var p := (unit_screen_pos(u) + Vector2(0, height)).round()
+			CollectorArt.gem(self, p, 3.0)
+			if count > 1:
+				draw_rect(Rect2(p + Vector2(4, -4), Vector2(8, 8)), CollectorArt.INK)
+				draw_string(Kit.pixel_font(), p + Vector2(5, 3), str(count), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, CollectorArt.GOLD)
+		var sample := CollectorArt.sample(sp, u)
+		if sample.is_empty():
+			continue
+		var r := organ_rect(sample["target"]).grow(2)
+		var col := CollectorArt.GOLD if bool(sample["takes_rune"]) else CollectorArt.EMPTY
+		var from := unit_screen_pos(u) + Vector2(0, -17)
+		var to := r.get_center()
+		draw_line(from, to, Color(col, 0.35), 1.0)
+		for y in [-1, 1]:
+			for x in [-1, 1]:
+				var at := to + r.size * Vector2(x, y) * 0.5
+				draw_polyline(PackedVector2Array([at - Vector2(x * 5, 0), at, at - Vector2(0, y * 5)]), col, 1.4)
+		var p := (Vector2(r.get_center().x, r.position.y) + Vector2(-14, -9)).round()
+		draw_rect(Rect2(p, Vector2(28, 10)), CollectorArt.INK)
+		CollectorArt.gem(self, p + Vector2(6, 5), 2.2, col, bool(sample["takes_rune"]))
+		draw_string(Kit.pixel_font(), p + Vector2(12, 8), "%.1f" % float(sample["left"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, col)
 
 
 func _draw_marks() -> void:

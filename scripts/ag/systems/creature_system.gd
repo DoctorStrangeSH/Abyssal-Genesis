@@ -1358,6 +1358,7 @@ func steal_rune(u: Dictionary, organ_uid: int) -> bool:
 	(u["stolen"] as Array).append(r)
 	s.count("runes_stolen")
 	s.fx.emit("rune_stolen", organ_uid, 0.0)
+	s.fx.emit("rune_carried", int(u["uid"]), float(organ_uid))
 	return true
 
 
