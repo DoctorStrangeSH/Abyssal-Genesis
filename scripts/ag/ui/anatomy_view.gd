@@ -15,6 +15,9 @@ const RitualMotion = preload("res://scripts/ag/ui/ritual_motion.gd")
 const CS := 16.0
 const ORIGIN := Vector2(0, 0)
 const ART := "res://art/ag/%s.png"
+const OOZE := "species.blood_tick"
+const SOUL_WISP := "species.lymphatic"
+const OOZE_CYCLE_PX := 10.0
 const STONE_GOLEM := "species.bone_crawler"
 const GOLEM_STEP_PX := 7.0
 const GOLEM_DUST_TIME := 0.24
@@ -54,6 +57,7 @@ var pillars: Array = []      # Design 6.8: {"p", "col", "age", "len"}: light col
 var rings: Array = []        # Design 6.8: {"p", "col", "age", "r"}: shock rings on heavy blows and deaths
 var facing := {}             # uid -> -1 / 1
 var last_pos := {}
+var _ooze_stride := {}      # uid -> distance through a compress-and-glide cycle
 var _golem_stride := {}     # uid -> visual distance along the left/right step cycle
 var _golem_dust: Array[Dictionary] = []
 var previous_unit_positions := {}
@@ -248,6 +252,7 @@ func organ_rect(uid: int) -> Rect2:
 
 func _reset_unit_positions() -> void:
 	previous_unit_positions.clear()
+	_ooze_stride.clear()
 	_golem_stride.clear()
 	_golem_dust.clear()
 	last_pos.clear()
@@ -567,6 +572,34 @@ func _advance_golem_stride(u: Dictionary, p: Vector2, before: Vector2) -> void:
 	_golem_stride[uid] = fposmod(to, 2.0 * GOLEM_STEP_PX)
 
 
+func _advance_ooze_stride(u: Dictionary, travel: float) -> void:
+	var uid := int(u["uid"])
+	if sp.state.time_stopped():
+		return
+	if (u["path"] as Array).is_empty() or acts.has(uid) or travel > CS:
+		_ooze_stride.erase(uid)
+	elif travel > 0.0001:
+		_ooze_stride[uid] = fposmod(float(_ooze_stride.get(uid, 0.0)) + travel, OOZE_CYCLE_PX)
+
+
+func _ooze_frame(uid: int) -> int:
+	if not _ooze_stride.has(uid):
+		return 0
+	var phase := float(_ooze_stride[uid]) / OOZE_CYCLE_PX
+	# Gather, push, stretch forward along the ground, then settle.
+	if phase < 0.32:
+		return 1
+	if phase < 0.45:
+		return 0
+	return 3 if phase < 0.83 else 2
+
+
+static func _wisp_hover(clock: float, uid: int, moving: bool) -> float:
+	# The silhouette stays off the ground in both loops, with a steadier glide in travel.
+	var wave := sin(clock * 4.2 + float(uid) * 0.63)
+	return -4.0 + wave * (0.8 if moving else 1.55)
+
+
 func _draw_golem_dust(visible_world: Rect2) -> void:
 	for dust in _golem_dust:
 		var p: Vector2 = dust["p"]
@@ -629,12 +662,17 @@ func _process(delta: float) -> void:
 				_foley("swing", str(u["def"]), p)
 			if str(u["def"]) == STONE_GOLEM:
 				_advance_golem_stride(u, p, before)
+			elif str(u["def"]) == OOZE:
+				_advance_ooze_stride(u, p.distance_to(before))
 			elif not (u["path"] as Array).is_empty() and MATERIAL.get(str(u["def"]), "") not in ["slime", "wisp"]:
 				var ph := int(t * 3.0 + float(uid) * 0.5)   # a footstep every ~1/3 s while walking
 				if ph != int(_steps.get(uid, ph)):
 					_foley("step", str(u["def"]), p)
 				_steps[uid] = ph
 			last_cd[uid] = cdv
+		for uid in _ooze_stride.keys():
+			if not sp.state.units.has(uid):
+				_ooze_stride.erase(uid)
 		for uid in _golem_stride.keys():
 			if not sp.state.units.has(uid):
 				_golem_stride.erase(uid)
@@ -1291,6 +1329,8 @@ func _draw_unit(u: Dictionary) -> void:
 	var def_id := str(u["def"])
 	var squash := 0.0    # +: wider and lower (wind-up / landing), -: taller
 	var procedural := anim_info(def_id).is_empty() or bool(u.get("boss", false))
+	var ground := p
+	var face := int(facing.get(uid, 1))
 	if procedural and acts.has(uid):
 		var a: Dictionary = acts[uid]
 		var k := (t - float(a["t0"])) / _anim_len(def_id, str(a["k"]))
@@ -1320,16 +1360,23 @@ func _draw_unit(u: Dictionary) -> void:
 	if stone_gait:
 		# Hold the planted foot, then raise the body during the passing pose.
 		bob = -1.0 if stone_phase >= 0.43 and stone_phase < 0.85 else 0.0
-	elif moving and def_id != STONE_GOLEM:
+	elif def_id == SOUL_WISP:
+		bob = _wisp_hover(t, uid, moving and not acts.has(uid))
+	elif moving and def_id != STONE_GOLEM and def_id != OOZE:
 		bob = -1.0 if fmod(t * 6.0 + uid, 2.0) < 1.0 else 0.0
-	elif def_id == "species.lymphatic" or def_id == "species.blood_tick":
-		bob = roundf(sin(t * 3.0 + uid) * 1.0)
 	var hidden := bool(u.get("hidden", false))
-	draw_rect(Rect2((p + Vector2(-5, 5)).floor(), Vector2(10, 2)), Color(0, 0, 0, 0.35))
+	if def_id == SOUL_WISP:
+		draw_rect(Rect2((ground + Vector2(-4, 5)).floor(), Vector2(8, 1)), Color(0, 0, 0, 0.26))
+	else:
+		draw_rect(Rect2((p + Vector2(-5, 5)).floor(), Vector2(10, 2)), Color(0, 0, 0, 0.35))
 	if def_id == "species.zero":
 		draw_circle(p + Vector2(0, -2), 12.0, Color(SOULS, 0.07 + 0.04 * sin(t * 2.0)))
-	elif def_id == "species.lymphatic":
-		draw_circle(p, 10.0, Color(SOULS, 0.08))
+	elif def_id == SOUL_WISP:
+		var lift := p + Vector2(0, -4.0 + bob)
+		draw_circle(_snap_sprite(lift), 9.0, Color(SOULS, 0.08))
+		if moving and not acts.has(uid):
+			draw_rect(Rect2(_snap_sprite(lift + Vector2(-face * 6, 4)), Vector2.ONE), Color(SOULS, 0.53))
+			draw_rect(Rect2(_snap_sprite(lift + Vector2(-face * 8, 6)), Vector2.ONE), Color(SOULS, 0.24))
 	var rn: Dictionary = u.get("runes", {})
 	var rcp: Array = u.get("recipes", [])
 	if not rcp.is_empty():
@@ -1372,11 +1419,11 @@ func _draw_unit(u: Dictionary) -> void:
 	if not info.is_empty() and (info["states"] as Dictionary).has(st):
 		fr = int((t - t0) * float(info["states"][st]["fps"]))
 		if st == "idle" or st == "move":
-			fr = fr % int(info["states"][st]["frames"])
+			fr = posmod(fr, int(info["states"][st]["frames"]))
 	if not info.is_empty() and _draw_anim(def_id, st, fr, p, int(facing.get(uid, 1)), mod):
 		pass
 	elif tx != null:
-		if squash == 0.0 and not moving and tex(def_id + ".1") == null and fmod(t * 1.6 + float(uid) * 0.53, 2.0) < 1.0:
+		if squash == 0.0 and not moving and def_id != SOUL_WISP and tex(def_id + ".1") == null and fmod(t * 1.6 + float(uid) * 0.53, 2.0) < 1.0:
 			squash = 1.0   # breathing: a one-pixel squash every other beat
 		if squash != 0.0:
 			var w := sz + 2.0 * squash
@@ -1391,6 +1438,8 @@ func _draw_unit(u: Dictionary) -> void:
 				# After impact keep the corresponding foot forward until weight transfers.
 				var last_contact := 3 if stone_travel < GOLEM_STEP_PX else 1
 				frame = 0 if not _golem_stride.has(uid) or stone_phase >= 0.43 else last_contact
+			elif def_id == OOZE:
+				frame = _ooze_frame(uid)
 			if mirrored:
 				draw_set_transform(Vector2(dst.get_center().x, 0), 0.0, Vector2(-1, 1))
 				dst.position.x = -dst.size.x / 2.0
