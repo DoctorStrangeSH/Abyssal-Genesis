@@ -18,6 +18,8 @@ const KASSIAN_CLIP := {
 const CAST := [
 	"species.bone_crawler", "species.blood_tick", "species.lymphatic",
 	"enemy.knight", "enemy.raider", "enemy.pilgrim",
+	"enemy.burner", "enemy.sapper", "species.devourer",
+	"species.nerve_stalker", "species.zero", "species.skull",
 ]
 const MACHINES := [
 	"organ.heart", "organ.incubator", "organ.stomach",
@@ -33,6 +35,29 @@ const CLIP := {
 		"death": {"frames": 6, "fps": 14.0},
 	},
 }
+
+
+static func clip(id: String) -> Dictionary:
+	if id in [KASSIAN, BARE]:
+		return KASSIAN_CLIP
+	if id not in CAST:
+		return {}
+	# Only these two actors have an extra sprite state.
+	if id == "enemy.sapper":
+		return SAPPER_CLIP
+	if id == "species.nerve_stalker":
+		return MIMIC_CLIP
+	return CLIP
+
+
+static var SAPPER_CLIP := _with_clip("work", 6)
+static var MIMIC_CLIP := _with_clip("disguise", 1)
+
+
+static func _with_clip(name: String, frames: int) -> Dictionary:
+	var info := CLIP.duplicate(true)
+	info["states"][name] = {"frames": frames, "fps": 6.0}
+	return info
 
 
 static func path(id: String) -> String:

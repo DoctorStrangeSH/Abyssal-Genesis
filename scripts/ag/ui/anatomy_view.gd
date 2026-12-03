@@ -111,10 +111,9 @@ func tex(id: String) -> Texture2D:
 
 
 func anim_info(def_id: String) -> Dictionary:
-	if def_id in [Obsidian.KASSIAN, Obsidian.BARE]:
-		return Obsidian.KASSIAN_CLIP
-	if def_id in Obsidian.CAST:
-		return Obsidian.CLIP
+	var original := Obsidian.clip(def_id)
+	if not original.is_empty():
+		return original
 	if _anim == null:
 		_anim = {}
 		var f := FileAccess.open("res://art/ag/ext/anim.json", FileAccess.READ)
@@ -1387,6 +1386,15 @@ func _draw_lesson_target() -> void:
 	draw_polyline(PackedVector2Array([top + Vector2(-3, -3), top, top + Vector2(3, -3)]), edge, 1.0)
 
 
+## Pose signals from the simulation, not new behavior. A sapper only kneels after reaching its target.
+static func catacomb_pose(u: Dictionary) -> String:
+	if str(u["def"]) == "species.nerve_stalker" and bool(u.get("hidden", false)):
+		return "disguise"
+	if str(u["def"]) == "enemy.sapper" and str(u.get("state", "")) == "sabotage" and float(u.get("cut_t", 0.0)) > 0.0:
+		return "work"
+	return ""
+
+
 func _draw_unit(u: Dictionary) -> void:
 	var uid := int(u["uid"])
 	var p := unit_screen_pos(u)
@@ -1428,10 +1436,10 @@ func _draw_unit(u: Dictionary) -> void:
 		bob = -1.0 if stone_phase >= 0.43 and stone_phase < 0.85 else 0.0
 	elif def_id == SOUL_WISP:
 		bob = _wisp_hover(t, uid, moving and not acts.has(uid))
-	elif moving and def_id != STONE_GOLEM and def_id != OOZE:
+	elif moving and def_id != STONE_GOLEM and def_id != OOZE and def_id != "species.skull":
 		bob = -1.0 if fmod(t * 6.0 + uid, 2.0) < 1.0 else 0.0
 	var hidden := bool(u.get("hidden", false))
-	if def_id == SOUL_WISP:
+	if def_id == SOUL_WISP or def_id == "species.skull":
 		draw_rect(Rect2((ground + Vector2(-4, 5)).floor(), Vector2(8, 1)), Color(0, 0, 0, 0.26))
 	else:
 		draw_rect(Rect2((p + Vector2(-5, 5)).floor(), Vector2(10, 2)), Color(0, 0, 0, 0.35))
@@ -1482,6 +1490,9 @@ func _draw_unit(u: Dictionary) -> void:
 	if acts.has(uid):
 		st = str(acts[uid]["k"])
 		t0 = float(acts[uid]["t0"])
+	var job := catacomb_pose(u)
+	if job != "":
+		st = job
 	var progress := brand_progress(u) if custom_boss else -1.0
 	if progress >= 0.0:
 		st = "brand"
@@ -1497,6 +1508,11 @@ func _draw_unit(u: Dictionary) -> void:
 			fr = posmod(fr, int(info["states"][st]["frames"]))
 	if st == "brand":
 		fr = mini(5, int(progress * 6.0))
+	elif st == "work":
+		var cut_time := float(Defs.RAIDS["enemy.sapper"]["cut_time"])
+		fr = clampi(int(float(u.get("cut_t", 0.0)) / cut_time * 6.0), 0, 5)
+	elif st == "disguise":
+		fr = 0
 	# Keep the heavy gait and slime compression tied to actual travel.
 	if st == "move" and def_id == STONE_GOLEM:
 		fr = int(stone_travel / (GOLEM_STEP_PX * 2.0) * 8.0) if _golem_stride.has(uid) else 0
