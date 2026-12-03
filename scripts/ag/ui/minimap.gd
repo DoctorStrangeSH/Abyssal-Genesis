@@ -2,6 +2,7 @@ extends Control
 ## Tactical overview. The terrain is cached; forecasts, troops and camera stay live.
 
 const ChorusArt = preload("res://scripts/ag/ui/chorus_art.gd")
+const SeekerArt = preload("res://scripts/ag/ui/seeker_art.gd")
 const SecretArt = preload("res://scripts/ag/ui/secret_boss_art.gd")
 const PrimordialArt = preload("res://scripts/ag/ui/primordial_art.gd")
 const DawnDrillArt = preload("res://scripts/ag/ui/dawn_drill_art.gd")
@@ -395,6 +396,8 @@ func _draw() -> void:
 			draw_circle(p, 1.65, SecretArt.COPY)
 		else:
 			draw_circle(p, radius, FOE if foe else ALLY)
+		if SeekerArt.cargo(u) > 0.0:
+			SeekerArt.bag(self, p + Vector2(0, -3), 2.7 if detailed else 2.2)
 		if rewrite_units.has(int(u["uid"])):
 			draw_arc(p, radius + 1.1, 0.0, TAU, 12, SecretArt.REWRITE, 1.1)
 	# Carriers are marked afresh after any successful theft, including saved encounters.

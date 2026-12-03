@@ -131,7 +131,10 @@ const VOID_KING_CLIP := {
 		"child": {"frames": 8, "fps": 5.0},
 	},
 }
-const ATLAS_ROWS := {"idle": 0, "move": 1, "attack": 2, "hurt": 3, "death": 4, "swell": 5, "cloud": 5, "bloom": 6, "quarantine": 5, "surge": 6, "sample": 5, "shard": 6, "carry": 5, "erupt": 5, "lull": 5, "last": 6, "grasp": 5, "drain": 6, "boring": 5, "dawn": 6, "overheat": 7, "flare": 5, "weathered": 6, "oldflare": 7, "rewrite": 5, "unstable": 6, "child": 5}
+const SEEKER := "enemy.seeker"
+const BRANN := "enemy.brann"
+const ZEALOT := "enemy.zealot"
+const ATLAS_ROWS := {"idle": 0, "move": 1, "attack": 2, "hurt": 3, "death": 4, "swell": 5, "cloud": 5, "bloom": 6, "quarantine": 5, "surge": 6, "sample": 5, "shard": 6, "carry": 5, "erupt": 5, "lull": 5, "last": 6, "grasp": 5, "drain": 6, "boring": 5, "dawn": 6, "overheat": 7, "flare": 5, "weathered": 6, "oldflare": 7, "rewrite": 5, "unstable": 6, "child": 5, "loot_run": 5, "yield_pose": 6}
 const MOTHER_CLIP := {
 	"foot": 38, "cx": 24, "size": 48, "atlas": MOTHER + ".atlas",
 	"states": {
@@ -170,7 +173,7 @@ const CAST := [
 	"species.bone_crawler", "species.blood_tick", "species.lymphatic",
 	"enemy.knight", "enemy.raider", "enemy.pilgrim",
 	"enemy.burner", "enemy.sapper", "species.devourer",
-	"species.nerve_stalker", "species.zero", "species.skull", OFFSHOOT, SPORE_CHILD, SPORE_BEARER, SENTINEL, ARCHIVIST, BROOD, SHIELD_NOTE, ECHO,
+	"species.nerve_stalker", "species.zero", "species.skull", OFFSHOOT, SPORE_CHILD, SPORE_BEARER, SENTINEL, ARCHIVIST, BROOD, SHIELD_NOTE, ECHO, SEEKER, BRANN, ZEALOT,
 ]
 const MACHINES := [
 	"organ.heart", "organ.incubator", "organ.stomach", "organ.ore_drill",
@@ -201,6 +204,12 @@ const CLIP := {
 
 
 static func clip(id: String) -> Dictionary:
+	if id == SEEKER:
+		return SEEKER_CLIP
+	if id == BRANN:
+		return BRANN_CLIP
+	if id == ZEALOT:
+		return ZEALOT_CLIP
 	if id == VOSS:
 		return VOSS_CLIP
 	if id == VOID_KING:
@@ -254,6 +263,9 @@ static var FUNGAL_CLIPS := {
 	SPORE_BEARER: _small_atlas(SPORE_BEARER, 6.0),
 }
 static var ECHO_CLIP := _small_atlas(ECHO, 14.0)
+static var SEEKER_CLIP := _seeker_clip(SEEKER, 13.0)
+static var BRANN_CLIP := _seeker_clip(BRANN, 8.0)
+static var ZEALOT_CLIP := _small_atlas(ZEALOT, 13.0)
 static var NOTE_CLIP := _small_atlas(SHIELD_NOTE, 8.0)
 static var BROOD_CLIP := _small_atlas(BROOD, 15.0)
 static var ARCHIVIST_CLIP := _archivist_clip()
@@ -266,6 +278,17 @@ static var MIMIC_CLIP := _with_clip("disguise", 1)
 static func _archivist_clip() -> Dictionary:
 	var info := _small_atlas(ARCHIVIST, 11.0)
 	info["states"]["carry"] = {"frames": 8, "fps": 15.0}
+	return info
+
+
+static func _seeker_clip(id: String, speed: float) -> Dictionary:
+	var info := _small_atlas(id, speed)
+	info["states"]["loot_run"] = {"frames": 8, "fps": speed + 1.0}
+	if id == BRANN:
+		info["size"] = 40
+		info["foot"] = 33
+		info["cx"] = 20
+		info["states"]["yield_pose"] = {"frames": 6, "fps": 12.0}
 	return info
 
 

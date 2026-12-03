@@ -1453,6 +1453,8 @@ func _hurt_unit(att_uid: int, def_uid: int, amount: float, reason: String, kind:
 ## A beaten captain lays down his weapon and leaves the fight (no death, no remains, no ordinary mind).
 func _surrender(uid: int) -> void:
 	var u: Dictionary = s.units[uid]
+	if str(u["def"]) == "enemy.brann":
+		s.fx.emit("brann_yield", uid, 0.0)
 	_give_back(u)
 	if float(u.get("loot", 0.0)) > 0.0:
 		economy.apply("resource.biomass", float(u["loot"]), "Recovered from Seekers")

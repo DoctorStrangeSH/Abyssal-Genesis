@@ -14,6 +14,7 @@ const RootSigns = preload("res://scripts/ag/ui/root_signs.gd")
 const ChorusArt = preload("res://scripts/ag/ui/chorus_art.gd")
 const NerveArt = preload("res://scripts/ag/ui/nerve_art.gd")
 const DawnDrillArt = preload("res://scripts/ag/ui/dawn_drill_art.gd")
+const SeekerArt = preload("res://scripts/ag/ui/seeker_art.gd")
 const SecretArt = preload("res://scripts/ag/ui/secret_boss_art.gd")
 const PrimordialArt = preload("res://scripts/ag/ui/primordial_art.gd")
 const PRIMORDIAL_ATLAS = preload("res://art/ag/obsidian/primordial.atlas.png")
@@ -98,6 +99,7 @@ var last_def := {}           # uid -> def id (kept after death for the corpse)
 var last_cd := {}
 var acts := {}               # uid -> {"k": "attack"|"hurt", "t0"}: one-shot animations
 var discarded_helms: Array[Dictionary] = []
+var _brann_bows: Array[Dictionary] = []
 var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
 var _anim = null
 var _ash_map := {}
@@ -234,6 +236,16 @@ func _anim_len(def_id: String, state: String) -> float:
 	return float(info["states"][state]["frames"]) / float(info["states"][state]["fps"])
 
 
+func _draw_brann_bows() -> void:
+	for bow in _brann_bows:
+		var age := t - float(bow["t0"])
+		var alpha := 1.0 - smoothstep(1.05, SeekerArt.YIELD_TIME, age)
+		var frame := clampi(int(age * 12.0), 0, 5)
+		var p: Vector2 = bow["p"]
+		_draw_anim(Obsidian.BRANN, "yield_pose", frame, p, int(bow["face"]), Color(1, 1, 1, alpha))
+		SeekerArt.yield_mark(self, (p + Vector2(0, -35)).round(), alpha)
+
+
 func _draw_corpses() -> void:
 	for c in corpses:
 		var age := t - float(c["t0"])
@@ -307,6 +319,7 @@ func organ_rect(uid: int) -> Rect2:
 
 
 func _reset_unit_positions() -> void:
+	_brann_bows.clear()
 	_chorus_bosses.clear()
 	_echo_links.clear()
 	last_art.clear()
@@ -345,6 +358,11 @@ func unit_screen_pos(u: Dictionary) -> Vector2:
 
 ## Visible feedback for state.fx events.
 func add_fx(kind: String, target, amount: float) -> void:
+	if kind == "brann_yield":
+		if target is int and sp.state.units.has(target):
+			_brann_bows.append({"p": unit_screen_pos(sp.state.units[target]),
+				"face": int(facing.get(target, 1)), "t0": t})
+		return
 	if kind == "echo_haunt":
 		_echo_links.append({"from": target["from"], "to": int(target["to"]), "age": 0.0})
 		if _echo_links.size() > 32:
@@ -689,6 +707,7 @@ func _process(delta: float) -> void:
 	t += delta
 	for flight in _rune_flights:
 		flight["age"] = float(flight["age"]) + delta
+	_brann_bows = _brann_bows.filter(func(b): return t - float(b["t0"]) < SeekerArt.YIELD_TIME)
 	_rune_flights = _rune_flights.filter(func(f): return float(f["age"]) < 0.36)
 	ritual_motion.advance(t)
 	if not _golem_dust.is_empty():
@@ -910,6 +929,7 @@ func _draw() -> void:
 	_draw_jam_structures()
 	_draw_sunburst_signs()
 	_draw_rewrite_signs()
+	_draw_brann_bows()
 	var font := Kit.pixel_font()   # 8 px grid: crisp at any integer zoom
 	for rg in rings:
 		var k := float(rg["age"]) / 0.4
@@ -1830,6 +1850,9 @@ func _draw_unit(u: Dictionary) -> void:
 		imminent = "flood"
 	if imminent != "":
 		st = "quarantine" if imminent == "flood" else "surge"
+	var essence := SeekerArt.cargo(u)
+	if essence > 0.0 and str(u["state"]) == "flee":
+		st = "loot_run"
 	var sample := CollectorArt.sample(sp, u)
 	var carried := CollectorArt.carried(u)
 	if not sample.is_empty():
@@ -1864,7 +1887,7 @@ func _draw_unit(u: Dictionary) -> void:
 	var fr := 0
 	if not info.is_empty() and (info["states"] as Dictionary).has(st):
 		fr = int((t - t0) * float(info["states"][st]["fps"]))
-		if st in ["idle", "move", "bloom", "carry", "shard", "drain", "overheat", "weathered", "unstable", "child"]:
+		if st in ["idle", "move", "bloom", "carry", "shard", "drain", "overheat", "weathered", "unstable", "child", "loot_run"]:
 			fr = posmod(fr, int(info["states"][st]["frames"]))
 	if st in ["lull", "last"]:
 		fr = clampi(int(float(prayer["progress"]) * 6.0), 0, 5)
@@ -1882,7 +1905,7 @@ func _draw_unit(u: Dictionary) -> void:
 		fr = clampi(int(float(chorus["progress"]) * 6.0), 0, 5)
 	elif st == "sample":
 		fr = clampi(int(float(sample["progress"]) * 6.0), 0, 5)
-	elif st == "carry" and not moving:
+	elif st in ["carry", "loot_run"] and not moving:
 		fr = 0
 	elif st == "brand":
 		fr = mini(5, int(progress * 6.0))
@@ -1941,11 +1964,15 @@ func _draw_unit(u: Dictionary) -> void:
 	if float(u.get("charmed_t", 0.0)) > 0.0:   # enthralled by the Mother of Plague
 		draw_arc((p + Vector2(0, -15 + bob)).floor(), 4.0, 0.0, TAU, 12, Color(SOULS, 0.9), 1.0)
 		draw_circle((p + Vector2(0, -15 + bob)).floor(), 1.5, Color("ff7a8a"))
-	if float(u.get("loot", 0.0)) > 0.0:   # a Seeker carrying your essence
-		draw_circle((p + Vector2(0, -15 + bob)).floor(), 3.0, Color(TREASURE, 0.85))
-		draw_circle((p + Vector2(0, -15 + bob)).floor(), 5.0 + sin(t * 8.0), Color(TREASURE, 0.2))
+	if essence > 0.0:
+		var py := -38.0 if def_id == Obsidian.BRANN else -30.0
+		var text := "%d" % ceili(essence)
+		var pos := (p + Vector2(-10, py + bob)).round()
+		draw_rect(Rect2(pos, Vector2(23, 10)), SeekerArt.INK)
+		SeekerArt.bag(self, pos + Vector2(5, 5), 2.7)
+		draw_string(Kit.pixel_font(), pos + Vector2(10, 8), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SeekerArt.ESSENCE)
 	if ratio < 1.0 and not hidden and not is_boss:
-		var bar_y := -20.0 if def_id in Obsidian.CAST and def_id != OOZE else -14.0
+		var bar_y := -27.0 if def_id == Obsidian.BRANN else (-20.0 if def_id in Obsidian.CAST and def_id != OOZE else -14.0)
 		var bar := Rect2((p + Vector2(-6, bar_y)).floor(), Vector2(12, 2))
 		draw_rect(bar, Color(0, 0, 0, 0.75))
 		draw_rect(Rect2(bar.position, Vector2(floorf(12.0 * clampf(ratio, 0.0, 1.0)), 2)), SOULS if str(u["team"]) == "abyss" else FIRE)
