@@ -71,8 +71,14 @@ func test_the_first_sprout_of_a_new_campaign_is_a_gentle_tutorial() -> void:
 	eq(sp.invasions.total_waves(), int(Defs.WAVES["tutorial_waves"]) + 1, "fewer waves, then the boss")
 	sp.free()
 	c.sprouts = 1
+	var retry = SproutRoot.new()
+	retry.start_run(5, "biome.catacombs", c)
+	eq(int(retry.state.mods.get("tutorial", 0)), 1, "a loss does not drop the gentler first-root rules")
+	check(retry.state.reward["options"][0].has("recipe"), "the starter pair remains available after a loss")
+	retry.free()
+	c.sprouts = 2
 	c.sprouts_rooted = 1
 	var sp2 = SproutRoot.new()
 	sp2.start_run(5, "biome.catacombs", c)
-	eq(int(sp2.state.mods.get("tutorial", 0)), 0, "the second sprout is the real one")
+	eq(int(sp2.state.mods.get("tutorial", 0)), 0, "the first victory unlocks the regular run")
 	sp2.free()

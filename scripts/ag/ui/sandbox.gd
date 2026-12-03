@@ -2494,7 +2494,8 @@ func _refresh_run() -> void:
 		boss_label.text = "%s — %s" % [Loc.t(str(bd["name"])), Loc.t(str(bd["phases"][int(bu["phase"]) - 1]["title"]))]
 		boss_bar.queue_redraw()
 	banner_t = maxf(0.0, banner_t - get_process_delta_time())
-	banner.visible = banner_t > 0.0
+	# A last combat notification must not sit behind and compete with the final result.
+	banner.visible = banner_t > 0.0 and not sp.invasions.is_over()
 	if banner.visible:
 		var entry := smoothstep(0.0, 0.22, RUN_NOTICE_TIME - banner_t)
 		banner.position.y = roundf(RUN_NOTICE_Y - 9.0 * (1.0 - entry))

@@ -257,8 +257,9 @@ func _apply_gifts() -> void:
 			benched.append(id)
 			(state.mods["closed"] as Array).append(id)
 	state.mods["benched"] = benched
-	if campaign.flags.has("gated") and int(campaign.sprouts) == 0:
-		state.mods["tutorial"] = 1   # Design 4.7: the very first sprout is shorter and gentler
+	# A loss doesn't unlock the regular kit. Keep the starter pair and gentler waves until the first root.
+	if campaign.flags.has("gated") and int(campaign.sprouts_rooted) == 0 and campaign.rooted.is_empty():
+		state.mods["tutorial"] = 1
 	state.mods["relic_pool"] = campaign.relic_pool()   # Design 4.5: Grimoire relics only once bought   # Design 4.2: not yet opened in this campaign
 	var g: Dictionary = Defs.SLEEP["gifts"]
 	var lv: int = campaign.gift_level("sleep.deep_roots")
