@@ -27,7 +27,7 @@ const FX_SOUND := {
 	"wave_started": "escape", "wave_cleared": "combo", "sprout_rooted": "level", "lightning": "ability", "rebirth": "level",
 }
 
-const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.hunter_nest", "organ.bone_cradle", "organ.bone_turret", "organ.guard_post", "organ.sacrifice_altar", "organ.parasite_heart", "organ.fungal_womb", "organ.gene_chamber", "organ.soul_well", "organ.spore_harvester", "organ.alchemy_furnace", "organ.thorn_wall", "organ.symbiont", "organ.void_engine", "organ.fusion_chamber", "channel", "cut"]
+const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.hunter_nest", "organ.bone_cradle", "organ.bone_turret", "organ.guard_post", "organ.sacrifice_altar", "organ.parasite_heart", "organ.fungal_womb", "organ.gene_chamber", "organ.soul_well", "organ.spore_harvester", "organ.alchemy_furnace", "organ.thorn_wall", "organ.symbiont", "organ.void_engine", "organ.fusion_chamber", "channel"]
 ## Design 5.10: the dock groups machines in families; a family button opens its row above the dock.
 const FAMILIES := [
 	["economy", "Economy", "organ.stomach", ["organ.stomach", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.soul_well", "organ.spore_harvester", "organ.parasite_heart", "organ.symbiont"]],
@@ -40,7 +40,7 @@ var open_family := ""
 var family_of := {}        # machine id -> family
 ## Hotkeys of the dock (Design 5.4: more machines than number keys; the rest have none).
 const TOOL_KEYS := {"organ.stomach": "1", "organ.incubator": "2", "organ.nerve_node": "3", "organ.sensor": "4", "organ.regen_tissue": "5",
-	"organ.mana_crystal": "6", "organ.ore_drill": "7", "organ.rune_forge": "8", "organ.bone_turret": "9", "channel": "C", "cut": "X"}
+	"organ.mana_crystal": "6", "organ.ore_drill": "7", "organ.rune_forge": "8", "organ.bone_turret": "9", "channel": "C"}
 const AutoPlayer = preload("res://scripts/ag/tools/auto_player.gd")
 const Story = preload("res://scripts/ag/data/story.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
@@ -159,6 +159,11 @@ var dock: PanelContainer
 var zero_btn: Button
 var phase_pill: PanelContainer
 var count_label: Button
+var roster_count: Label
+var roster_keycap: Label
+var network_button: Button
+var network_actions: PanelContainer
+var remove_channel_button: Button
 var relic_row: HBoxContainer   # Design 4.4: relics and the omen in the top strip
 var relic_seen := -1
 var mind_more := 0
@@ -1156,6 +1161,85 @@ func _draw_boss_bar() -> void:
 		boss_bar.draw_rect(Rect2(Vector2(2 + (boss_bar.size.x - 4) * th, 0), Vector2(1, boss_bar.size.y)), Color("ddd5c5"))
 
 
+func _build_roster_shortcut(layer: CanvasLayer) -> void:
+	count_label = Kit.refine_hud_button(Kit.small_button("", 144, 36))
+	# Same baseline and palette as the resource cards, with an action hover/selected state.
+	count_label.add_theme_stylebox_override("normal", Kit.flat(Color("141f25"), Color("2b434a"), 2, 0))
+	count_label.position = Vector2(567, 4)
+	count_label.toggle_mode = true
+	count_label.pressed.connect(_toggle_creature_roster)
+	count_label.mouse_entered.connect(func(): hover_text = "%s  [%s]" % [Loc.t("Open creature roster"), Keys.label(Keys.key_of("creatures"))])
+	count_label.mouse_exited.connect(func(): hover_text = "")
+	layer.add_child(count_label)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	count_label.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 7)
+	var badge := TextureRect.new()
+	badge.texture = Kit.tex("field.shield")
+	badge.custom_minimum_size = Vector2(16, 16)
+	badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	badge.modulate = Kit.HUD_TEAL
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(badge)
+	var title := UI.label(Loc.t("Creatures"), 12, Kit.PAPER)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(title)
+	roster_count = UI.label("0", 13, Kit.HUD_TEAL)
+	roster_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	roster_count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(roster_count)
+	var key := Kit.hud_keycap(Keys.label(Keys.key_of("creatures")))
+	row.add_child(key)
+	roster_keycap = key.get_child(0) as Label
+
+
+func _build_network_actions(layer: CanvasLayer) -> void:
+	network_actions = PanelContainer.new()
+	network_actions.position = Vector2(1064, 48)
+	network_actions.add_theme_stylebox_override("panel", Kit.hud_frame())
+	layer.add_child(network_actions)
+	remove_channel_button = Kit.refine_hud_button(Kit.small_button(Loc.t("Remove channel"), 190, 27))
+	remove_channel_button.toggle_mode = true
+	remove_channel_button.pressed.connect(_toggle_channel_removal)
+	remove_channel_button.mouse_entered.connect(func():
+		hover_text = Loc.t("Remove one rune channel. Machines without another path to the Core will stop working."))
+	remove_channel_button.mouse_exited.connect(func(): hover_text = "")
+	network_actions.add_child(remove_channel_button)
+	network_actions.hide()
+
+
+func _toggle_network() -> void:
+	view.show_network = not view.show_network
+	if not view.show_network and tool == "cut":
+		_select("")
+	if first_steps != null:
+		first_steps.net_seen = true
+	_refresh_network_actions()
+
+
+func _toggle_channel_removal() -> void:
+	if roster_open() or modal.visible or pause_panel.visible or howto.visible or settings_open != null:
+		return
+	if not view.show_network:
+		_toggle_network()
+	_select("cut")
+	_refresh_network_actions()
+
+
+func _refresh_network_actions() -> void:
+	var visible_now: bool = view.show_network and not roster_open() and not modal.visible and not pause_panel.visible and not sp.story.active() and not howto.visible and settings_open == null
+	network_button.set_pressed_no_signal(view.show_network)
+	network_actions.visible = visible_now
+	remove_channel_button.set_pressed_no_signal(tool == "cut")
+	remove_channel_button.text = Loc.t("Cancel removal" if tool == "cut" else "Remove channel")
+
+
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -1191,14 +1275,7 @@ func _build_hud() -> void:
 	bar = ResourceBar.new()
 	bar.position = Vector2(8, 4)
 	layer.add_child(bar)
-	count_label = Kit.refine_hud_button(Kit.small_button("", 144, 36))
-	count_label.position = Vector2(567, 4)
-	count_label.toggle_mode = true
-	count_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	count_label.pressed.connect(_toggle_creature_roster)
-	count_label.mouse_entered.connect(func(): hover_text = Loc.t("Your creatures: halls, abilities, quirks [U]"))
-	count_label.mouse_exited.connect(func(): hover_text = "")
-	layer.add_child(count_label)
+	_build_roster_shortcut(layer)
 	relic_row = HBoxContainer.new()
 	relic_row.position = Vector2(723, 8)
 	relic_row.add_theme_constant_override("separation", 4)
@@ -1207,16 +1284,22 @@ func _build_hud() -> void:
 	right.position = Vector2(1074, 4)
 	right.add_theme_constant_override("separation", 4)
 	layer.add_child(right)
-	for spec in [["ui.channel", "N", "Network: what every machine makes, what sleeps and why", KEY_N], ["ui.runes", "I", "Runes: your bag, merging and the Rune Book", KEY_I], ["ui.archive", "M", "Memory Archive", KEY_M],
-			["ui.log", "L", "Combat log: who died and why", KEY_L], ["ui.pause", "Esc", "Pause and menu", KEY_ESCAPE]]:
-		var ib := Kit.refine_hud_button(Kit.icon_button(str(spec[0]), str(spec[1]), 36))
+	for spec in [["ui.channel", "network", "Network: what every machine makes, what sleeps and why"], ["ui.runes", "runes", "Runes: your bag, merging and the Rune Book"], ["ui.archive", "archive", "Memory Archive"],
+			["ui.log", "log", "Combat log: who died and why"], ["ui.pause", "", "Pause and menu"]]:
+		var ib := Kit.refine_hud_button(Kit.icon_button(str(spec[0]), "", 36))
+		var action := str(spec[1])
 		var tip_s := Loc.t(str(spec[2]))
-		ib.mouse_entered.connect(func(): hover_text = tip_s)
+		ib.mouse_entered.connect(func(): hover_text = "%s  [%s]" % [tip_s, Keys.label(Keys.key_of(action)) if action != "" else "Esc"])
 		ib.mouse_exited.connect(func(): hover_text = "")
-		var key: int = spec[3]
-		ib.pressed.connect(func(): _press_key(key))
+		if action == "network":
+			network_button = ib
+			ib.toggle_mode = true
+			ib.pressed.connect(_toggle_network)
+		else:
+			ib.pressed.connect(func(): _press_key(Keys.key_of(action) if action != "" else KEY_ESCAPE))
 		right.add_child(ib)
-	# --- bottom dock: structures | channel, cut | commands | Ren
+	_build_network_actions(layer)
+	# --- bottom dock: structures | channel | commands | Ren
 	dock = Kit.panel(6)
 	dock.add_theme_stylebox_override("panel", Kit.hud_frame())
 	layer.add_child(dock)
@@ -1269,10 +1352,6 @@ func _build_hud() -> void:
 				icon_id = "ui.channel"
 				name_s = Loc.t("Rune channel") + " · " + _cost_text(Defs.ECONOMY["channel_cost"])
 				desc_s = Loc.t("Carve a rune channel. Shift+click carves the shortest route to the network.")
-			"cut":
-				icon_id = "ui.cut"
-				name_s = Loc.t("Cut")
-				desc_s = Loc.t("Cut a rune channel (right click also cuts).")
 			_:
 				var d := Reg.get_def(id)
 				name_s = "%s · %s" % [Loc.t(str(d.get("name", id))), _cost_text(d.get("cost", {}))]
@@ -1557,7 +1636,10 @@ func _build_hud() -> void:
 	var b4 := Kit.small_button(Loc.t("Restart the run (counts as a loss)"), 300, 40)
 	b4.pressed.connect(_restart)
 	pv.add_child(b4)
-	var keys := UI.label(Loc.t("1–6 build · 7 rune channel · 8 cut · click a structure: runes and summoning\n[I] runes · [M] archive · [L] log · [Z] summon Ren · [Q] his storm\nF V T H commands · Space pause · wheel zoom · drag with the left button or arrows: move · Home: to the Core"), 12, UI.MUTED)
+	var keys := UI.label(Loc.t("Build from the bottom dock. Click a machine for runes or summoning.") + "\n" +
+		Loc.t("Network [%s] · creatures [%s] · runes [%s]") %
+		[Keys.label(Keys.key_of("network")), Keys.label(Keys.key_of("creatures")), Keys.label(Keys.key_of("runes"))] + "\n" +
+		Loc.t("Space: pause · wheel: zoom · drag or arrows: move · Home: the Core"), 12, UI.MUTED)
 	pv.add_child(keys)
 	_build_howto(story_canvas)
 	var dim := ColorRect.new()
@@ -2854,7 +2936,7 @@ func _unhandled_input(e: InputEvent) -> void:
 					_select(tid)
 		match k:
 			KEY_C: _select("channel")
-			KEY_X: _select("cut")
+			KEY_X: _toggle_channel_removal()
 			KEY_TAB:
 				_toggle_speed()
 			KEY_HOME, KEY_BACKSPACE:
@@ -2905,10 +2987,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				sp.commands.issue("command.regen", null)
 			KEY_L:
 				log_panel.visible = not log_panel.visible
-			KEY_N:
-				view.show_network = not view.show_network
-				if first_steps != null:
-					first_steps.net_seen = true
+			KEY_N: _toggle_network()
 			KEY_I:
 				bag_panel.visible = not bag_panel.visible
 				bag_sig = ""
@@ -2951,8 +3030,6 @@ func _unhandled_input(e: InputEvent) -> void:
 				_clear_creature_selection()
 			elif tool != "":
 				_select("")
-			else:
-				sp.organs.cut_channel(c)
 		elif e.button_index == MOUSE_BUTTON_LEFT:
 			if e.pressed and alert.click(e.position):
 				_clamp_cam()
@@ -3005,7 +3082,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				_apply(c, e.shift_pressed)
 	elif e is InputEventMouseMotion:
 		var c := view.cell_at(view.get_global_mouse_position())
-		if painting and (tool == "channel" or tool == "cut"):
+		if painting and tool == "channel":
 			_apply(c, false)
 
 
@@ -3121,7 +3198,10 @@ func _apply(c: Vector2i, shift: bool) -> void:
 			else:
 				sp.organs.lay_channel(c)
 		"cut":
-			sp.organs.cut_channel(c)
+			if view.show_network and sp.organs.cut_channel(c):
+				_select("")
+				_refresh_network_actions()
+				_show_banner(Loc.t("Rune channel removed."))
 		"cmd.focus":
 			var u := _unit_under(view.get_global_mouse_position())
 			if u >= 0 and sp.commands.issue("command.focus", u):
@@ -3160,6 +3240,7 @@ func _process(delta: float) -> void:
 	var c := view.cell_at(world)
 	var g = sp.state.grid
 	view.ghost_cell = c
+	view.cut_cell = Vector2i(-1, -1)
 	view.ghost_route = []
 	view.show_reach = tool != "" and not tool.begins_with("cmd.") and tool != "cut"
 	view.hover_uid = g.organ_at(c) if g.in_bounds(c) else -1
@@ -3184,7 +3265,10 @@ func _process(delta: float) -> void:
 		var ok: Dictionary = sp.commands.check(cid, target)
 		view.ghost_ok = ok["ok"]
 		text = Loc.t(str(Defs.COMMANDS[cid]["desc"])) + "\n" + (Loc.t("Impulses: %d") % int(ok["cost"]) if ok["ok"] else _reason(ok))
-	elif tool != "" and tool != "cut":
+	elif tool == "cut":
+		view.cut_cell = c if g.has_channel(c) else Vector2i(-1, -1)
+		text = Loc.t("Click to remove this rune channel. Right-click to cancel.") if view.cut_cell.x >= 0 else Loc.t("Select a rune channel to remove. Right-click to cancel.")
+	elif tool != "":
 		var ok: Dictionary = sp.organs.can_place(tool, c)
 		view.ghost_ok = ok["ok"]
 		var d := Reg.get_def(tool)
@@ -3347,15 +3431,17 @@ func _process(delta: float) -> void:
 		var ht := _hall_tip(c)
 		if ht != "":
 			text += "\n" + ht
-	if modal.visible or sp.story.active() or pause_panel.visible or howto.visible or roster_open():
-		text = ""   # the map is behind the reward / end window, a scene or the pause menu
+	if modal.visible or sp.story.active() or pause_panel.visible or howto.visible or roster_open() or mouse.y < 44.0:
+		text = ""   # do not surface a map tooltip through modal windows or the HUD strip
 	if hover_text != "":
 		text = hover_text
 	_update_map_tip(text, mouse)
 	info.visible = not run_mode and not bag_panel.visible and not gene_panel.visible
 	_refresh_relics()
-	count_label.text = (Loc.t("Creatures: %d") % sp.creatures.team_units("abyss").size()) + "  [U]"
+	roster_count.text = str(sp.creatures.team_units("abyss").size())
+	roster_keycap.text = Keys.label(Keys.key_of("creatures"))
 	count_label.set_pressed_no_signal(roster_open())
+	_refresh_network_actions()
 	if not run_mode:
 		info.text = Loc.t("Seed %d · creatures %d · invaders %d · remains %d · %s · [I] runes [Z] Zero [E] invader [W] wave [L] log [R] new map [Space] pause") % [
 			seed_value, sp.creatures.team_units("abyss").size(), sp.creatures.team_units("order").size(), sp.state.bodies.size(),
@@ -3423,7 +3509,11 @@ func _update_map_tip(text: String, mouse: Vector2) -> void:
 		tp.y = mouse.y - tip.size.y - 12.0
 	if dock != null and mouse.y > dock.position.y - 10.0:
 		tp.y = dock.position.y - tip.size.y - 8.0
-	tip.position = tp.clamp(Vector2.ZERO, (screen - tip.size).max(Vector2.ZERO))
+	# Keep long guidance out of the phase, Core and forecast row.
+	var lower := Vector2.ZERO
+	if run_mode:
+		lower.y = minf(152.0, maxf(0.0, screen.y - tip.size.y))
+	tip.position = tp.clamp(lower, (screen - tip.size).max(lower))
 
 
 func _unit_under(p: Vector2, garrison_only := false) -> int:

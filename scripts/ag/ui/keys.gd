@@ -4,8 +4,8 @@ extends RefCounted
 ## Bindings live in Meta.keymap {action: keycode} (saved with the settings).
 
 const ACTIONS := [
-	["channel", "Rune channel", KEY_C], ["cut", "Cut a channel", KEY_X], ["network", "Network view", KEY_N],
-	["runes", "Rune bag", KEY_I], ["archive", "Memory Archive", KEY_M], ["log", "Combat log", KEY_L],
+	["channel", "Rune channel", KEY_C], ["cut", "Remove channel", KEY_X], ["network", "Network view", KEY_N],
+	["creatures", "Creature roster", KEY_U], ["runes", "Rune bag", KEY_I], ["archive", "Memory Archive", KEY_M], ["log", "Combat log", KEY_L],
 	["speed", "Game speed", KEY_TAB], ["pause", "Pause", KEY_SPACE], ["zero", "Call Ren", KEY_Z],
 	["storm", "Bone Storm", KEY_Q], ["focus", "Command: focus", KEY_F], ["protect", "Command: protect", KEY_V],
 	["seal", "Command: seal", KEY_T], ["regen", "Command: heal", KEY_H], ["genes", "Evolution of a line", KEY_G],

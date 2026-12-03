@@ -34,6 +34,7 @@ const ANCIENT := Color("ddd5c5")
 var sp   # sprout root (scripts/ag/run/sprout.gd)
 var t := 0.0
 var ghost_def := ""          # structure id being placed, "channel" or "seal"
+var cut_cell := Vector2i(-1, -1)
 var ghost_cell := Vector2i(-1, -1)
 var ghost_ok := false
 var show_network := false   # Design 5.8: [N] the network, what each machine makes, who sleeps
@@ -668,6 +669,11 @@ func _draw() -> void:
 		draw_rect(Rect2(head.floor() - Vector2(1, 1), Vector2(2, 2)), Color("e8fbff"))
 	_draw_minds()
 	_draw_network(g)
+	if show_network and cut_cell.x >= 0:
+		var target := Rect2(cell_center(cut_cell) - Vector2(8, 8), Vector2(16, 16)).grow(-1)
+		draw_rect(target, Color("ff8273", 0.25))
+		draw_rect(target, Color("ff9b87"), false, 1.4)
+		draw_line(target.position, target.end, Color("ff9b87"), 1.0)
 	_draw_reach(g)
 	_draw_ghost(g)
 	for link in lightning_links:

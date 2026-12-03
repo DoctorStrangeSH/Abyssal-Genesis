@@ -55,6 +55,7 @@ func _ready() -> void:
 	_check(not Saves.has_sprout(), "ironman: the file is consumed")
 	_check(run.sp.campaign.act == 1, "campaign loaded (Act I)")
 	await _garrison_controls(run)
+	await _hud_network_controls(run)
 	await _task_collapse(run)
 	await _presentation(run)
 	await _creature_card(run)
@@ -63,6 +64,8 @@ func _ready() -> void:
 	var bounds: Rect2 = run.get_viewport().get_visible_rect()
 	var tooltip: Rect2 = run.tip.get_rect()
 	_check(tooltip.size.y < 160 and bounds.encloses(tooltip), "a wrapped tooltip stays compact and on the map")
+	run._update_map_tip("Gate", Vector2(590, 80))
+	_check(run.tip.position.y >= 152.0, "a tooltip near the top leaves the phase and Core HUD clear")
 	await _first_dawn_music_and_route(run)
 	run.sp.state.phase = "lost"
 	run.sp.state.lost = true
@@ -175,6 +178,8 @@ func _hud_layout(run) -> void:
 	_check(phase.end.y <= core.position.y and core.end.y <= forecast.position.y, "Core health and forecast no longer overlap the phase")
 	_check(run.phase_metric.text.contains(":") and run.phase_btn.visible, "planning time and the early-dawn action are both present")
 	_check(run.bar.get_rect().end.x <= run.count_label.position.x, "resources do not overlap roster access")
+	_check(run.count_label.get_rect().encloses(run.roster_keycap.get_global_rect()) and run.roster_keycap.text == "U", "the quick-key badge is inside the roster action")
+	_check(run.count_label.get_rect().encloses(run.roster_count.get_global_rect()) and run.roster_count.text.is_valid_int(), "the roster count shares the same action without clipping")
 	for family in run.family_buttons:
 		var button: Button = run.family_buttons[family]
 		_check(not button.text.is_empty() and screen.encloses(button.get_global_rect()), "the " + str(family) + " dock family is labeled and reachable")
@@ -229,6 +234,55 @@ func _garrison_controls(run) -> void:
 	_mouse(run, hall_pos, false, true)
 	await _frames(1)
 	_check(run.view.carry_uid == -1, "release captured by the HUD clears the drag")
+
+
+func _hud_network_controls(run) -> void:
+	var g = run.sp.state.grid
+	var at := Vector2i(-1, -1)
+	for i in g.channel.size():
+		if g.channel[i] == 1:
+			at = Vector2i(i % g.w, i / g.w)
+			break
+	_check(at.x >= 0, "the fixture includes a rune channel")
+	if at.x < 0:
+		return
+	_check(not run.buttons.has("cut") and not run.network_actions.visible, "no removal action clutters the normal dock")
+	run._press_key(KEY_U)
+	_check(run.roster_open(), "the in-button U shortcut opens the roster")
+	run._press_key(KEY_U)
+	await _frames(2)
+	var click := InputEventMouseButton.new()
+	click.pressed = true
+	click.button_index = MOUSE_BUTTON_RIGHT
+	click.position = run.view.get_global_transform_with_canvas() * run.view.cell_center(at)
+	run._unhandled_input(click)
+	_check(g.has_channel(at), "right-click on a channel never deletes it")
+	run.network_button.pressed.emit()
+	await _frames(3)
+	_check(run.view.show_network and run.network_actions.visible and run.network_actions.get_rect().end.y <= run.minimap.position.y, "network tools open under the utility icons without covering the minimap")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--ux-screenshot=") and DisplayServer.get_name() != "headless":
+			run.banner_t = 0.0
+			run.banner.hide()
+			run.get_viewport().warp_mouse(Vector2(810, 20))
+			await _frames(2)
+			await RenderingServer.frame_post_draw
+			var frame := run.get_viewport().get_texture().get_image() as Image
+			_check(frame != null and frame.save_png(arg.trim_prefix("--ux-screenshot=")) == OK, "rendered the unified HUD and contextual network action")
+	run.remove_channel_button.pressed.emit()
+	_check(run.tool == "cut", "context action deliberately arms channel removal")
+	run._unhandled_input(click)
+	_check(run.tool == "" and g.has_channel(at), "right-click cancels an armed removal")
+	run.remove_channel_button.pressed.emit()
+	var cell_pos: Vector2 = run.view.get_global_transform_with_canvas() * run.view.cell_center(at)
+	_mouse(run, cell_pos, true)
+	_mouse(run, cell_pos, false)
+	_check(not g.has_channel(at) and run.tool == "", "one explicit left click removes one channel and exits removal mode")
+	g.channel[g.idx(at)] = 1
+	run.sp.organs.recompute()
+	run.network_button.pressed.emit()
+	_check(not run.view.show_network and not run.network_actions.visible, "leaving the network hides its commands")
+	run.banner_t = 0.0
 
 
 func _presentation(run) -> void:

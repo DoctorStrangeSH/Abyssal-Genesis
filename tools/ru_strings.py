@@ -2755,3 +2755,17 @@ RU.update({
     "There is no open path to this post.": "К этому посту нет открытого пути.",
     "Assign to this post · %d / %d assigned": "Назначить на пост · будет занято %d / %d"
 })
+
+RU.update({
+    "Open creature roster": "Открыть список существ",
+    "Creature roster": "Список существ",
+    "Remove channel": "Удалить канал",
+    "Cancel removal": "Отменить удаление",
+    "Remove one rune channel. Machines without another path to the Core will stop working.": "Удалить один рунический канал. Машины без другой связи с Ядром перестанут работать.",
+    "Rune channel removed.": "Рунический канал удалён.",
+    "Click to remove this rune channel. Right-click to cancel.": "Нажми, чтобы удалить этот канал. Правая кнопка отменяет выбор.",
+    "Select a rune channel to remove. Right-click to cancel.": "Выбери рунический канал. Правая кнопка отменяет выбор.",
+    "Build from the bottom dock. Click a machine for runes or summoning.": "Строй с нижней панели. Нажми на машину, чтобы открыть руны или призыв.",
+    "Network [%s] · creatures [%s] · runes [%s]": "Сеть [%s] · существа [%s] · руны [%s]",
+    "Space: pause · wheel: zoom · drag or arrows: move · Home: the Core": "Пробел: пауза · колесо: масштаб · перетаскивание или стрелки: камера · Home: к Ядру"
+})

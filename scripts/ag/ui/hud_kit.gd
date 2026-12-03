@@ -331,3 +331,16 @@ static func refine_hud_button(b: Button, primary: bool = false) -> Button:
 	b.add_theme_color_override("font_pressed_color", Color("f2e5cf"))
 	b.add_theme_color_override("font_disabled_color", Color("a4a7aa"))
 	return b
+
+
+## Compact shortcut hint inside an existing action. It never intercepts pointer input.
+static func hud_keycap(text: String) -> PanelContainer:
+	var cap := PanelContainer.new()
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cap.add_theme_stylebox_override("panel", box(Color("202b31"), HUD_EDGE, 2, 4))
+	var label := UI.label(text, 10, Color("a8c1c0"))
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cap.add_child(label)
+	return cap
