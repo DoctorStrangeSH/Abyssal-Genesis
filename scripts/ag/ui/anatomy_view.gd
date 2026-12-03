@@ -1534,6 +1534,9 @@ const SKILL_COL := {"slam": Color("e7b85f"), "acid": Color("9fd46a"), "lunge": C
 	"flash": Color("fff4c8"), "breath": Color("ff7a3a"), "ward": Color("a8d8ff"), "fade": Color("c79be8")}
 var carry_uid := -1          # a creature selected for reassignment
 var carry_room := -1
+var carry_preview := {}
+var order_ping := Vector2.ZERO
+var order_ping_t := -10.0
 var _route_key := ""
 var _routes: Array = []
 var _route_posts := {}
@@ -1869,7 +1872,6 @@ func _draw_garrisons(g) -> void:
 		if hall >= 0 and u["team"] == "abyss" and u["def"] != "species.zero":
 			counts[hall] = int(counts.get(hall, 0)) + 1
 	var carried: Dictionary = sp.state.units.get(carry_uid, {})
-	var home := int(carried.get("hall", -1))
 	var font: Font = Kit.pixel_font()
 	var show_posts := _route_visible() and str(sp.state.next_wave.get("boss", "")).is_empty()
 	for ri in g.rooms.size():
@@ -1885,7 +1887,7 @@ func _draw_garrisons(g) -> void:
 		if empty_post:
 			col = FLOOR_ROUTE.lightened(0.23)
 		if target:
-			var ok: bool = n < cap or home == ri
+			var ok := bool(carry_preview.get("ok", false))
 			col = Color("a9f3e1") if ok else Color("ff7870")
 			draw_rect(rr, Color(col, 0.09))
 			draw_rect(rr.grow(-1), Color(col, 0.8), false, 1.5)
@@ -1899,8 +1901,34 @@ func _draw_garrisons(g) -> void:
 	if not carried.is_empty():
 		var from := unit_screen_pos(carried)
 		draw_arc(from + Vector2(0, 4), 9.0, 0.0, TAU, 24, Color("a9f3e1"), 1.5)
-		if carry_room >= 0:
-			draw_dashed_line(from, get_global_mouse_position(), Color(1, 1, 1, 0.55), 1.0, 3.0)
+		if carry_room >= 0 and bool(carry_preview.get("ok", false)):
+			var dest: Vector2i = carry_preview["cell"]
+			var points := PackedVector2Array([from.round()])
+			for c in carry_preview["route"]:
+				points.append(cell_center(c).round())
+			if points.size() > 1:
+				draw_polyline(points, Color("101d25", 0.9), 3.5)
+				draw_polyline(points, Color("8eeacb", 0.86), 1.3)
+				for i in range(2, points.size(), 3):
+					draw_circle(points[i], 1.65, Color("bbffe1"))
+			_draw_order_pin(cell_center(dest), Color("b0ffe1"), 1.0)
+	var age := t - order_ping_t
+	if age < 1.6:
+		var fade := 1.0 - age / 1.6
+		draw_arc(order_ping, lerpf(6.0, 17.0, 1.0 - pow(fade, 2.0)), 0.0, TAU, 28, Color("a9f3e1", fade * 0.74), 1.2)
+		_draw_order_pin(order_ping, Color("c6ffe9"), fade)
+
+
+func mark_garrison_order(cell: Vector2i) -> void:
+	order_ping = cell_center(cell)
+	order_ping_t = t
+
+
+func _draw_order_pin(p: Vector2, col: Color, alpha: float) -> void:
+	var points := PackedVector2Array([p + Vector2(0, -6), p + Vector2(6, 0), p + Vector2(0, 6), p + Vector2(-6, 0), p + Vector2(0, -6)])
+	draw_colored_polygon(points.slice(0, 4), Color("153a39", alpha * 0.85))
+	draw_polyline(points, Color(col, alpha), 1.4)
+	draw_rect(Rect2(p - Vector2.ONE, Vector2(2, 2)), Color(col, alpha))
 
 
 ## First non-Core hall on each reachable route. Several entrances may share a post.

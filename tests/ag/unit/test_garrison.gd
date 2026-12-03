@@ -57,6 +57,7 @@ func test_a_hall_holds_only_so_many() -> void:
 	eq(sp.creatures.garrison(ri).size(), cap, "garrison counted")
 	var last: int = made[made.size() - 1]
 	check(int(sp.state.units[last].get("hall", -1)) != ri, "the last one stays out")
+	check(not bool(sp.creatures.assignment_preview(last, ri)["ok"]), "preview rejects the same full hall")
 	sp.free()
 
 
@@ -98,4 +99,36 @@ func test_a_summoned_creature_joins_the_summoners_hall() -> void:
 			born = uid
 	check(born >= 0, "born")
 	eq(int(sp.state.units[born].get("hall", -1)), sp.creatures.hall_at(sp.organs.cells_of(gate)[0]), "holds the Gate's hall")
+	sp.free()
+
+
+func test_garrison_preview_routes_to_the_real_post_and_rejects_blocked_paths() -> void:
+	var sp = _run()
+	var at: Vector2i = sp.creatures.spawn_cell_near(sp.organs.heart_uid())
+	var uid: int = sp.creatures.spawn_creature("species.bone_crawler", at)
+	var ri := _other_hall(sp)
+	var hash_before: int = sp.state.state_hash()
+	var result: Dictionary = sp.creatures.assignment_preview(uid, ri)
+	check(bool(result["ok"]), "the preview can find a distant hall")
+	eq(hash_before, sp.state.state_hash(), "preview does not change the simulation or RNG")
+	if bool(result["ok"]):
+		var route: Array = result["route"]
+		check(not route.is_empty(), "preview gives a route rather than a straight line")
+		eq(route.back(), result["cell"], "route ends at the requested post")
+		var previous := at
+		for c in route:
+			check(sp.state.grid.walkable(c) and absi(c.x - previous.x) + absi(c.y - previous.y) == 1, "route steps through adjacent walkable cells")
+			previous = c
+		sp.creatures.assign(uid, ri)
+		eq(sp.creatures.home_of(sp.state.units[uid]), result["cell"], "assignment uses the same post")
+	sp.creatures.unassign(uid)
+	var g = sp.state.grid
+	for d in [Vector2i.DOWN, Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT]:
+		var c: Vector2i = at + d
+		if g.in_bounds(c) and g.is_floor(c):
+			g.sealed[g.idx(c)] = 1
+	sp.state.grid_version += 1
+	var blocked: Dictionary = sp.creatures.assignment_preview(uid, ri)
+	check(not bool(blocked["ok"]) and blocked.get("reason") == "There is no open path to this post.", "a sealed route is refused without assigning the creature")
+	eq(int(sp.state.units[uid]["hall"]), -1, "the creature stays in reserve")
 	sp.free()

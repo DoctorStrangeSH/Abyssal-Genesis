@@ -1776,28 +1776,51 @@ func in_my_hall(u: Dictionary, target: Dictionary) -> bool:
 	return tp.x >= r.position.x - out and tp.y >= r.position.y - out and tp.x <= r.end.x - 1 + out and tp.y <= r.end.y - 1 + out
 
 
-## Station a creature in a hall. Refused when the hall is full or not a hall.
-func assign(uid: int, ri: int) -> Dictionary:
+## Read-only assignment information, shared by the map and assignment itself.
+func _assignment_slot(uid: int, ri: int) -> Dictionary:
 	if not s.units.has(uid) or str(s.units[uid]["team"]) != ABYSS or str(s.units[uid]["def"]) == "species.zero":
 		return {"ok": false, "reason": "Only your creatures stand in garrisons."}
-	if ri < 0:
+	if ri < 0 or ri >= s.grid.rooms.size():
 		return {"ok": false, "reason": "Creatures stand in halls, not in corridors."}
 	var u: Dictionary = s.units[uid]
-	if int(u.get("hall", -1)) == ri:
-		return {"ok": true}
 	var here: Array = garrison(ri)
-	if here.size() >= capacity(ri):
-		return {"ok": false, "reason": "This hall is full (%s).", "arg": "%d / %d" % [here.size(), capacity(ri)]}
+	var cap := capacity(ri)
+	var same := int(u.get("hall", -1)) == ri
+	if not same and here.size() >= cap:
+		return {"ok": false, "reason": "This hall is full (%s).", "arg": "%d / %d" % [here.size(), cap]}
+	return {"ok": true, "same": same, "cell": home_of(u) if same else _post_cell(ri, here.size()),
+		"occupied": here.size(), "capacity": cap}
+
+
+## Preview the exact route to the post without issuing orders or consuming simulation RNG.
+func assignment_preview(uid: int, ri: int) -> Dictionary:
+	var result := _assignment_slot(uid, ri)
+	if not bool(result["ok"]):
+		return result
+	var start := cell_of(s.units[uid])
+	var target: Vector2i = result["cell"]
+	var route: Array = paths.path(start, target)
+	if (start != target and route.is_empty()) or not s.grid.walkable(target):
+		return {"ok": false, "reason": "There is no open path to this post."}
+	result["route"] = route
+	return result
+
+
+## Station a creature in a hall. Refused when the hall is full or not a hall.
+func assign(uid: int, ri: int) -> Dictionary:
+	var slot := _assignment_slot(uid, ri)
+	if not bool(slot["ok"]) or bool(slot["same"]):
+		return slot
+	var u: Dictionary = s.units[uid]
+	var hc: Vector2i = slot["cell"]
 	u["hall"] = ri
-	var hc := _post_cell(ri, here.size())
 	u["home"] = [hc.x, hc.y]
 	u.erase("post")
 	u["path"] = []
 	if str(u["state"]) in ["idle", "recover", "return"]:
 		_set_target(u, -1, "", "return")
 	s.fx.emit("garrison", uid, float(ri))
-	return {"ok": true}
-
+	return slot
 
 func unassign(uid: int) -> void:
 	if s.units.has(uid):
@@ -1873,7 +1896,7 @@ func _post_cell(ri: int, k: int) -> Vector2i:
 	for y in range(r.position.y, r.end.y):
 		for x in range(r.position.x, r.end.x):
 			var c := Vector2i(x, y)
-			if g.is_floor(c) and g.organ_at(c) < 0 and hall_at(c) == ri:
+			if g.walkable(c) and hall_at(c) == ri:
 				cells.append(c)
 	if cells.is_empty():
 		return mid

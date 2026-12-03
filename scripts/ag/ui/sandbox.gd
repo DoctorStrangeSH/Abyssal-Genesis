@@ -152,6 +152,7 @@ var drag_from := Vector2(-1, -1)   # Design 6.1: left-button drag of the map
 var dragging := false
 var creature_press := Vector2.INF
 var creature_gesture := 0
+var order_preview_key := []
 var echo_arg := 0   # --echo=N: an Echoes of Genesis sprout at depth N (screenshots, bots)
 var pause_panel: Control
 var dock: PanelContainer
@@ -511,7 +512,23 @@ func _refresh_creature_card() -> void:
 			cam.position = view.unit_screen_pos(sp.state.units[uid])
 			_clamp_cam()
 			roster_panel.hide())
-	headline.add_child(locate)
+	var location_actions := HBoxContainer.new()
+	location_actions.add_theme_constant_override("separation", 7)
+	headline.add_child(location_actions)
+	location_actions.add_child(locate)
+	if not hero:
+		var assign_post := Kit.small_button(Loc.t("Assign a post"), 0, 25)
+		assign_post.name = "AssignPost"
+		assign_post.pressed.connect(func():
+			if not sp.state.units.has(uid):
+				return
+			cam.position = view.unit_screen_pos(sp.state.units[uid])
+			_clamp_cam()
+			roster_panel.hide()
+			_clear_creature_selection()
+			view.carry_uid = uid
+		)
+		location_actions.add_child(assign_post)
 	var health := Kit.panel(8)
 	roster_card.add_child(health)
 	health.add_child(_roster_label(Loc.t("Health %d/%d  ·  attack %.1f  ·  armour %.1f  ·  speed %.2f") %
@@ -913,6 +930,8 @@ func _notification(what: int) -> void:
 func _clear_creature_selection() -> void:
 	view.carry_uid = -1
 	view.carry_room = -1
+	view.carry_preview = {}
+	order_preview_key.clear()
 	creature_press = Vector2.INF
 	creature_gesture += 1
 
@@ -924,15 +943,52 @@ func _drop_carried(c: Vector2i) -> void:
 		return
 	var ri: int = sp.creatures.hall_at(c)
 	var old_hall := int(sp.state.units[uid].get("hall", -1))
-	var r: Dictionary = sp.creatures.assign(uid, ri)
-	if bool(r["ok"]):
-		_clear_creature_selection()
-		if ri != old_hall:
-			sp.state.count("garrison_moves")
-			_show_banner(Loc.t("Assigned to %s") % _hall_title(ri))
-	else:
-		_show_banner(Loc.t(str(r["reason"])) % str(r["arg"]) if r.has("arg") else Loc.t(str(r["reason"])))
+	var r: Dictionary = sp.creatures.assignment_preview(uid, ri)
+	if not bool(r["ok"]):
+		_show_banner(_reason(r))
+		return
+	sp.creatures.assign(uid, ri)
+	_clear_creature_selection()
+	if ri != old_hall:
+		sp.state.count("garrison_moves")
+		view.mark_garrison_order(r["cell"])
+		_show_banner(Loc.t("Order given: %s → %s") % [_creature_name(uid), _hall_title(ri)])
 
+
+func _creature_name(uid: int) -> String:
+	var u: Dictionary = sp.state.units[uid]
+	return Loc.t(str(Reg.get_def(str(u["def"]))["name"]))
+
+
+func _select_creature_on_map(uid: int, cursor: Vector2) -> void:
+	view.carry_uid = uid
+	creature_press = cursor
+	creature_gesture += 1
+	painting = false
+	drag_from = Vector2(-1, -1)
+
+
+func _creature_order_tooltip(ri: int) -> String:
+	var uid := view.carry_uid
+	var u: Dictionary = sp.state.units[uid]
+	var name := _creature_name(uid)
+	view.carry_room = ri
+	if ri < 0:
+		view.carry_preview = {}
+		order_preview_key.clear()
+		return name + "\n" + Loc.t("Choose a hall · Right-click to cancel")
+	var key := [uid, ri, sp.creatures.cell_of(u), sp.state.grid_version,
+		sp.creatures.garrison(ri).size(), u.get("hall"), u.get("home")]
+	if key != order_preview_key:
+		order_preview_key = key
+		view.carry_preview = sp.creatures.assignment_preview(uid, ri)
+	var r := view.carry_preview
+	var text := Loc.t("%s → %s") % [name, _hall_title(ri)]
+	if not bool(r.get("ok", false)):
+		return text + "\n" + _reason(r)
+	if bool(r["same"]):
+		return text + "\n" + Loc.t("Already assigned to this hall.")
+	return text + "\n" + Loc.t("Assign to this post · %d / %d assigned") % [int(r["occupied"]) + 1, int(r["capacity"])]
 
 func _input(e: InputEvent) -> void:
 	if creature_press != Vector2.INF and e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
@@ -2913,18 +2969,14 @@ func _unhandled_input(e: InputEvent) -> void:
 			painting = e.pressed
 			if e.pressed:
 				if tool == "" and run_mode:
+					var cu := _unit_under(world, true)
+					if cu >= 0:
+						_select_creature_on_map(cu, e.position)
+						return
 					if view.carry_uid >= 0:
 						painting = false
 						drag_from = Vector2(-1, -1)
 						_drop_carried(c)
-						return
-					var cu := _unit_under(world, true)
-					if cu >= 0:
-						view.carry_uid = cu
-						creature_press = e.position
-						creature_gesture += 1
-						painting = false
-						drag_from = Vector2(-1, -1)
 						return
 				if tool == "":
 					var ou: int = sp.state.grid.organ_at(c) if sp.state.grid.in_bounds(c) else -1
@@ -3115,8 +3167,7 @@ func _process(delta: float) -> void:
 	if view.carry_uid >= 0 and (not sp.state.units.has(view.carry_uid) or modal.visible or sp.story.active() or howto.visible):
 		_clear_creature_selection()
 	if view.carry_uid >= 0:
-		view.carry_room = sp.creatures.hall_at(c)
-		text = Loc.t("Choose a hall · Right-click to cancel")
+		text = _creature_order_tooltip(sp.creatures.hall_at(c))
 	elif tool == "channel":
 		var ok: Dictionary = sp.organs.can_lay_channel(c) if g.in_bounds(c) else {"ok": false, "reason": "Out of bounds."}
 		view.ghost_ok = ok["ok"]
@@ -3292,7 +3343,7 @@ func _process(delta: float) -> void:
 				text += "\n" + Loc.t("Level %d · [Q] Bone Storm %s") % [int(u["level"]), Loc.t("ready") if float(u["storm_cd"]) <= 0.0 else "%d s" % ceili(float(u["storm_cd"]))]
 	if text == "" and tool == "" and g.in_bounds(c) and g.is_floor(c) and run_mode:
 		text = _hall_tip(c)
-	elif text != "" and tool == "" and g.in_bounds(c) and run_mode and view.hover_uid < 0:
+	elif view.carry_uid < 0 and text != "" and tool == "" and g.in_bounds(c) and run_mode and view.hover_uid < 0:
 		var ht := _hall_tip(c)
 		if ht != "":
 			text += "\n" + ht

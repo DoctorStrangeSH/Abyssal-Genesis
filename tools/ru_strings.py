@@ -2746,3 +2746,12 @@ RU.update({
     "%s is ready but has no free tile to appear.": "%s готов к выходу, но рядом нет свободной клетки.",
     "Next: %s · ~%d s · queued: %d": "Следующий: %s · ~%d с · в очереди: %d"
 })
+
+RU.update({
+    "Assign a post": "Назначить пост",
+    "Order given: %s → %s": "Приказ: %s → %s",
+    "%s → %s": "%s → %s",
+    "Already assigned to this hall.": "Уже назначено в этот зал.",
+    "There is no open path to this post.": "К этому посту нет открытого пути.",
+    "Assign to this post · %d / %d assigned": "Назначить на пост · будет занято %d / %d"
+})

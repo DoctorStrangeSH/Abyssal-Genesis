@@ -1,4 +1,10 @@
 {
+  "Assign a post": "Назначить пост",
+  "Order given: %s → %s": "Приказ: %s → %s",
+  "%s → %s": "%s → %s",
+  "Already assigned to this hall.": "Уже назначено в этот зал.",
+  "There is no open path to this post.": "К этому посту нет открытого пути.",
+  "Assign to this post · %d / %d assigned": "Назначить на пост · будет занято %d / %d",
   "Window size": "Размер окна",
   "Fullscreen uses your monitor. Large windows fit the available desktop.": "В полноэкранном режиме используется разрешение монитора. Большие окна подстраиваются под рабочий стол.",
   "Automatic": "Автоматически",

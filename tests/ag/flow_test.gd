@@ -207,9 +207,20 @@ func _garrison_controls(run) -> void:
 	_mouse(run, unit_pos, true)
 	_mouse(run, unit_pos, false)
 	_check(run.view.carry_uid == uid, "click selects a creature")
+	var text: String = run._creature_order_tooltip(target)
+	var preview: Dictionary = run.view.carry_preview
+	_check(preview.get("ok", false) and not preview.get("route", []).is_empty() and text.contains("→"), "hover previews the path, destination and order")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--orders-screenshot=") and DisplayServer.get_name() != "headless" and run.get_viewport().get_visible_rect().has_point(hall_pos):
+			run.get_viewport().warp_mouse(hall_pos)
+			await _frames(2)
+			await RenderingServer.frame_post_draw
+			var frame := run.get_viewport().get_texture().get_image() as Image
+			_check(frame != null and frame.save_png(arg.trim_prefix("--orders-screenshot=")) == OK, "rendered the assignment preview")
 	_mouse(run, hall_pos, true)
 	_mouse(run, hall_pos, false)
 	_check(int(run.sp.state.units[uid]["hall"]) == target, "a second click assigns it to another hall")
+	_check(run.view.order_ping == run.view.cell_center(preview.get("cell")), "the issued order marks the exact previewed post")
 	run.sp.creatures.assign(uid, ri)
 	_mouse(run, unit_pos, true)
 	_mouse(run, hall_pos, false)
@@ -282,8 +293,12 @@ func _creature_card(run) -> void:
 	var branch := branch_controls.get_child(1).get_child(0) as Button
 	branch.pressed.emit()
 	_check(run.sp.state.branches.has(str(unit["def"])), "the creature card can activate a real unlocked evolution")
-	run._toggle_creature_roster()
-	_check(not run.roster_open(), "closing the roster returns to the map")
+	var assign_post := run.roster_card.find_child("AssignPost", true, false) as Button
+	_check(assign_post != null, "the creature card can begin a post assignment")
+	if assign_post != null:
+		assign_post.pressed.emit()
+		_check(not run.roster_open() and run.view.carry_uid == uid, "issuing an order from the roster selects the creature on the map")
+		run._clear_creature_selection()
 
 
 func _find_card_control(root: Node, type_name: String) -> Node:
