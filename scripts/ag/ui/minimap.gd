@@ -1,6 +1,7 @@
 extends Control
 ## Tactical overview. The terrain is cached; forecasts, troops and camera stay live.
 
+const LabsArt = preload("res://scripts/ag/ui/labs_art.gd")
 const KeeperArt = preload("res://scripts/ag/ui/keeper_art.gd")
 const MinesArt = preload("res://scripts/ag/ui/mines_art.gd")
 const FungalArt = preload("res://scripts/ag/ui/fungal_art.gd")
@@ -74,7 +75,7 @@ func map_rect() -> Rect2:
 	var g: Grid = sp.state.grid
 	var footer := 35.0
 	if detailed:
-		footer = 74.0 if sp.spores.active() or sp.water.active() or _root_legend(sp.roots.terrain_preview()) else 57.0
+		footer = 74.0 if sp.spores.active() or sp.water.active() or sp.quarantine.active() or _root_legend(sp.roots.terrain_preview()) else 57.0
 	return fit_map(Vector2i(g.w, g.h), Rect2(8, 29, size.x - 16.0, size.y - footer))
 
 
@@ -158,7 +159,7 @@ func _draw() -> void:
 	if detailed:
 		_draw_deposits(r, cell)
 		for i in g.floor.size():
-			if g.sealed[i] != 0 or g.bulkhead[i] != 0:
+			if g.sealed[i] != 0 or (g.bulkhead[i] != 0 and not sp.quarantine.active()):
 				var closed := _point(Vector2(i % g.w, i / g.w), r, cell)
 				draw_line(closed - Vector2(2, 2), closed + Vector2(2, 2), Color("e4af78"), 1.4)
 				draw_line(closed + Vector2(-2, 2), closed + Vector2(2, -2), Color("e4af78"), 1.4)
@@ -208,6 +209,14 @@ func _draw() -> void:
 				var pt := _point(Vector2(c), r, cell)
 				draw_rect(Rect2(pt - Vector2.ONE * cell * 0.5, Vector2.ONE * cell), Color(KeeperArt.color(kind), 0.89))
 			KeeperArt.mark(self, _point(Vector2(cast["at"]), r, cell), kind, 3.0 if detailed else 2.5)
+	if sp.quarantine.active():
+		var status: Dictionary = view.lab_map()
+		for c in status["doors"]:
+			var kind := str(status["doors"][c]["kind"])
+			if detailed or kind != "open":
+				LabsArt.mark(self, _point(Vector2(c), r, cell), kind, 2.0 if detailed else 1.6)
+		for c in status["terminals"]:
+			LabsArt.terminal(self, _point(Vector2(c), r, cell), bool(status["terminals"][c]))
 	var trial: Dictionary = sp.roots.ore_trial()
 	if not trial.is_empty():
 		var ore: Array = trial["ore"]
@@ -251,7 +260,9 @@ func _draw() -> void:
 	_draw_view(r, cell)
 	if detailed:
 		_draw_legend()
-		if sp.water.active():
+		if sp.quarantine.active():
+			_draw_labs_legend()
+		elif sp.water.active():
 			_draw_mines_legend()
 		elif sp.spores.active():
 			_draw_spore_legend()
@@ -366,6 +377,22 @@ func _draw_mines_legend() -> void:
 		var label := Loc.t(["Water", "Will flood", "Dam", "Hostile pump", "Your pump"][i])
 		draw_string(font, at + Vector2(7, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)
 		x += font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 22.0
+
+
+func _draw_labs_legend() -> void:
+	var y := size.y - 29.0
+	draw_line(Vector2(8, y - 10), Vector2(size.x - 8, y - 10), LINE)
+	var font := ThemeDB.fallback_font
+	var x := 14.0
+	for i in 4:
+		var at := Vector2(x, y)
+		if i == 3:
+			LabsArt.terminal(self, at, false)
+		else:
+			LabsArt.mark(self, at, ["open", "planned", "closed"][i], 2.7)
+		var label := Loc.t(["Open passage", "Closes at dawn", "Bulkhead sealed", "Terminal"][i])
+		draw_string(font, at + Vector2(8, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)
+		x += font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 23.0
 
 
 func _gui_input(e: InputEvent) -> void:

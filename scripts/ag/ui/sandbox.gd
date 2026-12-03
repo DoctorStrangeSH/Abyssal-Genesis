@@ -3251,9 +3251,13 @@ func _unhandled_input(e: InputEvent) -> void:
 							_show_banner(Loc.t(fwhy))
 						return
 					if ou < 0 and run_mode and sp.quarantine.active() and str(sp.state.phase) == "prep" and sp.quarantine.room_of_door(c) >= 0:
-						var why: String = sp.quarantine.toggle(sp.quarantine.room_of_door(c))
+						var room: int = sp.quarantine.room_of_door(c)
+						var why: String = sp.quarantine.toggle(room)
 						if why != "":
 							_show_banner(Loc.t(why))
+						else:
+							var planned: bool = sp.state.quarantine_plan.has(room)
+							_show_banner(Loc.t("Hall added to the quarantine plan" if planned else "Hall removed from the quarantine plan"))
 						return
 					_open_structure(ou)
 				_apply(c, e.shift_pressed)
@@ -3306,9 +3310,11 @@ func _refresh_rule_chip() -> void:
 				txt += "  ·  " + (Loc.t("VENTS!") if bool(sp.state.vent_warn) else Loc.t("vents in %d s") % ceili(float(Defs.FIRE["vent_period"]) - float(sp.state.vent_t)))
 			txt += "  ·  " + Loc.t("click fire: quench (%d mana)") % int(Defs.FIRE["quench_cost"])
 		"biome.labs":
-			txt = Loc.t("Quarantine: %d halls") % (sp.state.quarantine_plan as Array).size() + "  ·  " + Loc.t("terminals: %d of %d yours") % [sp.quarantine.seized_count(), sp.quarantine.terminals().size()]
-			if sp.state.grid.bulkhead.count(1) > 0:
-				txt += "  ·  " + Loc.t("sealed")
+			var count: int = sp.state.grid.bulkhead.count(1)
+			var prep := str(sp.state.phase) == "prep"
+			txt = Loc.t("Closes: %d") % sp.quarantine.dawn_doors().size() if prep else Loc.t("Sealed: %d doors") % count
+			txt += "  ·  " + Loc.t("Terminals: %d/%d") % [sp.quarantine.seized_count(), sp.quarantine.terminals().size()]
+			tipt = Loc.t("Click to find a bulkhead or terminal. Seize a terminal to change the dawn plan.")
 		"biome.fungal":
 			txt = Loc.t("Spores: %d cells") % sp.spores.count()
 			txt += "  ·  " + (Loc.t("they heal you") if int(sp.state.mods.get("spore_ally", 0)) > 0 else (Loc.t("you bear them") if int(sp.state.mods.get("spore_immune", 0)) > 0 else Loc.t("they poison everyone")))
@@ -3353,7 +3359,11 @@ func _jump_to_rule() -> void:
 			cells.append_array(forecast["dam"])
 			cells.append_array(sp.water.pumps())
 		"biome.labs":
-			cells = sp.quarantine.terminals()
+			var status: Dictionary = view.lab_map()
+			for c in status["doors"]:
+				if status["doors"][c]["kind"] != "open":
+					cells.append(c)
+			cells.append_array(sp.quarantine.terminals())
 		"biome.ash":
 			cells = sp.fire.vents()
 		"biome.crystal":

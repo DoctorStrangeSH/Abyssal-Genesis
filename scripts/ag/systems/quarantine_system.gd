@@ -164,18 +164,27 @@ func toggle(room: int) -> String:
 	return ""
 
 
+## Exact doors that the current plan can close. Installed structures exclude the cell.
+func dawn_doors() -> Dictionary:
+	var out := {}
+	if not active():
+		return out
+	for c in _cells_of(s.quarantine_plan):
+		if s.grid.organ_at(c) < 0:
+			out[c] = true
+	return out
+
+
 func apply() -> void:
 	if not active():
 		return
 	var g = s.grid
-	var n := 0
-	for c in _cells_of(s.quarantine_plan):
-		if g.organ_at(c) < 0:
-			g.bulkhead[g.idx(c)] = 1
-			n += 1
-	if n > 0:
+	var cells := dawn_doors()
+	for c in cells:
+		g.bulkhead[g.idx(c)] = 1
+	if not cells.is_empty():
 		s.grid_version += 1
-		s.fx.emit("bulkheads_closed", -1, float(n))
+		s.fx.emit("bulkheads_closed", -1, float(cells.size()))
 
 
 ## Opens every bulkhead (the wave is over, or a lockdown ends).

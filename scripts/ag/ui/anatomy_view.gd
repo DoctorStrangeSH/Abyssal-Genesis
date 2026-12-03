@@ -11,6 +11,9 @@ const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Atmosphere = preload("res://scripts/ag/ui/dungeon_atmosphere.gd")
 
 const RootSigns = preload("res://scripts/ag/ui/root_signs.gd")
+const LabsArt = preload("res://scripts/ag/ui/labs_art.gd")
+const LABS_PROPS = preload("res://art/ag/obsidian/white_labs.props.png")
+const LABS_ATLAS = preload("res://art/ag/obsidian/white_labs.atlas.png")
 const KeeperArt = preload("res://scripts/ag/ui/keeper_art.gd")
 const MinesArt = preload("res://scripts/ag/ui/mines_art.gd")
 const MINES_ATLAS = preload("res://art/ag/obsidian/mines.atlas.png")
@@ -82,6 +85,10 @@ var acts := {}               # uid -> {"k": "attack"|"hurt", "t0"}: one-shot ani
 var discarded_helms: Array[Dictionary] = []
 var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
 var _anim = null
+var _labs_map := {"doors": {}, "terminals": {}}
+var _labs_geometry_key := Vector2i(-1, -1)
+var _labs_doors := {}
+var _labs_terminals := []
 var _keeper_casts := {}
 var _charged := {}           # water cells about to carry current (Flooded Mines telegraph)
 var machine_recoil := {}   # turret UID → last actual shot, presentation only
@@ -677,6 +684,7 @@ func _process(delta: float) -> void:
 			flash.erase(k)
 	if sp != null and sp.state != null:
 		_charged = MinesArt.charge(sp)
+		_refresh_labs_map()
 		_keeper_casts.clear()
 		if sp.water.active():
 			for boss_id in sp.bosses.bosses():
@@ -885,8 +893,8 @@ func _pack_set() -> String:
 	if b == "biome.mines":
 		return "mines"
 	if b == "biome.labs":
-		name = "labs"
-	elif b == "biome.ash":
+		return "labs"
+	if b == "biome.ash":
 		name = "ash"
 	elif b == "biome.crystal":
 		name = "crystal"
@@ -903,6 +911,7 @@ func _biome_atlas(tag: String) -> Texture2D:
 	match tag:
 		"fungal": return FUNGAL_ATLAS
 		"mines": return MINES_ATLAS
+		"labs": return LABS_ATLAS
 		_: return ROOT_ATLAS
 
 
@@ -916,6 +925,18 @@ func _biome_tile(atlas: Texture2D, index: int, r: Rect2, mod := Color.WHITE) -> 
 	draw_texture_rect_region(atlas, r, source, mod)
 
 
+func _lab_device(index: int, r: Rect2) -> void:
+	var dst := Rect2(r.position - Vector2(8, 15), Vector2(32, 32))
+	draw_texture_rect_region(LABS_PROPS, dst, Rect2(index * 32, 0, 32, 32))
+
+
+func _lab_prop(index: int, r: Rect2, fallback: String, set_name: String) -> void:
+	if set_name == "labs":
+		_biome_tile(LABS_ATLAS, index, r)
+	else:
+		_tile(fallback, r)
+
+
 func _solid(g, c: Vector2i) -> bool:
 	return not g.in_bounds(c) or not g.is_floor(c)
 
@@ -926,7 +947,7 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 	var nn := _solid(g, c + Vector2i(0, -1)) == false
 	var e := _solid(g, c + Vector2i(1, 0)) == false
 	var w := _solid(g, c + Vector2i(-1, 0)) == false
-	if set_name in ["roots", "fungal", "mines"]:
+	if set_name in ["roots", "fungal", "mines", "labs"]:
 		var piece := 12
 		if s:
 			piece = 5 + (3 if n % 5 == 0 else n % 3)
@@ -973,7 +994,7 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 
 
 func _pack_floor(g, c: Vector2i, set_name: String, n: int) -> String:
-	if set_name in ["roots", "fungal", "mines"]:
+	if set_name in ["roots", "fungal", "mines", "labs"]:
 		return set_name + ".floor"
 	var slab := _slab_of(c)
 	var q := Vector2i(c.x - (slab.y % 2) - slab.x * 2, c.y - slab.y * 2)
@@ -1026,7 +1047,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 				_tile("tile.root_growth", r)
 		return
 	if pk != "" and g.is_sealed(c):
-		if pk in ["roots", "fungal", "mines"]:
+		if pk in ["roots", "fungal", "mines", "labs"]:
 			_biome_tile(_biome_atlas(pk), 4, r)
 		else:
 			_tile(_pack_floor(g, c, pk, n), r)
@@ -1060,7 +1081,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 		# Unify the value of empty stone without flattening deposit art, walls or decorations.
 		# Imported slabs already have softer seams; retain more of their original texture.
 		draw_rect(r, FLOOR_ROOM if room >= 0 else FLOOR_PASSAGE)
-		if id in ["roots.floor", "fungal.floor", "mines.floor"]:
+		if id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor"]:
 			_biome_tile(_biome_atlas(pk), 4 if room < 0 else n % 4, r, Color(1, 1, 1, 0.92))
 		else:
 			_tile(id, r, Color(1, 1, 1, 0.77 if pk != "" else 0.54))
@@ -1068,7 +1089,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 		_biome_tile(MINES_ATLAS, 16 + (int(t * 3.0) + n / 23) % 4, r)
 	else:
 		_tile(id, r)
-	if pk != "" and (id.contains(".floorslab") or id.begins_with("slab.") or id in ["roots.floor", "fungal.floor", "mines.floor"]):
+	if pk != "" and (id.contains(".floorslab") or id.begins_with("slab.") or id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor"]):
 		_floor_light(g, c, r)
 	if ov != "":
 		_tile(ov, r)
@@ -1170,18 +1191,25 @@ func _draw_cell(g, c: Vector2i) -> void:
 		if sp.campaign != null and not sp.campaign.flags.has("find.ash_letter"):
 			draw_circle(r.get_center(), 10.0, Color(SOULS, 0.08 + 0.06 * sin(t * 2.0 + n)))
 	elif g.tissue_at(c) == Grid.T_BATTERY:
-		_tile("tile.battery", r)
+		_lab_prop(19, r, "tile.battery", pk)
 		draw_circle(r.get_center(), 8.0, Color(MAGIC, 0.07 + 0.04 * sin(t * 2.0 + n)))
 	elif g.tissue_at(c) == Grid.T_TERMINAL:
-		_tile("tile.terminal", r)
 		var tmine: bool = sp.quarantine.seized(c)
-		draw_rect(Rect2(r.position + Vector2(4, 4), Vector2(8, 3)), Color(SOULS if tmine else Color("ff5a4a"), 0.25 + 0.2 * sin(t * 4.0)))
+		if pk == "labs":
+			_lab_device(1 if tmine else 0, r)
+			draw_rect(Rect2(r.position + Vector2(12, -2), Vector2(1, 1)), Color(LabsArt.OPEN if tmine else LabsArt.PLANNED, 0.55 + 0.35 * sin(t * 2.8)))
+		else:
+			_tile("tile.terminal", r)
+			draw_rect(Rect2(r.position + Vector2(4, 4), Vector2(8, 3)), Color(SOULS if tmine else Color("ff5a4a"), 0.25 + 0.2 * sin(t * 4.0)))
 	elif g.tissue_at(c) == Grid.T_PHOTO:
-		_tile("tile.photo", r)
+		_lab_prop(20, r, "tile.photo", pk)
 		if sp.campaign != null and not sp.campaign.flags.has("find.staff_photo"):
 			draw_circle(r.get_center(), 10.0, Color(SOULS, 0.08 + 0.06 * sin(t * 2.0 + n)))
 	elif g.tissue_at(c) == Grid.T_CAPSULE:
-		_tile("tile.capsule", r)
+		if pk == "labs":
+			_lab_device(2, r)
+		else:
+			_tile("tile.capsule", r)
 		if sp.campaign != null and not sp.campaign.flags.has("find.capsules"):
 			draw_circle(r.get_center(), 10.0, Color(SOULS, 0.08 + 0.06 * sin(t * 2.0 + n)))
 	elif g.tissue_at(c) == Grid.T_BONE:
@@ -1224,6 +1252,7 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 	var roots := str(sp.state.biome_id) == "biome.roots"
 	var fungal := str(sp.state.biome_id) == "biome.fungal"
 	var mines := str(sp.state.biome_id) == "biome.mines"
+	var labs := str(sp.state.biome_id) == "biome.labs"
 	for y in range(first.y, last.y):
 		for x in range(first.x, last.x):
 			var c := Vector2i(x, y)
@@ -1243,7 +1272,11 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 					var lit := 0.5 + 0.5 * sin(t * 0.7 + float(n))
 					draw_circle(r.get_center() + Vector2(0, 5), 18.0, Color("eeb07a", 0.08 + lit * 0.035))
 					_biome_tile(MINES_ATLAS, 14 + int(lit > 0.35), r)
-				elif not roots and not fungal and not mines and _torch_at(g, c, n):
+				elif labs and n % 6 == 0 and not _solid(g, c + Vector2i.DOWN):
+					var lit := 0.5 + 0.5 * sin(t * 0.9 + float(n))
+					draw_circle(r.get_center() + Vector2(0, 5), 18.0, Color("9cdfec", 0.07 + lit * 0.03))
+					_biome_tile(LABS_ATLAS, 14 + int(lit > 0.35), r)
+				elif not roots and not fungal and not mines and not labs and _torch_at(g, c, n):
 					var prefix := "catacombs.torch" if catacombs else "deco.torch"
 					var tx := tex("%s%d" % [prefix, (torch_frame + n) % 6])
 					if tx != null:
@@ -1253,7 +1286,9 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 			if g.organ_at(c) >= 0 or g.has_channel(c) or g.is_entrance(c) or g.tissue_at(c) != Grid.T_FLESH or g.room[g.idx(c)] < 0:
 				continue
 			var deco := ""
-			if catacombs and n % 29 == 0:
+			if labs and n % 29 == 0 and _solid(g, c + Vector2i.UP):
+				_biome_tile(LABS_ATLAS, 27 + n % 2, r)
+			elif catacombs and n % 29 == 0:
 				deco = "deco.skull" if n % 2 == 0 else "deco.bones"
 			elif n % 53 == 0 and _solid(g, c + Vector2i(0, -1)):
 				deco = "deco.barrel" if n % 3 else "deco.crate"
@@ -1796,23 +1831,61 @@ func _draw_fire() -> void:
 			draw_rect(Rect2((r.position + Vector2(8, 2 - fmod(t * 20.0 + i, 8.0))).floor(), Vector2(1, 1)), Color("ffd27a", a))
 
 
-## White Labs: sealed bulkheads, and in preparation the halls the quarantine will seal (red) / may seal.
-func _draw_quarantine() -> void:
-	if sp.quarantine == null or not sp.quarantine.active():
+## Read-only snapshot for arena and map; the real quarantine controls collisions.
+func lab_map() -> Dictionary:
+	return _labs_map
+
+
+func _refresh_labs_map() -> void:
+	if not sp.quarantine.active():
+		_labs_map = {"doors": {}, "terminals": {}}
 		return
 	var g = sp.state.grid
-	for i in g.bulkhead.size():
-		if g.bulkhead[i] == 1:
-			var c := Vector2i(i % g.w, i / g.w)
-			_tile("tile.bulkhead", Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS)))
-	if str(sp.state.phase) != "prep":
-		return
-	var k := 0.5 + 0.5 * sin(t * 4.0)
-	for ri in sp.state.quarantine_plan:
-		for c in sp.quarantine.doors(int(ri)):
-			var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS))
-			_tile("tile.bulkhead", r, Color(1, 1, 1, 0.25 + 0.25 * k))
-			draw_rect(r.grow(-1), Color(FIRE, 0.5 + 0.4 * k), false, 1.0)
+	var key := Vector2i(int(g.get_instance_id()), int(sp.state.grid_version))
+	if key != _labs_geometry_key:
+		_labs_geometry_key = key
+		_labs_doors.clear()
+		_labs_terminals = sp.quarantine.terminals()
+		for ri in g.rooms.size():
+			if ri == g.heart_room:
+				continue
+			for c in sp.quarantine.doors(ri):
+				for near in g.neighbors(c):
+					if g.room[g.idx(near)] == ri:
+						_labs_doors[c] = near.x != c.x
+						break
+	var prep := str(sp.state.phase) == "prep"
+	var planned: Dictionary = sp.quarantine.dawn_doors() if prep else {}
+	var term := {}
+	for c in _labs_terminals:
+		term[c] = sp.quarantine.seized(c)
+	var allow_edit := prep and term.values().has(true)
+	var marks := {}
+	for c in _labs_doors:
+		var kind := ""
+		if g.bulkhead[g.idx(c)] == 1:
+			kind = "closed"
+		elif planned.has(c):
+			kind = "planned"
+		elif allow_edit and g.organ_at(c) < 0:
+			kind = "open"
+		if kind != "":
+			marks[c] = {"kind": kind, "vertical": _labs_doors[c]}
+	_labs_map = {"doors": marks, "terminals": term}
+
+
+func _draw_quarantine() -> void:
+	for c in _labs_map["doors"]:
+		var mark: Dictionary = _labs_map["doors"][c]
+		var kind := str(mark["kind"])
+		var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS))
+		var tile := 21 if kind == "open" else (22 if kind == "planned" else 23)
+		if bool(mark["vertical"]):
+			tile += 3
+		_biome_tile(LABS_ATLAS, tile, r, Color(1, 1, 1, 0.80 if kind == "open" else 1.0))
+		if kind != "open":
+			draw_rect(r.grow(-1), Color(LabsArt.color(kind), 0.78), false, 1.0)
+			LabsArt.mark(self, r.get_center() + Vector2(0, -6), kind, 2.0)
 
 
 ## Flooded Mines: cells the water takes when the wave starts, and where the Keeper is about to flood.
