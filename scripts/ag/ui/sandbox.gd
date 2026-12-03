@@ -1510,7 +1510,7 @@ func _build_hud() -> void:
 	pill_row.add_child(dawn_trial_btn)
 	dawn_trial_focus_btn = Kit.refine_hud_button(Kit.small_button(Loc.t("Find elite route"), 168, 30))
 	dawn_trial_focus_btn.visible = false
-	dawn_trial_focus_btn.pressed.connect(_focus_dawn_trial)
+	dawn_trial_focus_btn.pressed.connect(_focus_threat_route)
 	layer.add_child(dawn_trial_focus_btn)
 	speed_btn = Kit.refine_hud_button(Kit.small_button("×1", 36, 30))
 	speed_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -2449,6 +2449,15 @@ func _follow_first_step(step: String, uid: int) -> void:
 		_open_structure(uid)
 
 
+func _focus_threat_route() -> void:
+	var boss: Vector2i = sp.invasions.boss_approach()
+	if sp.state.grid.in_bounds(boss):
+		cam.position = view.cell_center(boss)
+		_clamp_cam(220.0)
+	else:
+		_focus_dawn_trial()
+
+
 func _focus_dawn_trial() -> void:
 	if not sp.invasions.can_choose_dawn_trial() or not sp.invasions.dawn_trial_selected():
 		return
@@ -2467,7 +2476,11 @@ func _refresh_dawn_trial() -> void:
 	var active: bool = sp.invasions.dawn_trial_selected()
 	dawn_trial_btn.set_pressed_no_signal(active)
 	var flanks: bool = dawn_trial_btn.visible and sp.invasions.dawn_trial_flanks()
-	dawn_trial_focus_btn.visible = dawn_trial_btn.visible and active and minimap.visible
+	var boss_route: bool = sp.invasions.boss_approach().x >= 0
+	dawn_trial_focus_btn.visible = minimap.visible and (boss_route or (dawn_trial_btn.visible and active))
+	dawn_trial_focus_btn.text = Loc.t("Find boss entrance" if boss_route else "Find elite route")
+	var boss: String = str(sp.state.next_wave.get("boss", ""))
+	dawn_trial_focus_btn.tooltip_text = Loc.t(str(Defs.BOSSES[boss]["phases"][0]["hint"])) if boss_route else ""
 	dawn_trial_focus_btn.position = Vector2(1100, minimap.position.y + minimap.size.y + 6.0)
 	dawn_trial_focus_btn.disabled = sp.dawn_requested
 	var title := ("✓ " if active else "") + Loc.t("Flank trial · Rune +1" if flanks else "Elite trial · Rune +1")
@@ -2554,7 +2567,7 @@ func _refresh_run() -> void:
 		var f: Dictionary = sp.invasions.forecast()
 		if int(f["size"]) > 0 and int(f["number"]) > sp.state.wave:
 			if str(f.get("boss", "")) != "":
-				forecast_label.text = Loc.t("Next wave: %s and the escort. Prepare.") % Loc.t(str(Defs.BOSSES[str(f["boss"])]["name"]))
+				forecast_label.text = Loc.t("At dawn: %s · entrance marked") % Loc.t(str(Defs.BOSSES[str(f["boss"])]["name"]))
 			elif f["full"]:
 				var parts: Array = []
 				for k in f["counts"]:
@@ -2563,7 +2576,7 @@ func _refresh_run() -> void:
 			else:
 				forecast_label.text = Loc.t("Next wave: %d invaders · Amber shields mark empty posts") % int(f["size"])
 		var changed: Array = sp.invasions.new_wave_entries()
-		if not changed.is_empty():
+		if not changed.is_empty() and str(f.get("boss", "")).is_empty():
 			var label := Loc.t("New entrance marked on the map") if changed.size() == 1 else Loc.t("New entrances marked: %d") % changed.size()
 			# Put the actionable change first, without clipping the count against a second map hint.
 			var summary := forecast_label.text.get_slice(" · ", 0)

@@ -2101,7 +2101,7 @@ func minimap_forecast() -> Dictionary:
 	_refresh_routes()
 	var elite: Vector2i = sp.invasions.dawn_trial_entry() if sp.invasions.dawn_trial_selected() else Vector2i(-1, -1)
 	return {"routes": _routes, "posts": _route_posts if str(sp.state.next_wave.get("boss", "")).is_empty() else {}, "elite": elite,
-		"new_entries": sp.invasions.new_wave_entries(), "root_opening": sp.roots.tactical_opening()}
+		"new_entries": sp.invasions.new_wave_entries(), "root_opening": sp.roots.tactical_opening(), "boss_entry": sp.invasions.boss_approach()}
 
 
 func _refresh_routes() -> void:

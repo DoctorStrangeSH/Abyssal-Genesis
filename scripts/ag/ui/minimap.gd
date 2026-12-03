@@ -145,6 +145,7 @@ func _draw() -> void:
 	var forecast: Dictionary = view.minimap_forecast()
 	var elite: Vector2i = forecast.get("elite", Vector2i(-1, -1))
 	var new_entries: Array = forecast.get("new_entries", [])
+	var boss_entry: Vector2i = forecast.get("boss_entry", Vector2i(-1, -1))
 	for route in forecast.get("routes", []):
 		if route.size() < 2:
 			continue
@@ -165,9 +166,12 @@ func _draw() -> void:
 	for e in g.entrances:
 		var entry := _point(Vector2(e), r, cell)
 		_triangle(entry, 3.6 if detailed else 2.7, ELITE if e == elite else FOE)
-		if e == elite:
+		if e == boss_entry:
+			_diamond(entry, 4.7, CORE)
+			draw_arc(entry, 7.0, 0, TAU, 20, CORE, 1.6)
+		elif e == elite:
 			draw_arc(entry, 6.0, 0, TAU, 16, ELITE, 1.0)
-		if new_entries.has(e):
+		if e != boss_entry and new_entries.has(e):
 			draw_arc(entry, 5.3 if detailed else 4.7, 0, TAU, 20, Color("9aeee0"), 1.4)
 	for ri in forecast.get("posts", {}):
 		var p := _point(Vector2(g.room_center(int(ri))), r, cell)

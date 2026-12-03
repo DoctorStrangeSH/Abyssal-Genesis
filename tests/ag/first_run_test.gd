@@ -49,6 +49,19 @@ func _ready() -> void:
 		_finish()
 		return
 
+	var take_risk := OS.get_cmdline_user_args().has("--take-risk")
+	if take_risk:
+		await _frames(3)
+		_check(run.dawn_trial_btn.visible and not run.dawn_trial_btn.button_pressed,
+			"first-wave elite is optional, not preselected")
+		run.dawn_trial_btn.button_pressed = true
+		await _frames(3)
+		_check(run.sp.invasions.dawn_trial_selected() and run.dawn_trial_focus_btn.visible
+			and run.view.minimap_forecast().get("elite", Vector2i(-1, -1)) == run.sp.invasions.dawn_trial_entry(),
+			"arming the elite shows its actual approach on the minimap")
+	var risk_reward_seen := false
+	var boss_forecast_seen := false
+
 	var saved_and_loaded := false
 	var seen_boss := ""
 	var last_progress := ""
@@ -71,7 +84,17 @@ func _ready() -> void:
 			run = loaded
 			sp = run.sp
 			saved_and_loaded = true
+		if phase == "prep" and sp.invasions.boss_approach().x >= 0 and not boss_forecast_seen:
+			boss_forecast_seen = true
+			await _boss_forecast(run)
+
 		if phase == "reward":
+			if take_risk and sp.state.wave == 1 and not risk_reward_seen:
+				risk_reward_seen = true
+				await _frames(3)
+				_check(run.modal.visible and _has_text(run.modal, Loc.t("Risk paid off: offered runes are one level higher (up to III).")),
+					"the actual reward screen confirms the elite bonus")
+
 			if expect_loss:
 				sp.invasions.choose(-1)
 			else:
@@ -110,6 +133,10 @@ func _ready() -> void:
 				_check(int(again.sp.state.mods.get("tutorial", 0)) > 0 and not str(again.sp.state.reward["options"][0].get("recipe", "")).is_empty(),
 					"retry keeps the first-run difficulty and starter rune pair until the first win")
 	else:
+		_check(boss_forecast_seen, "the preparation warning appeared before the boss")
+		if take_risk:
+			_check(risk_reward_seen, "the optional elite was defeated and its reward displayed")
+
 		_check(saved_and_loaded, "an actual battle was saved and resumed")
 		_check(seen_boss == "boss.iron_executioner" and int(state.stats.get("bosses_slain", 0)) == 1, "the Iron Executioner spawned and was defeated in combat")
 		_check(state.phase == "won" and int(state.stats.get("waves_cleared", 0)) == run.sp.invasions.total_waves(), "every first-run wave cleared")
@@ -157,6 +184,36 @@ func _ready() -> void:
 
 
 	_finish()
+
+
+func _boss_forecast(run) -> void:
+	await _frames(4)
+	var entry: Vector2i = run.sp.invasions.boss_approach()
+	_check(entry.x >= 0 and run.view.minimap_forecast().get("boss_entry") == entry,
+		"the minimap marks the actual boss entrance, even if it is reused")
+	var bounds: Rect2 = run.get_viewport().get_visible_rect()
+	var heading: String = Loc.t("At dawn: %s · entrance marked") % Loc.t("Iron Executioner")
+	_check(run.forecast_label.text == heading and bounds.encloses(run.forecast_label.get_global_rect()),
+		"the upcoming boss remains named at the top of the screen")
+	_check(run.forecast_label.get_theme_font("font").get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		run.forecast_label.get_theme_font_size("font_size")).x < run.forecast_label.size.x, "the warning does not truncate")
+	var btn = run.dawn_trial_focus_btn
+	_check(btn.visible and btn.text == Loc.t("Find boss entrance") and bounds.encloses(btn.get_global_rect()),
+		"the map has a visible boss entrance action")
+	_check(btn.tooltip_text.contains(Loc.t("He marks a structure; two seconds later it burns. Renew it, shield it, or draw him away.")),
+		"the entrance action offers a first-phase preparation tip")
+	run.banner_t = 0.0
+	btn.pressed.emit()
+	await _frames(3)
+	var local: Vector2 = run.view.get_global_transform_with_canvas() * run.view.cell_center(entry)
+	_check(bounds.has_point(local), "the entrance action brings the boss entrance into view")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--boss-screenshot=") and DisplayServer.get_name() != "headless":
+			run.get_viewport().warp_mouse(Vector2(15, 20))
+			await _frames(3)
+			await RenderingServer.frame_post_draw
+			var screen := run.get_viewport().get_texture().get_image() as Image
+			_check(screen != null and screen.save_png(arg.trim_prefix("--boss-screenshot=")) == OK, "rendered the actual boss warning")
 
 
 func _check_root_turn(run, ap) -> void:

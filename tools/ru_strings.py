@@ -52,6 +52,8 @@ RU = {
 "Click to view the bend. Place a channel on the closing tile to keep the old route.": "Нажми, чтобы увидеть обход. Проложи канал на клетке, которую закроют корни, чтобы сохранить старый путь.",
 "Dawn: a shortcut opens": "На рассвете: короткий проход",
 "Click to see the new opening. Check whether to move your defenders.": "Нажми, чтобы увидеть проход. Проверь, стоит ли перевести защитников.",
+"At dawn: %s · entrance marked": "На рассвете: %s · вход отмечен",
+"Find boss entrance": "Где появится босс",
 "Routes shown after the roots move": "Маршрут после сдвига корней",
 "Root Passages: corridors can shift at dawn. Keep defenders mobile or protect a key cell with a rune channel.": "Корневые ходы: на рассвете коридоры меняются. Переводи защитников или удержи ключевую клетку рунным каналом.",
 

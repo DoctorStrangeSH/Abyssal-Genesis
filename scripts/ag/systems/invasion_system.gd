@@ -328,6 +328,18 @@ func dawn_trial_flanks() -> bool:
 	return dawn_trial_entry() != _entry(s.next_wave["queue"][0])
 
 
+## The actual planned entrance, not a random entrance or the first escort.
+func boss_approach() -> Vector2i:
+	if str(s.phase) != "prep":
+		return Vector2i(-1, -1)
+	var boss := str(s.next_wave.get("boss", ""))
+	if not boss.is_empty():
+		for item in planned_queue():
+			if str(item["enemy"]) == boss:
+				return _entry(item)
+	return Vector2i(-1, -1)
+
+
 ## Shared by the map forecast and the actual wave. Never mutates the saved base plan.
 func planned_queue() -> Array:
 	var base: Array = s.next_wave.get("queue", [])
