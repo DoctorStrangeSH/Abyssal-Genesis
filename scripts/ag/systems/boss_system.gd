@@ -116,6 +116,32 @@ func bosses() -> Array:
 	return out
 
 
+## One live source for the HUD, map and arena; paused and saved timers stay in sync.
+func warnings() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if str(s.biome_id) not in ["biome.core", "biome.drill"]:
+		return out
+	for uid in bosses():
+		var u: Dictionary = s.units[uid]
+		var d: Dictionary = Defs.BOSSES[str(u["def"])]
+		var abilities: Array = d["phases"][int(u["phase"]) - 1]["abilities"]
+		var here: Vector2 = creatures.pos_of(u)
+		if abilities.has("sunburst"):
+			var burst: Dictionary = u.get("burst", {})
+			if float(burst.get("t", 0.0)) > 0.0:
+				out.append({"kind": "sunburst", "left": burst["t"], "at": Vector2(burst["cell"][0], burst["cell"][1]),
+					"radius": d["sunburst"]["radius"]})
+		if abilities.has("bore") and float(u.get("bore_t", 0.0)) > 0.0 and drill != null:
+			var cells: Array = u.get("bore_cells", drill.bore_cells(creatures.cell_of(u), int(d["bore"]["length"])))
+			if not cells.is_empty():
+				var last: Array = cells.back()
+				out.append({"kind": "bore", "left": u["bore_t"], "at": Vector2(last[0], last[1]), "cells": cells})
+		if abilities.has("dawnlight") and float(u.get("dawn_t", 0.0)) > 0.0:
+			out.append({"kind": "dawnlight", "left": u["dawn_t"], "at": here, "radius": d["dawnlight"]["radius"]})
+	out.sort_custom(func(a, b): return float(a["left"]) < float(b["left"]))
+	return out
+
+
 static func phase_for(d: Dictionary, ratio: float) -> int:
 	var phase := 1
 	var phases: Array = d["phases"]
@@ -715,7 +741,10 @@ func _bore(u: Dictionary, d: Dictionary, dt: float) -> void:
 	if float(u["bore_t"]) > 0.0:
 		u["bore_t"] = float(u["bore_t"]) - dt
 		if float(u["bore_t"]) <= 0.0:
-			var n: int = drill.bore_toward_core(creatures.cell_of(u), int(d["bore"]["length"]))
+			# Older saves may contain an active charge without a locked tunnel.
+			var cells: Array = u.get("bore_cells", drill.bore_cells(creatures.cell_of(u), int(d["bore"]["length"])))
+			var n: int = drill.carve_boss_tunnel(cells)
+			u.erase("bore_cells")
 			if n > 0:
 				u["path"] = []
 				s.count("drill_bored", n)
@@ -724,6 +753,10 @@ func _bore(u: Dictionary, d: Dictionary, dt: float) -> void:
 	u["bore_cd"] = float(u["bore_cd"]) - dt
 	if float(u["bore_cd"]) <= 0.0:
 		u["bore_cd"] = float(d["bore"]["cooldown"])
+		var cells: Array = drill.bore_cells(creatures.cell_of(u), int(d["bore"]["length"]))
+		if cells.is_empty():
+			return
+		u["bore_cells"] = cells
 		u["bore_t"] = float(d["phases"][int(u["phase"]) - 1]["telegraph"])
 		s.fx.emit("drill_warn", int(u["uid"]), 0.0)
 

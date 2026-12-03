@@ -1,0 +1,190 @@
+extends Node
+## Controlled combat states on the playable HUD, not a full campaign.
+
+const Run = preload("res://scenes/ag/run.tscn")
+const Defs = preload("res://scripts/ag/data/defs.gd")
+const Grid = preload("res://scripts/ag/run/grid_state.gd")
+const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
+const State = preload("res://scripts/ag/run/sprout_state.gd")
+
+var failures := 0
+var run
+var sp
+var screenshot_prefix := ""
+
+
+func _ready() -> void:
+	Saves.dir = "user://ag_late_threats/"
+	Achievements.disabled = true
+	Loc.set_language("en" if "--english" in OS.get_cmdline_user_args() else "ru", false)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--capture="):
+			screenshot_prefix = arg.substr(10)
+	call_deferred("_test")
+
+
+func _open(biome: String, seed_value: int) -> void:
+	run = Run.instantiate()
+	run.biome_arg = biome
+	run.seed_value = seed_value
+	run.seed_given = true
+	add_child(run)
+	run.save_campaign = false
+	sp = run.sp
+	for i in 12:
+		sp.story.poll()
+		sp.story.skip()
+	sp.invasions.choose(-1)
+	sp.state.paused = true
+	sp.state.phase = "wave"
+	sp.state.wave = sp.invasions.total_waves()
+	_check(sp.state.wave == 7, "standard seven-wave rules")
+	run.minimap.set_detail(false)
+	await get_tree().process_frame
+
+
+func _test() -> void:
+	var campaign = Campaign.new()
+	campaign.rooted = Defs.BIOMES.keys()
+	campaign.sprouts = 9
+	campaign.sprouts_rooted = 9
+	for f in ["gated", "prologue", "first_steps", "drill_arrive", "core_arrive"]:
+		campaign.flags[f] = true
+	_check(Saves.save_campaign(campaign), "isolated late-campaign test profile")
+	await _open("biome.core", 9010)
+	await _archon()
+	run.queue_free()
+	await get_tree().process_frame
+	await _open("biome.drill", 9009)
+	await _drill()
+	run.queue_free()
+	print("LATE THREATS: %d failed" % failures)
+	get_tree().quit(1 if failures else 0)
+
+
+func _archon() -> void:
+	var hc: Vector2i = sp.organs.cells_of(sp.organs.heart_uid())[0]
+	sp.state.phase = "prep"
+	sp.economy.apply("resource.biomass", 90.0, "QA")
+	sp.economy.apply("resource.mana", 50.0, "QA")
+	var tower: int = -1
+	for y in range(-4, 5):
+		for x in range(-4, 5):
+			if tower < 0:
+				tower = sp.organs.place_joined("organ.stomach", hc + Vector2i(x, y))
+	_check(tower >= 0, "could build a working target")
+	if tower < 0:
+		return
+	var c: Vector2i = sp.organs.cells_of(tower)[0]
+	sp.state.phase = "wave"
+	var spawn: Array = sp.creatures.paths.stand_cells(sp.organs.cells_of(tower))
+	_check(not spawn.is_empty(), "walkable cell beside the target")
+	if spawn.is_empty():
+		return
+	var a: int = sp.bosses.spawn("boss.archon", spawn[0])
+	_check(a >= 0, "Archon spawned")
+	if a < 0:
+		return
+	var u: Dictionary = sp.state.units[a]
+	u["hp"] = float(u["max_hp"]) * 0.5
+	u["burst_cd"] = 0.0
+	sp.bosses.tick(0.1)
+	var marks: Array = sp.bosses.warnings()
+	_check(marks.size() == 1, "one active Archon warning")
+	if marks.is_empty():
+		return
+	var w: Dictionary = marks[0]
+	_check(w["at"] == Vector2(c) and w["left"] == 2.0, "2.0s and exact target in phase two")
+	_check(_saved_field(a, "burst") == JSON.parse_string(JSON.stringify(u["burst"])), "charge survives the save format")
+	await _check_hud("Sunbursts", "Sunburst in %s s · Renew damaged structures after the hit", "archon")
+	_check(sp.bosses.warnings()[0]["left"] == 2.0, "rendered frames do not spend a paused warning")
+	# Resolve in phase 3 so radiance doesn't add damage during this comparison.
+	u["hp"] = float(u["max_hp"]) * 0.3
+	var hp0 := float(sp.state.organs[tower]["hp"])
+	sp.bosses.tick(1.9)
+	_check(float(sp.state.organs[tower]["hp"]) == hp0 and not sp.bosses.warnings().is_empty(), "no blast before the shown count expires")
+	sp.bosses.tick(0.11)
+	var damaged := float(sp.state.organs[tower]["hp"])
+	_check(damaged < hp0 and sp.bosses.warnings().is_empty(), "blast damages target and clears warning")
+	sp.state.impulses = 20.0
+	sp.economy.apply("resource.biomass", 50.0, "QA")
+	var key := InputEventKey.new()
+	key.keycode = KEY_H
+	key.pressed = true
+	run._unhandled_input(key)
+	_check(float(sp.state.organs[tower]["hp"]) > damaged, "the player's Emergency Renewal heals the hit structure")
+	u["burst_cd"] = 0.0
+	sp.bosses.tick(0.1)
+	marks = sp.bosses.warnings()
+	_check(marks.size() == 1 and marks[0]["left"] == 1.5, "phase three advertises the actual faster 1.5s hit")
+
+
+func _drill() -> void:
+	var entry: Vector2i = sp.state.grid.entrances[0]
+	var b: int = sp.bosses.spawn("boss.drill", entry)
+	var u: Dictionary = sp.state.units[b]
+	u["bore_cd"] = 0.0
+	sp.bosses.tick(0.1)
+	var marks: Array = sp.bosses.warnings()
+	_check(marks.size() == 1 and marks[0]["kind"] == "bore", "tunnel charge is announced")
+	if marks.is_empty():
+		return
+	var cells: Array = marks[0]["cells"].duplicate(true)
+	_check(_saved_field(b, "bore_cells") == JSON.parse_string(JSON.stringify(cells)), "locked cells survive the save format")
+	await _check_hud("Boring", "New tunnel in %s s · Seal an open cell to delay attackers", "drill")
+	var g = sp.state.grid
+	var other: Vector2i = g.room_center(g.heart_room)
+	u["pos"] = [float(other.x), float(other.y)]
+	sp.bosses.tick(1.9)
+	var tiles: Array[Vector2i] = []
+	for p in cells:
+		var c := Vector2i(p[0], p[1])
+		tiles.append(c)
+		_check(not g.is_floor(c), "marked tile is rock before impact")
+	sp.bosses.tick(0.11)
+	for c in tiles:
+		_check(g.is_floor(c) and g.tissue_at(c) == Grid.T_BORE, "only predicted position is drilled despite boss movement")
+	_check(int(sp.state.stats.get("drill_bored", 0)) == tiles.size(), "number carved equals number predicted")
+	var hc: Vector2i = sp.organs.cells_of(sp.organs.heart_uid())[0]
+	u["pos"] = [float(hc.x), float(hc.y)]
+	u["hp"] = float(u["max_hp"]) * 0.5
+	u["dawn_cd"] = 0.0
+	sp.bosses.tick(0.1)
+	marks = sp.bosses.warnings()
+	_check(marks.size() == 1 and marks[0]["kind"] == "dawnlight" and marks[0]["at"] == Vector2(hc), "phase-two radius centers on the engine")
+	var h: int = sp.organs.heart_uid()
+	var hp0 := float(sp.state.organs[h]["hp"])
+	await _check_hud("Dawnlight", "Dawnlight in %s s · Nearby structures are in danger", "dawnlight")
+	sp.bosses.tick(2.01)
+	_check(float(sp.state.organs[h]["hp"]) < hp0 and sp.bosses.warnings().is_empty(), "Dawnlight only hits after the countdown")
+
+
+func _check_hud(phase: String, message: String, image_name: String) -> void:
+	run._refresh_run()
+	_check(run.boss_label.visible and run.boss_label.text.contains(Loc.t(phase)), "HUD names " + phase)
+	var button: Button = run.boss_warning
+	_check(button.visible and button.text == Loc.t(message) % "2.0", "persistent localized countdown: " + button.text)
+	_check(run.get_viewport().get_visible_rect().encloses(button.get_rect()) and not button.get_rect().intersects(run.boss_bar.get_rect()) and not button.get_rect().intersects(run.minimap.get_rect()), "warning clear of HUD and minimap")
+	button.pressed.emit()
+	var marks: Array = sp.bosses.warnings()
+	await get_tree().process_frame
+	run._refresh_run()
+	var screen: Vector2 = run.view.get_global_transform_with_canvas() * run.view.cell_center(Vector2i((marks[0]["at"] as Vector2).round()))
+	_check(run.get_viewport().get_visible_rect().grow(-30).has_point(screen), "click brings warning area into view")
+	_check(not run.banner.visible or not button.get_rect().intersects(run.banner.get_rect()), "phase notice cannot cover the countdown")
+	if not screenshot_prefix.is_empty() and DisplayServer.get_name() != "headless":
+		run.get_viewport().warp_mouse(Vector2(15, 20))
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		run.get_viewport().get_texture().get_image().save_png(screenshot_prefix + "-" + image_name + ".png")
+
+
+func _saved_field(uid: int, field: String):
+	var copy = State.from_dict(JSON.parse_string(JSON.stringify(sp.state.to_dict())))
+	return copy.units.get(uid, {}).get(field) if copy != null else null
+
+
+func _check(ok: bool, label: String) -> void:
+	if not ok:
+		failures += 1
+	print(("  ok    " if ok else "  FAIL  ") + label)

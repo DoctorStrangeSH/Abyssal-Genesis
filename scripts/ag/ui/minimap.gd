@@ -163,6 +163,16 @@ func _draw() -> void:
 		draw_polyline(opening, CORE, 2)
 	elif opening.size() == 1:
 		draw_circle(opening[0], 3, CORE, false, 1.4)
+	for warn in sp.bosses.warnings():
+		if warn["kind"] == "bore":
+			for p in warn["cells"]:
+				var c := _point(Vector2(p[0], p[1]), r, cell)
+				draw_rect(Rect2(c - Vector2.ONE * cell * 0.5, Vector2.ONE * cell), ELITE)
+		else:
+			var p := _point(warn["at"], r, cell)
+			var radius := maxf(float(warn["radius"]) * cell, 4.0)
+			draw_arc(p, radius, 0, TAU, 24, INK, 3.2)
+			draw_arc(p, radius, 0, TAU, 24, CORE, 1.5)
 	for e in g.entrances:
 		var entry := _point(Vector2(e), r, cell)
 		_triangle(entry, 3.6 if detailed else 2.7, ELITE if e == elite else FOE)

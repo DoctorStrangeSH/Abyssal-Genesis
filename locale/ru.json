@@ -1,4 +1,8 @@
 {
+  "Click to view the danger zone": "Нажми, чтобы увидеть опасную зону",
+  "Sunburst in %s s · Renew damaged structures after the hit": "Вспышка через %s с · Восстанови постройки после удара",
+  "New tunnel in %s s · Seal an open cell to delay attackers": "Тоннель через %s с · Запечатай проход, чтобы задержать врагов",
+  "Dawnlight in %s s · Nearby structures are in danger": "Свет рассвета через %s с · Ближние постройки под угрозой",
   "Roots can close this passage at dawn. A rune channel keeps this cell open.": "На рассвете корни могут закрыть проход. Рунный канал удержит эту клетку открытой.",
   "Dawn: a corridor moves": "На рассвете: сдвиг прохода",
   "Click to view the bend. Place a channel on the closing tile to keep the old route.": "Нажми, чтобы увидеть обход. Проложи канал на клетке, которую закроют корни, чтобы сохранить старый путь.",
@@ -1051,7 +1055,7 @@
  "He limps into the white corridors without looking back. The shard stays warm in your stones.": "Он, хромая, уходит в белые коридоры, не оглядываясь. Осколок остаётся тёплым в твоих камнях.",
  "He marks a structure with runes; two seconds later he cuts a rune out of it. Pull your creatures onto him or let him hit an empty structure.": "Он отмечает сооружение с рунами и через две секунды вырезает из него руну. Стяни на него существ или подставь сооружение без рун.",
  "He marks a structure; two seconds later it burns. Renew it, shield it, or draw him away.": "Он метит сооружение — через две секунды оно горит. Обнови его, защити или отвлеки палача.",
- "He marks one of your structures with light, and a moment later it bursts. Pull your creatures out of the circle.": "Он отмечает светом одно из твоих сооружений, и через миг свет взрывается. Уводи существ из круга.",
+ "He marks a structure. The blast hits creatures and structures in the circle. Spread out key buildings; renew the damaged ones after the hit.": "Архонт метит постройку. Взрыв заденет существ и постройки в круге. Разноси важные здания и восстанавливай повреждённые после удара.",
  "He pulls the stone from under his skin. No armour, terrible blows, and he ages before your eyes: every second costs him. Hold him off, and time will finish him.": "Он вынимает камень из-под кожи. Без брони, страшные удары, и он стареет на глазах: каждая секунда ему дорого стоит. Продержись — и время его добьёт.",
  "He seals the bulkheads of the hall where your creatures gather and calls Archivists. Keep some creatures outside that hall.": "Он запирает переборки зала, где собрались твои существа, и зовёт архивариусов. Держи часть существ снаружи.",
  "He stays with you and remembers. One day a mind like his may speak against the Order.": "Он останется с тобой и будет помнить. Однажды такой разум может свидетельствовать против Ордена.",

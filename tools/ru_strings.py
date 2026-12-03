@@ -1,6 +1,11 @@
 # Russian translation source. Run `python3 tools/build_locale.py` to write locale/ru.json.
 # Keys are the exact English strings used in the game.
 RU = {
+"Click to view the danger zone": "Нажми, чтобы увидеть опасную зону",
+"Sunburst in %s s · Renew damaged structures after the hit": "Вспышка через %s с · Восстанови постройки после удара",
+"New tunnel in %s s · Seal an open cell to delay attackers": "Тоннель через %s с · Запечатай проход, чтобы задержать врагов",
+"Dawnlight in %s s · Nearby structures are in danger": "Свет рассвета через %s с · Ближние постройки под угрозой",
+
 # ---- first dawn guidance
 "Before the first dawn": "До первого рассвета",
 "Set the starter rune pair at the Gate (%d/2).": "Вставь две стартовые руны во Врата (%d/2).",
@@ -2054,7 +2059,7 @@ RU = {
 "Give the Heart to Ren. The Abyss becomes him; your voice dissolves in his.": "Отдать Сердце Рену. Бездна станет им; твой голос растворится в его голосе.",
 "He copies your creatures: every few seconds one of them comes out of the dark on his side. The more you have, the more he takes.": "Он копирует твоих существ: каждые несколько секунд одно из них выходит из тьмы на его стороне. Чем больше у тебя, тем больше он берёт.",
 "He is nine years old again and asks you to open the door. He no longer fights back.": "Ему снова девять, и он просит открыть дверь. Он больше не сопротивляется.",
-"He marks one of your structures with light, and a moment later it bursts. Pull your creatures out of the circle.": "Он отмечает светом одно из твоих сооружений, и через миг свет взрывается. Уводи существ из круга.",
+"He marks a structure. The blast hits creatures and structures in the circle. Spread out key buildings; renew the damaged ones after the hit.": "Архонт метит постройку. Взрыв заденет существ и постройки в круге. Разноси важные здания и восстанавливай повреждённые после удара.",
 "He pulls the stone from under his skin. No armour, terrible blows, and he ages before your eyes: every second costs him. Hold him off, and time will finish him.": "Он вынимает камень из-под кожи. Без брони, страшные удары, и он стареет на глазах: каждая секунда ему дорого стоит. Продержись — и время его добьёт.",
 "He was all I had. He lied to me every day, and he was all I had.": "Он был всем, что у меня было. Он лгал мне каждый день — и был всем, что у меня было.",
 "I don't remember a single name any more. For the first time, it doesn't hurt.": "Я больше не помню ни одного имени. Впервые мне не больно.",

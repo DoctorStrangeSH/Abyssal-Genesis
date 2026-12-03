@@ -180,36 +180,47 @@ func tick(dt: float) -> void:
 
 
 ## Boss: bore a straight tunnel of up to `n` rock cells from `from` towards the Core.
-func bore_toward_core(from: Vector2i, n: int) -> int:
+func bore_cells(from: Vector2i, n: int) -> Array:
 	var heart := _heart_cell()
 	var diff := heart - from
 	var first := Vector2i(signi(diff.x), 0) if absi(diff.x) >= absi(diff.y) else Vector2i(0, signi(diff.y))
 	var second := Vector2i(0, signi(diff.y)) if absi(diff.x) >= absi(diff.y) else Vector2i(signi(diff.x), 0)
-	var carved := _bore_line(from, first, n)
-	if carved == 0 and second != Vector2i.ZERO:
-		carved = _bore_line(from, second, n)   # the straight way is open already: cut a new one across
+	var cells := _bore_line(from, first, n)
+	if cells.is_empty() and second != Vector2i.ZERO:
+		cells = _bore_line(from, second, n)
+	return cells
+
+
+func carve_boss_tunnel(cells: Array) -> int:
+	var g = s.grid
+	var carved := 0
+	for p in cells:
+		var q := Vector2i(int(p[0]), int(p[1]))
+		if not g.in_bounds(q) or g.is_floor(q):
+			continue
+		g.floor[g.idx(q)] = Grid.FLOOR
+		g.tissue[g.idx(q)] = Grid.T_BORE
+		g.room[g.idx(q)] = -1
+		carved += 1
+	if carved > 0:
+		s.grid_version += 1
 	return carved
 
 
-func _bore_line(from: Vector2i, d: Vector2i, n: int) -> int:
+func _bore_line(from: Vector2i, d: Vector2i, n: int) -> Array:
 	var g = s.grid
+	var cells: Array = []
 	if d == Vector2i.ZERO:
-		return 0
-	var carved := 0
+		return cells
 	var q := from + d
 	var guard := 0
-	while g.in_bounds(q) and carved < n and guard < 40:
+	while g.in_bounds(q) and cells.size() < n and guard < 40:
 		guard += 1
 		if q.x <= 0 or q.y <= 0 or q.x >= g.w - 1 or q.y >= g.h - 1:
 			break
 		if not g.is_floor(q):
-			g.floor[g.idx(q)] = Grid.FLOOR
-			g.tissue[g.idx(q)] = Grid.T_BORE
-			g.room[g.idx(q)] = -1
-			carved += 1
-		elif carved > 0:
-			break   # broke through into the next passage
+			cells.append([q.x, q.y])
+		elif not cells.is_empty():
+			break
 		q += d
-	if carved > 0:
-		s.grid_version += 1
-	return carved
+	return cells

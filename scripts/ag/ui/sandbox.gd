@@ -115,6 +115,7 @@ var forecast_label: Label
 var rule_chip: Button        # biome rule status under the top bar (click: jump to the next pump / patch)
 var rule_jump := 0
 var boss_bar: Control
+var boss_warning: Button
 var boss_label: Label
 var banner: Label
 const RUN_NOTICE_TIME := 3.5
@@ -1549,6 +1550,12 @@ func _build_hud() -> void:
 	boss_label.size = Vector2(500, 18)
 	boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	layer.add_child(boss_label)
+	boss_warning = Kit.refine_hud_button(Kit.small_button("", 0, 25))
+	boss_warning.visible = false
+	boss_warning.add_theme_color_override("font_color", Color("ffd2a2"))
+	boss_warning.pressed.connect(_focus_boss_warning)
+	boss_warning.tooltip_text = Loc.t("Click to view the danger zone")
+	layer.add_child(boss_warning)
 	banner = UI.label("", 17, UI.GOLD)
 	Kit.pixel(banner, 16)
 	banner.add_theme_stylebox_override("normal", Kit.box(Color(0.04, 0.04, 0.09, 0.72), Color(Kit.GOLD, 0.35), 10, 12))
@@ -2507,12 +2514,14 @@ func _refresh_run() -> void:
 		var bd: Dictionary = Defs.BOSSES[str(bu["def"])]
 		boss_label.text = "%s — %s" % [Loc.t(str(bd["name"])), Loc.t(str(bd["phases"][int(bu["phase"]) - 1]["title"]))]
 		boss_bar.queue_redraw()
+	_refresh_boss_warning()
 	banner_t = maxf(0.0, banner_t - get_process_delta_time())
 	# A last combat notification must not sit behind and compete with the final result.
 	banner.visible = banner_t > 0.0 and not sp.invasions.is_over()
 	if banner.visible:
 		var entry := smoothstep(0.0, 0.22, RUN_NOTICE_TIME - banner_t)
-		banner.position.y = roundf(RUN_NOTICE_Y - 9.0 * (1.0 - entry))
+		var notice_y := maxf(RUN_NOTICE_Y, boss_warning.get_rect().end.y + 13.0) if boss_warning.visible else RUN_NOTICE_Y
+		banner.position.y = roundf(notice_y - 9.0 * (1.0 - entry))
 		banner.modulate.a = entry * smoothstep(0.0, 0.48, banner_t)
 	var on: bool = sp.state.phase != "sandbox"
 	phase_label.visible = on
@@ -2593,6 +2602,37 @@ func _refresh_run() -> void:
 	modal.reset_size()
 	modal.position = ((Vector2(1280, 720) - modal.size) * 0.5).floor()
 	modal_dim.visible = modal.visible
+
+
+func _refresh_boss_warning() -> void:
+	var warnings: Array = sp.bosses.warnings() if str(sp.state.phase) == "wave" else []
+	boss_warning.visible = not warnings.is_empty()
+	if warnings.is_empty():
+		return
+	var warn: Dictionary = warnings[0]
+	var key := ""
+	match warn["kind"]:
+		"sunburst":
+			key = "Sunburst in %s s · Renew damaged structures after the hit"
+		"bore":
+			key = "New tunnel in %s s · Seal an open cell to delay attackers"
+		"dawnlight":
+			key = "Dawnlight in %s s · Nearby structures are in danger"
+	var message := Loc.t(key) % ("%.1f" % (ceilf(float(warn["left"]) * 10.0) / 10.0))
+	if warnings.size() > 1:
+		message += "  +%d" % (warnings.size() - 1)
+	if boss_warning.text != message:
+		boss_warning.text = message
+		boss_warning.reset_size()
+	boss_warning.position = Vector2(floorf((1280.0 - boss_warning.size.x) * 0.5), boss_bar.position.y + boss_bar.size.y + 3.0)
+
+
+func _focus_boss_warning() -> void:
+	var warnings: Array = sp.bosses.warnings()
+	if not warnings.is_empty():
+		var at: Vector2 = warnings[0]["at"]
+		cam.position = view.cell_center(Vector2i(at.round()))
+		_clamp_cam(220.0)
 
 
 func _add_wave_debrief(parent: VBoxContainer, options: Array) -> void:

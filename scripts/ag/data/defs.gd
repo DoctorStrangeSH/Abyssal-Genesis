@@ -711,7 +711,7 @@ const BOSSES := {
 			{"hp_below": 1.0, "abilities": ["radiance"], "telegraph": 0.0, "title": "Radiance of the Stone",
 				"hint": "The light of his stone burns everything of yours close to him, creatures and structures alike. Strike and step back; do not let him stand among your halls."},
 			{"hp_below": 0.66, "abilities": ["radiance", "sunburst"], "telegraph": 2.0, "title": "Sunbursts",
-				"hint": "He marks one of your structures with light, and a moment later it bursts. Pull your creatures out of the circle."},
+				"hint": "He marks a structure. The blast hits creatures and structures in the circle. Spread out key buildings; renew the damaged ones after the hit."},
 			{"hp_below": 0.33, "abilities": ["stone_out", "sunburst"], "telegraph": 1.5, "title": "The Stone Taken Out",
 				"hint": "He pulls the stone from under his skin. No armour, terrible blows, and he ages before your eyes: every second costs him. Hold him off, and time will finish him."},
 		],

@@ -72,7 +72,6 @@ var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
 var _anim = null
 var _charged := {}           # water cells about to carry current (Flooded Mines telegraph)
 var shots: Array = []        # {"a", "b", "age"}: bolts of ranged creatures
-var burst_marks: Array = []  # {"cell", "r", "t0"}: the Archon's sunbursts about to go off
 var chorus_marks := {}       # organ uid -> t0: the Chorus is reaching for this structure
 var flood_marks: Array = []  # {"cell", "t0"}: the Keeper is about to flood here             # art/ag/ext/anim.json (pack animation strips) or {}
 var _tex := {}
@@ -474,11 +473,6 @@ func add_fx(kind: String, target, amount: float) -> void:
 		"trap":
 			_burst(p, Color("ff9a4a"), 6)
 			Sfx.play_at("ag/hit_metal", p, -6.0, 0.15)
-		"sunburst_warn":
-			if target is Vector2i:
-				burst_marks.append({"cell": target, "r": amount, "t0": t})
-				if burst_marks.size() > 6:
-					burst_marks.pop_front()
 		"sunburst":
 			_burst(p, Color("fff4c8"), 26)
 			Sfx.play_at("ag/hit_wisp", p, 2.0, 0.2)
@@ -726,7 +720,7 @@ func _draw() -> void:
 	_draw_water_plan()
 	_draw_quarantine()
 	_draw_drill_plan()
-	_draw_sunbursts()
+	_draw_boss_warnings()
 	_draw_song_marks()
 	_draw_fire()
 	# structures and units sorted by depth so lower ones overlap upper ones (3/4 view)
@@ -1751,17 +1745,22 @@ func _draw_halls(g) -> void:
 				draw_circle(p, 1.0, Color("15101e"))
 
 
-## The Dawn Archon: circles of light about to burst.
-func _draw_sunbursts() -> void:
-	for m in burst_marks:
-		var age: float = t - float(m["t0"])
-		if age > 2.5:
+## Highlight the exact live area; the outline stays visible when paused or loaded.
+func _draw_boss_warnings() -> void:
+	for warn in sp.bosses.warnings():
+		var pulse := 0.12 + 0.07 * absf(sin(t * 7.0))
+		if warn["kind"] == "bore":
+			for p in warn["cells"]:
+				var tile := Rect2(ORIGIN + Vector2(p[0], p[1]) * CS, Vector2(CS, CS))
+				draw_rect(tile.grow(-1), Color(FIRE, pulse + 0.12))
+				draw_rect(tile.grow(-1), Color("ffbe82"), false, 1.5)
 			continue
-		var cc: Vector2 = cell_center(m["cell"])
-		var rad: float = float(m["r"]) * CS
-		draw_circle(cc, rad, Color("fff4c8", 0.10 + 0.12 * absf(sin(t * 10.0))))
-		draw_arc(cc, rad, 0.0, TAU, 40, Color("ffe6a0", 0.8), 1.0)
-		draw_arc(cc, rad * clampf(age / 2.0, 0.0, 1.0), 0.0, TAU, 40, Color("ffffff", 0.6), 1.0)
+		var cc: Vector2 = ORIGIN + (warn["at"] + Vector2(0.5, 0.5)) * CS
+		var rad: float = float(warn["radius"]) * CS
+		var col := Color("ffab78") if warn["kind"] == "dawnlight" else Color("fff4c8")
+		draw_circle(cc, rad, Color(col, pulse))
+		draw_arc(cc, rad, 0.0, TAU, 48, Color("d73f38"), 4.0, true)
+		draw_arc(cc, rad, 0.0, TAU, 48, col, 1.7, true)
 
 
 ## Dawn's Drill: the tunnel the drills will open next wave, and its breach (a structure next to it jams the drill).
