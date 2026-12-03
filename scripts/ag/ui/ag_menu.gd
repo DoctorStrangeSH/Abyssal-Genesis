@@ -10,6 +10,7 @@ const Narrative = preload("res://scripts/ag/story/narrative_rules.gd")
 const ArchiveText = preload("res://scripts/ag/ui/archive_text.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Catalog = preload("res://scripts/ag/ui/catalog.gd")
+const Obsidian = preload("res://scripts/ag/ui/obsidian_art.gd")
 
 const BG := Color("171b2e")
 const MAGIC := Color("8969d1")
@@ -23,6 +24,7 @@ var screen: Control
 var t := 0.0
 var core_tex: Texture2D
 var logo_tex: Texture2D
+var title_hall: Texture2D
 var tiles := {}   # Design 6.8: the Core's hall behind the main menu (pack tiles when present, our own otherwise)
 var hall_seed: Array = []
 var motes: Array = []
@@ -74,11 +76,13 @@ func _ready() -> void:
 			campaign.flags["gated"] = true
 			campaign.unlock("grim.devourer")
 			campaign.unlock("species.devourer")
-	var p := "res://art/ag/organ.heart.png"
+	var p := Obsidian.path("organ.heart")
 	if ResourceLoader.exists(p):
 		core_tex = load(p)
-	if ResourceLoader.exists("res://art/ag/ui/logo.png"):
-		logo_tex = load("res://art/ag/ui/logo.png")
+	if ResourceLoader.exists(Obsidian.path("title-logo")):
+		logo_tex = load(Obsidian.path("title-logo"))
+	if ResourceLoader.exists(Obsidian.path("title-hall")):
+		title_hall = load(Obsidian.path("title-hall"))
 	var hr := RandomNumberGenerator.new()
 	hr.seed = 11
 	for i in 400:
@@ -212,7 +216,26 @@ func _draw_hall() -> void:
 		draw_rect(Rect2(0, i * 10.0, 1280, 10), Color(0.02, 0.02, 0.05, a * 3.0))
 
 
+func _draw_title_hall() -> void:
+	draw_texture_rect(title_hall, Rect2(0, 0, 1280, 720), false)
+	# Sparse, slow-moving motes above the altar; nothing competes with the menu.
+	for i in 12:
+		var cycle := fposmod(t * (0.13 + 0.006 * i) + i * 0.39, 1.0)
+		var xx := 1000.0 + sin(float(i) * 2.4 + t * 0.42) * (28.0 + i * 6.0)
+		var yy := 460.0 - 306.0 * cycle
+		var strength := sin(cycle * PI) * (0.26 if i % 3 == 0 else 0.54)
+		var pos := (Vector2(xx, yy) / 2.0).floor() * 2.0
+		draw_rect(Rect2(pos, Vector2(2, 2)), Color(Color("b7faed"), strength))
+	for i in 4:
+		var pos: Vector2 = [Vector2(927, 436), Vector2(1028, 448), Vector2(1096, 432), Vector2(994, 422)][i]
+		var glow := maxf(0.0, sin(t * 1.5 + float(i) * 0.75))
+		draw_rect(Rect2(pos, Vector2(4, 2)), Color(Color("b7fff1"), 0.65 * glow))
+
+
 func _draw() -> void:
+	if on_main and title_hall != null:
+		_draw_title_hall()
+		return
 	draw_rect(Rect2(Vector2.ZERO, size), BG)
 	if on_main:
 		_draw_hall()
@@ -263,8 +286,8 @@ func _show_main() -> void:
 	_clear()
 	on_main = true
 	var v := VBoxContainer.new()
-	v.position = Vector2(110, 40)
-	v.add_theme_constant_override("separation", 10)
+	v.position = Vector2(86, 62)
+	v.add_theme_constant_override("separation", 8)
 	screen.add_child(v)
 	if logo_tex != null:
 		var lg := TextureRect.new()
@@ -274,44 +297,55 @@ func _show_main() -> void:
 		lg.custom_minimum_size = logo_tex.get_size() * 3.0
 		lg.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		v.add_child(lg)
-		var tw := create_tween().set_loops()
-		tw.tween_property(lg, "modulate", Color(1.12, 1.08, 1.2), 1.6).set_trans(Tween.TRANS_SINE)
-		tw.tween_property(lg, "modulate", Color.WHITE, 1.6).set_trans(Tween.TRANS_SINE)
 	else:
 		v.add_child(Kit.title("Abyssal Genesis", 46))
 	v.add_child(UI.label(Loc.t(str(Story.STAGES[Narrative.menu_stage(campaign)]["title"])), 18, CYAN))
 	v.add_child(_gap(10))
 	if Saves.has_sprout():
-		var cb := Kit.primary(Loc.t("Continue the sprout"), Vector2(340, 52))
+		var cb := _title_button(Loc.t("Continue the sprout"), true)
 		cb.pressed.connect(_start.bind("continue"))
 		v.add_child(cb)
-	var nb := Kit.primary(Loc.t("Grow a new sprout"), Vector2(340, 52)) if not Saves.has_sprout() else Kit.button(Loc.t("Grow a new sprout"), Vector2(340, 44))
+	var nb := _title_button(Loc.t("Grow a new sprout"), not Saves.has_sprout())
 	nb.pressed.connect(_start.bind("new"))
 	v.add_child(nb)
 	if Saves.has_sprout():
 		v.add_child(UI.label(Loc.t("A new sprout abandons the one in progress."), 12, UI.MUTED))
 	if campaign.flags.has("ending"):   # Echoes of Genesis opens after any ending
-		var eb := Kit.button(Loc.t("Echoes of Genesis"), Vector2(340, 44))
+		var eb := _title_button(Loc.t("Echoes of Genesis"))
 		eb.pressed.connect(_show_echoes)
 		v.add_child(eb)
-	var sb := Kit.button(Loc.t("The Sleep · memory %d") % campaign.memory, Vector2(340, 44))
+	var sb := _title_button(Loc.t("The Sleep · memory %d") % campaign.memory)
 	sb.pressed.connect(_show_sleep.bind({}))
 	v.add_child(sb)
-	var ab := Kit.button(Loc.t("Memory Archive"), Vector2(340, 44))
+	var ab := _title_button(Loc.t("Memory Archive"))
 	ab.pressed.connect(_show_archive)
 	v.add_child(ab)
-	var stb := Kit.button(Loc.t("Settings"), Vector2(340, 44))
+	var stb := _title_button(Loc.t("Settings"))
 	stb.pressed.connect(_open_settings)
 	v.add_child(stb)
-	var qb := Kit.button(Loc.t("Exit"), Vector2(340, 44))
+	var qb := _title_button(Loc.t("Exit"))
 	qb.pressed.connect(func(): get_tree().quit())
 	v.add_child(qb)
 	if Saves.last_notice != "":
 		v.add_child(UI.label(Loc.t(Saves.last_notice), 13, Color(1.0, 0.7, 0.5)))
 	var credit := " · " + Loc.t("Dungeon art: pixel_poem") if ResourceLoader.exists("res://art/ag/ext/tile.stone.wall_top0.png") else ""
 	var ver := UI.label(Loc.t("Prototype · vertical slice") + credit, 12, UI.MUTED)
-	ver.position = Vector2(20, 690)
+	ver.position = Vector2(86, 678)
 	screen.add_child(ver)
+
+
+func _title_button(text: String, primary := false) -> Button:
+	var b := Kit.button(text, Vector2(346, 50 if primary else 43), primary)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	Kit.pixel(b, 24)
+	var base := Color("183a42") if primary else Color("152031")
+	var rim := Color("74baa9") if primary else Color("4a5b6e")
+	b.add_theme_stylebox_override("normal", Kit.box(base, rim, 0, 14))
+	b.add_theme_stylebox_override("hover", Kit.box(base.lightened(0.13), Color("a6dfca"), 0, 14))
+	b.add_theme_stylebox_override("pressed", Kit.box(base.lightened(0.19), Color("e1f9ea"), 0, 14))
+	b.add_theme_stylebox_override("focus", Kit.box(Color.TRANSPARENT, Color("f6ce90"), 0, 14))
+	b.add_theme_color_override("font_color", Color("e8ffef") if primary else Color("c7d7e2"))
+	return b
 
 
 func _gap(h: float) -> Control:

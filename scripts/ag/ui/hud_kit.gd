@@ -24,12 +24,14 @@ static func run_live_time(seconds: float) -> String:
 	return Loc.t("Preparation and combat: %d:%02d") % [floori(whole / 60.0), whole % 60]
 
 
+const ObsidianArt = preload("res://scripts/ag/ui/obsidian_art.gd")
+
 static var _tex := {}
 
 
 static func tex(id: String) -> Texture2D:
 	if not _tex.has(id):
-		var p := "res://art/ag/%s.png" % id
+		var p := ObsidianArt.path(id) if id in ObsidianArt.CAST or id in ObsidianArt.MACHINES else "res://art/ag/%s.png" % id
 		_tex[id] = load(p) if ResourceLoader.exists(p) else null
 	return _tex[id]
 

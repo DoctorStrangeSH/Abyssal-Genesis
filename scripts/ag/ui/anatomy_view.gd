@@ -10,6 +10,8 @@ const Defs = preload("res://scripts/ag/data/defs.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Atmosphere = preload("res://scripts/ag/ui/dungeon_atmosphere.gd")
 
+const Obsidian = preload("res://scripts/ag/ui/obsidian_art.gd")
+
 const RitualMotion = preload("res://scripts/ag/ui/ritual_motion.gd")
 
 const CS := 16.0
@@ -92,9 +94,13 @@ func _ready() -> void:
 	sp.started.connect(_reset_unit_positions)
 
 
-## Licensed pack art (art/ag/ext/, imported by tools/ag_import_pack.py) wins over the hand-made sprites.
+## Original replacements first, licensed pack second, legacy art as a fallback.
 func tex(id: String) -> Texture2D:
 	if not _tex.has(id):
+		var original := Obsidian.path(id)
+		if ResourceLoader.exists(original):
+			_tex[id] = load(original)
+			return _tex[id]
 		var ext := "res://art/ag/ext/%s.png" % id
 		var path := ART % id
 		_tex[id] = load(ext) if ResourceLoader.exists(ext) else (load(path) if ResourceLoader.exists(path) else null)
@@ -102,6 +108,8 @@ func tex(id: String) -> Texture2D:
 
 
 func anim_info(def_id: String) -> Dictionary:
+	if def_id in Obsidian.CAST:
+		return Obsidian.CLIP
 	if _anim == null:
 		_anim = {}
 		var f := FileAccess.open("res://art/ag/ext/anim.json", FileAccess.READ)
@@ -116,7 +124,7 @@ func _snap_sprite(p: Vector2) -> Vector2:
 	return (p * draw_zoom).round() / draw_zoom
 
 
-## Draws one frame of a pack animation strip (32x32 frames) with the feet on the unit's spot.
+## Draws a frame (32x32) anchored at the same spot in every pose.
 func _draw_anim(def_id: String, state: String, frame: int, p: Vector2, face: int, mod: Color) -> bool:
 	var info := anim_info(def_id)
 	if info.is_empty() or not (info["states"] as Dictionary).has(state):
@@ -819,6 +827,8 @@ func _tiles() -> String:
 func _pack_set() -> String:
 	var b := str(sp.state.biome_id)
 	var name := "stone"
+	if b == "biome.catacombs":
+		return "obsidian"
 	if b == "biome.roots":
 		name = "roots"
 	elif b == "biome.fungal":
@@ -850,6 +860,18 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 	var nn := _solid(g, c + Vector2i(0, -1)) == false
 	var e := _solid(g, c + Vector2i(1, 0)) == false
 	var w := _solid(g, c + Vector2i(-1, 0)) == false
+	if set_name == "obsidian":
+		var lithic := "wall.void"
+		if s:
+			lithic = "wall.%d" % (3 if n % 17 == 0 else n % 3)
+		elif nn:
+			lithic = "wall.south"
+		elif e:
+			lithic = "wall.east"
+		elif w:
+			lithic = "wall.west"
+		_tile(lithic, r)
+		return
 	var id := ""
 	if s:
 		id = "wall_topdec%d" % (n % 4) if _decorated_wall(n) else "wall_top%d" % (n % 4)
@@ -875,6 +897,9 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 func _pack_floor(g, c: Vector2i, set_name: String, n: int) -> String:
 	var slab := _slab_of(c)
 	var q := Vector2i(c.x - (slab.y % 2) - slab.x * 2, c.y - slab.y * 2)
+	if set_name == "obsidian":
+		var shade := absi(hash(slab * 7)) % 4
+		return "slab.%d_%d%d" % [shade, q.x, q.y]
 	var v := 1 if absi(hash(slab * 13 + Vector2i(5, 1))) % 7 == 0 else 0
 	var id := "tile.%s.floorslab%d_%d%d" % [set_name, v, q.x, q.y]
 	if tex(id) != null:
@@ -952,7 +977,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 		_tile(id, r, Color(1, 1, 1, 0.77 if pk != "" else 0.54))
 	else:
 		_tile(id, r)
-	if pk != "" and id.contains(".floorslab"):
+	if pk != "" and (id.contains(".floorslab") or id.begins_with("slab.")):
 		_floor_light(g, c, r)
 	if ov != "":
 		_tile(ov, r)
@@ -1087,7 +1112,8 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 			if not g.is_floor(c):
 				# a torch on every few walls that face a hall
 				if _torch_at(g, c, n):
-					var tx := tex("deco.torch%d" % ((torch_frame + n) % 6))
+					var prefix := "catacombs.torch" if catacombs else "deco.torch"
+					var tx := tex("%s%d" % [prefix, (torch_frame + n) % 6])
 					if tx != null:
 						draw_circle(r.get_center() + Vector2(0, 2), 18.0, Color(1.0, 0.6, 0.3, 0.07 + 0.02 * sin(t * 7.0 + n)))
 						draw_texture_rect(tx, Rect2(r.position + Vector2(0, -12), Vector2(16, 28)), false)
@@ -1193,7 +1219,7 @@ func _draw_organ(uid: int) -> void:
 			"organ.regen_tissue": lc = NATURE
 		draw_circle(r.get_center(), r.size.x * 0.9, Color(lc, 0.06 + 0.03 * sin(t * 2.0 + uid)))
 	if def_id == "organ.heart" and tx != null:
-		draw_circle(r.get_center() + Vector2(0, -4), 30.0, Color(MAGIC, 0.08 + 0.04 * sin(t * 1.5)))
+		draw_circle(r.get_center() + Vector2(0, -4), 28.0, Color(SOULS, 0.07 + 0.03 * sin(t * 1.5)))
 		var bob := roundf(sin(t * 1.6) * 1.5)
 		draw_texture_rect_region(tx, Rect2(r.position + Vector2(0, bob - 4), Vector2(32, 23)), Rect2(0, 0, 32, 23), mod)
 		draw_texture_rect_region(tx, Rect2(r.position + Vector2(0, 19), Vector2(32, 9)), Rect2(0, 23, 32, 9), mod)
@@ -1205,6 +1231,9 @@ func _draw_organ(uid: int) -> void:
 	elif gate != null:
 		var frame := (int(t * 7.0) % 4) if bool(o["connected"]) and st not in ["asleep", "dormant", "disabled"] else 0
 		draw_texture_rect_region(gate, Rect2(r.position + Vector2(0, r.size.y - 24), Vector2(32, 24)), Rect2(frame * 32, 0, 32, 24), mod)
+	elif def_id == "organ.ore_drill" and tex("field.drill") != null:
+		var frame := int(t * 9.0) % 4 if sp.economy.is_working(uid) else 0
+		draw_texture_rect_region(tex("field.drill"), Rect2(r.position + Vector2(0, r.size.y - 24), Vector2(16, 24)), Rect2(frame * 16, 0, 16, 24), mod)
 	elif tx != null:
 		draw_texture_rect(tx, Rect2(r.position + Vector2(0, r.size.y - tx.get_height()), Vector2(tx.get_width(), tx.get_height())), false, mod)
 	else:
@@ -1436,7 +1465,13 @@ func _draw_unit(u: Dictionary) -> void:
 		fr = int((t - t0) * float(info["states"][st]["fps"]))
 		if st == "idle" or st == "move":
 			fr = posmod(fr, int(info["states"][st]["frames"]))
-	if not info.is_empty() and _draw_anim(def_id, st, fr, p, int(facing.get(uid, 1)), mod):
+	# Keep the heavy gait and slime compression tied to actual travel.
+	if st == "move" and def_id == STONE_GOLEM:
+		fr = int(stone_travel / (GOLEM_STEP_PX * 2.0) * 8.0) if _golem_stride.has(uid) else 0
+	elif st == "move" and def_id == OOZE:
+		fr = int(float(_ooze_stride.get(uid, 0.0)) / OOZE_CYCLE_PX * 8.0)
+	var anim_p := p + Vector2(0, bob) if def_id == SOUL_WISP else p
+	if not info.is_empty() and _draw_anim(def_id, st, fr, anim_p, int(facing.get(uid, 1)), mod):
 		pass
 	elif tx != null:
 		if squash == 0.0 and not moving and def_id != SOUL_WISP and tex(def_id + ".1") == null and fmod(t * 1.6 + float(uid) * 0.53, 2.0) < 1.0:
@@ -1476,7 +1511,8 @@ func _draw_unit(u: Dictionary) -> void:
 		draw_circle((p + Vector2(0, -15 + bob)).floor(), 3.0, Color(TREASURE, 0.85))
 		draw_circle((p + Vector2(0, -15 + bob)).floor(), 5.0 + sin(t * 8.0), Color(TREASURE, 0.2))
 	if ratio < 1.0 and not hidden and not is_boss:
-		var bar := Rect2((p + Vector2(-6, -14)).floor(), Vector2(12, 2))
+		var bar_y := -20.0 if def_id in Obsidian.CAST and def_id != OOZE else -14.0
+		var bar := Rect2((p + Vector2(-6, bar_y)).floor(), Vector2(12, 2))
 		draw_rect(bar, Color(0, 0, 0, 0.75))
 		draw_rect(Rect2(bar.position, Vector2(floorf(12.0 * clampf(ratio, 0.0, 1.0)), 2)), SOULS if str(u["team"]) == "abyss" else FIRE)
 	if str(u["state"]) == "heal" and sp.state.units.has(int(u["target"])):
