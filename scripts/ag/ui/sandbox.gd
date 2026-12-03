@@ -3307,8 +3307,9 @@ func _refresh_rule_chip() -> void:
 		"biome.ash":
 			txt = Loc.t("Fire: %d cells") % sp.fire.burning_count()
 			if str(sp.state.phase) == "wave":
-				txt += "  ·  " + (Loc.t("VENTS!") if bool(sp.state.vent_warn) else Loc.t("vents in %d s") % ceili(float(Defs.FIRE["vent_period"]) - float(sp.state.vent_t)))
-			txt += "  ·  " + Loc.t("click fire: quench (%d mana)") % int(Defs.FIRE["quench_cost"])
+				txt += "  ·  " + Loc.t("vents in %d s") % ceili(float(Defs.FIRE["vent_period"]) - float(sp.state.vent_t))
+			tipt = Loc.t("Click to find a vent. Bright corners mark the imminent flare; filled cells are already burning.")
+			tipt += "\n" + Loc.t("click fire: quench (%d mana)") % int(Defs.FIRE["quench_cost"])
 		"biome.labs":
 			var count: int = sp.state.grid.bulkhead.count(1)
 			var prep := str(sp.state.phase) == "prep"
@@ -3338,7 +3339,7 @@ func _refresh_rule_chip() -> void:
 		rule_chip.reset_size()
 		rule_chip.position.x = 1272.0 - rule_chip.size.x
 	rule_chip.tooltip_text = tipt
-	var hot: bool = (b == "biome.mines" and bool(sp.state.water_warn)) or (b == "biome.ash" and bool(sp.state.vent_warn)) or (b == "biome.crystal" and bool(sp.state.song_warn)) or (b == "biome.nerve" and int(sp.state.chorus_target) >= 0) or (b == "biome.core" and bool(sp.state.root_warn))
+	var hot: bool = (b == "biome.mines" and bool(sp.state.water_warn)) or (b == "biome.crystal" and bool(sp.state.song_warn)) or (b == "biome.nerve" and int(sp.state.chorus_target) >= 0) or (b == "biome.core" and bool(sp.state.root_warn))
 	rule_chip.modulate = Color(1.3, 1.3, 1.3) if hot and int(Time.get_ticks_msec() / 150) % 2 == 0 else Color.WHITE
 
 

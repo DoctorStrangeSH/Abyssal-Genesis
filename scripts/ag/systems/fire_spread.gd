@@ -44,18 +44,25 @@ func _can_burn(c: Vector2i) -> bool:
 	return g.in_bounds(c) and g.is_floor(c) and not g.is_sealed(c) and g.tissue_at(c) != Grid.T_WATER
 
 
-func ignite(c: Vector2i, radius: int = 0) -> int:
-	var g = s.grid
-	var n := 0
+## Exact geometry shared by the vent preview and ignition; no forecast uses RNG.
+func ignition_cells(c: Vector2i, radius: int) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
 	for y in range(c.y - radius, c.y + radius + 1):
 		for x in range(c.x - radius, c.x + radius + 1):
 			var q := Vector2i(x, y)
-			if absi(q.x - c.x) + absi(q.y - c.y) > radius + (1 if radius > 0 else 0) or not _can_burn(q):
-				continue
-			var t := k("ash_burn_time") if g.tissue_at(q) == Grid.T_ASH else k("burn_time")
-			if g.fire[g.idx(q)] < t:
-				g.fire[g.idx(q)] = t
-				n += 1
+			if absi(q.x - c.x) + absi(q.y - c.y) <= radius + (1 if radius > 0 else 0) and _can_burn(q):
+				cells.append(q)
+	return cells
+
+
+func ignite(c: Vector2i, radius: int = 0) -> int:
+	var g = s.grid
+	var n := 0
+	for q in ignition_cells(c, radius):
+		var t := k("ash_burn_time") if g.tissue_at(q) == Grid.T_ASH else k("burn_time")
+		if g.fire[g.idx(q)] < t:
+			g.fire[g.idx(q)] = t
+			n += 1
 	return n
 
 

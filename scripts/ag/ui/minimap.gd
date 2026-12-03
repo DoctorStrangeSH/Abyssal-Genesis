@@ -1,6 +1,7 @@
 extends Control
 ## Tactical overview. The terrain is cached; forecasts, troops and camera stay live.
 
+const AshArt = preload("res://scripts/ag/ui/ash_art.gd")
 const CollectorArt = preload("res://scripts/ag/ui/collector_art.gd")
 const LabsArt = preload("res://scripts/ag/ui/labs_art.gd")
 const KeeperArt = preload("res://scripts/ag/ui/keeper_art.gd")
@@ -76,7 +77,7 @@ func map_rect() -> Rect2:
 	var g: Grid = sp.state.grid
 	var footer := 35.0
 	if detailed:
-		footer = 74.0 if sp.spores.active() or sp.water.active() or sp.quarantine.active() or _root_legend(sp.roots.terrain_preview()) else 57.0
+		footer = 74.0 if sp.spores.active() or sp.water.active() or sp.quarantine.active() or sp.fire.active() or _root_legend(sp.roots.terrain_preview()) else 57.0
 	return fit_map(Vector2i(g.w, g.h), Rect2(8, 29, size.x - 16.0, size.y - footer))
 
 
@@ -218,6 +219,19 @@ func _draw() -> void:
 				LabsArt.mark(self, _point(Vector2(c), r, cell), kind, 2.0 if detailed else 1.6)
 		for c in status["terminals"]:
 			LabsArt.terminal(self, _point(Vector2(c), r, cell), bool(status["terminals"][c]))
+	var ash: Dictionary = view.ash_map()
+	for c in ash.get("burning", []):
+		var p := _point(Vector2(c), r, cell)
+		draw_rect(Rect2(p - Vector2.ONE * cell * 0.5, Vector2.ONE * cell), Color(AshArt.FLAME, 0.85))
+	for c in ash.get("forecast", {}):
+		var p := _point(Vector2(c), r, cell)
+		draw_rect(Rect2(p - Vector2.ONE * cell * 0.5, Vector2.ONE * cell), Color(AshArt.WARN, 0.82), false, 1.0)
+	for c in ash.get("vents", []):
+		var p := _point(Vector2(c), r, cell)
+		if float(ash["left"]) > 0.0:
+			AshArt.warn_mark(self, p, 2.4 if detailed else 1.9)
+		elif detailed:
+			draw_circle(p, 1.8, AshArt.FLAME, false, 1.0)
 	var trial: Dictionary = sp.roots.ore_trial()
 	if not trial.is_empty():
 		var ore: Array = trial["ore"]
@@ -273,7 +287,9 @@ func _draw() -> void:
 	_draw_view(r, cell)
 	if detailed:
 		_draw_legend()
-		if sp.quarantine.active():
+		if sp.fire.active():
+			_draw_ash_legend()
+		elif sp.quarantine.active():
 			_draw_labs_legend()
 		elif sp.water.active():
 			_draw_mines_legend()
@@ -404,6 +420,22 @@ func _draw_labs_legend() -> void:
 		else:
 			LabsArt.mark(self, at, ["open", "planned", "closed"][i], 2.7)
 		var label := Loc.t(["Open passage", "Closes at dawn", "Bulkhead sealed", "Terminal"][i])
+		draw_string(font, at + Vector2(8, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)
+		x += font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 23.0
+
+
+func _draw_ash_legend() -> void:
+	var y := size.y - 29.0
+	draw_line(Vector2(8, y - 10), Vector2(size.x - 8, y - 10), LINE)
+	var font := ThemeDB.fallback_font
+	var x := 14.0
+	for i in 3:
+		var at := Vector2(x, y)
+		match i:
+			0: draw_circle(at, 2.4, AshArt.FLAME, false, 1.0)
+			1: draw_rect(Rect2(at - Vector2(3, 3), Vector2(6, 6)), AshArt.FLAME)
+			2: AshArt.warn_mark(self, at, 3.0)
+		var label := Loc.t(["Ember vent", "Burning now", "About to flare"][i])
 		draw_string(font, at + Vector2(8, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)
 		x += font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 23.0
 

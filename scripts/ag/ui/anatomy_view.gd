@@ -11,6 +11,8 @@ const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Atmosphere = preload("res://scripts/ag/ui/dungeon_atmosphere.gd")
 
 const RootSigns = preload("res://scripts/ag/ui/root_signs.gd")
+const AshArt = preload("res://scripts/ag/ui/ash_art.gd")
+const ASH_ATLAS = preload("res://art/ag/obsidian/ash.atlas.png")
 const CollectorArt = preload("res://scripts/ag/ui/collector_art.gd")
 const LabsArt = preload("res://scripts/ag/ui/labs_art.gd")
 const LABS_PROPS = preload("res://art/ag/obsidian/white_labs.props.png")
@@ -86,6 +88,7 @@ var acts := {}               # uid -> {"k": "attack"|"hurt", "t0"}: one-shot ani
 var discarded_helms: Array[Dictionary] = []
 var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
 var _anim = null
+var _ash_map := {}
 var _labs_map := {"doors": {}, "terminals": {}}
 var _labs_geometry_key := Vector2i(-1, -1)
 var _labs_doors := {}
@@ -697,6 +700,7 @@ func _process(delta: float) -> void:
 	if sp != null and sp.state != null:
 		_charged = MinesArt.charge(sp)
 		_refresh_labs_map()
+		_ash_map = AshArt.snapshot(sp)
 		_keeper_casts.clear()
 		if sp.water.active():
 			for boss_id in sp.bosses.bosses():
@@ -851,6 +855,7 @@ func _draw() -> void:
 	for uid in _keeper_casts:
 		_draw_keeper_badges(int(uid))
 	_draw_rune_tracking()
+	_draw_vent_badges()
 	var font := Kit.pixel_font()   # 8 px grid: crisp at any integer zoom
 	for rg in rings:
 		var k := float(rg["age"]) / 0.4
@@ -908,8 +913,8 @@ func _pack_set() -> String:
 	if b == "biome.labs":
 		return "labs"
 	if b == "biome.ash":
-		name = "ash"
-	elif b == "biome.crystal":
+		return "ash"
+	if b == "biome.crystal":
 		name = "crystal"
 	elif b == "biome.nerve":
 		name = "nerve"
@@ -925,6 +930,7 @@ func _biome_atlas(tag: String) -> Texture2D:
 		"fungal": return FUNGAL_ATLAS
 		"mines": return MINES_ATLAS
 		"labs": return LABS_ATLAS
+		"ash": return ASH_ATLAS
 		_: return ROOT_ATLAS
 
 
@@ -960,7 +966,7 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 	var nn := _solid(g, c + Vector2i(0, -1)) == false
 	var e := _solid(g, c + Vector2i(1, 0)) == false
 	var w := _solid(g, c + Vector2i(-1, 0)) == false
-	if set_name in ["roots", "fungal", "mines", "labs"]:
+	if set_name in ["roots", "fungal", "mines", "labs", "ash"]:
 		var piece := 12
 		if s:
 			piece = 5 + (3 if n % 5 == 0 else n % 3)
@@ -1007,7 +1013,7 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 
 
 func _pack_floor(g, c: Vector2i, set_name: String, n: int) -> String:
-	if set_name in ["roots", "fungal", "mines", "labs"]:
+	if set_name in ["roots", "fungal", "mines", "labs", "ash"]:
 		return set_name + ".floor"
 	var slab := _slab_of(c)
 	var q := Vector2i(c.x - (slab.y % 2) - slab.x * 2, c.y - slab.y * 2)
@@ -1060,7 +1066,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 				_tile("tile.root_growth", r)
 		return
 	if pk != "" and g.is_sealed(c):
-		if pk in ["roots", "fungal", "mines", "labs"]:
+		if pk in ["roots", "fungal", "mines", "labs", "ash"]:
 			_biome_tile(_biome_atlas(pk), 4, r)
 		else:
 			_tile(_pack_floor(g, c, pk, n), r)
@@ -1094,7 +1100,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 		# Unify the value of empty stone without flattening deposit art, walls or decorations.
 		# Imported slabs already have softer seams; retain more of their original texture.
 		draw_rect(r, FLOOR_ROOM if room >= 0 else FLOOR_PASSAGE)
-		if id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor"]:
+		if id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor", "ash.floor"]:
 			_biome_tile(_biome_atlas(pk), 4 if room < 0 else n % 4, r, Color(1, 1, 1, 0.92))
 		else:
 			_tile(id, r, Color(1, 1, 1, 0.77 if pk != "" else 0.54))
@@ -1102,7 +1108,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 		_biome_tile(MINES_ATLAS, 16 + (int(t * 3.0) + n / 23) % 4, r)
 	else:
 		_tile(id, r)
-	if pk != "" and (id.contains(".floorslab") or id.begins_with("slab.") or id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor"]):
+	if pk != "" and (id.contains(".floorslab") or id.begins_with("slab.") or id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor", "ash.floor"]):
 		_floor_light(g, c, r)
 	if ov != "":
 		_tile(ov, r)
@@ -1192,13 +1198,18 @@ func _draw_cell(g, c: Vector2i) -> void:
 		_tile("tile.note", r)
 		draw_circle(r.get_center(), 9.0, Color(SOULS, 0.12 + 0.1 * sin(t * 3.0 + n)))
 	elif g.tissue_at(c) == Grid.T_ASH:
-		_tile("tile.ashheap", r)
+		if pk == "ash":
+			_biome_tile(ASH_ATLAS, 13, r)
+		else:
+			_tile("tile.ashheap", r)
 	elif g.tissue_at(c) == Grid.T_EMBER:
-		_tile("tile.ember", r)
-		var glow := 0.12 + 0.06 * sin(t * 3.0 + n)
-		if bool(sp.state.vent_warn):
-			glow = 0.3 + 0.25 * absf(sin(t * 12.0))
-		draw_circle(r.get_center(), 12.0, Color(FIRE, glow))
+		var soon := float(_ash_map.get("left", 0.0)) > 0.0
+		if pk == "ash":
+			var frame := 18 + int(t * 7.0) % 2 if soon else 16 + int(t * 2.0) % 2
+			_biome_tile(ASH_ATLAS, frame, r)
+		else:
+			_tile("tile.ember", r)
+		draw_circle(r.get_center(), 12.0, Color(AshArt.FLAME, 0.22 if soon else 0.085))
 	elif g.tissue_at(c) == Grid.T_LETTER:
 		_tile("tile.letter", r)
 		if sp.campaign != null and not sp.campaign.flags.has("find.ash_letter"):
@@ -1266,6 +1277,7 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 	var fungal := str(sp.state.biome_id) == "biome.fungal"
 	var mines := str(sp.state.biome_id) == "biome.mines"
 	var labs := str(sp.state.biome_id) == "biome.labs"
+	var ash := str(sp.state.biome_id) == "biome.ash"
 	for y in range(first.y, last.y):
 		for x in range(first.x, last.x):
 			var c := Vector2i(x, y)
@@ -1289,7 +1301,11 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 					var lit := 0.5 + 0.5 * sin(t * 0.9 + float(n))
 					draw_circle(r.get_center() + Vector2(0, 5), 18.0, Color("9cdfec", 0.07 + lit * 0.03))
 					_biome_tile(LABS_ATLAS, 14 + int(lit > 0.35), r)
-				elif not roots and not fungal and not mines and not labs and _torch_at(g, c, n):
+				elif ash and n % 7 == 0 and not _solid(g, c + Vector2i.DOWN):
+					var lit := 0.5 + 0.5 * sin(t * 0.8 + float(n))
+					draw_circle(r.get_center() + Vector2(0, 3), 18.0, Color("f5a273", 0.065 + lit * 0.035))
+					_biome_tile(ASH_ATLAS, 14 + int(lit > 0.33), r)
+				elif not roots and not fungal and not mines and not labs and not ash and _torch_at(g, c, n):
 					var prefix := "catacombs.torch" if catacombs else "deco.torch"
 					var tx := tex("%s%d" % [prefix, (torch_frame + n) % 6])
 					if tx != null:
@@ -1834,28 +1850,38 @@ func _draw_unit(u: Dictionary) -> void:
 		draw_string(Kit.pixel_font(), (p + Vector2(6, -10)).floor(), str(int(u["level"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SOULS)
 
 
-## Ash Depths: flames on burning cells (animated, brighter when fresh).
+## Same live fire and vent footprint for the arena and the tactical map.
+func ash_map() -> Dictionary:
+	return _ash_map
+
+
 func _draw_fire() -> void:
 	var g = sp.state.grid
-	if not sp.fire.active():
-		return
-	for i in g.fire.size():
-		var left: float = g.fire[i]
-		if left <= 0.0:
-			continue
-		var c := Vector2i(i % g.w, i / g.w)
+	for c in _ash_map.get("burning", []):
 		var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS))
-		var a := clampf(left / 4.0, 0.35, 1.0)
-		draw_rect(r, Color(FIRE, 0.16 * a))
-		for f in 3:   # three little tongues of flame flickering at different speeds
-			var ph := t * (7.0 + f * 2.3) + float(i) * 0.7 + f
-			var hgt := 4.0 + 3.0 * absf(sin(ph))
-			var x := r.position.x + 3.0 + f * 4.0 + (1.0 if sin(ph * 0.5) > 0.0 else 0.0)
-			var base := r.position.y + 13.0
-			draw_rect(Rect2(Vector2(x, base - hgt).floor(), Vector2(2, hgt)), Color(FIRE, a))
-			draw_rect(Rect2(Vector2(x, base - hgt * 0.5).floor(), Vector2(2, hgt * 0.5)), Color("ffd27a", a))
-		if (int(t * 6.0) + i) % 9 == 0:   # a rising spark
-			draw_rect(Rect2((r.position + Vector2(8, 2 - fmod(t * 20.0 + i, 8.0))).floor(), Vector2(1, 1)), Color("ffd27a", a))
+		var heat := clampf(float(g.fire[g.idx(c)]) / 4.0, 0.45, 1.0)
+		var frame := 20 + (int(t * 8.0) + _shade(c)) % 4
+		draw_rect(r.grow(-1), Color(AshArt.FLAME, 0.21 + 0.14 * heat))
+		_biome_tile(ASH_ATLAS, frame, r, Color(1, 1, 1, 0.76 + 0.24 * heat))
+	for c in _ash_map.get("forecast", {}):
+		var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS)).grow(-1)
+		draw_rect(r, Color(AshArt.WARN, 0.13))
+		for y in [-1, 1]:
+			for x in [-1, 1]:
+				var p := r.get_center() + r.size * Vector2(x, y) * 0.5
+				draw_polyline(PackedVector2Array([p - Vector2(x * 3, 0), p, p - Vector2(0, y * 3)]), AshArt.WARN, 1.2)
+		if _ash_map["vents"].has(c):
+			AshArt.warn_mark(self, r.get_center(), 3.0)
+
+
+func _draw_vent_badges() -> void:
+	if float(_ash_map.get("left", 0.0)) <= 0.0:
+		return
+	for c in _ash_map["vents"]:
+		var p := (cell_center(c) + Vector2(-14, -17)).round()
+		draw_rect(Rect2(p, Vector2(28, 10)), AshArt.INK)
+		AshArt.warn_mark(self, p + Vector2(6, 5), 2.6)
+		draw_string(Kit.pixel_font(), p + Vector2(12, 8), "%.1f" % float(_ash_map["left"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, AshArt.WARN)
 
 
 ## Read-only snapshot for arena and map; the real quarantine controls collisions.
