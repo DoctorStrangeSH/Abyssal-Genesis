@@ -2,6 +2,7 @@ extends Control
 ## Tactical overview. The terrain is cached; forecasts, troops and camera stay live.
 
 const ChorusArt = preload("res://scripts/ag/ui/chorus_art.gd")
+const SecretArt = preload("res://scripts/ag/ui/secret_boss_art.gd")
 const PrimordialArt = preload("res://scripts/ag/ui/primordial_art.gd")
 const DawnDrillArt = preload("res://scripts/ag/ui/dawn_drill_art.gd")
 const NerveArt = preload("res://scripts/ag/ui/nerve_art.gd")
@@ -324,11 +325,19 @@ func _draw() -> void:
 		var marker := _point(Vector2(ore[0], ore[1]), r, cell)
 		_diamond(marker, 3.8, CORE)
 		draw_arc(marker, 6.0, 0, TAU, 20, CORE, 1.2)
+	var rewrite_units := {}
 	for warn in sp.bosses.warnings():
 		if warn["kind"] == "bore":
 			for p in warn["cells"]:
 				var c := _point(Vector2(p[0], p[1]), r, cell)
 				draw_rect(Rect2(c - Vector2.ONE * cell * 0.5, Vector2.ONE * cell), DawnDrillArt.PLAN)
+		elif warn["kind"] == "rewrite":
+			var p := _point(warn["at"], r, cell)
+			var radius := float(warn["radius"]) * cell
+			draw_arc(p, radius, 0, TAU, 26, INK, 3.2)
+			draw_arc(p, radius, 0, TAU, 26, SecretArt.REWRITE, 1.5)
+			for uid in warn["units"]:
+				rewrite_units[int(uid)] = true
 		else:
 			var p := _point(warn["at"], r, cell)
 			var radius := maxf(float(warn["radius"]) * cell, 4.0)
@@ -364,7 +373,14 @@ func _draw() -> void:
 		var foe: bool = str(u["team"]) == "order"
 		var radius := 3.0 if bool(u.get("boss", false)) else (2.1 if detailed else 1.6)
 		draw_circle(p, radius + 0.8, Color(INK, 0.95))
-		draw_circle(p, radius, FOE if foe else ALLY)
+		if SecretArt.mirror(u):
+			SecretArt.sigil(self, p, 3.0 if detailed else 2.45, SecretArt.COPY)
+		elif SecretArt.child(u):
+			draw_circle(p, 1.65, SecretArt.COPY)
+		else:
+			draw_circle(p, radius, FOE if foe else ALLY)
+		if rewrite_units.has(int(u["uid"])):
+			draw_arc(p, radius + 1.1, 0.0, TAU, 12, SecretArt.REWRITE, 1.1)
 	# Carriers are marked afresh after any successful theft, including saved encounters.
 	for u in sp.state.units.values():
 		if CollectorArt.carried(u) > 0:

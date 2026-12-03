@@ -133,6 +133,10 @@ func warnings() -> Array[Dictionary]:
 				var radius := float(d["sunburst"]["radius"])
 				out.append({"kind": "sunburst", "left": burst["t"], "at": at,
 					"radius": radius, "organs": sunburst_organs(at, radius)})
+		if abilities.has("rewrite") and float(u.get("rewrite_t", 0.0)) > 0.0:
+			var radius := float(d["rewrite"]["radius"])
+			out.append({"kind": "rewrite", "left": u["rewrite_t"], "at": here,
+				"radius": radius, "units": rewrite_targets(here, radius)})
 		if abilities.has("bore") and float(u.get("bore_t", 0.0)) > 0.0 and drill != null:
 			var cells: Array = u.get("bore_cells", drill.bore_cells(creatures.cell_of(u), int(d["bore"]["length"])))
 			if not cells.is_empty():
@@ -728,6 +732,15 @@ func _aurelia_song(u: Dictionary, d: Dictionary, dt: float) -> void:
 	s.fx.emit("song", -1, 2.0)
 
 
+## Distance and faction are shared with the live arena/map warning.
+func rewrite_targets(at: Vector2, radius: float) -> Array[int]:
+	var out: Array[int] = []
+	for a in creatures.team_units("abyss"):
+		if creatures.pos_of(s.units[a]).distance_to(at) <= radius:
+			out.append(int(a))
+	return out
+
+
 ## Voss Reborn: she glows (telegraph), then rewrites every creature of yours around her: slowed, and infected.
 func _rewrite(u: Dictionary, d: Dictionary, dt: float) -> void:
 	var rw: Dictionary = d["rewrite"]
@@ -735,15 +748,13 @@ func _rewrite(u: Dictionary, d: Dictionary, dt: float) -> void:
 		u["rewrite_t"] = float(u["rewrite_t"]) - dt
 		if float(u["rewrite_t"]) <= 0.0:
 			var me: Vector2 = creatures.pos_of(u)
-			var n := 0
-			for a in creatures.team_units("abyss"):
+			var targets := rewrite_targets(me, float(rw["radius"]))
+			for a in targets:
 				var au: Dictionary = s.units[a]
-				if creatures.pos_of(au).distance_to(me) <= float(rw["radius"]):
-					au["slow_t"] = maxf(float(au.get("slow_t", 0.0)), float(rw["slow"]))
-					au["infect_t"] = maxf(float(au["infect_t"]), float(rw["infect"]))
-					au["infect_by"] = str(u["def"])
-					n += 1
-			s.fx.emit("rewrite", int(u["uid"]), float(n))
+				au["slow_t"] = maxf(float(au.get("slow_t", 0.0)), float(rw["slow"]))
+				au["infect_t"] = maxf(float(au["infect_t"]), float(rw["infect"]))
+				au["infect_by"] = str(u["def"])
+			s.fx.emit("rewrite", int(u["uid"]), float(targets.size()))
 		return
 	u["rewrite_cd"] = float(u["rewrite_cd"]) - dt
 	if float(u["rewrite_cd"]) <= 0.0:

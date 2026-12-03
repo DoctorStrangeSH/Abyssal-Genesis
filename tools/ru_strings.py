@@ -20,6 +20,7 @@ RU = {
 "Sunburst in %s s · Renew damaged structures after the hit": "Вспышка через %s с · Восстанови постройки после удара",
 "New tunnel in %s s · Seal an open cell to delay attackers": "Тоннель через %s с · Запечатай проход, чтобы задержать врагов",
 "Dawnlight in %s s · Nearby structures are in danger": "Свет рассвета через %s с · Ближние постройки под угрозой",
+"Rewrite in %s s · Move creatures out of the circle": "Переписывание через %s с · Уведи существ из круга",
 
 # ---- first dawn guidance
 "Before the first dawn": "До первого рассвета",

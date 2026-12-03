@@ -2652,6 +2652,8 @@ func _refresh_boss_warning() -> void:
 			key = "New tunnel in %s s · Seal an open cell to delay attackers"
 		"dawnlight":
 			key = "Dawnlight in %s s · Nearby structures are in danger"
+		"rewrite":
+			key = "Rewrite in %s s · Move creatures out of the circle"
 	var message := Loc.t(key) % ("%.1f" % (ceilf(float(warn["left"]) * 10.0) / 10.0))
 	if warnings.size() > 1:
 		message += "  +%d" % (warnings.size() - 1)

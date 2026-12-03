@@ -14,6 +14,7 @@ const RootSigns = preload("res://scripts/ag/ui/root_signs.gd")
 const ChorusArt = preload("res://scripts/ag/ui/chorus_art.gd")
 const NerveArt = preload("res://scripts/ag/ui/nerve_art.gd")
 const DawnDrillArt = preload("res://scripts/ag/ui/dawn_drill_art.gd")
+const SecretArt = preload("res://scripts/ag/ui/secret_boss_art.gd")
 const PrimordialArt = preload("res://scripts/ag/ui/primordial_art.gd")
 const PRIMORDIAL_ATLAS = preload("res://art/ag/obsidian/primordial.atlas.png")
 const DAWN_DRILL_ATLAS = preload("res://art/ag/obsidian/dawn_drill.atlas.png")
@@ -553,12 +554,14 @@ func add_fx(kind: String, target, amount: float) -> void:
 			_burst(p, Color("fff4c8"), 26)
 			Sfx.play_at("ag/hit_wisp", p, 2.0, 0.2)
 		"rewrite_warn":
-			_burst(p, NATURE, 10)
+			_burst(p, SecretArt.REWRITE, 10)
 		"rewrite":
-			_burst(p, NATURE, 22)
+			_burst(p, SecretArt.INFECT, 22)
+			rings.append({"p": p, "col": SecretArt.REWRITE, "age": 0.0, "r": float(Defs.BOSSES[Obsidian.VOSS]["rewrite"]["radius"]) * CS / 1.3})
 			Sfx.play_at("ag/death_slime", p, -2.0, 0.2)
 		"mirrored":
-			_burst(p, Color("1a1428"), 16)
+			_burst(p, SecretArt.COPY, 16)
+			rings.append({"p": p, "col": SecretArt.COPY, "age": 0.0, "r": 19.0})
 			Sfx.play_at("ag/death_wisp", p, -2.0, 0.2)
 		"drill_breach", "drill_bore":
 			_burst(p, FIRE, 20)
@@ -906,6 +909,7 @@ func _draw() -> void:
 	_draw_chorus_signs()
 	_draw_jam_structures()
 	_draw_sunburst_signs()
+	_draw_rewrite_signs()
 	var font := Kit.pixel_font()   # 8 px grid: crisp at any integer zoom
 	for rg in rings:
 		var k := float(rg["age"]) / 0.4
@@ -1707,7 +1711,7 @@ func _draw_unit(u: Dictionary) -> void:
 	var def_id := str(u["def"])
 	var squash := 0.0    # +: wider and lower (wind-up / landing), -: taller
 	var art_id := Obsidian.BARE if def_id == Obsidian.KASSIAN and bool(u.get("unhelmed", false)) else def_id
-	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER, Obsidian.MOTHER, Obsidian.KEEPER, Obsidian.COLLECTOR, Obsidian.COLOSSUS, Obsidian.GUARDIAN, Obsidian.CHORUS, Obsidian.DRILL, Obsidian.ARCHON]
+	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER, Obsidian.MOTHER, Obsidian.KEEPER, Obsidian.COLLECTOR, Obsidian.COLOSSUS, Obsidian.GUARDIAN, Obsidian.CHORUS, Obsidian.DRILL, Obsidian.ARCHON, Obsidian.VOSS, Obsidian.VOID_KING]
 	var procedural := anim_info(art_id).is_empty() or (bool(u.get("boss", false)) and not custom_boss)
 	var ground := p
 	var face := int(facing.get(uid, 1))
@@ -1773,7 +1777,7 @@ func _draw_unit(u: Dictionary) -> void:
 	if float(u.get("shield", 0.0)) > 0.0:
 		draw_arc(p + Vector2(0, -3), 9.0, PI * 1.1, PI * 1.9, 8, Color("ffd2f2", 0.8), 1.0)
 	var is_boss := bool(u.get("boss", false))
-	if is_boss:
+	if is_boss and not SecretArt.child(u):
 		_draw_boss_marks(u, p)
 	if custom_boss:
 		draw_rect(Rect2((ground + Vector2(-11, 5)).floor(), Vector2(22, 3)), Color(0, 0, 0, 0.35))
@@ -1789,6 +1793,10 @@ func _draw_unit(u: Dictionary) -> void:
 		mod = Color(2.4, 2.4, 2.4, mod.a)
 	if str(u["team"]) == "abyss" and bool(sp.state.starving):
 		mod = mod * Color(0.8, 0.8, 0.9)
+	var mirrored_copy := SecretArt.mirror(u)
+	if mirrored_copy:
+		mod *= Color("c2a2eb")
+		_feet_glow(p, SecretArt.COPY, 0.62)
 	var sz := 24.0 if is_boss else 16.0
 	var dst := Rect2(_snap_sprite(p + Vector2(-sz * 0.5, -sz + 5.0 + bob)), Vector2(sz, sz))
 	var st := "move" if moving else "idle"
@@ -1849,16 +1857,23 @@ func _draw_unit(u: Dictionary) -> void:
 	var archon := PrimordialArt.pose(u)
 	if not archon.is_empty() and (archon["state"] != "weathered" or not acts.has(uid)):
 		st = str(archon["state"])
+	var secret := SecretArt.pose(u)
+	if not secret.is_empty() and (secret["state"] != "unstable" or not acts.has(uid)):
+		st = str(secret["state"])
 	var info := anim_info(art_id) if not is_boss or custom_boss else {}
 	var fr := 0
 	if not info.is_empty() and (info["states"] as Dictionary).has(st):
 		fr = int((t - t0) * float(info["states"][st]["fps"]))
-		if st in ["idle", "move", "bloom", "carry", "shard", "drain", "overheat", "weathered"]:
+		if st in ["idle", "move", "bloom", "carry", "shard", "drain", "overheat", "weathered", "unstable", "child"]:
 			fr = posmod(fr, int(info["states"][st]["frames"]))
 	if st in ["lull", "last"]:
 		fr = clampi(int(float(prayer["progress"]) * 6.0), 0, 5)
 	elif st == "erupt":
 		fr = clampi(int(float(eruption["progress"]) * 6.0), 0, 5)
+	elif st == "rewrite":
+		fr = clampi(int(float(secret["progress"]) * 6.0), 0, 5)
+	elif st == "child" and not moving:
+		fr = 0 if posmod(int(t * 3.0), 4) < 2 else 4
 	elif st in ["flare", "oldflare"]:
 		fr = clampi(int(float(archon["progress"]) * 6.0), 0, 5)
 	elif st in ["boring", "dawn"]:
@@ -1947,7 +1962,9 @@ func _draw_unit(u: Dictionary) -> void:
 		mk += 1
 	if float(u.get("slow_t", 0.0)) > 0.0:
 		draw_arc(p, 7.0, 0.0, TAU, 10, Color(SOULS, 0.5), 1.0)
-	if float(u.get("infect_t", 0.0)) > 0.0:
+	if SecretArt.rewritten(u):
+		SecretArt.sigil(self, (p + Vector2(7, -13)).round(), 2.8, SecretArt.INFECT, true)
+	elif float(u.get("infect_t", 0.0)) > 0.0:
 		draw_rect(Rect2((p + Vector2(5, -12)).floor(), Vector2(2, 2)), NATURE)
 	if float(u.get("burn_t", 0.0)) > 0.0:
 		for k in 3:
@@ -1957,6 +1974,8 @@ func _draw_unit(u: Dictionary) -> void:
 		var sa := t * 8.0
 		draw_rect(Rect2((p + Vector2(cos(sa) * 5.0, -14 + sin(sa) * 2.0)).floor(), Vector2(1, 1)), TREASURE)
 		draw_rect(Rect2((p + Vector2(-cos(sa) * 5.0, -14 - sin(sa) * 2.0)).floor(), Vector2(1, 1)), TREASURE)
+	if mirrored_copy:
+		SecretArt.sigil(self, (p + Vector2(0, -26)).round(), 3.3, SecretArt.COPY)
 	var pk := 0
 	for k in rn:
 		draw_rect(Rect2((p + Vector2(-6 + pk * 3, 9)).floor(), Vector2(2, 1)), RUNE_COL.get(k, MAGIC))
@@ -2568,10 +2587,34 @@ func _draw_boss_warnings() -> void:
 			continue
 		var cc: Vector2 = ORIGIN + (warn["at"] + Vector2(0.5, 0.5)) * CS
 		var rad: float = float(warn["radius"]) * CS
+		if warn["kind"] == "rewrite":
+			draw_circle(cc, rad, Color(SecretArt.REWRITE, 0.10))
+			for i in 12:
+				var a := TAU * float(i) / 12.0
+				draw_arc(cc, rad, a, a + 0.33, 6, SecretArt.REWRITE, 1.45)
+			continue
 		var col := DawnDrillArt.LIGHT if warn["kind"] == "dawnlight" else PrimordialArt.WARN
 		draw_circle(cc, rad, Color(col, pulse))
 		draw_arc(cc, rad, 0.0, TAU, 48, Color("d73f38") if warn["kind"] == "dawnlight" else PrimordialArt.INK, 3.2, true)
 		draw_arc(cc, rad, 0.0, TAU, 48, col, 1.7, true)
+
+
+func _draw_rewrite_signs() -> void:
+	for warn in sp.bosses.warnings():
+		if warn["kind"] != "rewrite":
+			continue
+		var at: Vector2 = ORIGIN + (warn["at"] + Vector2(0.5, 0.5)) * CS
+		var badge := (at + Vector2(-14, -50)).round()
+		draw_rect(Rect2(badge, Vector2(28, 10)), SecretArt.INK)
+		SecretArt.sigil(self, badge + Vector2(6, 5), 2.7, SecretArt.REWRITE)
+		var time := "%.1f" % (ceilf(float(warn["left"]) * 10.0) / 10.0)
+		draw_string(Kit.pixel_font(), badge + Vector2(12, 8), time, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SecretArt.REWRITE)
+		for uid in warn["units"]:
+			if sp.state.units.has(uid):
+				var p := unit_screen_pos(sp.state.units[uid]) + Vector2(0, 5)
+				var col := SecretArt.REWRITE
+				draw_line(p + Vector2(-7,1), p + Vector2(-3,4), col, 1.2)
+				draw_line(p + Vector2(7,1), p + Vector2(3,4), col, 1.2)
 
 
 func _draw_sunburst_signs() -> void:
