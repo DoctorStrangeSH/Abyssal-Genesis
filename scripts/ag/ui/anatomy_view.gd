@@ -76,6 +76,7 @@ var discarded_helms: Array[Dictionary] = []
 var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
 var _anim = null
 var _charged := {}           # water cells about to carry current (Flooded Mines telegraph)
+var machine_recoil := {}   # turret UID → last actual shot, presentation only
 var shots: Array = []        # {"a", "b", "age"}: bolts of ranged creatures
 var chorus_marks := {}       # organ uid -> t0: the Chorus is reaching for this structure
 var flood_marks: Array = []  # {"cell", "t0"}: the Keeper is about to flood here             # art/ag/ext/anim.json (pack animation strips) or {}
@@ -267,6 +268,7 @@ func organ_rect(uid: int) -> Rect2:
 func _reset_unit_positions() -> void:
 	last_art.clear()
 	discarded_helms.clear()
+	machine_recoil.clear()
 	previous_unit_positions.clear()
 	_ooze_stride.clear()
 	_golem_stride.clear()
@@ -445,6 +447,10 @@ func add_fx(kind: String, target, amount: float) -> void:
 			floaters.append({"p": p + Vector2(0, -12), "text": "!", "col": FIRE, "age": 0.0})
 			Sfx.play_at("ag/hit_stone", p, -2.0, 0.1)
 		"turret_shot":
+			if target is Vector2i:
+				var gun: int = sp.state.grid.organ_at(target)
+				if gun >= 0:
+					machine_recoil[gun] = t
 			if sp.state.units.has(int(amount)):
 				shots.append({"a": p + Vector2(0, -8), "b": unit_screen_pos(sp.state.units[int(amount)]) + Vector2(0, -5), "age": 0.0})
 				Sfx.play_at("ag/swing_light", p, -8.0, 0.15)
@@ -646,6 +652,9 @@ func _process(delta: float) -> void:
 	for sh in shots:
 		sh["age"] = float(sh["age"]) + delta
 	shots = shots.filter(func(sh): return float(sh["age"]) < 0.2)
+	for gun in machine_recoil.keys():
+		if t - float(machine_recoil[gun]) >= 0.25:
+			machine_recoil.erase(gun)
 	for b in bolts:
 		b["age"] = float(b["age"]) + delta
 	bolts = bolts.filter(func(b): return float(b["age"]) < 0.2)
@@ -1219,6 +1228,39 @@ func _state_mod(st: String) -> Color:
 	return Color.WHITE
 
 
+## Visual readiness never starts a job. Follow the actual queue, stock and state.
+func machine_in_motion(uid: int) -> bool:
+	if not sp.state.organs.has(uid) or not sp.economy.is_working(uid):
+		return false
+	var id := str(sp.state.organs[uid]["def"])
+	match id:
+		"organ.incubator", "organ.hunter_nest", "organ.bone_cradle", "organ.fungal_womb":
+			var queue: Array = sp.state.breeding.get(uid, {}).get("queue", [])
+			return not queue.is_empty() and sp.creatures.breed_progress(uid) < 1.0
+		"organ.ore_drill":
+			return sp.economy.seam_left(uid) > 0.0
+		"organ.rune_forge":
+			return sp.economy.can_afford(Defs.ORE["forge_cost"])
+		"organ.stomach":
+			# Digestion allocates one body per powered Cauldron in ascending UID order.
+			var ahead := 0
+			for other in sp.state.organs:
+				if int(other) < uid and str(sp.state.organs[other]["def"]) == id and sp.economy.is_working(int(other)):
+					ahead += 1
+			return ahead < sp.state.bodies.size()
+		"organ.bone_turret":
+			return machine_recoil.has(uid) and t - float(machine_recoil[uid]) < 0.25
+	return id in Obsidian.MOTION_MACHINES
+
+
+func _machine_frame(uid: int, id: String) -> int:
+	if not machine_in_motion(uid):
+		return 0
+	if id == "organ.bone_turret":
+		return clampi(1 + int((t - float(machine_recoil[uid])) * 16.0), 1, 4)
+	return 1 + posmod(int(t * 7.0) + uid, 4)
+
+
 func _draw_organ(uid: int) -> void:
 	var o: Dictionary = sp.state.organs[uid]
 	var def_id := str(o["def"])
@@ -1229,6 +1271,7 @@ func _draw_organ(uid: int) -> void:
 		mod = Color(2.2, 2.2, 2.2)
 	var tx := tex(def_id)
 	var gate := tex("field.gate") if def_id == "organ.incubator" else null
+	var animated := tex("machine." + def_id.trim_prefix("organ.")) if def_id in Obsidian.MOTION_MACHINES else null
 	# soft magic light under working structures
 	if st != "disabled" and st != "asleep" and st != "dormant":
 		var lc := MAGIC
@@ -1247,11 +1290,15 @@ func _draw_organ(uid: int) -> void:
 			var mp := r.get_center() + Vector2(cos(a) * 15.0, sin(a) * 5.0 - 6.0)
 			draw_rect(Rect2(mp.floor(), Vector2(1, 1)), SOULS if sin(a) > 0.0 else Color(SOULS, 0.4))
 	elif gate != null:
-		var frame := (int(t * 7.0) % 4) if bool(o["connected"]) and st not in ["asleep", "dormant", "disabled"] else 0
+		var frame := (int(t * 7.0) % 4) if machine_in_motion(uid) else 0
 		draw_texture_rect_region(gate, Rect2(r.position + Vector2(0, r.size.y - 24), Vector2(32, 24)), Rect2(frame * 32, 0, 32, 24), mod)
 	elif def_id == "organ.ore_drill" and tex("field.drill") != null:
-		var frame := int(t * 9.0) % 4 if sp.economy.is_working(uid) else 0
+		var frame := int(t * 9.0) % 4 if machine_in_motion(uid) else 0
 		draw_texture_rect_region(tex("field.drill"), Rect2(r.position + Vector2(0, r.size.y - 24), Vector2(16, 24)), Rect2(frame * 16, 0, 16, 24), mod)
+	elif animated != null and tx != null:
+		var frame := _machine_frame(uid, def_id)
+		var size := tx.get_size()
+		draw_texture_rect_region(animated, Rect2(r.position + Vector2(0, r.size.y - size.y), size), Rect2(Vector2(frame * size.x, 0), size), mod)
 	elif tx != null:
 		draw_texture_rect(tx, Rect2(r.position + Vector2(0, r.size.y - tx.get_height()), Vector2(tx.get_width(), tx.get_height())), false, mod)
 	else:

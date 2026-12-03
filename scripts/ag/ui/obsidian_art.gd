@@ -22,8 +22,20 @@ const CAST := [
 	"species.nerve_stalker", "species.zero", "species.skull",
 ]
 const MACHINES := [
-	"organ.heart", "organ.incubator", "organ.stomach",
-	"organ.ore_drill", "organ.rune_forge", "organ.bone_cradle",
+	"organ.heart", "organ.incubator", "organ.stomach", "organ.ore_drill",
+	"organ.rune_forge", "organ.bone_cradle", "organ.mana_crystal", "organ.nerve_node",
+	"organ.sensor", "organ.bone_turret", "organ.guard_post", "organ.regen_tissue",
+	"organ.soul_well", "organ.gene_chamber", "organ.sacrifice_altar", "organ.parasite_heart",
+	"organ.spore_harvester", "organ.thorn_wall", "organ.symbiont", "organ.void_engine",
+	"organ.voss_shard", "organ.hunter_nest", "organ.fungal_womb", "organ.alchemy_furnace",
+	"organ.fusion_chamber",
+]
+const MOTION_MACHINES := [
+	"organ.mana_crystal", "organ.nerve_node", "organ.sensor", "organ.bone_turret",
+	"organ.guard_post", "organ.regen_tissue", "organ.soul_well", "organ.gene_chamber",
+	"organ.parasite_heart", "organ.spore_harvester", "organ.symbiont", "organ.void_engine",
+	"organ.voss_shard", "organ.hunter_nest", "organ.fungal_womb", "organ.alchemy_furnace",
+	"organ.stomach", "organ.rune_forge", "organ.bone_cradle",
 ]
 const CLIP := {
 	"foot": 25, "cx": 16,
