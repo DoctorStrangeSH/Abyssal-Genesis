@@ -2632,13 +2632,26 @@ func _build_modal() -> void:
 			starter_hint.custom_minimum_size.x = 690.0
 			starter_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			box.add_child(starter_hint)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
+		var row: Container
+		var crowded := opts.size() > 5
+		var card_width := 248 if crowded else 230
+		var description_height := 64 if crowded else 90
+		if crowded:
+			# Blood Moon can offer four runes, a relic and a blueprint together.
+			# Six cards in one row are wider than the 1280-unit canvas at any resolution.
+			var grid := GridContainer.new()
+			grid.columns = 4
+			grid.add_theme_constant_override("h_separation", 14)
+			grid.add_theme_constant_override("v_separation", 16)
+			row = grid
+		else:
+			row = HBoxContainer.new()
+			row.add_theme_constant_override("separation", 10)
 		box.add_child(row)
 		for i in opts.size():
 			var o: Dictionary = opts[i]
 			var card := VBoxContainer.new()
-			card.custom_minimum_size = Vector2(230, 0)
+			card.custom_minimum_size = Vector2(card_width, 0)
 			if o.has("recipe"):
 				var recipe: Dictionary = Defs.RECIPES[str(o["recipe"])]
 				var pair := HBoxContainer.new()
@@ -2651,10 +2664,10 @@ func _build_modal() -> void:
 				card.add_child(UI.label(" + ".join(names), 13, Kit.PAPER))
 				var effect := UI.label(Loc.t(str(recipe["desc"])), 13, Kit.PAPER)
 				effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				effect.custom_minimum_size = Vector2(230, 64)
+				effect.custom_minimum_size = Vector2(card_width, 64)
 				effect.size_flags_vertical = Control.SIZE_EXPAND_FILL
 				card.add_child(effect)
-				var take := Kit.small_button(Loc.t("Take both runes"), 230, 34)
+				var take := Kit.small_button(Loc.t("Take both runes"), card_width, 34)
 				take.pressed.connect(sp.invasions.choose.bind(i))
 				card.add_child(take)
 				row.add_child(card)
@@ -2677,12 +2690,12 @@ func _build_modal() -> void:
 				card.add_child(UI.label(Loc.t("Blueprint · the machine joins this sprout"), 12, UI.MUTED))
 				var bdl := UI.label(Loc.t(str(bd["desc"])), 13, Color(0.95, 0.92, 0.8))
 				bdl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				bdl.custom_minimum_size = Vector2(230, 90)
+				bdl.custom_minimum_size = Vector2(card_width, description_height)
 				card.add_child(bdl)
 				var bsp := Control.new()
 				bsp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 				card.add_child(bsp)
-				var bb := Kit.small_button(Loc.t("Take the blueprint"), 230, 34)
+				var bb := Kit.small_button(Loc.t("Take the blueprint"), card_width, 34)
 				bb.add_theme_font_size_override("font_size", 14)
 				var bidx: int = i
 				bb.pressed.connect(func(): sp.invasions.choose(bidx))
@@ -2706,13 +2719,14 @@ func _build_modal() -> void:
 				card.add_child(UI.label(Loc.t("Relic · lasts until the sprout ends"), 12, UI.MUTED))
 				var rdl := UI.label(Loc.t(str(rd["desc"])), 13, Color(0.95, 0.92, 0.8))
 				rdl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				rdl.custom_minimum_size = Vector2(230, 90)
+				rdl.custom_minimum_size = Vector2(card_width, description_height)
 				card.add_child(rdl)
 				var rsp := Control.new()
 				rsp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 				card.add_child(rsp)
-				var rb := Kit.small_button(Loc.t("Take"), 230, 34)
+				var rb := Kit.small_button(Loc.t("Take the relic"), card_width, 34)
 				rb.add_theme_font_size_override("font_size", 14)
+				rb.set_meta("reward_relic", str(o["relic"]))
 				var ridx: int = i
 				rb.pressed.connect(func(): sp.invasions.choose(ridx))
 				card.add_child(rb)
@@ -2729,7 +2743,7 @@ func _build_modal() -> void:
 			card.add_child(UI.label(Loc.t(CATEGORY_NAMES.get(str(d["category"]), "")), 12, UI.MUTED))
 			var desc := UI.label(rune_desc(str(o["rune"]), int(o["level"])), 13, Color(0.92, 0.9, 1.0))
 			desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			desc.custom_minimum_size = Vector2(230, 90)
+			desc.custom_minimum_size = Vector2(card_width, description_height)
 			card.add_child(desc)
 			var fus: Array = []
 			for rc in Defs.RECIPES:
@@ -2742,12 +2756,12 @@ func _build_modal() -> void:
 			if not fus.is_empty():
 				var fl := UI.label(Loc.t("Fuses with: %s") % "; ".join(fus.slice(0, 3)), 11, UI.MUTED)
 				fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				fl.custom_minimum_size = Vector2(230, 0)
+				fl.custom_minimum_size = Vector2(card_width, 0)
 				card.add_child(fl)
 			var spacer := Control.new()
 			spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			card.add_child(spacer)
-			var b := Kit.small_button(Loc.t("Take"), 230, 34)
+			var b := Kit.small_button(Loc.t("Take"), card_width, 34)
 			b.add_theme_font_size_override("font_size", 14)
 			var idx: int = i
 			b.pressed.connect(func(): sp.invasions.choose(idx))

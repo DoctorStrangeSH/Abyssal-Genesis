@@ -2266,6 +2266,7 @@ RU = {
 "Hall bonus ×%s": "Бонус зала ×%s",
 "Not in this sprout's set of machines. Its blueprint may turn up among the rewards.": "Не входит в набор машин этого забега. Его чертёж может выпасть среди наград.",
 "Blueprint · the machine joins this sprout": "Чертёж · машина доступна до конца забега",
+"Take the relic": "Взять реликвию",
 "Take the blueprint": "Взять чертёж",
 "What will the sprout take with it?": "Что взять в забег?",
 "Always at hand: %s. Choose %d more machines; the rest may turn up as blueprints among the rewards.": "Всегда с собой: %s. Выбери ещё %d машин; остальные могут выпасть чертежами среди наград.",

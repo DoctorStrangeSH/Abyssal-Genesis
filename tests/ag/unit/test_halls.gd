@@ -185,3 +185,56 @@ func test_omens_only_after_the_first_sprout() -> void:
 			seen += 1
 		sp2.free()
 	check(seen >= 4, "omens appear later (%d of 12)" % seen)
+
+
+## Controlled rare drops exercise the normal choice API, then measure the effects.
+func test_war_relic_rewards_change_the_next_choice_and_kill_income() -> void:
+	var cp = load("res://scripts/ag/core/campaign_state.gd").new()
+	cp.flags["gated"] = true
+	var ids := ["relic.glass_rune", "relic.grave_bell", "relic.iron_will"]
+	for id in ids:
+		check(not cp.relic_pool().has(id), id + " stays locked before buying the Grimoire entry")
+	cp.memory = int(Defs.GRIMOIRE["grim.relics_war"]["cost"])
+	check(cp.buy_grimoire("grim.relics_war") and cp.memory == 0, "the rare pool is bought through the Grimoire")
+	for id in ids:
+		check(cp.relic_pool().has(id), id + " enters the reward pool")
+	var a = _run(481)
+	var b = _run(481)
+	for run in [a, b]:
+		run.state.wave = int(Defs.RELIC_WAVES[0])
+		run.state.mods["relic_pool"] = ["relic.glass_rune"]
+		run.invasions._offer_reward()
+	var opts: Array = a.state.reward["options"]
+	eq(opts.back().get("relic", ""), "relic.glass_rune", "glass rune announced as an alternative to the normal drop")
+	check(a.invasions.choose(opts.size() - 1) and a.relics.has("relic.glass_rune"), "taking the relic grants its lasting effect")
+	b.invasions.choose(-1)
+	for run in [a, b]:
+		run.state.wave = 4
+		run.invasions._offer_reward()
+	var after: Array = a.state.reward["options"]
+	var base: Array = b.state.reward["options"]
+	eq(after.size(), base.size(), "same number of offered runes")
+	for i in mini(after.size(), base.size()):
+		eq(after[i]["rune"], base[i]["rune"], "glass rune changes level, not the drop")
+		eq(int(after[i]["level"]), mini(3, int(base[i]["level"]) + 1), "one level higher, capped at III")
+	b.state.wave = int(Defs.RELIC_WAVES.back())
+	b.state.mods["relic_pool"] = ["relic.grave_bell"]
+	b.invasions._offer_reward()
+	var idx: int = -1
+	for i in b.state.reward["options"].size():
+		if str(b.state.reward["options"][i].get("relic", "")) == "relic.grave_bell":
+			idx = i
+	check(idx >= 0 and b.invasions.choose(idx) and b.relics.has("relic.grave_bell"), "the bell can be chosen from the reward")
+	a.invasions.choose(-1)
+	var income: Array[float] = []
+	for run in [a, b]:
+		var entry: Vector2i = run.state.grid.entrances[0]
+		var enemy: int = run.creatures.spawn_enemy("enemy.pilgrim", entry)
+		check(enemy >= 0, "an invader spawns")
+		var before: float = run.economy.amount("resource.genome")
+		run.creatures.hurt(-1, enemy, 999.0, "test")
+		check(not run.state.units.has(enemy), "the invader was defeated")
+		income.append(run.economy.amount("resource.genome") - before)
+	eq(income[1] - income[0], 3.0, "the bell pays three additional evolution shards when an invader dies")
+	a.free()
+	b.free()

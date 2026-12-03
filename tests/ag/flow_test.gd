@@ -70,6 +70,7 @@ func _ready() -> void:
 	await _first_dawn_music_and_route(run)
 	await _wave_debrief_ui(run)
 	await _changed_entrance_ui(run)
+	await _crowded_reward_ui(run)
 	run.sp.state.phase = "lost"
 	run.sp.state.lost = true
 	await _frames(3)
@@ -248,6 +249,43 @@ func _wave_debrief_ui(run) -> void:
 			await RenderingServer.frame_post_draw
 			var screen := run.get_viewport().get_texture().get_image() as Image
 			_check(screen != null and screen.save_png(arg.trim_prefix("--debrief-screenshot=")) == OK, "rendered the debrief on the reward screen")
+
+
+## Wave five can offer four runes, a relic and a blueprint under Blood Moon.
+func _crowded_reward_ui(run) -> void:
+	var sp = run.sp
+	sp.story.skip()
+	sp.state.wave = 5
+	sp.state.omen = "omen.blood_moon"
+	sp.state.mods["reward_extra"] = 1
+	# Restrict the fixture's pools to stable, eligible rewards. The real system rolls and grants them.
+	sp.state.mods["relic_pool"] = ["relic.iron_will"]
+	sp.state.mods["benched"] = ["organ.nerve_node"]
+	sp.state.mods["closed"] = ["organ.nerve_node"]
+	sp.state.wave_report = {"wave": 5, "defence": {"species.bone_crawler": 20.0}}
+	var core: int = sp.organs.heart_uid()
+	var hp: float = sp.state.organs[core]["max_hp"]
+	sp.invasions._offer_reward()
+	await _frames(4)
+	_check(sp.state.reward.get("options", []).size() == 6, "Blood Moon offers four runes, a relic and a blueprint")
+	var bounds: Rect2 = run.get_viewport().get_visible_rect()
+	_check(run.modal.visible and bounds.grow(-12.0).encloses(run.modal.get_rect()), "six real rewards fit with margins in the viewport")
+	for label in ["Take", "Take the blueprint"]:
+		var button := _find_button(run.modal, "", null, Loc.t(label))
+		_check(button != null and bounds.encloses(button.get_global_rect()), "reward button stays reachable: " + label)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--rare-screenshot=") and DisplayServer.get_name() != "headless":
+			run.get_viewport().warp_mouse(Vector2(15, 20))
+			await _frames(2)
+			await RenderingServer.frame_post_draw
+			var screen := run.get_viewport().get_texture().get_image() as Image
+			_check(screen != null and screen.save_png(arg.trim_prefix("--rare-screenshot=")) == OK, "rendered all six reward choices")
+	var relic_btn := _find_button(run.modal, "reward_relic", "relic.iron_will")
+	_check(relic_btn != null and bounds.encloses(relic_btn.get_global_rect()), "rare relic has a reachable action")
+	if relic_btn != null:
+		relic_btn.pressed.emit()
+		_check(sp.relics.has("relic.iron_will") and is_equal_approx(float(sp.state.organs[core]["max_hp"]), hp * 1.4),
+			"choosing Iron Will from the reward cards grants the full Core bonus")
 
 
 func _changed_entrance_ui(run) -> void:
