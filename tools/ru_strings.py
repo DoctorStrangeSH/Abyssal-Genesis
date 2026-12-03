@@ -18,6 +18,24 @@ RU = {
 "Build a second turret along the marked route and fit the other rune.": "Поставь вторую турель вдоль отмеченного маршрута и вставь оставшуюся руну.",
 "Two runed turrets are ready. Check the route, then meet the dawn.": "Две турели с рунами готовы. Сверься с маршрутом и встречай рассвет.",
 
+# ---- battle debrief
+"Unidentified source": "Неизвестный источник",
+"The Core took no damage this wave.": "Ядро не получило боевого урона за волну.",
+"Core damage: %s HP · %s": "Ядро получило %s урона · %s",
+"and others": "и др.",
+"Holy damage exploits the Core's weakness.": "Ядро уязвимо к святому урону.",
+"Leading recorded damage: %s (%s HP).": "Главный учтённый источник урона: %s (%s ОЗ).",
+"Fusion in action: %s ×%d.": "Сработала связка: %s ×%d.",
+"Turret rune effects: %s.": "Турели применили руны: %s.",
+"Try %s in a Gate or turret to slow enemies along the route.": "Возьми «%s» для Врат или турели: она замедлит врагов на маршруте.",
+"Try %s in a turret's free socket to keep that defence working.": "Возьми «%s» для свободного гнезда турели, чтобы усилить эту оборону.",
+"Try %s at the Gate to strengthen the creatures it summons.": "Возьми «%s» для Врат, чтобы усилить призываемых бойцов.",
+"Consider essence: build or summon along the marked route before dawn.": "Можно взять эссенцию и укрепить отмеченный маршрут до рассвета.",
+"Defence held. Check the next route before spending your reward.": "Оборона выдержала. Прежде чем тратить награду, сверься с маршрутом следующей волны.",
+"Battle debrief": "Разбор боя",
+"Next choice: %s": "На следующую волну: %s",
+"the Core": "Ядро",
+
 # ---- cards
 "Crypt": "Склеп",
 "Room. 2 Skeletons, respawn daily.": "Зал. 2 скелета, возрождаются каждый день.",

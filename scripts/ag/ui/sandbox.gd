@@ -45,6 +45,7 @@ const AutoPlayer = preload("res://scripts/ag/tools/auto_player.gd")
 const Story = preload("res://scripts/ag/data/story.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
+const WaveDebrief = preload("res://scripts/ag/ui/wave_debrief.gd")
 const FirstSteps = preload("res://scripts/ag/ui/first_steps.gd")
 const TaskPanel = preload("res://scripts/ag/ui/task_panel.gd")
 const Keys = preload("res://scripts/ag/ui/keys.gd")
@@ -2576,6 +2577,31 @@ func _refresh_run() -> void:
 	modal_dim.visible = modal.visible
 
 
+func _add_wave_debrief(parent: VBoxContainer, options: Array) -> void:
+	var report: Dictionary = sp.state.wave_report
+	if sp.state.wave <= 0 or int(report.get("wave", -1)) != int(sp.state.wave):
+		return
+	var lines := WaveDebrief.lines(report)
+	if lines.is_empty():
+		return
+	var panel := Kit.panel(10)
+	panel.name = "WaveDebrief"
+	parent.add_child(panel)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 3)
+	panel.add_child(rows)
+	rows.add_child(UI.label(Loc.t("Battle debrief"), 14, Kit.GOLD))
+	for line in lines:
+		var label := UI.label(line, 13, Kit.PAPER)
+		label.custom_minimum_size.x = 670.0
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rows.add_child(label)
+	var tip := UI.label(Loc.t("Next choice: %s") % WaveDebrief.hint(report, options), 13, Kit.CYAN)
+	tip.custom_minimum_size.x = 670.0
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rows.add_child(tip)
+
+
 func _build_modal() -> void:
 	for ch in modal.get_children():
 		ch.queue_free()
@@ -2593,6 +2619,7 @@ func _build_modal() -> void:
 		if starter_fusions:
 			title = Loc.t("Choose your first rune combo")
 		box.add_child(UI.label(title, 20, UI.GOLD))
+		_add_wave_debrief(box, opts)
 		if bool(sp.state.reward.get("dawn_trial", false)):
 			box.add_child(UI.label(Loc.t("Risk paid off: offered runes are one level higher (up to III)."), 14, Kit.PAPER))
 		if starter_fusions:

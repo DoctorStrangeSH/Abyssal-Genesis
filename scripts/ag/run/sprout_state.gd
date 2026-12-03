@@ -56,6 +56,7 @@ var phase_t := 0.0
 var wave: int = 0
 var next_wave := {}         # {"number", "queue": [{"enemy", "cell": [x, y]}]}
 var spawn_queue: Array = []
+var wave_report := {}       # bounded tallies for the current/last wave; empty in older saves
 var reward := {}            # {"options": [{"rune", "level"}], "essence"}
 var combat_log: Array = []  # last deaths and destroyed organs, each with its cause
 var ledger := {}            # res -> {source: total change}; explains every change of the stock
@@ -119,7 +120,7 @@ func to_dict() -> Dictionary:
 		"runes": runes.values(), "next_rune": next_rune, "book": book.duplicate(), "rune_timers": rune_timers.duplicate(),
 		"rebirths": rebirths.duplicate(true),
 		"phase": phase, "phase_t": phase_t, "wave": wave, "next_wave": next_wave.duplicate(true),
-		"spawn_queue": spawn_queue.duplicate(true), "reward": reward.duplicate(true), "story": story.duplicate(true), "mods": mods.duplicate(true), "roots_plan": roots_plan.duplicate(true), "spores_plan": spores_plan.duplicate(true), "water_plan": water_plan.duplicate(true), "water_t": water_t, "quarantine_plan": quarantine_plan.duplicate(),
+		"spawn_queue": spawn_queue.duplicate(true), "reward": reward.duplicate(true), "wave_report": wave_report.duplicate(true), "story": story.duplicate(true), "mods": mods.duplicate(true), "roots_plan": roots_plan.duplicate(true), "spores_plan": spores_plan.duplicate(true), "water_plan": water_plan.duplicate(true), "water_t": water_t, "quarantine_plan": quarantine_plan.duplicate(),
 		"lockdown_cells": lockdown_cells.duplicate(true), "lockdown_t": lockdown_t, "vent_t": vent_t, "song_t": song_t, "chorus_t": chorus_t, "chorus_target": chorus_target, "drill_plan": drill_plan.duplicate(true), "drill_t": drill_t, "verse_t": verse_t, "root_t": root_t, "halls_used": halls_used.duplicate(), "trap_t": trap_t, "relics": relics.duplicate(), "omen": omen, "ore_left": ore_left.duplicate(), "branches": branches.duplicate(), "items": items.duplicate(), "tasks": tasks.duplicate(true), "task_day": task_day, "task_core_min": task_core_min, "line_kills": line_kills.duplicate(),
 	}
 
@@ -249,6 +250,9 @@ static func from_dict(d: Dictionary):
 	s.next_wave = (d.get("next_wave", {}) as Dictionary).duplicate(true)
 	s.spawn_queue = (d.get("spawn_queue", []) as Array).duplicate(true)
 	s.reward = (d.get("reward", {}) as Dictionary).duplicate(true)
+	var report = d.get("wave_report", {})
+	if report is Dictionary:
+		s.wave_report = report.duplicate(true)
 	var qp = d.get("quarantine_plan", [])
 	if qp is Array:
 		for x in qp:
@@ -356,6 +360,16 @@ static func _int_keys_to_str(d: Dictionary) -> Dictionary:
 	for k in d:
 		out[str(k)] = d[k]
 	return out
+
+
+## Session-safe wave counts. Keys are stable definition ids, never display labels.
+func note_wave(group: String, key: String, amount: float) -> void:
+	if phase != "wave" or int(wave_report.get("wave", -1)) != wave or amount <= 0.0:
+		return
+	if not wave_report.has(group):
+		wave_report[group] = {}
+	var totals: Dictionary = wave_report[group]
+	totals[key] = float(totals.get(key, 0.0)) + amount
 
 
 ## Every death and every destroyed organ is logged with what caused it (GDD 9).

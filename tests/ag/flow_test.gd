@@ -68,6 +68,7 @@ func _ready() -> void:
 	run._update_map_tip("Gate", Vector2(590, 80))
 	_check(run.tip.position.y >= 152.0, "a tooltip near the top leaves the phase and Core HUD clear")
 	await _first_dawn_music_and_route(run)
+	await _wave_debrief_ui(run)
 	run.sp.state.phase = "lost"
 	run.sp.state.lost = true
 	await _frames(3)
@@ -216,6 +217,36 @@ func _first_dawn_music_and_route(run) -> void:
 	run.sp.step()
 	var born: Array = run.sp.creatures.team_units("order")
 	_check(not born.is_empty() and bool(run.sp.state.units[int(born[0])].get("elite", false)), "the first invader arrives as the trial elite")
+
+
+func _wave_debrief_ui(run) -> void:
+	# Battle attribution is checked against live fights by opening_tactics.
+	# Here, ensure a known damage source and observed combo fit the real reward screen.
+	var core: int = run.sp.organs.heart_uid()
+	run.sp.organs.damage(core, 12.0, "holy", "enemy.knight")
+	run.sp.state.note_wave("defence", "species.bone_crawler", 20.0)
+	run.sp.state.note_wave("recipes", "recipe.plasma", 2.0)
+	run.sp.story.skip()
+	run.sp.invasions._wave_cleared()
+	run._refresh_run()
+	await _frames(3)
+	var panel := run.modal.find_child("WaveDebrief", true, false) as Control
+	_check(panel != null and panel.is_visible_in_tree(), "real reward panel includes a debrief after a wave")
+	if panel == null:
+		return
+	var texts: Array = panel.get_child(0).get_children().map(func(l): return str(l.text))
+	var line := " ".join(texts)
+	_check(line.contains(Loc.t("Knight")) and line.contains("15") and line.contains(Loc.t("Plasma Storm")) and line.contains("×2"),
+		"reward names the Core damage source and the combo that actually triggered")
+	_check(line.contains(Loc.t("Next choice: %s").split("%s")[0]), "reward window gives a next-wave choice")
+	_check(run.get_viewport().get_visible_rect().encloses(run.modal.get_rect()), "debrief and reward cards fit inside the viewport")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--debrief-screenshot=") and DisplayServer.get_name() != "headless":
+			run.get_viewport().warp_mouse(Vector2(15, 20))
+			await _frames(2)
+			await RenderingServer.frame_post_draw
+			var screen := run.get_viewport().get_texture().get_image() as Image
+			_check(screen != null and screen.save_png(arg.trim_prefix("--debrief-screenshot=")) == OK, "rendered the debrief on the reward screen")
 
 
 func _display_settings() -> void:

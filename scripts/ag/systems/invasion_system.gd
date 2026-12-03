@@ -379,6 +379,7 @@ func start_wave() -> void:
 			s.spawn_queue.append({"enemy": "enemy.knight", "cell": [int(ec[0]), int(ec[1])], "elite": 1.5})
 	organs.symbiont_bite()
 	s.phase = "wave"
+	s.wave_report = {"wave": s.wave}
 	s.phase_t = 0.0
 	s.count("waves_started")
 	s.fx.emit("wave_started", -1, float(s.wave))

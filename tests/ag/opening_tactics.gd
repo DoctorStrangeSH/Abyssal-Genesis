@@ -147,6 +147,15 @@ func _play(seed: int, turret_first: bool) -> Dictionary:
 		var core_hp := float(sp.state.organs.get(core, {}).get("hp", 0.0))
 		var strength: bool = working_turrets > 0 and turret_shots[0] > 0 and allies == 0 if turret_first else ally_kills > 0 and turret_shots[0] == 0 and allies > 0
 		_check(strength and core_hp > 0.0, "seed %d %s: wave %d won by the intended defence" % [seed, style, wave])
+		var report: Dictionary = sp.state.wave_report
+		var damage: Dictionary = report.get("defence", {})
+		var reported_core_damage := 0.0
+		for amount in report.get("core_hits", {}).values():
+			reported_core_damage += float(amount)
+		var matched_defence: bool = float(damage.get(TURRET, 0.0)) > 0.0 and not report.get("turret_runes", {}).is_empty() if turret_first else \
+			float(damage.get("species.bone_crawler", 0.0)) + float(damage.get("species.blood_tick", 0.0)) > 0.0 and not damage.has(TURRET)
+		_check(matched_defence and is_equal_approx(reported_core_damage, float(core_hits[0])),
+			"seed %d %s: wave %d report matches the live attacks" % [seed, style, wave])
 		var enemies := kills.map(func(e): return str(e["victim"]))
 		enemies.sort()
 		defeated.append(enemies)

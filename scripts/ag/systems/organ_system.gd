@@ -418,6 +418,12 @@ func damage(uid: int, amount: float, kind: String = "physical", attacker_def: St
 	elif mult > 1.0:
 		note = kind + " weakness"
 	o["last_hit"] = {"by": attacker_def, "reason": note, "kind": kind}
+	if str(o["def"]) == "organ.heart":
+		var lost_hp := minf(dealt, float(o["hp"]))
+		var source := attacker_def if not attacker_def.is_empty() else "unknown"
+		s.note_wave("core_hits", source, lost_hp)
+		if mult > 1.0:
+			s.note_wave("core_weakness", kind, lost_hp)
 	o["hp"] = maxf(0.0, float(o["hp"]) - dealt)
 	_bus("organ_damaged", [uid, dealt, kind])
 	s.alerts[uid] = float(Defs.AI["alert_time"])
