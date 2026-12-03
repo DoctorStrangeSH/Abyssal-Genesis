@@ -86,18 +86,10 @@ func sing(cells: Array, radius: float) -> Dictionary:
 		if _within(creatures.pos_of(u), cells, radius):
 			u["stun_t"] = maxf(float(u.get("stun_t", 0.0)), k("lull"))
 			res["lulled"] += 1
-	var oks: Array = s.organs.keys()
-	oks.sort()
-	for o in oks:
-		var hit := false
-		for c in organs.cells_of(int(o)):
-			if _within(Vector2(c), cells, radius):
-				hit = true
-				break
-		if not hit or o == organs.heart_uid():
-			continue
+	var effects := structure_effects(cells, radius)
+	for o in effects:
 		var od: Dictionary = s.organs[o]
-		if not (od.get("runes", []) as Array).is_empty():
+		if effects[o] == "tuned":
 			od["tuned_t"] = k("tune")
 			res["tuned"] += 1
 		else:
@@ -107,6 +99,22 @@ func sing(cells: Array, radius: float) -> Dictionary:
 		runes.mark_dirty()
 	s.fx.emit("song", -1, float(res["lulled"]))
 	return res
+
+
+## Exact structures affected by this song, including parts of multi-cell installations.
+func structure_effects(cells: Array, radius: float) -> Dictionary:
+	var out := {}
+	var keys: Array = s.organs.keys()
+	keys.sort()
+	var heart: int = organs.heart_uid()
+	for o in keys:
+		if o == heart:
+			continue
+		for c in organs.cells_of(int(o)):
+			if _within(Vector2(c), cells, radius):
+				out[o] = "tuned" if not (s.organs[o].get("runes", []) as Array).is_empty() else "asleep"
+				break
+	return out
 
 
 func _within(p: Vector2, cells: Array, radius: float) -> bool:

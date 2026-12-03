@@ -11,6 +11,9 @@ const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Atmosphere = preload("res://scripts/ag/ui/dungeon_atmosphere.gd")
 
 const RootSigns = preload("res://scripts/ag/ui/root_signs.gd")
+const CrystalArt = preload("res://scripts/ag/ui/crystal_art.gd")
+const CRYSTAL_ATLAS = preload("res://art/ag/obsidian/crystal_caves.atlas.png")
+const CRYSTAL_PROPS = preload("res://art/ag/obsidian/crystal_caves.singing.png")
 const AshArt = preload("res://scripts/ag/ui/ash_art.gd")
 const ASH_ATLAS = preload("res://art/ag/obsidian/ash.atlas.png")
 const CollectorArt = preload("res://scripts/ag/ui/collector_art.gd")
@@ -89,6 +92,7 @@ var discarded_helms: Array[Dictionary] = []
 var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
 var _anim = null
 var _ash_map := {}
+var _crystal_map := {}
 var _eruptions := {}
 var _labs_map := {"doors": {}, "terminals": {}}
 var _labs_geometry_key := Vector2i(-1, -1)
@@ -702,6 +706,7 @@ func _process(delta: float) -> void:
 		_charged = MinesArt.charge(sp)
 		_refresh_labs_map()
 		_ash_map = AshArt.snapshot(sp)
+		_crystal_map = CrystalArt.snapshot(sp)
 		_eruptions.clear()
 		for boss_id in sp.bosses.bosses():
 			var eruption := AshArt.eruption(sp, sp.state.units[boss_id])
@@ -799,6 +804,7 @@ func _draw() -> void:
 	_draw_boss_warnings()
 	_draw_song_marks()
 	_draw_fire()
+	_draw_crystal_range()
 	# structures and units sorted by depth so lower ones overlap upper ones (3/4 view)
 	_draw_corpses()
 	_draw_golem_dust(world_bounds)
@@ -863,6 +869,7 @@ func _draw() -> void:
 	_draw_rune_tracking()
 	_draw_vent_badges()
 	_draw_eruption_badges()
+	_draw_crystal_signs()
 	var font := Kit.pixel_font()   # 8 px grid: crisp at any integer zoom
 	for rg in rings:
 		var k := float(rg["age"]) / 0.4
@@ -922,8 +929,8 @@ func _pack_set() -> String:
 	if b == "biome.ash":
 		return "ash"
 	if b == "biome.crystal":
-		name = "crystal"
-	elif b == "biome.nerve":
+		return "crystal"
+	if b == "biome.nerve":
 		name = "nerve"
 	elif b == "biome.drill":
 		name = "drill"
@@ -938,6 +945,7 @@ func _biome_atlas(tag: String) -> Texture2D:
 		"mines": return MINES_ATLAS
 		"labs": return LABS_ATLAS
 		"ash": return ASH_ATLAS
+		"crystal": return CRYSTAL_ATLAS
 		_: return ROOT_ATLAS
 
 
@@ -973,7 +981,7 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 	var nn := _solid(g, c + Vector2i(0, -1)) == false
 	var e := _solid(g, c + Vector2i(1, 0)) == false
 	var w := _solid(g, c + Vector2i(-1, 0)) == false
-	if set_name in ["roots", "fungal", "mines", "labs", "ash"]:
+	if set_name in ["roots", "fungal", "mines", "labs", "ash", "crystal"]:
 		var piece := 12
 		if s:
 			piece = 5 + (3 if n % 5 == 0 else n % 3)
@@ -1020,7 +1028,7 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 
 
 func _pack_floor(g, c: Vector2i, set_name: String, n: int) -> String:
-	if set_name in ["roots", "fungal", "mines", "labs", "ash"]:
+	if set_name in ["roots", "fungal", "mines", "labs", "ash", "crystal"]:
 		return set_name + ".floor"
 	var slab := _slab_of(c)
 	var q := Vector2i(c.x - (slab.y % 2) - slab.x * 2, c.y - slab.y * 2)
@@ -1073,7 +1081,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 				_tile("tile.root_growth", r)
 		return
 	if pk != "" and g.is_sealed(c):
-		if pk in ["roots", "fungal", "mines", "labs", "ash"]:
+		if pk in ["roots", "fungal", "mines", "labs", "ash", "crystal"]:
 			_biome_tile(_biome_atlas(pk), 4, r)
 		else:
 			_tile(_pack_floor(g, c, pk, n), r)
@@ -1107,7 +1115,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 		# Unify the value of empty stone without flattening deposit art, walls or decorations.
 		# Imported slabs already have softer seams; retain more of their original texture.
 		draw_rect(r, FLOOR_ROOM if room >= 0 else FLOOR_PASSAGE)
-		if id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor", "ash.floor"]:
+		if id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor", "ash.floor", "crystal.floor"]:
 			_biome_tile(_biome_atlas(pk), 4 if room < 0 else n % 4, r, Color(1, 1, 1, 0.92))
 		else:
 			_tile(id, r, Color(1, 1, 1, 0.77 if pk != "" else 0.54))
@@ -1115,7 +1123,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 		_biome_tile(MINES_ATLAS, 16 + (int(t * 3.0) + n / 23) % 4, r)
 	else:
 		_tile(id, r)
-	if pk != "" and (id.contains(".floorslab") or id.begins_with("slab.") or id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor", "ash.floor"]):
+	if pk != "" and (id.contains(".floorslab") or id.begins_with("slab.") or id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor", "ash.floor", "crystal.floor"]):
 		_floor_light(g, c, r)
 	if ov != "":
 		_tile(ov, r)
@@ -1174,12 +1182,14 @@ func _draw_cell(g, c: Vector2i) -> void:
 			_tile("tile.pump", r)
 		draw_circle(r.get_center() + Vector2(0, 3), 9.0, Color(lamp, 0.10 if not warn else 0.23))
 	elif g.tissue_at(c) == Grid.T_SING:
-		_tile("tile.sing", r)
-		var sg := 0.08 + 0.05 * sin(t * 2.0 + n)
-		if bool(sp.state.song_warn):
-			sg = 0.22 + 0.2 * absf(sin(t * 10.0))
-			draw_arc(r.get_center(), 16.0 * float(Defs.RESONANCE["radius"]) * (fmod(t, 0.6) / 0.6), 0.0, TAU, 40, Color(SOULS, 0.4), 1.0)
-		draw_circle(r.get_center(), 12.0, Color(SOULS, sg))
+		if pk == "crystal":
+			var warning := float(_crystal_map.get("left", 0.0)) > 0.0
+			var index := 2 + int(t * 3.0) % 2 if warning else int(t * 1.3 + n * 0.1) % 2
+			var dst := Rect2(r.position - Vector2(8, 15), Vector2(32, 32))
+			draw_circle(r.get_center(), 17.0, Color(CrystalArt.LIGHT, 0.21 if warning else 0.09))
+			draw_texture_rect_region(CRYSTAL_PROPS, dst, Rect2(index * 32, 0, 32, 32))
+		else:
+			_tile("tile.sing", r)
 	elif g.tissue_at(c) == Grid.T_STAR:
 		_tile("tile.star", r)
 		var sing: bool = sp.root_song.singing()
@@ -1202,7 +1212,10 @@ func _draw_cell(g, c: Vector2i) -> void:
 		if sp.campaign != null and not sp.campaign.flags.has("find.names"):
 			draw_circle(r.get_center(), 10.0, Color(MAGIC, 0.10 + 0.06 * sin(t * 2.0 + n)))
 	elif g.tissue_at(c) == Grid.T_NOTE:
-		_tile("tile.note", r)
+		if pk == "crystal":
+			_biome_tile(CRYSTAL_ATLAS, 13, r)
+		else:
+			_tile("tile.note", r)
 		draw_circle(r.get_center(), 9.0, Color(SOULS, 0.12 + 0.1 * sin(t * 3.0 + n)))
 	elif g.tissue_at(c) == Grid.T_ASH:
 		if pk == "ash":
@@ -1285,6 +1298,7 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 	var mines := str(sp.state.biome_id) == "biome.mines"
 	var labs := str(sp.state.biome_id) == "biome.labs"
 	var ash := str(sp.state.biome_id) == "biome.ash"
+	var crystal := str(sp.state.biome_id) == "biome.crystal"
 	for y in range(first.y, last.y):
 		for x in range(first.x, last.x):
 			var c := Vector2i(x, y)
@@ -1312,7 +1326,11 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 					var lit := 0.5 + 0.5 * sin(t * 0.8 + float(n))
 					draw_circle(r.get_center() + Vector2(0, 3), 18.0, Color("f5a273", 0.065 + lit * 0.035))
 					_biome_tile(ASH_ATLAS, 14 + int(lit > 0.33), r)
-				elif not roots and not fungal and not mines and not labs and not ash and _torch_at(g, c, n):
+				elif crystal and n % 6 == 0 and not _solid(g, c + Vector2i.DOWN):
+					var lit := 0.5 + 0.5 * sin(t * 0.8 + float(n))
+					draw_circle(r.get_center() + Vector2(0, 4), 20.0, Color("a3d8e8", 0.07 + lit * 0.04))
+					_biome_tile(CRYSTAL_ATLAS, 14 + int(lit > 0.5), r)
+				elif not roots and not fungal and not mines and not labs and not ash and not crystal and _torch_at(g, c, n):
 					var prefix := "catacombs.torch" if catacombs else "deco.torch"
 					var tx := tex("%s%d" % [prefix, (torch_frame + n) % 6])
 					if tx != null:
@@ -1905,6 +1923,43 @@ func _draw_eruption_badges() -> void:
 		draw_rect(Rect2(p, Vector2(28, 10)), AshArt.INK)
 		AshArt.eruption_mark(self, p + Vector2(6, 5), 2.8)
 		draw_string(Kit.pixel_font(), p + Vector2(12, 8), "%.1f" % float(cast["left"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, AshArt.ERUPTION)
+
+
+func crystal_map() -> Dictionary:
+	return _crystal_map
+
+
+func _draw_crystal_range() -> void:
+	if float(_crystal_map.get("left", 0.0)) <= 0.0:
+		return
+	var radius := float(_crystal_map["radius"]) * CS
+	for c in _crystal_map["crystals"]:
+		var at := cell_center(c)
+		draw_circle(at, radius, Color(CrystalArt.LIGHT, 0.075))
+		for i in 12:
+			var angle := TAU * float(i) / 12.0
+			draw_arc(at, radius, angle, angle + 0.39, 5, CrystalArt.INK, 3.0)
+			draw_arc(at, radius, angle, angle + 0.39, 5, Color(CrystalArt.LIGHT, 0.76), 1.2)
+
+
+func _draw_crystal_signs() -> void:
+	var left := float(_crystal_map.get("left", 0.0))
+	if left > 0.0:
+		var badges: Array[Rect2] = []
+		var world_bounds := get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()
+		for c in _crystal_map["crystals"]:
+			var p := (cell_center(c) + Vector2(-14, -25)).round()
+			var badge := Rect2(p, Vector2(28, 10))
+			if not world_bounds.encloses(badge) or badges.any(func(r): return r.intersects(badge.grow(6.0))):
+				continue
+			badges.append(badge)
+			draw_rect(badge, CrystalArt.INK)
+			CrystalArt.mark(self, p + Vector2(6, 5), 2.8, "crystal")
+			draw_string(Kit.pixel_font(), p + Vector2(12, 8), "%.1f" % left, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, CrystalArt.LIGHT)
+	for uid in _crystal_map.get("effects", {}):
+		if sp.state.organs.has(uid):
+			var r := organ_rect(int(uid))
+			CrystalArt.mark(self, (r.get_center() + Vector2(0, -r.size.y * 0.5 - 4.0)).round(), 3.0, _crystal_map["effects"][uid])
 
 
 func _draw_vent_badges() -> void:

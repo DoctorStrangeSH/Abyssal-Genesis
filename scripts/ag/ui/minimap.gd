@@ -1,6 +1,7 @@
 extends Control
 ## Tactical overview. The terrain is cached; forecasts, troops and camera stay live.
 
+const CrystalArt = preload("res://scripts/ag/ui/crystal_art.gd")
 const AshArt = preload("res://scripts/ag/ui/ash_art.gd")
 const CollectorArt = preload("res://scripts/ag/ui/collector_art.gd")
 const LabsArt = preload("res://scripts/ag/ui/labs_art.gd")
@@ -77,7 +78,7 @@ func map_rect() -> Rect2:
 	var g: Grid = sp.state.grid
 	var footer := 35.0
 	if detailed:
-		footer = 74.0 if sp.spores.active() or sp.water.active() or sp.quarantine.active() or sp.fire.active() or _root_legend(sp.roots.terrain_preview()) else 57.0
+		footer = 74.0 if sp.spores.active() or sp.water.active() or sp.quarantine.active() or sp.fire.active() or sp.resonance.active() or _root_legend(sp.roots.terrain_preview()) else 57.0
 	return fit_map(Vector2i(g.w, g.h), Rect2(8, 29, size.x - 16.0, size.y - footer))
 
 
@@ -237,6 +238,23 @@ func _draw() -> void:
 			var p := _point(Vector2(c), r, cell)
 			draw_rect(Rect2(p - Vector2.ONE * cell * 0.5, Vector2.ONE * cell), Color(AshArt.ERUPTION, 0.82), false, 1.0)
 		AshArt.eruption_mark(self, _point(Vector2(eruption["at"]), r, cell), 2.8 if detailed else 2.0)
+	var crystal: Dictionary = view.crystal_map()
+	for c in crystal.get("crystals", []):
+		var p := _point(Vector2(c), r, cell)
+		if float(crystal["left"]) > 0.0:
+			var radius := float(crystal["radius"]) * cell
+			draw_circle(p, radius, Color(CrystalArt.LIGHT, 0.12))
+			draw_arc(p, radius, 0.0, TAU, 22, CrystalArt.LIGHT, 1.2)
+		if detailed or float(crystal["left"]) > 0.0:
+			CrystalArt.mark(self, p, 2.7, "crystal")
+	for c in crystal.get("notes", []):
+		if detailed:
+			CrystalArt.mark(self, _point(Vector2(c), r, cell), 2.7, "note")
+	for uid in crystal.get("effects", {}):
+		if sp.state.organs.has(uid):
+			var cells: Array = sp.organs.cells_of(int(uid))
+			if not cells.is_empty():
+				CrystalArt.mark(self, _point(Vector2(cells[0]), r, cell), 2.4, crystal["effects"][uid])
 	var trial: Dictionary = sp.roots.ore_trial()
 	if not trial.is_empty():
 		var ore: Array = trial["ore"]
@@ -292,7 +310,9 @@ func _draw() -> void:
 	_draw_view(r, cell)
 	if detailed:
 		_draw_legend()
-		if sp.fire.active():
+		if sp.resonance.active():
+			_draw_crystal_legend()
+		elif sp.fire.active():
 			_draw_ash_legend()
 		elif sp.quarantine.active():
 			_draw_labs_legend()
@@ -442,6 +462,19 @@ func _draw_ash_legend() -> void:
 			2: AshArt.warn_mark(self, at, 3.0)
 			3: AshArt.eruption_mark(self, at, 3.0)
 		var label := Loc.t(["Ember vent", "Burning now", "About to flare", "Eruption"][i])
+		draw_string(font, at + Vector2(8, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)
+		x += font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 23.0
+
+
+func _draw_crystal_legend() -> void:
+	var y := size.y - 29.0
+	draw_line(Vector2(8, y - 10), Vector2(size.x - 8, y - 10), LINE)
+	var font := ThemeDB.fallback_font
+	var x := 14.0
+	for i in 4:
+		var at := Vector2(x, y)
+		CrystalArt.mark(self, at, 2.6, ["crystal", "tuned", "asleep", "note"][i])
+		var label := Loc.t(["Singing crystal", "Rune boost", "Asleep", "Lullaby note"][i])
 		draw_string(font, at + Vector2(8, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)
 		x += font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 23.0
 

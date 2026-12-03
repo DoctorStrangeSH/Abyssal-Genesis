@@ -3288,7 +3288,8 @@ func _refresh_rule_chip() -> void:
 		"biome.crystal":
 			txt = Loc.t("Notes of the lullaby: %d of 7") % sp.resonance.notes_found(sp.campaign)
 			if str(sp.state.phase) == "wave":
-				txt += "  ·  " + (Loc.t("THE SONG!") if bool(sp.state.song_warn) else Loc.t("song in %d s") % ceili(float(Defs.RESONANCE["period"]) - float(sp.state.song_t)))
+				txt += "  ·  " + Loc.t("song in %d s") % ceili(float(Defs.RESONANCE["period"]) - float(sp.state.song_t))
+			tipt = Loc.t("Click to find a singing crystal. The song boosts runed structures and puts bare ones to sleep; it does not affect your creatures.")
 		"biome.core":
 			txt = Loc.t("The Root sings: everyone outside the starlight is slowed") if sp.root_song.singing() else (Loc.t("the Root sings in %d s") % ceili(float(Defs.ROOT_SONG["period"]) - float(sp.state.root_t)) if str(sp.state.phase) == "wave" else Loc.t("The Root is quiet between waves"))
 		"biome.drill":
@@ -3339,7 +3340,7 @@ func _refresh_rule_chip() -> void:
 		rule_chip.reset_size()
 		rule_chip.position.x = 1272.0 - rule_chip.size.x
 	rule_chip.tooltip_text = tipt
-	var hot: bool = (b == "biome.mines" and bool(sp.state.water_warn)) or (b == "biome.crystal" and bool(sp.state.song_warn)) or (b == "biome.nerve" and int(sp.state.chorus_target) >= 0) or (b == "biome.core" and bool(sp.state.root_warn))
+	var hot: bool = (b == "biome.mines" and bool(sp.state.water_warn)) or (b == "biome.nerve" and int(sp.state.chorus_target) >= 0) or (b == "biome.core" and bool(sp.state.root_warn))
 	rule_chip.modulate = Color(1.3, 1.3, 1.3) if hot and int(Time.get_ticks_msec() / 150) % 2 == 0 else Color.WHITE
 
 
