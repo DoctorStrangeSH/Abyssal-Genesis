@@ -1,6 +1,7 @@
 extends Control
 ## Tactical overview. The terrain is cached; forecasts, troops and camera stay live.
 
+const MinesArt = preload("res://scripts/ag/ui/mines_art.gd")
 const FungalArt = preload("res://scripts/ag/ui/fungal_art.gd")
 const RootSigns = preload("res://scripts/ag/ui/root_signs.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
@@ -72,7 +73,7 @@ func map_rect() -> Rect2:
 	var g: Grid = sp.state.grid
 	var footer := 35.0
 	if detailed:
-		footer = 74.0 if sp.spores.active() or _root_legend(sp.roots.terrain_preview()) else 57.0
+		footer = 74.0 if sp.spores.active() or sp.water.active() or _root_legend(sp.roots.terrain_preview()) else 57.0
 	return fit_map(Vector2i(g.w, g.h), Rect2(8, 29, size.x - 16.0, size.y - footer))
 
 
@@ -137,6 +138,16 @@ func _draw() -> void:
 			if g.spore[i] != 0:
 				var pos := r.position + Vector2(i % g.w, floori(float(i) / g.w)) * cell
 				draw_rect(Rect2(pos, Vector2.ONE * cell), Color(tint, 0.53))
+	if sp.water.active():
+		for i in g.tissue.size():
+			if g.tissue[i] == Grid.T_WATER and g.floor[i] == Grid.FLOOR:
+				var pos := r.position + Vector2(i % g.w, floori(float(i) / g.w)) * cell
+				draw_rect(Rect2(pos, Vector2.ONE * cell), Color(MinesArt.WATER, 0.63))
+		var current: Dictionary = view.mine_current()
+		for c in current:
+			var p := _point(Vector2(c), r, cell)
+			var col := MinesArt.HOSTILE if bool(current[c]) else MinesArt.CAPTURED
+			draw_rect(Rect2(p - Vector2.ONE * cell * 0.5, Vector2.ONE * cell), Color(col, 0.88))
 	for ri in g.rooms.size():
 		if not sp.halls.is_claimed(ri):
 			continue
@@ -180,6 +191,13 @@ func _draw() -> void:
 			var radius := float(cloud["radius"]) * cell
 			draw_arc(pos, radius, 0.0, TAU, 22, FungalArt.INK, 3.0)
 			draw_arc(pos, radius, 0.0, TAU, 22, FungalArt.DANGER, 1.6)
+	if sp.water.active():
+		var changes := MinesArt.spread(sp)
+		for kind in ["flood", "dam"]:
+			for c in changes[kind]:
+				MinesArt.flood_mark(self, _point(Vector2(c), r, cell), 2.4 if detailed else 1.7, kind == "dam")
+		for c in sp.water.pumps():
+			MinesArt.pump_mark(self, _point(Vector2(c), r, cell), 3.2 if detailed else 2.2, not sp.water.seized(c))
 	var trial: Dictionary = sp.roots.ore_trial()
 	if not trial.is_empty():
 		var ore: Array = trial["ore"]
@@ -223,7 +241,9 @@ func _draw() -> void:
 	_draw_view(r, cell)
 	if detailed:
 		_draw_legend()
-		if sp.spores.active():
+		if sp.water.active():
+			_draw_mines_legend()
+		elif sp.spores.active():
 			_draw_spore_legend()
 		elif _root_legend(terrain):
 			_draw_root_legend(terrain)
@@ -320,6 +340,22 @@ func _draw_spore_legend() -> void:
 		var label := Loc.t(["Spore patches", "Spreads at dawn", "Spore impact"][i])
 		draw_string(font, at + Vector2(9, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)
 		x += font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 25.0
+
+
+func _draw_mines_legend() -> void:
+	var y := size.y - 29.0
+	draw_line(Vector2(8, y - 10), Vector2(size.x - 8, y - 10), LINE)
+	var font := ThemeDB.fallback_font
+	var x := 14.0
+	for i in 5:
+		var at := Vector2(x, y)
+		match i:
+			0: draw_rect(Rect2(at - Vector2(3, 3), Vector2(6, 6)), MinesArt.WATER)
+			1, 2: MinesArt.flood_mark(self, at, 2.5, i == 2)
+			3, 4: MinesArt.pump_mark(self, at, 3.0, i == 3)
+		var label := Loc.t(["Water", "Will flood", "Dam", "Hostile pump", "Your pump"][i])
+		draw_string(font, at + Vector2(7, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)
+		x += font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 22.0
 
 
 func _gui_input(e: InputEvent) -> void:

@@ -11,6 +11,8 @@ const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Atmosphere = preload("res://scripts/ag/ui/dungeon_atmosphere.gd")
 
 const RootSigns = preload("res://scripts/ag/ui/root_signs.gd")
+const MinesArt = preload("res://scripts/ag/ui/mines_art.gd")
+const MINES_ATLAS = preload("res://art/ag/obsidian/mines.atlas.png")
 const FungalArt = preload("res://scripts/ag/ui/fungal_art.gd")
 const FUNGAL_ATLAS = preload("res://art/ag/obsidian/fungal.atlas.png")
 const ROOT_ATLAS = preload("res://art/ag/obsidian/roots.atlas.png")
@@ -676,7 +678,7 @@ func _process(delta: float) -> void:
 		if float(flash[k]) <= 0.0:
 			flash.erase(k)
 	if sp != null and sp.state != null:
-		_charged = sp.water.charged_cells() if sp.water != null and bool(sp.state.water_warn) else {}
+		_charged = MinesArt.charge(sp)
 		flood_marks = flood_marks.filter(func(m): return t - float(m["t0"]) < 2.2)
 		for uid in sp.state.units:
 			var p := unit_screen_pos(sp.state.units[uid])
@@ -875,8 +877,8 @@ func _pack_set() -> String:
 	if b == "biome.fungal":
 		return "fungal"
 	if b == "biome.mines":
-		name = "mines"
-	elif b == "biome.labs":
+		return "mines"
+	if b == "biome.labs":
 		name = "labs"
 	elif b == "biome.ash":
 		name = "ash"
@@ -889,6 +891,18 @@ func _pack_set() -> String:
 	elif b == "biome.core":
 		name = "core"
 	return name if tex("tile.%s.wall_top0" % name) != null else ""
+
+
+func _biome_atlas(tag: String) -> Texture2D:
+	match tag:
+		"fungal": return FUNGAL_ATLAS
+		"mines": return MINES_ATLAS
+		_: return ROOT_ATLAS
+
+
+## Already computed for the world. The minimap uses the same snapshot.
+func mine_current() -> Dictionary:
+	return _charged if bool(sp.state.water_warn) and str(sp.state.phase) == "wave" else {}
 
 
 func _biome_tile(atlas: Texture2D, index: int, r: Rect2, mod := Color.WHITE) -> void:
@@ -906,7 +920,7 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 	var nn := _solid(g, c + Vector2i(0, -1)) == false
 	var e := _solid(g, c + Vector2i(1, 0)) == false
 	var w := _solid(g, c + Vector2i(-1, 0)) == false
-	if set_name in ["roots", "fungal"]:
+	if set_name in ["roots", "fungal", "mines"]:
 		var piece := 12
 		if s:
 			piece = 5 + (3 if n % 5 == 0 else n % 3)
@@ -916,7 +930,7 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 			piece = 10
 		elif w:
 			piece = 11
-		_biome_tile(FUNGAL_ATLAS if set_name == "fungal" else ROOT_ATLAS, piece, r)
+		_biome_tile(_biome_atlas(set_name), piece, r)
 		return
 	if set_name == "obsidian":
 		var lithic := "wall.void"
@@ -953,7 +967,7 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 
 
 func _pack_floor(g, c: Vector2i, set_name: String, n: int) -> String:
-	if set_name in ["roots", "fungal"]:
+	if set_name in ["roots", "fungal", "mines"]:
 		return set_name + ".floor"
 	var slab := _slab_of(c)
 	var q := Vector2i(c.x - (slab.y % 2) - slab.x * 2, c.y - slab.y * 2)
@@ -1006,8 +1020,8 @@ func _draw_cell(g, c: Vector2i) -> void:
 				_tile("tile.root_growth", r)
 		return
 	if pk != "" and g.is_sealed(c):
-		if pk in ["roots", "fungal"]:
-			_biome_tile(FUNGAL_ATLAS if pk == "fungal" else ROOT_ATLAS, 4, r)
+		if pk in ["roots", "fungal", "mines"]:
+			_biome_tile(_biome_atlas(pk), 4, r)
 		else:
 			_tile(_pack_floor(g, c, pk, n), r)
 		draw_rect(r, Color(MAGIC, 0.55))
@@ -1025,7 +1039,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 	var floor_id := id
 	match tissue:
 		Grid.T_BONE: id = "tile.crystal"
-		Grid.T_WATER: id = "tile.water"
+		Grid.T_WATER: id = "mines.water" if pk == "mines" else "tile.water"
 		Grid.T_RUIN: id = "tile.ruin" if pk == "" or posmod(c.x + c.y * 2, 5) == 0 else _pack_floor(g, c, pk, n)   # a few old plaques among the slabs, not a carpet of them
 		Grid.T_VEIN: id = "tile.vein"
 		Grid.T_RELIC: id = _pack_floor(g, c, pk, n) if pk != "" else "tile.%sfloor0" % ts
@@ -1040,13 +1054,15 @@ func _draw_cell(g, c: Vector2i) -> void:
 		# Unify the value of empty stone without flattening deposit art, walls or decorations.
 		# Imported slabs already have softer seams; retain more of their original texture.
 		draw_rect(r, FLOOR_ROOM if room >= 0 else FLOOR_PASSAGE)
-		if id in ["roots.floor", "fungal.floor"]:
-			_biome_tile(FUNGAL_ATLAS if pk == "fungal" else ROOT_ATLAS, 4 if room < 0 else n % 4, r, Color(1, 1, 1, 0.92))
+		if id in ["roots.floor", "fungal.floor", "mines.floor"]:
+			_biome_tile(_biome_atlas(pk), 4 if room < 0 else n % 4, r, Color(1, 1, 1, 0.92))
 		else:
 			_tile(id, r, Color(1, 1, 1, 0.77 if pk != "" else 0.54))
+	elif id == "mines.water":
+		_biome_tile(MINES_ATLAS, 16 + (int(t * 3.0) + n / 23) % 4, r)
 	else:
 		_tile(id, r)
-	if pk != "" and (id.contains(".floorslab") or id.begins_with("slab.") or id in ["roots.floor", "fungal.floor"]):
+	if pk != "" and (id.contains(".floorslab") or id.begins_with("slab.") or id in ["roots.floor", "fungal.floor", "mines.floor"]):
 		_floor_light(g, c, r)
 	if ov != "":
 		_tile(ov, r)
@@ -1076,18 +1092,34 @@ func _draw_cell(g, c: Vector2i) -> void:
 		else:
 			draw_circle(r.get_center(), 10.0, Color(FIRE, 0.07 + 0.05 * sin(t * 2.0 + n)))
 	if g.tissue_at(c) == Grid.T_WATER:
-		var k := int(t * 3.0 + n) % 16
-		draw_rect(Rect2(r.position + Vector2(k, (n / 16) % 14 + 1), Vector2(2, 1)), Color(SOULS, 0.8))
-		if _charged.has(c):   # the pumps are about to send current through this water
-			draw_rect(r, Color(SOULS, 0.18 + 0.22 * absf(sin(t * 14.0 + n))))
-			if (int(t * 20.0) + n) % 7 == 0:
-				draw_line(r.position + Vector2(3, 8), r.position + Vector2(13, 6), Color("e8fbff", 0.9), 1.0)
+		if pk == "mines":
+			for dir in Grid.DIRS:
+				if not sp.water.in_water(c + dir):
+					var mid := r.get_center() + Vector2(dir) * 7.5
+					var cross := Vector2(-dir.y, dir.x) * 7.5
+					draw_line(mid - cross, mid + cross, Color("6295a3", 0.62), 1.0)
+			if _charged.has(c):
+				var lamp := MinesArt.HOSTILE if bool(_charged[c]) else MinesArt.CAPTURED
+				draw_rect(r, Color(lamp, 0.31))
+				# Dark/light alternating slashes stay legible without color or flashing.
+				var a := r.position + Vector2(3, 12)
+				var b := r.position + Vector2(12, 3)
+				draw_line(a, b, MinesArt.INK, 2.8)
+				draw_line(a, b, lamp, 1.2)
+		else:
+			var k := int(t * 3.0 + n) % 16
+			draw_rect(Rect2(r.position + Vector2(k, (n / 16) % 14 + 1), Vector2(2, 1)), Color(SOULS, 0.8))
 	elif g.tissue_at(c) == Grid.T_PUMP:
-		_tile("tile.pump", r)
 		var mine: bool = sp.water.seized(c)
-		var lamp := SOULS if mine else Color("ff5a4a")
-		draw_rect(Rect2(r.position + Vector2(6, 11), Vector2(3, 1)), Color(lamp, 0.6 + 0.4 * sin(t * (3.0 if mine else 6.0))))
-		draw_circle(r.get_center() + Vector2(0, 3), 9.0, Color(lamp, 0.10 + 0.05 * sin(t * 3.0)))
+		var lamp := MinesArt.CAPTURED if mine else MinesArt.HOSTILE
+		var live := str(sp.state.phase) == "wave"
+		var warn := live and bool(sp.state.water_warn)
+		if pk == "mines":
+			_biome_tile(MINES_ATLAS, 22 + int(t * 7.0) % 2 if warn else (21 if live else 20), r)
+			draw_rect(Rect2(r.position + Vector2(7, 8), Vector2(2, 2)), Color(lamp, 0.98 if live else 0.62))
+		else:
+			_tile("tile.pump", r)
+		draw_circle(r.get_center() + Vector2(0, 3), 9.0, Color(lamp, 0.10 if not warn else 0.23))
 	elif g.tissue_at(c) == Grid.T_SING:
 		_tile("tile.sing", r)
 		var sg := 0.08 + 0.05 * sin(t * 2.0 + n)
@@ -1185,6 +1217,7 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 	var catacombs := str(sp.state.biome_id) == "biome.catacombs"
 	var roots := str(sp.state.biome_id) == "biome.roots"
 	var fungal := str(sp.state.biome_id) == "biome.fungal"
+	var mines := str(sp.state.biome_id) == "biome.mines"
 	for y in range(first.y, last.y):
 		for x in range(first.x, last.x):
 			var c := Vector2i(x, y)
@@ -1200,7 +1233,11 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 					var light := 0.5 + 0.5 * sin(t * 1.4 + float(n))
 					draw_circle(r.get_center() + Vector2(0, 3), 18.0, Color("ab94f0", 0.05 + light * 0.055))
 					_biome_tile(FUNGAL_ATLAS, 14 + int(light > 0.53), r)
-				elif not roots and not fungal and _torch_at(g, c, n):
+				elif mines and n % 8 == 0 and not _solid(g, c + Vector2i.DOWN):
+					var lit := 0.5 + 0.5 * sin(t * 0.7 + float(n))
+					draw_circle(r.get_center() + Vector2(0, 5), 18.0, Color("eeb07a", 0.08 + lit * 0.035))
+					_biome_tile(MINES_ATLAS, 14 + int(lit > 0.35), r)
+				elif not roots and not fungal and not mines and _torch_at(g, c, n):
 					var prefix := "catacombs.torch" if catacombs else "deco.torch"
 					var tx := tex("%s%d" % [prefix, (torch_frame + n) % 6])
 					if tx != null:
@@ -2067,12 +2104,14 @@ func _draw_drill_plan() -> void:
 
 
 func _draw_water_plan() -> void:
-	var k := 0.5 + 0.5 * sin(t * 3.0)
-	if str(sp.state.phase) == "prep":
-		for p in sp.state.water_plan:
-			var r := Rect2(ORIGIN + Vector2(int(p[0]), int(p[1])) * CS, Vector2(CS, CS))
-			_tile("tile.water", r, Color(1, 1, 1, 0.25 + 0.3 * k))
-			draw_rect(r.grow(-2), Color(SOULS, 0.3 + 0.3 * k), false, 1.0)
+	var forecast := MinesArt.spread(sp)
+	for kind in ["flood", "dam"]:
+		for c in forecast[kind]:
+			var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS)).grow(-1)
+			var col := MinesArt.FLOOD if kind == "flood" else MinesArt.DAMMED
+			draw_rect(r, Color(col, 0.17))
+			draw_rect(r, Color(col, 0.7), false, 1.0)
+			MinesArt.flood_mark(self, r.get_center(), 3.0, kind == "dam")
 	for m in flood_marks:
 		var c: Vector2i = m["cell"]
 		for y in range(-2, 3):

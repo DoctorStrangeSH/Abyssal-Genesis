@@ -7,6 +7,7 @@ extends Node
 ##       Click an Incubator (no tool) to breed. Z embody Zero, Q Bone Storm, E send one invader, W send a wave.
 ##       G over a creature or an organ: genetics of its line. Adaptation offers appear bottom right.
 
+const MinesArt = preload("res://scripts/ag/ui/mines_art.gd")
 const FungalArt = preload("res://scripts/ag/ui/fungal_art.gd")
 const SproutRoot = preload("res://scripts/ag/run/sprout.gd")
 const View = preload("res://scripts/ag/ui/anatomy_view.gd")
@@ -3275,7 +3276,11 @@ func _refresh_rule_chip() -> void:
 				var left := ceili(float(Defs.WATER["pulse_period"]) - float(sp.state.water_t))
 				txt += "  ·  " + (Loc.t("CURRENT!") if bool(sp.state.water_warn) else Loc.t("current in %d s") % left)
 			elif not (sp.state.water_plan as Array).is_empty():
-				txt += "  ·  " + Loc.t("water rises: %d cells") % (sp.state.water_plan as Array).size()
+				var forecast := MinesArt.spread(sp)
+				txt += "  ·  " + Loc.t("Flood: %d") % forecast["flood"].size()
+				if not forecast["dam"].is_empty():
+					txt += "  ·  " + Loc.t("held: %d") % forecast["dam"].size()
+				tipt = Loc.t("Click to locate a forecast cell. Amber current threatens your creatures; mint current hits invaders only.")
 		"biome.crystal":
 			txt = Loc.t("Notes of the lullaby: %d of 7") % sp.resonance.notes_found(sp.campaign)
 			if str(sp.state.phase) == "wave":
@@ -3343,7 +3348,10 @@ func _jump_to_rule() -> void:
 	var cells: Array = []
 	match str(sp.state.biome_id):
 		"biome.mines":
-			cells = sp.water.pumps()
+			var forecast := MinesArt.spread(sp)
+			cells.append_array(forecast["flood"])
+			cells.append_array(forecast["dam"])
+			cells.append_array(sp.water.pumps())
 		"biome.labs":
 			cells = sp.quarantine.terminals()
 		"biome.ash":
@@ -3563,7 +3571,10 @@ func _process(delta: float) -> void:
 	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_PUMP:
 		text = (Loc.t("Your pump. Its current now strikes only invaders, and harder.") if sp.water.seized(c) else Loc.t("Protocol pump. Every %d s of a wave it sends current through the water connected to it: everyone in that water is shocked. Build any structure next to it to seize it.") % int(Defs.WATER["pulse_period"]))
 	elif str(sp.state.phase) == "prep" and _in_water_plan(c):
-		text = Loc.t("Water will flood here when the next wave starts. A structure, channel or seal here would dam it.")
+		if sp.water.can_flood(c):
+			text = Loc.t("Water will flood here when the next wave starts. A structure, channel or seal here would dam it.")
+		elif MinesArt.spread(sp)["dam"].has(c):
+			text = Loc.t("The dam keeps this cell dry at dawn.")
 	elif g.in_bounds(c) and g.is_floor(c) and g.tissue_at(c) == Grid.T_WATER and str(sp.state.biome_id) == "biome.mines":
 		text = Loc.t("Black water. Slows everyone but the Protocol's Wardens and Soul Wisps. Pumps send current through it; lightning runes arc through it to other invaders.")
 	elif str(sp.state.phase) == "prep" and _in_spore_plan(c) and not sp.spores.on_spore(c):

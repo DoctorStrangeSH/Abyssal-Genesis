@@ -111,7 +111,7 @@ func charged_cells() -> Dictionary:
 
 # ------------------------------------------------------------------ spreading
 
-func _can_flood(c: Vector2i) -> bool:
+func can_flood(c: Vector2i) -> bool:
 	var g = s.grid
 	return g.in_bounds(c) and g.is_floor(c) and g.tissue_at(c) == Grid.T_FLESH and g.organ_at(c) < 0 \
 		and not g.has_channel(c) and not g.is_sealed(c) and not g.is_entrance(c)
@@ -132,7 +132,7 @@ func plan() -> void:
 			if not in_water(c):
 				continue
 			for n in g.neighbors(c):
-				if not seen.has(n) and _can_flood(n):
+				if not seen.has(n) and can_flood(n):
 					seen[n] = true
 					front.append(n)
 	for i in range(front.size() - 1, 0, -1):
@@ -151,7 +151,7 @@ func apply() -> void:
 	var n := 0
 	for p in s.water_plan:
 		var c := Vector2i(int(p[0]), int(p[1]))
-		if _can_flood(c):
+		if can_flood(c):
 			s.grid.tissue[s.grid.idx(c)] = Grid.T_WATER
 			n += 1
 	s.water_plan = []
@@ -166,7 +166,7 @@ func flood(c: Vector2i, radius: int) -> int:
 	for y in range(c.y - radius, c.y + radius + 1):
 		for x in range(c.x - radius, c.x + radius + 1):
 			var q := Vector2i(x, y)
-			if absi(q.x - c.x) + absi(q.y - c.y) <= radius + 1 and _can_flood(q):
+			if absi(q.x - c.x) + absi(q.y - c.y) <= radius + 1 and can_flood(q):
 				s.grid.tissue[s.grid.idx(q)] = Grid.T_WATER
 				n += 1
 	if n > 0:
