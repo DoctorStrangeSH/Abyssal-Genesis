@@ -1,6 +1,7 @@
 extends Control
 ## Tactical overview. The terrain is cached; forecasts, troops and camera stay live.
 
+const FungalArt = preload("res://scripts/ag/ui/fungal_art.gd")
 const RootSigns = preload("res://scripts/ag/ui/root_signs.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
@@ -71,7 +72,7 @@ func map_rect() -> Rect2:
 	var g: Grid = sp.state.grid
 	var footer := 35.0
 	if detailed:
-		footer = 74.0 if _root_legend(sp.roots.terrain_preview()) else 57.0
+		footer = 74.0 if sp.spores.active() or _root_legend(sp.roots.terrain_preview()) else 57.0
 	return fit_map(Vector2i(g.w, g.h), Rect2(8, 29, size.x - 16.0, size.y - footer))
 
 
@@ -130,6 +131,12 @@ func _draw() -> void:
 	for span in _strips:
 		var shade: Color = CORRIDOR if span.w < 0 else HALL_COL.get(str(g.room_kind[span.w]) if span.w < g.room_kind.size() else "plain", HALL_COL["plain"])
 		draw_rect(Rect2(r.position + Vector2(span.x, span.y) * cell, Vector2(span.z, 1) * cell), shade)
+	if detailed and sp.spores.active():
+		var tint := FungalArt.spore_tint(sp.state.mods)
+		for i in g.spore.size():
+			if g.spore[i] != 0:
+				var pos := r.position + Vector2(i % g.w, floori(float(i) / g.w)) * cell
+				draw_rect(Rect2(pos, Vector2.ONE * cell), Color(tint, 0.53))
 	for ri in g.rooms.size():
 		if not sp.halls.is_claimed(ri):
 			continue
@@ -164,6 +171,15 @@ func _draw() -> void:
 		for c in terrain.get(kind, []):
 			var p := _point(Vector2(c), r, cell)
 			RootSigns.paint(self, p, kind, 2.6 if detailed else 1.8, 1.3)
+	for c in FungalArt.spread(sp):
+		FungalArt.forecast_mark(self, _point(Vector2(c), r, cell), 2.4 if detailed else 1.6)
+	for uid in sp.bosses.bosses():
+		var cloud := FungalArt.cloud(sp.state.units[uid])
+		if not cloud.is_empty():
+			var pos := _point(Vector2(cloud["at"]), r, cell)
+			var radius := float(cloud["radius"]) * cell
+			draw_arc(pos, radius, 0.0, TAU, 22, FungalArt.INK, 3.0)
+			draw_arc(pos, radius, 0.0, TAU, 22, FungalArt.DANGER, 1.6)
 	var trial: Dictionary = sp.roots.ore_trial()
 	if not trial.is_empty():
 		var ore: Array = trial["ore"]
@@ -207,7 +223,9 @@ func _draw() -> void:
 	_draw_view(r, cell)
 	if detailed:
 		_draw_legend()
-		if _root_legend(terrain):
+		if sp.spores.active():
+			_draw_spore_legend()
+		elif _root_legend(terrain):
 			_draw_root_legend(terrain)
 
 
@@ -286,6 +304,22 @@ func _draw_root_legend(terrain: Dictionary) -> void:
 		RootSigns.paint(self, Vector2(x, y), kind, 3.0, 1.3)
 		draw_string(font, Vector2(x + 9.0, y + 4), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)
 		x += font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 25.0
+
+
+func _draw_spore_legend() -> void:
+	var y := size.y - 29.0
+	draw_line(Vector2(8, y - 10), Vector2(size.x - 8, y - 10), LINE)
+	var font := ThemeDB.fallback_font
+	var x := 14.0
+	for i in 3:
+		var at := Vector2(x, y)
+		match i:
+			0: draw_rect(Rect2(at - Vector2(3, 3), Vector2(6, 6)), FungalArt.spore_tint(sp.state.mods))
+			1: FungalArt.forecast_mark(self, at, 3.0)
+			2: draw_arc(at, 3.4, 0.0, TAU, 12, FungalArt.DANGER, 1.5)
+		var label := Loc.t(["Spore patches", "Spreads at dawn", "Spore impact"][i])
+		draw_string(font, at + Vector2(9, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)
+		x += font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 25.0
 
 
 func _gui_input(e: InputEvent) -> void:

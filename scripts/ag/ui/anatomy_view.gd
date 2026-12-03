@@ -11,6 +11,8 @@ const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Atmosphere = preload("res://scripts/ag/ui/dungeon_atmosphere.gd")
 
 const RootSigns = preload("res://scripts/ag/ui/root_signs.gd")
+const FungalArt = preload("res://scripts/ag/ui/fungal_art.gd")
+const FUNGAL_ATLAS = preload("res://art/ag/obsidian/fungal.atlas.png")
 const ROOT_ATLAS = preload("res://art/ag/obsidian/roots.atlas.png")
 const Obsidian = preload("res://scripts/ag/ui/obsidian_art.gd")
 
@@ -783,6 +785,8 @@ func _draw() -> void:
 			_draw_executioner_warning(boss)
 		elif str(boss["def"]) == Obsidian.HUNGER:
 			_draw_hunger_warning(boss)
+		elif str(boss["def"]) == Obsidian.MOTHER:
+			_draw_cloud_warning(boss)
 	_draw_garrisons(g)
 	_draw_lesson_target()
 	if str(sp.state.biome_id) == "biome.labs":   # old lamps: now and then the whole hall blinks
@@ -869,8 +873,8 @@ func _pack_set() -> String:
 	if b == "biome.roots":
 		return "roots"
 	if b == "biome.fungal":
-		name = "fungal"
-	elif b == "biome.mines":
+		return "fungal"
+	if b == "biome.mines":
 		name = "mines"
 	elif b == "biome.labs":
 		name = "labs"
@@ -887,9 +891,9 @@ func _pack_set() -> String:
 	return name if tex("tile.%s.wall_top0" % name) != null else ""
 
 
-func _root_tile(index: int, r: Rect2, mod := Color.WHITE) -> void:
+func _biome_tile(atlas: Texture2D, index: int, r: Rect2, mod := Color.WHITE) -> void:
 	var source := Rect2(Vector2(index % 8, floori(index / 8.0)) * CS, Vector2(CS, CS))
-	draw_texture_rect_region(ROOT_ATLAS, r, source, mod)
+	draw_texture_rect_region(atlas, r, source, mod)
 
 
 func _solid(g, c: Vector2i) -> bool:
@@ -902,7 +906,7 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 	var nn := _solid(g, c + Vector2i(0, -1)) == false
 	var e := _solid(g, c + Vector2i(1, 0)) == false
 	var w := _solid(g, c + Vector2i(-1, 0)) == false
-	if set_name == "roots":
+	if set_name in ["roots", "fungal"]:
 		var piece := 12
 		if s:
 			piece = 5 + (3 if n % 5 == 0 else n % 3)
@@ -912,7 +916,7 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 			piece = 10
 		elif w:
 			piece = 11
-		_root_tile(piece, r)
+		_biome_tile(FUNGAL_ATLAS if set_name == "fungal" else ROOT_ATLAS, piece, r)
 		return
 	if set_name == "obsidian":
 		var lithic := "wall.void"
@@ -949,8 +953,8 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 
 
 func _pack_floor(g, c: Vector2i, set_name: String, n: int) -> String:
-	if set_name == "roots":
-		return "roots.floor"
+	if set_name in ["roots", "fungal"]:
+		return set_name + ".floor"
 	var slab := _slab_of(c)
 	var q := Vector2i(c.x - (slab.y % 2) - slab.x * 2, c.y - slab.y * 2)
 	if set_name == "obsidian":
@@ -997,13 +1001,13 @@ func _draw_cell(g, c: Vector2i) -> void:
 		_draw_pack_rock(g, c, r, pk, n)
 		if g.tissue_at(c) == Grid.T_ROOT:
 			if pk == "roots":
-				_root_tile(13, r)
+				_biome_tile(ROOT_ATLAS, 13, r)
 			else:
 				_tile("tile.root_growth", r)
 		return
 	if pk != "" and g.is_sealed(c):
-		if pk == "roots":
-			_root_tile(4, r)
+		if pk in ["roots", "fungal"]:
+			_biome_tile(FUNGAL_ATLAS if pk == "fungal" else ROOT_ATLAS, 4, r)
 		else:
 			_tile(_pack_floor(g, c, pk, n), r)
 		draw_rect(r, Color(MAGIC, 0.55))
@@ -1036,19 +1040,29 @@ func _draw_cell(g, c: Vector2i) -> void:
 		# Unify the value of empty stone without flattening deposit art, walls or decorations.
 		# Imported slabs already have softer seams; retain more of their original texture.
 		draw_rect(r, FLOOR_ROOM if room >= 0 else FLOOR_PASSAGE)
-		if id == "roots.floor":
-			_root_tile(4 if room < 0 else n % 4, r, Color(1, 1, 1, 0.92))
+		if id in ["roots.floor", "fungal.floor"]:
+			_biome_tile(FUNGAL_ATLAS if pk == "fungal" else ROOT_ATLAS, 4 if room < 0 else n % 4, r, Color(1, 1, 1, 0.92))
 		else:
 			_tile(id, r, Color(1, 1, 1, 0.77 if pk != "" else 0.54))
 	else:
 		_tile(id, r)
-	if pk != "" and (id.contains(".floorslab") or id.begins_with("slab.") or id == "roots.floor"):
+	if pk != "" and (id.contains(".floorslab") or id.begins_with("slab.") or id in ["roots.floor", "fungal.floor"]):
 		_floor_light(g, c, r)
 	if ov != "":
 		_tile(ov, r)
 	if g.spore.size() == g.w * g.h and g.spore[g.idx(c)] == 1:
-		_tile("tile.spore", r, Color(1, 1, 1, 0.75 + 0.25 * sin(t * 1.5 + n * 0.37)))
-		draw_rect(r, Color(SOULS, 0.06))
+		if pk == "fungal":
+			var tint := FungalArt.spore_tint(sp.state.mods)
+			_biome_tile(FUNGAL_ATLAS, 13, r, Color(tint.lerp(Color.WHITE, 0.35), 0.76 + 0.1 * sin(t * 1.5 + n * 0.37)))
+			draw_rect(r, Color(tint, 0.11))
+			for dir in Grid.DIRS:
+				if not sp.spores.on_spore(c + dir):
+					var mid := r.get_center() + Vector2(dir) * 7.5
+					var cross := Vector2(-dir.y, dir.x) * 7.0
+					draw_line(mid - cross, mid + cross, Color(tint, 0.52), 1.0)
+		else:
+			_tile("tile.spore", r, Color(1, 1, 1, 0.75 + 0.25 * sin(t * 1.5 + n * 0.37)))
+			draw_rect(r, Color(SOULS, 0.06))
 	if g.tissue_at(c) == Grid.T_RELIC:
 		_tile("tile.relic", r)
 		draw_circle(r.get_center(), 10.0, Color(SOULS, 0.08 + 0.06 * sin(t * 3.0)))
@@ -1170,6 +1184,7 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 	var torch_frame := int(t * 8.0) % 6
 	var catacombs := str(sp.state.biome_id) == "biome.catacombs"
 	var roots := str(sp.state.biome_id) == "biome.roots"
+	var fungal := str(sp.state.biome_id) == "biome.fungal"
 	for y in range(first.y, last.y):
 		for x in range(first.x, last.x):
 			var c := Vector2i(x, y)
@@ -1180,8 +1195,12 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 				if roots and n % 9 == 0 and not _solid(g, c + Vector2i.DOWN):
 					var phase := 0.5 + 0.5 * sin(t * 1.7 + float(n))
 					draw_circle(r.get_center() + Vector2(0, 3), 15.0, Color("a8ca77", 0.05 + phase * 0.04))
-					_root_tile(14 + int(phase > 0.55), r)
-				elif not roots and _torch_at(g, c, n):
+					_biome_tile(ROOT_ATLAS, 14 + int(phase > 0.55), r)
+				elif fungal and n % 6 == 0 and not _solid(g, c + Vector2i.DOWN):
+					var light := 0.5 + 0.5 * sin(t * 1.4 + float(n))
+					draw_circle(r.get_center() + Vector2(0, 3), 18.0, Color("ab94f0", 0.05 + light * 0.055))
+					_biome_tile(FUNGAL_ATLAS, 14 + int(light > 0.53), r)
+				elif not roots and not fungal and _torch_at(g, c, n):
 					var prefix := "catacombs.torch" if catacombs else "deco.torch"
 					var tx := tex("%s%d" % [prefix, (torch_frame + n) % 6])
 					if tx != null:
@@ -1491,7 +1510,7 @@ func _draw_unit(u: Dictionary) -> void:
 	var def_id := str(u["def"])
 	var squash := 0.0    # +: wider and lower (wind-up / landing), -: taller
 	var art_id := Obsidian.BARE if def_id == Obsidian.KASSIAN and bool(u.get("unhelmed", false)) else def_id
-	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER]
+	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER, Obsidian.MOTHER]
 	var procedural := anim_info(art_id).is_empty() or (bool(u.get("boss", false)) and not custom_boss)
 	var ground := p
 	var face := int(facing.get(uid, 1))
@@ -1593,14 +1612,21 @@ func _draw_unit(u: Dictionary) -> void:
 			face = -1 if dx < -2.0 else (1 if dx > 2.0 else face)
 	if swell >= 0.0:
 		st = "swell"
+	var cloud := FungalArt.cloud(u)
+	if not cloud.is_empty():
+		st = "cloud"
+	elif def_id == Obsidian.MOTHER and bool(u.get("rooted", false)) and not acts.has(uid):
+		st = "bloom"
 	var info := anim_info(art_id) if not is_boss or custom_boss else {}
 	var fr := 0
 	if not info.is_empty() and (info["states"] as Dictionary).has(st):
 		fr = int((t - t0) * float(info["states"][st]["fps"]))
-		if st == "idle" or st == "move":
+		if st in ["idle", "move", "bloom"]:
 			fr = posmod(fr, int(info["states"][st]["frames"]))
 	if st == "brand":
 		fr = mini(5, int(progress * 6.0))
+	elif st == "cloud":
+		fr = clampi(int(float(cloud["progress"]) * 6.0), 0, 5)
 	elif st == "swell":
 		fr = clampi(int(swell * float(info["states"][st]["frames"])), 0, int(info["states"][st]["frames"]) - 1)
 	elif st == "work":
@@ -2059,13 +2085,15 @@ func _draw_water_plan() -> void:
 
 ## Mushroom Depths: cells the spores will take when the wave starts.
 func _draw_spores_plan() -> void:
-	if (sp.state.spores_plan as Array).is_empty() or str(sp.state.phase) != "prep":
-		return
-	var k := 0.5 + 0.5 * sin(t * 3.0)
-	for p in sp.state.spores_plan:
-		var r := Rect2(ORIGIN + Vector2(int(p[0]), int(p[1])) * CS, Vector2(CS, CS))
-		_tile("tile.spore", r, Color(1, 1, 1, 0.25 + 0.3 * k))
-		draw_rect(r.grow(-2), Color(SOULS, 0.25 + 0.3 * k), false, 1.0)
+	for c in FungalArt.spread(sp):
+		var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS)).grow(-1)
+		draw_rect(r, Color(FungalArt.NEXT, 0.14))
+		var a := r.position
+		var b := r.end
+		for i in [2, 7, 12]:
+			draw_line(a + Vector2(i, 0), a + Vector2(i + 2, 0), FungalArt.NEXT, 1.0)
+			draw_line(Vector2(a.x + i, b.y), Vector2(a.x + i + 2, b.y), FungalArt.NEXT, 1.0)
+		FungalArt.forecast_mark(self, r.get_center().floor(), 2.5)
 
 
 ## Overlay only the changes that would actually apply at the next dawn.
@@ -2079,7 +2107,7 @@ func _draw_roots_plan() -> void:
 			var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS))
 			var col := RootSigns.color(kind)
 			if kind == "close":
-				_root_tile(13, r, Color(1, 1, 1, 0.54 + 0.16 * k))
+				_biome_tile(ROOT_ATLAS, 13, r, Color(1, 1, 1, 0.54 + 0.16 * k))
 			draw_rect(r.grow(-1), Color(col, 0.13 + 0.05 * k))
 			draw_rect(r.grow(-1), Color(col, 0.75), false, 1.0)
 			RootSigns.paint(self, r.get_center(), kind, 3.0, 1.4)
@@ -2107,14 +2135,11 @@ func _draw_boss_marks(u: Dictionary, p: Vector2) -> void:
 			draw_arc(c, r.size.x * 0.6 + 2.0, 0.0, TAU, 24, Color(FIRE, 0.6 + 0.4 * k), 2.0)
 		draw_circle(c, r.size.x * 0.5, Color(FIRE, 0.12 + 0.12 * k))
 	draw_circle(p, 14.0, Color(FIRE, 0.05 + 0.03 * sin(t * 3.0)))
-	var cl: Dictionary = u.get("cloud", {})
-	if not cl.is_empty():   # Mother of Plague: where the spore cloud will fall
-		var cp := cell_center(Vector2i(int(cl["cell"][0]), int(cl["cell"][1])))
-		var rad := float(Defs.BOSSES[str(u["def"])]["cloud"]["radius"]) * CS
-		var kk := 0.5 + 0.5 * sin(t * 12.0)
-		draw_circle(cp, rad, Color(SOULS, 0.10 + 0.08 * kk))
-		draw_arc(cp, rad, 0.0, TAU, 32, Color(SOULS, 0.6 + 0.3 * kk), 2.0)
-		draw_line(p + Vector2(0, -8), cp, Color(SOULS, 0.3), 1.0)
+	var cloud := FungalArt.cloud(u)
+	if not cloud.is_empty():
+		var at := cell_center(cloud["at"])
+		draw_circle(at, float(cloud["radius"]) * CS, Color(FungalArt.DANGER, 0.13))
+		draw_line(p + Vector2(0, -18), at, Color(FungalArt.DANGER, 0.28), 1.0)
 	if bool(u.get("rooted", false)):
 		draw_arc(p + Vector2(0, 4), 13.0, 0.0, TAU, 24, Color(NATURE, 0.7), 2.0)
 	var swell := hunger_progress(u)
@@ -2122,6 +2147,25 @@ func _draw_boss_marks(u: Dictionary, p: Vector2) -> void:
 		var r := 13.0 + 9.0 * swell
 		draw_arc(p + Vector2(0, 3), r, 0.0, TAU, 32, Color("263024"), 2.8)
 		draw_arc(p + Vector2(0, 3), r, -PI / 2.0, -PI / 2.0 + TAU * swell, 32, Color("c4e882"), 1.3)
+
+
+## Draw the boundary above units; show the same impact center as the minimap.
+func _draw_cloud_warning(u: Dictionary) -> void:
+	var cloud := FungalArt.cloud(u)
+	if cloud.is_empty():
+		return
+	var at := cell_center(cloud["at"])
+	var r := float(cloud["radius"]) * CS
+	var col := FungalArt.DANGER
+	for i in 12:
+		var start := TAU * float(i) / 12.0
+		draw_arc(at, r, start, start + 0.37, 4, FungalArt.INK, 3.0)
+		draw_arc(at, r, start, start + 0.37, 4, col, 1.3)
+	var end := -PI / 2.0 + TAU * float(cloud["progress"])
+	draw_arc(at, r - 3.0, -PI / 2.0, end, 24, col, 1.0)
+	var pos := (at + Vector2(-9, -r - 12)).round()
+	draw_rect(Rect2(pos, Vector2(18, 10)), FungalArt.INK)
+	draw_string(Kit.pixel_font(), pos + Vector2(3, 8), "%.1f" % float(cloud["left"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, col)
 
 
 ## Use the combat countdown, not animation time: pause, load, or a phase

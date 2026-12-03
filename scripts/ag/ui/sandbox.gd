@@ -7,6 +7,7 @@ extends Node
 ##       Click an Incubator (no tool) to breed. Z embody Zero, Q Bone Storm, E send one invader, W send a wave.
 ##       G over a creature or an organ: genetics of its line. Adaptation offers appear bottom right.
 
+const FungalArt = preload("res://scripts/ag/ui/fungal_art.gd")
 const SproutRoot = preload("res://scripts/ag/run/sprout.gd")
 const View = preload("res://scripts/ag/ui/anatomy_view.gd")
 const Reg = preload("res://scripts/ag/core/registry.gd")
@@ -3306,6 +3307,8 @@ func _refresh_rule_chip() -> void:
 		"biome.fungal":
 			txt = Loc.t("Spores: %d cells") % sp.spores.count()
 			txt += "  ·  " + (Loc.t("they heal you") if int(sp.state.mods.get("spore_ally", 0)) > 0 else (Loc.t("you bear them") if int(sp.state.mods.get("spore_immune", 0)) > 0 else Loc.t("they poison everyone")))
+			if not FungalArt.spread(sp).is_empty():
+				tipt = Loc.t("Click to locate a patch that spreads at dawn.")
 		"biome.roots":
 			var plan: Dictionary = sp.state.roots_plan
 			var terrain: Dictionary = sp.roots.terrain_preview()
@@ -3362,6 +3365,8 @@ func _jump_to_rule() -> void:
 				var ts: Array = sp.chorus.threads()
 				for i in range(0, ts.size(), 6):
 					cells.append(ts[i])
+		"biome.fungal":
+			cells.assign(FungalArt.spread(sp))
 		"biome.roots":
 			var opening: Array = sp.roots.tactical_opening()
 			if not opening.is_empty():
@@ -3561,7 +3566,7 @@ func _process(delta: float) -> void:
 		text = Loc.t("Water will flood here when the next wave starts. A structure, channel or seal here would dam it.")
 	elif g.in_bounds(c) and g.is_floor(c) and g.tissue_at(c) == Grid.T_WATER and str(sp.state.biome_id) == "biome.mines":
 		text = Loc.t("Black water. Slows everyone but the Protocol's Wardens and Soul Wisps. Pumps send current through it; lightning runes arc through it to other invaders.")
-	elif str(sp.state.phase) == "prep" and _in_spore_plan(c):
+	elif str(sp.state.phase) == "prep" and _in_spore_plan(c) and not sp.spores.on_spore(c):
 		text = Loc.t("Spores will spread here when the next wave starts.")
 	elif sp.spores.on_spore(c):
 		text = Loc.t("Spores. They poison and slow invaders, and poison your creatures too, unless Ivara's people are your allies (then they heal). Burner Priests burn them; invaders who die here give evolution shards.") if int(sp.state.mods.get("spore_ally", 0)) == 0 else Loc.t("Spores. Allied with Ivara's people: they heal your creatures and poison invaders.")

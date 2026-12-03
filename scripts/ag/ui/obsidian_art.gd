@@ -6,7 +6,22 @@ const KASSIAN := "boss.iron_executioner"
 const BARE := "boss.iron_executioner.unhelmed"
 const HUNGER := "boss.first_hunger"
 const OFFSHOOT := "enemy.offshoot"
-const ATLAS_ROWS := {"idle": 0, "move": 1, "attack": 2, "hurt": 3, "death": 4, "swell": 5}
+const MOTHER := "boss.plague_mother"
+const SPORE_CHILD := "enemy.spore_child"
+const SPORE_BEARER := "enemy.spore_bearer"
+const ATLAS_ROWS := {"idle": 0, "move": 1, "attack": 2, "hurt": 3, "death": 4, "swell": 5, "cloud": 5, "bloom": 6}
+const MOTHER_CLIP := {
+	"foot": 38, "cx": 24, "size": 48, "atlas": MOTHER + ".atlas",
+	"states": {
+		"idle": {"frames": 6, "fps": 4.0},
+		"move": {"frames": 8, "fps": 6.0},
+		"attack": {"frames": 6, "fps": 14.0},
+		"hurt": {"frames": 4, "fps": 15.0},
+		"death": {"frames": 6, "fps": 11.0},
+		"cloud": {"frames": 6, "fps": 3.0},
+		"bloom": {"frames": 6, "fps": 4.0},
+	},
+}
 const HUNGER_CLIP := {
 	"foot": 38, "cx": 24, "size": 48, "atlas": HUNGER + ".atlas",
 	"states": {
@@ -33,7 +48,7 @@ const CAST := [
 	"species.bone_crawler", "species.blood_tick", "species.lymphatic",
 	"enemy.knight", "enemy.raider", "enemy.pilgrim",
 	"enemy.burner", "enemy.sapper", "species.devourer",
-	"species.nerve_stalker", "species.zero", "species.skull", OFFSHOOT,
+	"species.nerve_stalker", "species.zero", "species.skull", OFFSHOOT, SPORE_CHILD, SPORE_BEARER,
 ]
 const MACHINES := [
 	"organ.heart", "organ.incubator", "organ.stomach", "organ.ore_drill",
@@ -64,6 +79,10 @@ const CLIP := {
 
 
 static func clip(id: String) -> Dictionary:
+	if id == MOTHER:
+		return MOTHER_CLIP
+	if id in [SPORE_CHILD, SPORE_BEARER]:
+		return FUNGAL_CLIPS[id]
 	if id == HUNGER:
 		return HUNGER_CLIP
 	if id == OFFSHOOT:
@@ -80,15 +99,19 @@ static func clip(id: String) -> Dictionary:
 	return CLIP
 
 
-static var OFFSHOOT_CLIP := _offshoot_clip()
+static var FUNGAL_CLIPS := {
+	SPORE_CHILD: _small_atlas(SPORE_CHILD, 12.0),
+	SPORE_BEARER: _small_atlas(SPORE_BEARER, 6.0),
+}
+static var OFFSHOOT_CLIP := _small_atlas(OFFSHOOT, 14.0)
 static var SAPPER_CLIP := _with_clip("work", 6)
 static var MIMIC_CLIP := _with_clip("disguise", 1)
 
 
-static func _offshoot_clip() -> Dictionary:
+static func _small_atlas(id: String, speed: float) -> Dictionary:
 	var info := CLIP.duplicate(true)
-	info["atlas"] = OFFSHOOT + ".atlas"
-	info["states"]["move"]["fps"] = 14.0
+	info["atlas"] = id + ".atlas"
+	info["states"]["move"]["fps"] = speed
 	return info
 
 
