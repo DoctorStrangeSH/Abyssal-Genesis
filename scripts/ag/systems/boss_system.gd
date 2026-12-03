@@ -427,12 +427,37 @@ func _surge(u: Dictionary, d: Dictionary, dt: float) -> void:
 	s.fx.emit("surge_warn", int(u["uid"]), 0.0)
 
 
-func _water_near(c: Vector2i) -> Array:
+## Saved timers from the live encounter. A flood that lands before (or on)
+## the surge tick also contributes to the projected connected water.
+func keeper_warnings(u: Dictionary) -> Dictionary:
+	if str(u.get("def", "")) != "boss.keeper" or water == null:
+		return {}
+	var d: Dictionary = Defs.BOSSES["boss.keeper"]
+	var ph: Dictionary = d["phases"][int(u["phase"]) - 1]
+	var abilities: Array = ph["abilities"]
+	var out := {}
+	var cast: Dictionary = u.get("flood", {})
+	if abilities.has("flood") and float(cast.get("t", 0.0)) > 0.0:
+		var p := Vector2i(cast["cell"][0], cast["cell"][1])
+		out["flood"] = {"at": p, "left": cast["t"], "cells": water.flood_cells(p, int(d["flood"]["radius"]))}
+	var surge := float(u.get("surge_t", 0.0))
+	if abilities.has("surge") and surge > 0.0:
+		var projected := {}
+		if out.has("flood") and float(out["flood"]["left"]) <= surge:
+			for c in out["flood"]["cells"]:
+				projected[c] = true
+		var cell: Vector2i = creatures.cell_of(u)
+		var starts := _water_near(cell, projected)
+		out["surge"] = {"at": cell, "left": surge, "cells": water.body_from(starts, projected).keys()}
+	return out
+
+
+func _water_near(c: Vector2i, projected := {}) -> Array:
 	for r in 4:
 		for y in range(c.y - r, c.y + r + 1):
 			for x in range(c.x - r, c.x + r + 1):
 				var q := Vector2i(x, y)
-				if water.in_water(q):
+				if water.in_water(q) or projected.has(q):
 					return [q]
 	return []
 

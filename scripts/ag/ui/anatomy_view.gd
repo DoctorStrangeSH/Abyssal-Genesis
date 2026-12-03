@@ -11,6 +11,7 @@ const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Atmosphere = preload("res://scripts/ag/ui/dungeon_atmosphere.gd")
 
 const RootSigns = preload("res://scripts/ag/ui/root_signs.gd")
+const KeeperArt = preload("res://scripts/ag/ui/keeper_art.gd")
 const MinesArt = preload("res://scripts/ag/ui/mines_art.gd")
 const MINES_ATLAS = preload("res://art/ag/obsidian/mines.atlas.png")
 const FungalArt = preload("res://scripts/ag/ui/fungal_art.gd")
@@ -81,11 +82,11 @@ var acts := {}               # uid -> {"k": "attack"|"hurt", "t0"}: one-shot ani
 var discarded_helms: Array[Dictionary] = []
 var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
 var _anim = null
+var _keeper_casts := {}
 var _charged := {}           # water cells about to carry current (Flooded Mines telegraph)
 var machine_recoil := {}   # turret UID → last actual shot, presentation only
 var shots: Array = []        # {"a", "b", "age"}: bolts of ranged creatures
 var chorus_marks := {}       # organ uid -> t0: the Chorus is reaching for this structure
-var flood_marks: Array = []  # {"cell", "t0"}: the Keeper is about to flood here             # art/ag/ext/anim.json (pack animation strips) or {}
 var _tex := {}
 var bolts: Array = []        # lightning: {"p", "age"}
 var lightning_links: Array = []
@@ -474,9 +475,6 @@ func add_fx(kind: String, target, amount: float) -> void:
 			bolts.append({"p": p, "age": 0.0})
 			_burst(p, Color("c9f6fb"), 14)
 			Sfx.play_at("ag/zap", p, -3.0, 0.1)
-		"flood_warn":
-			if target is Vector2i:
-				flood_marks.append({"cell": target, "t0": t})
 		"flooded":
 			_burst(p, SOULS, 12)
 			Sfx.play_at("ag/splash", p, -3.0, 0.1)
@@ -679,7 +677,12 @@ func _process(delta: float) -> void:
 			flash.erase(k)
 	if sp != null and sp.state != null:
 		_charged = MinesArt.charge(sp)
-		flood_marks = flood_marks.filter(func(m): return t - float(m["t0"]) < 2.2)
+		_keeper_casts.clear()
+		if sp.water.active():
+			for boss_id in sp.bosses.bosses():
+				var cast: Dictionary = sp.bosses.keeper_warnings(sp.state.units[boss_id])
+				if not cast.is_empty():
+					_keeper_casts[boss_id] = cast
 		for uid in sp.state.units:
 			var p := unit_screen_pos(sp.state.units[uid])
 			if last_pos.has(uid):
@@ -760,6 +763,7 @@ func _draw() -> void:
 	_draw_roots_plan()
 	_draw_spores_plan()
 	_draw_water_plan()
+	_draw_keeper_zones()
 	_draw_quarantine()
 	_draw_drill_plan()
 	_draw_boss_warnings()
@@ -824,6 +828,8 @@ func _draw() -> void:
 		var c: Color = s["col"]
 		c.a = 1.0 - float(s["age"]) / 0.45
 		draw_rect(Rect2((s["p"] as Vector2).floor(), Vector2(1, 1)), c)
+	for uid in _keeper_casts:
+		_draw_keeper_badges(int(uid))
 	var font := Kit.pixel_font()   # 8 px grid: crisp at any integer zoom
 	for rg in rings:
 		var k := float(rg["age"]) / 0.4
@@ -1547,7 +1553,7 @@ func _draw_unit(u: Dictionary) -> void:
 	var def_id := str(u["def"])
 	var squash := 0.0    # +: wider and lower (wind-up / landing), -: taller
 	var art_id := Obsidian.BARE if def_id == Obsidian.KASSIAN and bool(u.get("unhelmed", false)) else def_id
-	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER, Obsidian.MOTHER]
+	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER, Obsidian.MOTHER, Obsidian.KEEPER]
 	var procedural := anim_info(art_id).is_empty() or (bool(u.get("boss", false)) and not custom_boss)
 	var ground := p
 	var face := int(facing.get(uid, 1))
@@ -1654,6 +1660,14 @@ func _draw_unit(u: Dictionary) -> void:
 		st = "cloud"
 	elif def_id == Obsidian.MOTHER and bool(u.get("rooted", false)) and not acts.has(uid):
 		st = "bloom"
+	var keeper: Dictionary = _keeper_casts.get(uid, {})
+	var imminent := ""
+	if keeper.has("surge") and (not keeper.has("flood") or float(keeper["surge"]["left"]) <= float(keeper["flood"]["left"])):
+		imminent = "surge"
+	elif keeper.has("flood"):
+		imminent = "flood"
+	if imminent != "":
+		st = "quarantine" if imminent == "flood" else "surge"
 	var info := anim_info(art_id) if not is_boss or custom_boss else {}
 	var fr := 0
 	if not info.is_empty() and (info["states"] as Dictionary).has(st):
@@ -1662,6 +1676,10 @@ func _draw_unit(u: Dictionary) -> void:
 			fr = posmod(fr, int(info["states"][st]["frames"]))
 	if st == "brand":
 		fr = mini(5, int(progress * 6.0))
+	elif imminent != "":
+		var phase := int(u["phase"]) - 1
+		var total := float(Defs.BOSSES[Obsidian.KEEPER]["phases"][phase]["telegraph"])
+		fr = clampi(int((1.0 - float(keeper[imminent]["left"]) / total) * 6.0), 0, 5)
 	elif st == "cloud":
 		fr = clampi(int(float(cloud["progress"]) * 6.0), 0, 5)
 	elif st == "swell":
@@ -2112,14 +2130,40 @@ func _draw_water_plan() -> void:
 			draw_rect(r, Color(col, 0.17))
 			draw_rect(r, Color(col, 0.7), false, 1.0)
 			MinesArt.flood_mark(self, r.get_center(), 3.0, kind == "dam")
-	for m in flood_marks:
-		var c: Vector2i = m["cell"]
-		for y in range(-2, 3):
-			for x in range(-2, 3):
-				if absi(x) + absi(y) > 2:
-					continue
-				var r2 := Rect2(ORIGIN + Vector2(c + Vector2i(x, y)) * CS, Vector2(CS, CS))
-				draw_rect(r2.grow(-1), Color(SOULS, 0.25 + 0.35 * absf(sin(t * 8.0))), false, 1.0)
+
+
+## One shared read-only snapshot for arena and minimap.
+func keeper_casts() -> Dictionary:
+	return _keeper_casts
+
+
+func _draw_keeper_zones() -> void:
+	for warning in _keeper_casts.values():
+		for kind in ["flood", "surge"]:
+			if not warning.has(kind):
+				continue
+			var col := KeeperArt.color(kind)
+			for c in warning[kind]["cells"]:
+				var p := cell_center(c)
+				var box := Rect2(p - Vector2.ONE * (CS * 0.5 - 1.0), Vector2.ONE * (CS - 2.0))
+				draw_rect(box, Color(col, 0.26 if kind == "surge" else 0.16))
+				if kind == "flood":
+					draw_rect(box, Color(col, 0.76), false, 1.0)
+				KeeperArt.mark(self, p, kind, 2.6)
+
+
+func _draw_keeper_badges(uid: int) -> void:
+	var casts: Dictionary = _keeper_casts.get(uid, {})
+	for kind in ["flood", "surge"]:
+		if not casts.has(kind):
+			continue
+		var cast: Dictionary = casts[kind]
+		var at := cell_center(cast["at"])
+		var p := (at + Vector2(-14, -23 if kind == "flood" else 8)).round()
+		draw_rect(Rect2(p, Vector2(28, 10)), KeeperArt.INK)
+		KeeperArt.mark(self, p + Vector2(6, 5), kind, 3.2)
+		draw_string(Kit.pixel_font(), p + Vector2(12, 8), "%.1f" % float(cast["left"]),
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 8, KeeperArt.color(kind))
 
 
 ## Mushroom Depths: cells the spores will take when the wave starts.

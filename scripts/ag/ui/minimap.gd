@@ -1,6 +1,7 @@
 extends Control
 ## Tactical overview. The terrain is cached; forecasts, troops and camera stay live.
 
+const KeeperArt = preload("res://scripts/ag/ui/keeper_art.gd")
 const MinesArt = preload("res://scripts/ag/ui/mines_art.gd")
 const FungalArt = preload("res://scripts/ag/ui/fungal_art.gd")
 const RootSigns = preload("res://scripts/ag/ui/root_signs.gd")
@@ -198,6 +199,15 @@ func _draw() -> void:
 				MinesArt.flood_mark(self, _point(Vector2(c), r, cell), 2.4 if detailed else 1.7, kind == "dam")
 		for c in sp.water.pumps():
 			MinesArt.pump_mark(self, _point(Vector2(c), r, cell), 3.2 if detailed else 2.2, not sp.water.seized(c))
+	for warning in view.keeper_casts().values():
+		for kind in ["flood", "surge"]:
+			if not warning.has(kind):
+				continue
+			var cast: Dictionary = warning[kind]
+			for c in cast["cells"]:
+				var pt := _point(Vector2(c), r, cell)
+				draw_rect(Rect2(pt - Vector2.ONE * cell * 0.5, Vector2.ONE * cell), Color(KeeperArt.color(kind), 0.89))
+			KeeperArt.mark(self, _point(Vector2(cast["at"]), r, cell), kind, 3.0 if detailed else 2.5)
 	var trial: Dictionary = sp.roots.ore_trial()
 	if not trial.is_empty():
 		var ore: Array = trial["ore"]

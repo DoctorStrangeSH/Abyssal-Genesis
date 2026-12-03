@@ -9,7 +9,21 @@ const OFFSHOOT := "enemy.offshoot"
 const MOTHER := "boss.plague_mother"
 const SPORE_CHILD := "enemy.spore_child"
 const SPORE_BEARER := "enemy.spore_bearer"
-const ATLAS_ROWS := {"idle": 0, "move": 1, "attack": 2, "hurt": 3, "death": 4, "swell": 5, "cloud": 5, "bloom": 6}
+const KEEPER := "boss.keeper"
+const SENTINEL := "enemy.sentinel"
+const KEEPER_CLIP := {
+	"foot": 38, "cx": 24, "size": 48, "atlas": KEEPER + ".atlas",
+	"states": {
+		"idle": {"frames": 6, "fps": 4.0},
+		"move": {"frames": 8, "fps": 7.0},
+		"attack": {"frames": 6, "fps": 14.0},
+		"hurt": {"frames": 4, "fps": 14.0},
+		"death": {"frames": 6, "fps": 10.0},
+		"quarantine": {"frames": 6, "fps": 3.0},
+		"surge": {"frames": 6, "fps": 4.0},
+	},
+}
+const ATLAS_ROWS := {"idle": 0, "move": 1, "attack": 2, "hurt": 3, "death": 4, "swell": 5, "cloud": 5, "bloom": 6, "quarantine": 5, "surge": 6}
 const MOTHER_CLIP := {
 	"foot": 38, "cx": 24, "size": 48, "atlas": MOTHER + ".atlas",
 	"states": {
@@ -48,7 +62,7 @@ const CAST := [
 	"species.bone_crawler", "species.blood_tick", "species.lymphatic",
 	"enemy.knight", "enemy.raider", "enemy.pilgrim",
 	"enemy.burner", "enemy.sapper", "species.devourer",
-	"species.nerve_stalker", "species.zero", "species.skull", OFFSHOOT, SPORE_CHILD, SPORE_BEARER,
+	"species.nerve_stalker", "species.zero", "species.skull", OFFSHOOT, SPORE_CHILD, SPORE_BEARER, SENTINEL,
 ]
 const MACHINES := [
 	"organ.heart", "organ.incubator", "organ.stomach", "organ.ore_drill",
@@ -79,6 +93,10 @@ const CLIP := {
 
 
 static func clip(id: String) -> Dictionary:
+	if id == KEEPER:
+		return KEEPER_CLIP
+	if id == SENTINEL:
+		return SENTINEL_CLIP
 	if id == MOTHER:
 		return MOTHER_CLIP
 	if id in [SPORE_CHILD, SPORE_BEARER]:
@@ -103,6 +121,7 @@ static var FUNGAL_CLIPS := {
 	SPORE_CHILD: _small_atlas(SPORE_CHILD, 12.0),
 	SPORE_BEARER: _small_atlas(SPORE_BEARER, 6.0),
 }
+static var SENTINEL_CLIP := _small_atlas(SENTINEL, 9.0)
 static var OFFSHOOT_CLIP := _small_atlas(OFFSHOOT, 14.0)
 static var SAPPER_CLIP := _with_clip("work", 6)
 static var MIMIC_CLIP := _with_clip("disguise", 1)

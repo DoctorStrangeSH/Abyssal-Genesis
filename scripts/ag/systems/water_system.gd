@@ -80,18 +80,18 @@ func seized_count() -> int:
 
 
 ## All water cells connected (4 neighbours) to the given cells.
-func body_from(starts: Array) -> Dictionary:
+func body_from(starts: Array, projected := {}) -> Dictionary:
 	var g = s.grid
 	var seen := {}
 	var stack: Array = []
 	for c in starts:
-		if in_water(c) and not seen.has(c):
+		if (in_water(c) or projected.has(c)) and not seen.has(c):
 			seen[c] = true
 			stack.append(c)
 	while not stack.is_empty():
 		var c: Vector2i = stack.pop_back()
 		for n in g.neighbors(c):
-			if not seen.has(n) and in_water(n):
+			if not seen.has(n) and (in_water(n) or projected.has(n)):
 				seen[n] = true
 				stack.append(n)
 	return seen
@@ -160,19 +160,26 @@ func apply() -> void:
 		s.fx.emit("water_spread", -1, float(n))
 
 
-## Floods the cells around c (the Keeper's quarantine). Returns how many cells turned to water.
-func flood(c: Vector2i, radius: int) -> int:
-	var n := 0
+## Exact flood footprint, also used for the Keeper's player-facing warning.
+func flood_cells(c: Vector2i, radius: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
 	for y in range(c.y - radius, c.y + radius + 1):
 		for x in range(c.x - radius, c.x + radius + 1):
 			var q := Vector2i(x, y)
 			if absi(q.x - c.x) + absi(q.y - c.y) <= radius + 1 and can_flood(q):
-				s.grid.tissue[s.grid.idx(q)] = Grid.T_WATER
-				n += 1
-	if n > 0:
+				out.append(q)
+	return out
+
+
+## Floods the cells around c (the Keeper's quarantine). Returns how many cells turned to water.
+func flood(c: Vector2i, radius: int) -> int:
+	var cells := flood_cells(c, radius)
+	for q in cells:
+		s.grid.tissue[s.grid.idx(q)] = Grid.T_WATER
+	if not cells.is_empty():
 		s.grid_version += 1
-		s.fx.emit("flooded", c, float(n))
-	return n
+		s.fx.emit("flooded", c, float(cells.size()))
+	return cells.size()
 
 
 # ------------------------------------------------------------------ current
