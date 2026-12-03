@@ -1,6 +1,7 @@
 extends Control
 ## Tactical overview. The terrain is cached; forecasts, troops and camera stay live.
 
+const GuardianArt = preload("res://scripts/ag/ui/guardian_art.gd")
 const CrystalArt = preload("res://scripts/ag/ui/crystal_art.gd")
 const AshArt = preload("res://scripts/ag/ui/ash_art.gd")
 const CollectorArt = preload("res://scripts/ag/ui/collector_art.gd")
@@ -255,6 +256,19 @@ func _draw() -> void:
 			var cells: Array = sp.organs.cells_of(int(uid))
 			if not cells.is_empty():
 				CrystalArt.mark(self, _point(Vector2(cells[0]), r, cell), 2.4, crystal["effects"][uid])
+	for uid in view.guardian_map():
+		if not sp.state.units.has(uid):
+			continue
+		var status: Dictionary = view.guardian_map()[uid]
+		var p := _point(sp.creatures.pos_of(sp.state.units[uid]), r, cell)
+		var cast: Dictionary = status["cast"]
+		if not cast.is_empty():
+			var col := GuardianArt.MOMENT if cast["kind"] == "last" else GuardianArt.SHIELD
+			draw_arc(p, float(cast["radius"]) * cell, 0.0, TAU, 26, col, 1.2)
+		for n in status["notes"]:
+			if sp.state.units.has(n):
+				var q := _point(sp.creatures.pos_of(sp.state.units[n]), r, cell)
+				draw_line(p, q, Color(GuardianArt.SHIELD, 0.8), 1.2)
 	var trial: Dictionary = sp.roots.ore_trial()
 	if not trial.is_empty():
 		var ore: Array = trial["ore"]
@@ -303,6 +317,11 @@ func _draw() -> void:
 				var p := _point(Vector2(tiles[0]), r, cell)
 				var solid := bool(sample["takes_rune"])
 				CollectorArt.gem(self, p + Vector2(5, 0), 2.5, CollectorArt.GOLD if solid else CollectorArt.EMPTY, false)
+	for status in view.guardian_map().values():
+		for n in status["notes"]:
+			if sp.state.units.has(n):
+				var q := _point(sp.creatures.pos_of(sp.state.units[n]), r, cell)
+				GuardianArt.gem(self, q, 2.8 if detailed else 2.1)
 	var heart: int = sp.organs.heart_uid()
 	if heart >= 0:
 		var heart_pos := _point(Vector2(sp.organs.cells_of(heart)[0]), r, cell)

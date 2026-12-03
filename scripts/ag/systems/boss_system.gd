@@ -202,7 +202,7 @@ func tick(dt: float) -> void:
 			_note_shields(u, d, dt)
 		if abilities.has("last_minutes"):
 			_last_minutes(u, d, dt)
-		u["shield_mult"] = (1.0 - float(d["note_shields"]["reduce"])) if d.has("note_shields") and _notes_of(int(u["uid"])) > 0 else 1.0
+		u["shield_mult"] = (1.0 - float(d["note_shields"]["reduce"])) if d.has("note_shields") and not notes_of(int(u["uid"])).is_empty() else 1.0
 		if abilities.has("radiance"):
 			_radiance(u, d, dt)
 		if abilities.has("sunburst"):
@@ -579,18 +579,19 @@ func _lullaby(u: Dictionary, d: Dictionary, dt: float) -> void:
 		s.fx.emit("song_warn", int(u["uid"]), 0.0)
 
 
-func _notes_of(boss_uid: int) -> int:
-	var n := 0
+## Live note IDs; also drives the visible shield links.
+func notes_of(boss_uid: int) -> Array[int]:
+	var out: Array[int] = []
 	for uid in s.units:
 		if str(s.units[uid]["def"]) == "enemy.note" and int(s.units[uid].get("note_of", -1)) == boss_uid:
-			n += 1
-	return n
+			out.append(int(uid))
+	return out
 
 
 ## Resonance Guardian, phase 2: crystal notes ring around it; while any stands it is shielded.
 func _note_shields(u: Dictionary, d: Dictionary, dt: float) -> void:
 	u["notes_cd"] = float(u["notes_cd"]) - dt
-	if float(u["notes_cd"]) > 0.0 or _notes_of(int(u["uid"])) > 0:
+	if float(u["notes_cd"]) > 0.0 or not notes_of(int(u["uid"])).is_empty():
 		return
 	var ns: Dictionary = d["note_shields"]
 	u["notes_cd"] = float(ns["cooldown"])

@@ -11,6 +11,7 @@ const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Atmosphere = preload("res://scripts/ag/ui/dungeon_atmosphere.gd")
 
 const RootSigns = preload("res://scripts/ag/ui/root_signs.gd")
+const GuardianArt = preload("res://scripts/ag/ui/guardian_art.gd")
 const CrystalArt = preload("res://scripts/ag/ui/crystal_art.gd")
 const CRYSTAL_ATLAS = preload("res://art/ag/obsidian/crystal_caves.atlas.png")
 const CRYSTAL_PROPS = preload("res://art/ag/obsidian/crystal_caves.singing.png")
@@ -93,6 +94,7 @@ var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
 var _anim = null
 var _ash_map := {}
 var _crystal_map := {}
+var _guardians := {}
 var _eruptions := {}
 var _labs_map := {"doors": {}, "terminals": {}}
 var _labs_geometry_key := Vector2i(-1, -1)
@@ -707,6 +709,11 @@ func _process(delta: float) -> void:
 		_refresh_labs_map()
 		_ash_map = AshArt.snapshot(sp)
 		_crystal_map = CrystalArt.snapshot(sp)
+		_guardians.clear()
+		for gu in sp.bosses.bosses():
+			var u: Dictionary = sp.state.units[gu]
+			if str(u["def"]) == Obsidian.GUARDIAN:
+				_guardians[gu] = {"notes": sp.bosses.notes_of(gu), "cast": GuardianArt.cast(u)}
 		_eruptions.clear()
 		for boss_id in sp.bosses.bosses():
 			var eruption := AshArt.eruption(sp, sp.state.units[boss_id])
@@ -805,6 +812,7 @@ func _draw() -> void:
 	_draw_song_marks()
 	_draw_fire()
 	_draw_crystal_range()
+	_draw_guardian_links()
 	# structures and units sorted by depth so lower ones overlap upper ones (3/4 view)
 	_draw_corpses()
 	_draw_golem_dust(world_bounds)
@@ -870,6 +878,7 @@ func _draw() -> void:
 	_draw_vent_badges()
 	_draw_eruption_badges()
 	_draw_crystal_signs()
+	_draw_guardian_signs()
 	var font := Kit.pixel_font()   # 8 px grid: crisp at any integer zoom
 	for rg in rings:
 		var k := float(rg["age"]) / 0.4
@@ -1642,7 +1651,7 @@ func _draw_unit(u: Dictionary) -> void:
 	var def_id := str(u["def"])
 	var squash := 0.0    # +: wider and lower (wind-up / landing), -: taller
 	var art_id := Obsidian.BARE if def_id == Obsidian.KASSIAN and bool(u.get("unhelmed", false)) else def_id
-	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER, Obsidian.MOTHER, Obsidian.KEEPER, Obsidian.COLLECTOR, Obsidian.COLOSSUS]
+	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER, Obsidian.MOTHER, Obsidian.KEEPER, Obsidian.COLLECTOR, Obsidian.COLOSSUS, Obsidian.GUARDIAN]
 	var procedural := anim_info(art_id).is_empty() or (bool(u.get("boss", false)) and not custom_boss)
 	var ground := p
 	var face := int(facing.get(uid, 1))
@@ -1770,13 +1779,18 @@ func _draw_unit(u: Dictionary) -> void:
 	var eruption: Dictionary = _eruptions.get(uid, {})
 	if not eruption.is_empty():
 		st = "erupt"
+	var prayer := GuardianArt.cast(u)
+	if not prayer.is_empty():
+		st = str(prayer["kind"])
 	var info := anim_info(art_id) if not is_boss or custom_boss else {}
 	var fr := 0
 	if not info.is_empty() and (info["states"] as Dictionary).has(st):
 		fr = int((t - t0) * float(info["states"][st]["fps"]))
 		if st in ["idle", "move", "bloom", "carry", "shard"]:
 			fr = posmod(fr, int(info["states"][st]["frames"]))
-	if st == "erupt":
+	if st in ["lull", "last"]:
+		fr = clampi(int(float(prayer["progress"]) * 6.0), 0, 5)
+	elif st == "erupt":
 		fr = clampi(int(float(eruption["progress"]) * 6.0), 0, 5)
 	elif st == "sample":
 		fr = clampi(int(float(sample["progress"]) * 6.0), 0, 5)
@@ -1960,6 +1974,63 @@ func _draw_crystal_signs() -> void:
 		if sp.state.organs.has(uid):
 			var r := organ_rect(int(uid))
 			CrystalArt.mark(self, (r.get_center() + Vector2(0, -r.size.y * 0.5 - 4.0)).round(), 3.0, _crystal_map["effects"][uid])
+
+
+func guardian_map() -> Dictionary:
+	return _guardians
+
+
+func _draw_guardian_links() -> void:
+	for uid in _guardians:
+		if not sp.state.units.has(uid):
+			continue
+		var u: Dictionary = sp.state.units[uid]
+		var at := unit_screen_pos(u)
+		var data: Dictionary = _guardians[uid]
+		var cast: Dictionary = data["cast"]
+		if not cast.is_empty():
+			var radius := float(cast["radius"]) * CS
+			var col := GuardianArt.MOMENT if cast["kind"] == "last" else GuardianArt.SHIELD
+			draw_circle(at, radius, Color(col, 0.045))
+			for i in 16:
+				var arc := TAU * float(i) / 16.0
+				draw_arc(at, radius, arc, arc + 0.23, 5, Color(col, 0.75), 1.4)
+		var notes: Array = data["notes"]
+		if notes.is_empty():
+			continue
+		var core := at + Vector2(0, -15.0)
+		draw_arc(core, 21.0, 0.0, TAU, 48, Color(GuardianArt.SHIELD, 0.64), 1.3)
+		for n in notes:
+			if not sp.state.units.has(n):
+				continue
+			var p := unit_screen_pos(sp.state.units[n]) + Vector2(0, -8.0)
+			draw_line(core, p, Color(GuardianArt.INK, 0.8), 3.8)
+			draw_line(core, p, Color(GuardianArt.SHIELD, 0.78), 1.1)
+			var marker := core.lerp(p, fposmod(t * 0.65 + float(n) * 0.21, 1.0)).round()
+			draw_rect(Rect2(marker - Vector2.ONE, Vector2(2, 2)), GuardianArt.SHIELD)
+
+
+func _draw_guardian_signs() -> void:
+	for uid in _guardians:
+		if not sp.state.units.has(uid):
+			continue
+		var data: Dictionary = _guardians[uid]
+		var at := unit_screen_pos(sp.state.units[uid])
+		var notes: Array = data["notes"]
+		for n in notes:
+			if sp.state.units.has(n):
+				GuardianArt.gem(self, (unit_screen_pos(sp.state.units[n]) + Vector2(0, -25)).round(), 2.8)
+		if not notes.is_empty():
+			var center := (at + Vector2(0, -47)).round()
+			for i in notes.size():
+				GuardianArt.gem(self, center + Vector2((i - (notes.size() - 1) * 0.5) * 7.0, 0), 2.5)
+		var cast: Dictionary = data["cast"]
+		if not cast.is_empty():
+			var col := GuardianArt.MOMENT if cast["kind"] == "last" else GuardianArt.SHIELD
+			var p := (at + Vector2(-14, -58 if not notes.is_empty() else -49)).round()
+			draw_rect(Rect2(p, Vector2(28, 10)), GuardianArt.INK)
+			GuardianArt.gem(self, p + Vector2(6, 5), 2.4, col)
+			draw_string(Kit.pixel_font(), p + Vector2(12, 8), "%.1f" % float(cast["left"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, col)
 
 
 func _draw_vent_badges() -> void:
