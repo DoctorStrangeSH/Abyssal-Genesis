@@ -39,7 +39,24 @@ func planned() -> Dictionary:
 func tactical_opening() -> Array:
 	if str(s.phase) != "prep":
 		return []
+	if s.roots_plan.has("ore_trial"):
+		return s.roots_plan["ore_trial"]["cells"] if ore_trial_selected() else []
 	return s.roots_plan.get("turn", s.roots_plan.get("shortcut", []))
+
+
+func ore_trial() -> Dictionary:
+	return s.roots_plan.get("ore_trial", {}) if str(s.phase) == "prep" else {}
+
+
+func ore_trial_selected() -> bool:
+	return bool(s.roots_plan.get("ore_selected", false))
+
+
+func select_ore_trial(selected: bool) -> bool:
+	if ore_trial().is_empty():
+		return false
+	s.roots_plan["ore_selected"] = selected
+	return true
 
 
 func plan() -> void:
@@ -49,6 +66,17 @@ func plan() -> void:
 	var r: RandomNumberGenerator = s.rng.get_rng("events")
 	var g = s.grid
 	var heart := _heart_cell()
+	var incoming := int(s.next_wave.get("number", 0))
+	if bool(s.mods.get("ore_tradeoff_trial", false)) and not bool(s.mods.get("ore_trial_seen", false)) \
+			and incoming >= 2 and not s.next_wave.has("boss"):
+		var trial := {"search_ore": true}
+		var gap := _tactical_shortcut(heart, {}, trial)
+		if not gap.is_empty():
+			trial.erase("search_ore")
+			trial["cells"] = _pack(gap)
+			trial["layout_version"] = int(s.grid_version)
+			s.roots_plan = {"grow": [], "wither": [], "wave": incoming, "ore_trial": trial, "ore_selected": false}
+			return
 	var n_grow := int(Defs.ROOTS["grow_base"]) + int(float(s.wave) * float(Defs.ROOTS["grow_per_wave"]))
 	var cand: Array = []
 	for y in range(1, g.h - 1):
@@ -106,7 +134,7 @@ func plan() -> void:
 ## Rank straight breaks through one to three wall cells by the steps they save
 ## between an active entrance and the Core. Use the same walkability as Pathing.
 ## A rank must still beat the current, pre-shift route after all scheduled closures.
-func _tactical_shortcut(heart: Vector2i, closed: Dictionary) -> Array:
+func _tactical_shortcut(heart: Vector2i, closed: Dictionary, trial := {}) -> Array:
 	var g = s.grid
 	var core_cells: Array = organs.cells_of(organs.heart_uid())
 	var goals: Array = creatures.paths.stand_cells(core_cells)
@@ -117,6 +145,15 @@ func _tactical_shortcut(heart: Vector2i, closed: Dictionary) -> Array:
 		var entry := Vector2i(enemy["cell"][0], enemy["cell"][1])
 		if not lanes.has(entry) and old_to_core.has(entry):
 			lanes[entry] = _walk_field([entry], closed)
+	var ore_fields := {}
+	if trial.get("search_ore", false):
+		for y in range(1, g.h - 1):
+			for x in range(1, g.w - 1):
+				var seam := Vector2i(x, y)
+				if g.tissue_at(seam) == Grid.T_ORE and g.walkable(seam) and to_core.has(seam):
+					ore_fields[seam] = _walk_field([seam], closed)
+		if ore_fields.is_empty():
+			return []
 	var best: Array = []
 	var saving := MIN_SHORTCUT_SAVING - 1
 	for y in range(1, g.h - 1):
@@ -141,6 +178,23 @@ func _tactical_shortcut(heart: Vector2i, closed: Dictionary) -> Array:
 					var via_ba := int(d.get(b, 100000)) + link + int(to_core.get(a, 100000))
 					var delta := int(old_to_core[e]) - mini(via_ab, via_ba)
 					if delta > saving or (delta == saving and not best.is_empty() and gap.size() < best.size()):
+						if trial.get("search_ore", false):
+							var seam_best := Vector2i(-1, -1)
+							var crew_saving := 2
+							for seam in ore_fields:
+								var from_ore: Dictionary = ore_fields[seam]
+								var to_seam := mini(int(to_core.get(a, 100000)) + link + int(from_ore.get(b, 100000)),
+									int(to_core.get(b, 100000)) + link + int(from_ore.get(a, 100000)))
+								var benefit := int(to_core[seam]) - to_seam
+								if benefit > crew_saving:
+									crew_saving = benefit
+									seam_best = seam
+							if seam_best.x < 0:
+								continue
+							trial["ore"] = [seam_best.x, seam_best.y]
+							trial["ally_steps"] = crew_saving
+							trial["enemy_steps"] = delta
+							trial["entry"] = [e.x, e.y]
 						best = gap
 						saving = delta
 	return best
@@ -250,6 +304,9 @@ func apply() -> void:
 	if not active() or (s.roots_plan as Dictionary).is_empty():
 		return
 	var change := _apply_to(s.grid, _busy_cells())
+	if s.roots_plan.has("ore_trial"):
+		s.mods["ore_trial_seen"] = true
+		s.count("ore_trial_opened" if change.y > 0 else "ore_trial_declined")
 	s.roots_plan = {}
 	if change.x + change.y > 0:
 		s.grid_version += 1
@@ -259,6 +316,8 @@ func apply() -> void:
 
 
 func _apply_to(g, busy: Dictionary) -> Vector2i:
+	if s.roots_plan.has("ore_trial"):
+		return Vector2i(0, _open_cells(g, s.roots_plan["ore_trial"]["cells"]) if ore_trial_selected() else 0)
 	var heart := _heart_cell()
 	# The replacement route must exist before testing a paired closure. Old save
 	# plans without "turn" retain their original order and applied terrain.

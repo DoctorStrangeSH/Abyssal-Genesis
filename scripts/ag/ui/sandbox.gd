@@ -302,6 +302,8 @@ func _new_map(sd: int) -> void:
 		var echo := echo_arg if echo_arg > 0 else Saves.next_echo
 		Saves.next_echo = 0
 		sp.start_run(sd, biome, campaign, echo)
+		if OS.get_cmdline_user_args().has("--ore-tradeoff") and biome == "biome.roots":
+			sp.state.mods["ore_tradeoff_trial"] = true
 		sp.night_scale = float(Defs.WAVES["night_scale"])   # Design 6.2: long, calm nights in the playable run
 		if echo > 0:
 			call_deferred("_show_banner", Loc.t("Echo of Genesis · depth %d") % echo)
@@ -1717,6 +1719,22 @@ func rune_desc(rune_id: String, level: int) -> String:
 	return Loc.t(str(d["desc"])) % vs + "\n" + Loc.t("Fits: %s.") % sp.runes.fits_text(rune_id) + "\n" + Loc.t("Mana: %s per second") % str(snappedf(sp.runes.rune_mana(rune_id, level), 0.1))
 
 
+func socket_rune_preview(uid: int, rune_id: String, level: int) -> String:
+	var details := rune_desc(rune_id, level)
+	var structure := str(sp.state.organs.get(uid, {}).get("def", ""))
+	if structure != "organ.heart":
+		return details
+	var effect := ""
+	match rune_id:
+		"rune.fire":
+			effect = Loc.t("The Core's shots burn the enemies they hit.")
+		"rune.ice":
+			effect = Loc.t("The Core's shots slow the enemies they hit.")
+		"rune.lightning":
+			effect = Loc.t("The Core's shots also strike enemies clustered near the target.")
+	return details if effect.is_empty() else effect + "\n" + details
+
+
 ## Any structure: rune sockets (with recipe preview), and summoning for a Gate.
 func _open_breeding(uid: int) -> void:
 	_open_structure(uid)
@@ -1818,6 +1836,11 @@ func _open_structure(uid: int) -> void:
 	if slots > 0:
 		var skind: String = sp.runes.socket_kind(uid)   # Design 6.6
 		breed_box.add_child(UI.label(Loc.t("Rune sockets: %d of %d · aura %d cells") % [(o.get("runes", []) as Array).size(), slots, int(sp.runes.aura_radius(uid))] + "\n" + Loc.t(str(SOCKET_HINT[skind])), 12, UI.MUTED))
+		if str(o["def"]) == "organ.heart":
+			var shot_note := UI.label(Loc.t("The Core shoots nearby enemies. Fire, Ice and Lightning change those shots."), 12, Kit.CYAN)
+			shot_note.custom_minimum_size.x = 330
+			shot_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			breed_box.add_child(shot_note)
 		for rid in o.get("runes", []):
 			var row := HBoxContainer.new()
 			var active: bool = bool(sp.state.runes[rid]["active"])
@@ -1857,7 +1880,7 @@ func _open_structure(uid: int) -> void:
 					sp.runes.socket(r2, uid)
 					_open_structure(uid))
 				var rr2: Dictionary = sp.state.runes[rid]
-				var tip := rune_desc(str(rr2["rune"]), int(rr2["level"]))
+				var tip := socket_rune_preview(uid, str(rr2["rune"]), int(rr2["level"]))
 				var pv: Dictionary = sp.runes.preview(rid, uid)
 				if not (pv["recipes"] as Array).is_empty():
 					var names: Array = []
@@ -1903,7 +1926,10 @@ func _open_structure(uid: int) -> void:
 			if teasers > 2:
 				hidden += 1
 				continue
-		var b := Kit.small_button("%s\n%s" % [Loc.t(str(d["name"])), Loc.t("locked") if locked else _cost_text(sp.creatures.summon_cost(uid, id))], 162, 40)
+		var status := _cost_text(sp.creatures.summon_cost(uid, id)) if not locked else Loc.t("locked")
+		if locked and id == "species.devourer":
+			status = Loc.t("Win a run")
+		var b := Kit.small_button("%s\n%s" % [Loc.t(str(d["name"])), status], 162, 40)
 		b.add_theme_font_size_override("font_size", 11)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.clip_text = true
@@ -1922,7 +1948,9 @@ func _open_structure(uid: int) -> void:
 		if locked:
 			b.disabled = true   # a teaser: what rooting that biome will open
 			b.modulate = Color(0.6, 0.58, 0.7)
-			if closed_now:
+			if closed_now and id == "species.devourer":
+				b.mouse_entered.connect(func(): hover_text = Loc.t("Win a whole run (including its boss), then summon the Skeleton Warrior at a Gate in the next run. A single wave does not count.") + "\n" + Loc.t(str(d["desc"])))
+			elif closed_now:
 				b.mouse_entered.connect(func(): hover_text = _open_hint(id) + "\n" + Loc.t(str(d["desc"])))
 			else:
 				b.mouse_entered.connect(func(): hover_text = Loc.t("Opens when a sprout takes root in %s.") % Loc.t(str(Defs.BIOMES[str(d["unlock"])]["name"])) + "\n" + Loc.t(str(d["desc"])))
@@ -2052,7 +2080,7 @@ func _open_hint(id: String) -> String:
 	var rule: Dictionary = Defs.PROGRESSION.get(id, {})
 	var parts: Array = []
 	if rule.has("sprouts"):
-		parts.append(Loc.t("after %d sprouts") % int(rule["sprouts"]))
+		parts.append(Loc.t("after %d won runs") % int(rule["sprouts"]))
 	if rule.has("rooted"):
 		parts.append(Loc.t("when a sprout takes root in %s") % Loc.t(str(Defs.BIOMES[str(rule["rooted"])]["name"])))
 	return Loc.t("Not opened yet. Opens %s.") % (" " + Loc.t("or") + " ").join(parts)
@@ -2584,6 +2612,14 @@ func _refresh_run() -> void:
 				forecast_label.text = Loc.t("Next wave: %s · Amber shields mark empty posts") % ", ".join(parts)
 			else:
 				forecast_label.text = Loc.t("Next wave: %d invaders · Amber shields mark empty posts") % int(f["size"])
+		var ore_trial: Dictionary = sp.roots.ore_trial()
+		if not ore_trial.is_empty():
+			if not sp.roots.ore_trial_selected():
+				forecast_label.text = Loc.t("Ore: keep the old route or open a shortcut for both sides")
+			elif int(ore_trial.get("layout_version", -1)) == int(sp.state.grid_version):
+				forecast_label.text = Loc.t("Shortcut: %d fewer steps to ore · %d fewer for the Order") % [int(ore_trial["ally_steps"]), int(ore_trial["enemy_steps"])]
+			else:
+				forecast_label.text = Loc.t("Shortcut planned · check the Order's route on the map")
 		var changed: Array = sp.invasions.new_wave_entries()
 		if not changed.is_empty() and str(f.get("boss", "")).is_empty():
 			var label := Loc.t("New entrance marked on the map") if changed.size() == 1 else Loc.t("New entrances marked: %d") % changed.size()
@@ -3291,6 +3327,10 @@ func _refresh_rule_chip() -> void:
 				else:
 					txt = Loc.t("Dawn: a shortcut opens")
 					tipt = Loc.t("Click to see the new opening. Check whether to move your defenders.")
+	var ore_trial: Dictionary = sp.roots.ore_trial()
+	if not ore_trial.is_empty():
+		txt = Loc.t("Keep the wall") if sp.roots.ore_trial_selected() else Loc.t("Open a path to the ore")
+		tipt = Loc.t("Click to change your choice before dawn. The Order can use the shortcut too.")
 	rule_chip.visible = txt != "" and str(sp.state.phase) != "sandbox"
 	if rule_chip.text != txt:
 		rule_chip.text = txt
@@ -3302,6 +3342,14 @@ func _refresh_rule_chip() -> void:
 
 
 func _jump_to_rule() -> void:
+	var ore_trial: Dictionary = sp.roots.ore_trial()
+	if not ore_trial.is_empty():
+		sp.roots.select_ore_trial(not sp.roots.ore_trial_selected())
+		var ore: Array = ore_trial["ore"]
+		cam.position = view.cell_center(Vector2i(ore[0], ore[1]))
+		_clamp_cam(220.0)
+		_refresh_rule_chip()
+		return
 	var cells: Array = []
 	match str(sp.state.biome_id):
 		"biome.mines":

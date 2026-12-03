@@ -1822,7 +1822,13 @@ func _draw_roots_plan() -> void:
 		var r := Rect2(ORIGIN + Vector2(int(p[0]), int(p[1])) * CS, Vector2(CS, CS))
 		_tile("tile.root_growth", r, Color(1, 1, 1, 0.45 + 0.4 * k))
 		draw_rect(r.grow(-1), Color(NATURE, 0.5 + 0.4 * k), false, 1.0)
-	for p in plan.get("wither", []):
+	var trial: Dictionary = sp.roots.ore_trial()
+	if not trial.is_empty():
+		var seam: Array = trial["ore"]
+		var ore := cell_center(Vector2i(seam[0], seam[1]))
+		draw_arc(ore, CS * 0.66, 0.0, TAU, 22, TREASURE, 1.5, true)
+	var opening: Array = sp.roots.tactical_opening() if not trial.is_empty() else plan.get("wither", [])
+	for p in opening:
 		var r := Rect2(ORIGIN + Vector2(int(p[0]), int(p[1])) * CS, Vector2(CS, CS))
 		draw_rect(r.grow(-1), Color(TREASURE, 0.4 + 0.4 * k), false, 1.0)
 		draw_line(r.position + Vector2(4, 3), r.position + Vector2(8, 8), Color(TREASURE, 0.7 * k), 1.0)

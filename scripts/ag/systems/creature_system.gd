@@ -1504,6 +1504,7 @@ func _die(uid: int, killer: int) -> void:
 		var d := Reg.get_def(def_id)
 		if d.has("body"):
 			economy.add_body(str(d["body"]))
+			s.note_wave("spoils", "bodies", 1.0)
 		if bool(u.get("boss", false)):
 			s.count("bosses_slain")
 			s.fx.emit("boss_slain", cell_of(u), 0.0)
@@ -2103,6 +2104,7 @@ func _drop_loot(u: Dictionary, killer: int) -> void:
 	var it: String = pool[r.randi_range(0, pool.size() - 1)]
 	s.items.append(it)
 	s.count("items_found")
+	s.note_wave("loot_items", it, 1.0)
 	s.fx.emit("loot", cell_of(u), float(Defs.ITEMS.keys().find(it)))
 
 

@@ -60,6 +60,21 @@ static func lines(report: Dictionary) -> Array[String]:
 		for key in _top(turrets):
 			elements.append(_name(str(key)))
 		out.append(Loc.t("Turret rune effects: %s.") % ", ".join(elements))
+	var bodies := int(report.get("spoils", {}).get("bodies", 0))
+	var loot: Dictionary = report.get("loot_items", {})
+	var finds: Array[String] = []
+	if bodies > 0:
+		finds.append(Loc.t("Bodies for the Soul Cauldron: %d") % bodies)
+	var gear: Array = _top(loot)
+	if not gear.is_empty():
+		var count := 0
+		for n in loot.values():
+			count += int(n)
+		var title := Loc.t(str(Defs.ITEMS.get(gear[0], {}).get("name", gear[0])))
+		var extra := "" if count == 1 else " +" + str(count - 1)
+		finds.append(Loc.t("Gear in Creatures [U]: %s") % (title + extra))
+	if not finds.is_empty():
+		out.append("  ·  ".join(finds))
 	return out
 
 

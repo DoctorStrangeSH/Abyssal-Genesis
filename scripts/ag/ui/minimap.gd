@@ -163,6 +163,12 @@ func _draw() -> void:
 		draw_polyline(opening, CORE, 2)
 	elif opening.size() == 1:
 		draw_circle(opening[0], 3, CORE, false, 1.4)
+	var trial: Dictionary = sp.roots.ore_trial()
+	if not trial.is_empty():
+		var ore: Array = trial["ore"]
+		var marker := _point(Vector2(ore[0], ore[1]), r, cell)
+		_diamond(marker, 3.8, CORE)
+		draw_arc(marker, 6.0, 0, TAU, 20, CORE, 1.2)
 	for warn in sp.bosses.warnings():
 		if warn["kind"] == "bore":
 			for p in warn["cells"]:

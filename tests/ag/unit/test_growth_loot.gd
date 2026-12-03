@@ -58,3 +58,21 @@ func test_invaders_drop_things_to_wear() -> void:
 	sp.creatures._die(g, -1)
 	eq(sp.state.items.size(), 3, "a fallen creature leaves its things")
 	sp.free()
+
+
+func test_wave_report_separates_cauldron_bodies_from_equipment() -> void:
+	var sp = _run()
+	sp.invasions.start_wave()
+	var at: Vector2i = sp.creatures.spawn_cell_near(sp.organs.heart_uid())
+	var ally: int = sp.creatures.spawn_creature("species.bone_crawler", at)
+	var pilgrim: int = sp.creatures.spawn_enemy("enemy.pilgrim", at)
+	sp.creatures._die(pilgrim, ally)
+	eq(int(sp.state.wave_report.get("spoils", {}).get("bodies", 0)), 1, "a dead invader leaves a body")
+	var boss: int = sp.bosses.spawn("boss.iron_executioner", at)
+	sp.creatures._die(boss, ally)
+	check(not sp.state.wave_report.get("loot_items", {}).is_empty(), "equipment has a separate tally")
+	var Debrief = preload("res://scripts/ag/ui/wave_debrief.gd")
+	var lines: Array = Debrief.lines(sp.state.wave_report)
+	check(str(lines.back()).contains(Loc.t("Bodies for the Soul Cauldron: %d").get_slice(":", 0)), "report explains where bodies go")
+	check(str(lines.back()).contains("[U]"), "report names the equipment menu")
+	sp.free()
