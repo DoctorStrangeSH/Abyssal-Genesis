@@ -64,7 +64,21 @@ const GUARDIAN_CLIP := {
 		"last": {"frames": 6, "fps": 4.0},
 	},
 }
-const ATLAS_ROWS := {"idle": 0, "move": 1, "attack": 2, "hurt": 3, "death": 4, "swell": 5, "cloud": 5, "bloom": 6, "quarantine": 5, "surge": 6, "sample": 5, "shard": 6, "carry": 5, "erupt": 5, "lull": 5, "last": 6}
+const CHORUS := "boss.chorus"
+const ECHO := "enemy.echo"
+const CHORUS_CLIP := {
+	"foot": 45, "cx": 28, "size": 56, "atlas": CHORUS + ".atlas",
+	"states": {
+		"idle": {"frames": 6, "fps": 4.0},
+		"move": {"frames": 8, "fps": 7.0},
+		"attack": {"frames": 6, "fps": 14.0},
+		"hurt": {"frames": 4, "fps": 16.0},
+		"death": {"frames": 6, "fps": 11.0},
+		"grasp": {"frames": 6, "fps": 4.0},
+		"drain": {"frames": 6, "fps": 5.0},
+	},
+}
+const ATLAS_ROWS := {"idle": 0, "move": 1, "attack": 2, "hurt": 3, "death": 4, "swell": 5, "cloud": 5, "bloom": 6, "quarantine": 5, "surge": 6, "sample": 5, "shard": 6, "carry": 5, "erupt": 5, "lull": 5, "last": 6, "grasp": 5, "drain": 6}
 const MOTHER_CLIP := {
 	"foot": 38, "cx": 24, "size": 48, "atlas": MOTHER + ".atlas",
 	"states": {
@@ -103,7 +117,7 @@ const CAST := [
 	"species.bone_crawler", "species.blood_tick", "species.lymphatic",
 	"enemy.knight", "enemy.raider", "enemy.pilgrim",
 	"enemy.burner", "enemy.sapper", "species.devourer",
-	"species.nerve_stalker", "species.zero", "species.skull", OFFSHOOT, SPORE_CHILD, SPORE_BEARER, SENTINEL, ARCHIVIST, BROOD, SHIELD_NOTE,
+	"species.nerve_stalker", "species.zero", "species.skull", OFFSHOOT, SPORE_CHILD, SPORE_BEARER, SENTINEL, ARCHIVIST, BROOD, SHIELD_NOTE, ECHO,
 ]
 const MACHINES := [
 	"organ.heart", "organ.incubator", "organ.stomach", "organ.ore_drill",
@@ -134,6 +148,10 @@ const CLIP := {
 
 
 static func clip(id: String) -> Dictionary:
+	if id == CHORUS:
+		return CHORUS_CLIP
+	if id == ECHO:
+		return ECHO_CLIP
 	if id == GUARDIAN:
 		return GUARDIAN_CLIP
 	if id == SHIELD_NOTE:
@@ -174,6 +192,7 @@ static var FUNGAL_CLIPS := {
 	SPORE_CHILD: _small_atlas(SPORE_CHILD, 12.0),
 	SPORE_BEARER: _small_atlas(SPORE_BEARER, 6.0),
 }
+static var ECHO_CLIP := _small_atlas(ECHO, 14.0)
 static var NOTE_CLIP := _small_atlas(SHIELD_NOTE, 8.0)
 static var BROOD_CLIP := _small_atlas(BROOD, 15.0)
 static var ARCHIVIST_CLIP := _archivist_clip()

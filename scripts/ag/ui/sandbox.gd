@@ -2534,6 +2534,11 @@ func _refresh_run() -> void:
 		var bu: Dictionary = sp.state.units[bosses_now[0]]
 		var bd: Dictionary = Defs.BOSSES[str(bu["def"])]
 		boss_label.text = "%s — %s" % [Loc.t(str(bd["name"])), Loc.t(str(bd["phases"][int(bu["phase"]) - 1]["title"]))]
+		var chorus: Dictionary = view.chorus_map().get(bosses_now[0], {})
+		if not chorus.get("drain", []).is_empty():
+			boss_label.text += "  ·  " + Loc.t("Healing from seized: %d") % chorus["drain"].size()
+		elif not chorus.get("targets", []).is_empty():
+			boss_label.text += "  ·  " + Loc.t("Targets: %d") % chorus["targets"].size()
 		boss_bar.queue_redraw()
 	_refresh_boss_warning()
 	banner_t = maxf(0.0, banner_t - get_process_delta_time())

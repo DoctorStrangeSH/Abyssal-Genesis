@@ -1,6 +1,7 @@
 extends Control
 ## Tactical overview. The terrain is cached; forecasts, troops and camera stay live.
 
+const ChorusArt = preload("res://scripts/ag/ui/chorus_art.gd")
 const NerveArt = preload("res://scripts/ag/ui/nerve_art.gd")
 const GuardianArt = preload("res://scripts/ag/ui/guardian_art.gd")
 const CrystalArt = preload("res://scripts/ag/ui/crystal_art.gd")
@@ -289,6 +290,22 @@ func _draw() -> void:
 			if not tiles.is_empty():
 				var p := _point(Vector2(tiles[0]), r, cell)
 				NerveArt.mark(self, p, 3.4 if detailed else 2.8, true)
+	for uid in view.chorus_map():
+		if not sp.state.units.has(uid):
+			continue
+		var status: Dictionary = view.chorus_map()[uid]
+		var at := _point(sp.creatures.pos_of(sp.state.units[uid]), r, cell)
+		for target in status["targets"] + status["drain"]:
+			if not sp.state.organs.has(target):
+				continue
+			var tiles: Array = sp.organs.cells_of(int(target))
+			if tiles.is_empty():
+				continue
+			var to := _point(Vector2(tiles[0]), r, cell)
+			var drain: bool = target in status["drain"]
+			draw_line(at, to, Color(NerveArt.INK, 0.9), 2.8)
+			draw_line(at, to, ChorusArt.DRAIN if drain else NerveArt.WARN, 1.15)
+			NerveArt.mark(self, to, 3.4 if detailed else 2.8, drain)
 	var trial: Dictionary = sp.roots.ore_trial()
 	if not trial.is_empty():
 		var ore: Array = trial["ore"]

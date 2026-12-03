@@ -1963,6 +1963,8 @@ RU = {
 "He hears it from the woman who made the stabiliser, in her flat, careful voice. He learns everything, and he learns it from her. +30 evolution shards.": "Он услышит это от женщины, создавшей стабилизатор, — её ровным, осторожным голосом. Он узнает всё, и узнает от неё. +30 осколков эволюции.",
 "How Ren learns the truth": "Как Рен узнаёт правду",
 "Hunger for Names": "Голод по именам",
+"Healing from seized: %d": "Лечится от захваченных: %d",
+"Targets: %d": "Цели: %d",
 "I knew it. I knew she was. I'll hold on a little longer, then. Just a little longer.": "Я знал. Я знал, что ждёт. Тогда я подержу ещё немного. Совсем немного.",
 "I rewrote the log. Then I recorded myself again, the one who never saw the monitor. Two of the three of me will lie to you. I am sorry. I wanted to stay good somewhere.": "Я переписала журнал. Потом записала себя ещё раз — ту, что не видела монитора. Две из трёх меня тебе солгут. Прости. Я хотела хоть где-то остаться хорошей.",
 "It reaches for the structures nearest to it and seizes them. Click a seized structure to name the voice inside it and set it free.": "Тянется к ближайшим сооружениям и захватывает их. Щёлкни по захваченному сооружению, чтобы назвать голос внутри и освободить его.",

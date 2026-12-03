@@ -172,8 +172,8 @@ func on_death(u: Dictionary) -> void:
 			if dd < bd:
 				bd = dd
 				best = int(o)
-	if best >= 0:
-		seize(best, float(d["haunt"]["time"]))
+	if best >= 0 and seize(best, float(d["haunt"]["time"])):
+		s.fx.emit("echo_haunt", {"from": me, "to": best}, 0.0)
 
 
 ## The structures nearest to `p` (not the Core, not seized), by distance then uid.

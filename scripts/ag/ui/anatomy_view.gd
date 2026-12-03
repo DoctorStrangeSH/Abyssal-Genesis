@@ -11,6 +11,7 @@ const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Atmosphere = preload("res://scripts/ag/ui/dungeon_atmosphere.gd")
 
 const RootSigns = preload("res://scripts/ag/ui/root_signs.gd")
+const ChorusArt = preload("res://scripts/ag/ui/chorus_art.gd")
 const NerveArt = preload("res://scripts/ag/ui/nerve_art.gd")
 const NERVE_ATLAS = preload("res://art/ag/obsidian/nerve.atlas.png")
 const GuardianArt = preload("res://scripts/ag/ui/guardian_art.gd")
@@ -111,7 +112,8 @@ var _rune_flights: Array[Dictionary] = []
 var _charged := {}           # water cells about to carry current (Flooded Mines telegraph)
 var machine_recoil := {}   # turret UID → last actual shot, presentation only
 var shots: Array = []        # {"a", "b", "age"}: bolts of ranged creatures
-var chorus_marks := {}       # organ uid -> t0: the Chorus is reaching for this structure
+var _chorus_bosses := {}
+var _echo_links: Array[Dictionary] = []
 var _tex := {}
 var bolts: Array = []        # lightning: {"p", "age"}
 var lightning_links: Array = []
@@ -300,6 +302,8 @@ func organ_rect(uid: int) -> Rect2:
 
 
 func _reset_unit_positions() -> void:
+	_chorus_bosses.clear()
+	_echo_links.clear()
 	last_art.clear()
 	discarded_helms.clear()
 	machine_recoil.clear()
@@ -336,6 +340,11 @@ func unit_screen_pos(u: Dictionary) -> Vector2:
 
 ## Visible feedback for state.fx events.
 func add_fx(kind: String, target, amount: float) -> void:
+	if kind == "echo_haunt":
+		_echo_links.append({"from": target["from"], "to": int(target["to"]), "age": 0.0})
+		if _echo_links.size() > 32:
+			_echo_links.pop_front()
+		return
 	if kind == "lightning_link":
 		var a: Vector2 = (target["from"] + Vector2(0.5, 0.5)) * CS + Vector2(0, -5)
 		var b: Vector2 = (target["to"] + Vector2(0.5, 0.5)) * CS + Vector2(0, -5)
@@ -560,10 +569,6 @@ func add_fx(kind: String, target, amount: float) -> void:
 			Sfx.play_at("ag/hit_wisp", p, 0.0, 0.2)
 		"chorus_hold":
 			_burst(p, MAGIC, 12)
-		"chorus_warn":
-			# Ambient Chorus has a saved countdown; preserve the boss-only transient for now.
-			if target is int and (amount > 0.0 or not sp.chorus.active()):
-				chorus_marks[target] = t
 		"seized":
 			_burst(p, MAGIC, 14)
 			Sfx.play_at("ag/death_wisp", p, -6.0, 0.15)
@@ -707,6 +712,9 @@ func _process(delta: float) -> void:
 	for link in lightning_links:
 		link["age"] += delta
 	lightning_links = lightning_links.filter(func(link): return float(link["age"]) < 0.24)
+	for link in _echo_links:
+		link["age"] += delta
+	_echo_links = _echo_links.filter(func(link): return float(link["age"]) < 0.55)
 	for k in flash.keys():
 		flash[k] = float(flash[k]) - delta
 		if float(flash[k]) <= 0.0:
@@ -717,6 +725,7 @@ func _process(delta: float) -> void:
 		_ash_map = AshArt.snapshot(sp)
 		_crystal_map = CrystalArt.snapshot(sp)
 		_refresh_nerve()
+		_chorus_bosses = ChorusArt.snapshot(sp)
 		_guardians.clear()
 		for gu in sp.bosses.bosses():
 			var u: Dictionary = sp.state.units[gu]
@@ -821,6 +830,7 @@ func _draw() -> void:
 	_draw_fire()
 	_draw_crystal_range()
 	_draw_guardian_links()
+	_draw_chorus_links()
 	# structures and units sorted by depth so lower ones overlap upper ones (3/4 view)
 	_draw_corpses()
 	_draw_golem_dust(world_bounds)
@@ -888,6 +898,7 @@ func _draw() -> void:
 	_draw_crystal_signs()
 	_draw_guardian_signs()
 	_draw_nerve_signs()
+	_draw_chorus_signs()
 	var font := Kit.pixel_font()   # 8 px grid: crisp at any integer zoom
 	for rg in rings:
 		var k := float(rg["age"]) / 0.4
@@ -1574,9 +1585,6 @@ func _draw_organ(uid: int) -> void:
 	if float(o.get("seized_t", 0.0)) > 0.0:   # Nerve Labyrinth: a voice of the Chorus holds this structure
 		if not sp.chorus.active():
 			_draw_seized(r, float(o["seized_t"]))
-	elif chorus_marks.has(uid) and t - float(chorus_marks[uid]) < 2.5:
-		draw_rect(r.grow(1), Color("c79be8", 0.25 + 0.35 * absf(sin(t * 9.0))), false, 1.0)
-		draw_rect(r, Color(MAGIC, 0.10 + 0.12 * absf(sin(t * 9.0))))
 	if float(o.get("tuned_t", 0.0)) > 0.0:   # Crystal Caves: the song tunes a runed structure
 		draw_rect(r.grow(1), Color(SOULS, 0.35 + 0.3 * sin(t * 8.0)), false, 1.0)
 	if st == "asleep" or st == "dormant" or float(o.get("lull_t", 0.0)) > 0.0:
@@ -1681,7 +1689,7 @@ func _draw_unit(u: Dictionary) -> void:
 	var def_id := str(u["def"])
 	var squash := 0.0    # +: wider and lower (wind-up / landing), -: taller
 	var art_id := Obsidian.BARE if def_id == Obsidian.KASSIAN and bool(u.get("unhelmed", false)) else def_id
-	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER, Obsidian.MOTHER, Obsidian.KEEPER, Obsidian.COLLECTOR, Obsidian.COLOSSUS, Obsidian.GUARDIAN]
+	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER, Obsidian.MOTHER, Obsidian.KEEPER, Obsidian.COLLECTOR, Obsidian.COLOSSUS, Obsidian.GUARDIAN, Obsidian.CHORUS]
 	var procedural := anim_info(art_id).is_empty() or (bool(u.get("boss", false)) and not custom_boss)
 	var ground := p
 	var face := int(facing.get(uid, 1))
@@ -1714,7 +1722,7 @@ func _draw_unit(u: Dictionary) -> void:
 	if stone_gait:
 		# Hold the planted foot, then raise the body during the passing pose.
 		bob = -1.0 if stone_phase >= 0.43 and stone_phase < 0.85 else 0.0
-	elif def_id == SOUL_WISP:
+	elif def_id in [SOUL_WISP, Obsidian.ECHO, Obsidian.CHORUS]:
 		bob = _wisp_hover(t, uid, moving and not acts.has(uid))
 	elif moving and def_id != STONE_GOLEM and def_id != OOZE and def_id != "species.skull":
 		bob = -1.0 if fmod(t * 6.0 + uid, 2.0) < 1.0 else 0.0
@@ -1812,16 +1820,23 @@ func _draw_unit(u: Dictionary) -> void:
 	var prayer := GuardianArt.cast(u)
 	if not prayer.is_empty():
 		st = str(prayer["kind"])
+	var chorus: Dictionary = _chorus_bosses.get(uid, {})
+	if not chorus.get("targets", []).is_empty():
+		st = "grasp"
+	elif not chorus.get("drain", []).is_empty():
+		st = "drain"
 	var info := anim_info(art_id) if not is_boss or custom_boss else {}
 	var fr := 0
 	if not info.is_empty() and (info["states"] as Dictionary).has(st):
 		fr = int((t - t0) * float(info["states"][st]["fps"]))
-		if st in ["idle", "move", "bloom", "carry", "shard"]:
+		if st in ["idle", "move", "bloom", "carry", "shard", "drain"]:
 			fr = posmod(fr, int(info["states"][st]["frames"]))
 	if st in ["lull", "last"]:
 		fr = clampi(int(float(prayer["progress"]) * 6.0), 0, 5)
 	elif st == "erupt":
 		fr = clampi(int(float(eruption["progress"]) * 6.0), 0, 5)
+	elif st == "grasp":
+		fr = clampi(int(float(chorus["progress"]) * 6.0), 0, 5)
 	elif st == "sample":
 		fr = clampi(int(float(sample["progress"]) * 6.0), 0, 5)
 	elif st == "carry" and not moving:
@@ -2061,6 +2076,56 @@ func _draw_guardian_signs() -> void:
 			draw_rect(Rect2(p, Vector2(28, 10)), GuardianArt.INK)
 			GuardianArt.gem(self, p + Vector2(6, 5), 2.4, col)
 			draw_string(Kit.pixel_font(), p + Vector2(12, 8), "%.1f" % float(cast["left"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, col)
+
+
+func chorus_map() -> Dictionary:
+	return _chorus_bosses
+
+
+func _draw_chorus_links() -> void:
+	for uid in _chorus_bosses:
+		if not sp.state.units.has(uid):
+			continue
+		var at := unit_screen_pos(sp.state.units[uid]) + Vector2(0, -21)
+		var status: Dictionary = _chorus_bosses[uid]
+		for target in status["targets"]:
+			if sp.state.organs.has(target):
+				var to := organ_rect(int(target)).get_center()
+				ChorusArt.link(self, at, to, NerveArt.WARN, fposmod(t * 1.5, 1.0))
+		for target in status["drain"]:
+			if sp.state.organs.has(target):
+				var from := organ_rect(int(target)).get_center()
+				ChorusArt.link(self, from, at, ChorusArt.DRAIN, fposmod(t * 1.1 + float(target) * 0.19, 1.0))
+	for link in _echo_links:
+		var target := int(link["to"])
+		if sp.state.organs.has(target) and sp.chorus.is_seized(target):
+			var from := (Vector2(link["from"]) + Vector2(0.5, 0.5)) * CS + ORIGIN
+			var age := float(link["age"])
+			ChorusArt.link(self, from, organ_rect(target).get_center(), Color(NerveArt.SEIZED, 1.0 - age / 0.55), age / 0.55)
+
+
+func _draw_chorus_signs() -> void:
+	for uid in _chorus_bosses:
+		if not sp.state.units.has(uid):
+			continue
+		var status: Dictionary = _chorus_bosses[uid]
+		var at := unit_screen_pos(sp.state.units[uid])
+		var targets: Array = status["targets"]
+		var drain: Array = status["drain"]
+		var ambient: Dictionary = _nerve_map.get("warning", {})
+		if not drain.is_empty():
+			var p := (at + Vector2(-12, -51)).round()
+			draw_rect(Rect2(p, Vector2(24, 10)), NerveArt.INK)
+			draw_string(Kit.pixel_font(), p + Vector2(3, 8), "+%d" % drain.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, ChorusArt.DRAIN)
+		for target in targets:
+			if not sp.state.organs.has(target):
+				continue
+			var r := organ_rect(int(target)).grow(2.0)
+			for side in [-1, 1]:
+				var p := r.get_center() + Vector2(r.size.x * 0.5 * float(side), 0)
+				NerveArt.mark(self, p, 2.7, false)
+			var py := r.position.y - (21.0 if int(ambient.get("target", -1)) == int(target) else 10.0)
+			_nerve_badge(Vector2(r.get_center().x - 14, py).round(), float(status["left"]), false)
 
 
 func nerve_map() -> Dictionary:

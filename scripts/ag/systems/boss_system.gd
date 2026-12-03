@@ -810,6 +810,13 @@ func _dawnlight(u: Dictionary, d: Dictionary, dt: float) -> void:
 		s.fx.emit("dawn_warn", int(u["uid"]), 0.0)
 
 
+## Read-only: the same picker is used at the moment of impact. The threads can retarget as the boss moves.
+func chorus_targets(u: Dictionary, ability: Dictionary) -> Array:
+	if chorus == null:
+		return []
+	return chorus.nearest(creatures.pos_of(u), int(ability["count"]), float(ability["range"]))
+
+
 ## Chorus of Six Hundred: it reaches (telegraph) for the structures nearest to it and seizes them.
 func _mass_seize(u: Dictionary, d: Dictionary, dt: float) -> void:
 	if chorus == null:
@@ -819,7 +826,7 @@ func _mass_seize(u: Dictionary, d: Dictionary, dt: float) -> void:
 		u["seize_t"] = float(u["seize_t"]) - dt
 		if float(u["seize_t"]) <= 0.0:
 			var n := 0
-			for o in chorus.nearest(creatures.pos_of(u), int(ms["count"]), float(ms["range"])):
+			for o in chorus_targets(u, ms):
 				if chorus.seize(int(o), float(ms["time"])):
 					n += 1
 			s.fx.emit("mass_seize", int(u["uid"]), float(n))
@@ -827,7 +834,7 @@ func _mass_seize(u: Dictionary, d: Dictionary, dt: float) -> void:
 	u["seize_cd"] = float(u["seize_cd"]) - dt
 	if float(u["seize_cd"]) <= 0.0:
 		u["seize_cd"] = float(ms["cooldown"])
-		var targets: Array = chorus.nearest(creatures.pos_of(u), int(ms["count"]), float(ms["range"]))
+		var targets := chorus_targets(u, ms)
 		if targets.is_empty():
 			return
 		u["seize_t"] = float(d["phases"][int(u["phase"]) - 1]["telegraph"])
