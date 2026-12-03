@@ -27,11 +27,11 @@ const FX_SOUND := {
 	"wave_started": "escape", "wave_cleared": "combo", "sprout_rooted": "level", "lightning": "ability", "rebirth": "level",
 }
 
-const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.hunter_nest", "organ.bone_cradle", "organ.bone_turret", "organ.guard_post", "organ.sacrifice_altar", "organ.parasite_heart", "organ.fungal_womb", "organ.gene_chamber", "organ.soul_well", "organ.spore_harvester", "organ.alchemy_furnace", "organ.thorn_wall", "organ.symbiont", "organ.void_engine", "organ.fusion_chamber", "channel"]
+const TOOLS := ["organ.stomach", "organ.incubator", "organ.nerve_node", "organ.sensor", "organ.regen_tissue", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.hunter_nest", "organ.bone_cradle", "organ.bone_turret", "organ.guard_post", "organ.sacrifice_altar", "organ.parasite_heart", "organ.fungal_womb", "organ.gene_chamber", "organ.soul_well", "organ.spore_harvester", "organ.alchemy_furnace", "organ.thorn_wall", "organ.symbiont", "organ.void_engine", "organ.fusion_chamber"]
 ## Design 5.10: the dock groups machines in families; a family button opens its row above the dock.
 const FAMILIES := [
 	["economy", "Economy", "organ.stomach", ["organ.stomach", "organ.mana_crystal", "organ.ore_drill", "organ.rune_forge", "organ.soul_well", "organ.spore_harvester", "organ.parasite_heart", "organ.symbiont"]],
-	["creatures", "Creatures", "organ.incubator", ["organ.incubator", "organ.hunter_nest", "organ.bone_cradle", "organ.fungal_womb", "organ.gene_chamber", "organ.alchemy_furnace", "organ.sacrifice_altar", "organ.fusion_chamber", "organ.void_engine"]],
+	["creatures", "Summoning", "organ.incubator", ["organ.incubator", "organ.hunter_nest", "organ.bone_cradle", "organ.fungal_womb", "organ.gene_chamber", "organ.alchemy_furnace", "organ.sacrifice_altar", "organ.fusion_chamber", "organ.void_engine"]],
 	["defense", "Defence and care", "organ.bone_turret", ["organ.nerve_node", "organ.sensor", "organ.bone_turret", "organ.thorn_wall", "organ.guard_post", "organ.regen_tissue"]],
 ]
 var flyouts := {}          # family -> PanelContainer above the dock
@@ -40,7 +40,7 @@ var open_family := ""
 var family_of := {}        # machine id -> family
 ## Hotkeys of the dock (Design 5.4: more machines than number keys; the rest have none).
 const TOOL_KEYS := {"organ.stomach": "1", "organ.incubator": "2", "organ.nerve_node": "3", "organ.sensor": "4", "organ.regen_tissue": "5",
-	"organ.mana_crystal": "6", "organ.ore_drill": "7", "organ.rune_forge": "8", "organ.bone_turret": "9", "channel": "C"}
+	"organ.mana_crystal": "6", "organ.ore_drill": "7", "organ.rune_forge": "8", "organ.bone_turret": "9"}
 const AutoPlayer = preload("res://scripts/ag/tools/auto_player.gd")
 const Story = preload("res://scripts/ag/data/story.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
@@ -164,6 +164,8 @@ var roster_keycap: Label
 var network_button: Button
 var network_actions: PanelContainer
 var remove_channel_button: Button
+var lay_channel_button: Button
+var hud_actions: Panel
 var relic_row: HBoxContainer   # Design 4.4: relics and the omen in the top strip
 var relic_seen := -1
 var mind_more := 0
@@ -1162,10 +1164,8 @@ func _draw_boss_bar() -> void:
 
 
 func _build_roster_shortcut(layer: CanvasLayer) -> void:
-	count_label = Kit.refine_hud_button(Kit.small_button("", 144, 36))
-	# Same baseline and palette as the resource cards, with an action hover/selected state.
-	count_label.add_theme_stylebox_override("normal", Kit.flat(Color("141f25"), Color("2b434a"), 2, 0))
-	count_label.position = Vector2(567, 4)
+	count_label = Kit.refine_hud_button(Kit.small_button("", 152, 32))
+	count_label.position = Vector2(904, 6)
 	count_label.toggle_mode = true
 	count_label.pressed.connect(_toggle_creature_roster)
 	count_label.mouse_entered.connect(func(): hover_text = "%s  [%s]" % [Loc.t("Open creature roster"), Keys.label(Keys.key_of("creatures"))])
@@ -1201,22 +1201,46 @@ func _build_roster_shortcut(layer: CanvasLayer) -> void:
 
 func _build_network_actions(layer: CanvasLayer) -> void:
 	network_actions = PanelContainer.new()
-	network_actions.position = Vector2(1064, 48)
+	network_actions.position = Vector2(911, 48)
 	network_actions.add_theme_stylebox_override("panel", Kit.hud_frame())
 	layer.add_child(network_actions)
-	remove_channel_button = Kit.refine_hud_button(Kit.small_button(Loc.t("Remove channel"), 190, 27))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	network_actions.add_child(row)
+	var title := UI.label(Loc.t("Rune network"), 11, Kit.HUD_TEAL)
+	title.custom_minimum_size.x = 91
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(title)
+	lay_channel_button = Kit.refine_hud_button(Kit.small_button(Loc.t("Lay channel"), 105, 24))
+	lay_channel_button.toggle_mode = true
+	lay_channel_button.pressed.connect(_toggle_channel_laying)
+	lay_channel_button.mouse_entered.connect(func():
+		hover_text = "%s [%s] · %s\n%s" % [Loc.t("Lay channel"), Keys.label(Keys.key_of("channel")),
+			_cost_text(Defs.ECONOMY["channel_cost"]), Loc.t("Carve a rune channel. Shift+click carves the shortest route to the network.")])
+	lay_channel_button.mouse_exited.connect(func(): hover_text = "")
+	row.add_child(lay_channel_button)
+	buttons["channel"] = lay_channel_button
+	remove_channel_button = Kit.refine_hud_button(Kit.small_button(Loc.t("Remove channel"), 124, 24))
 	remove_channel_button.toggle_mode = true
 	remove_channel_button.pressed.connect(_toggle_channel_removal)
 	remove_channel_button.mouse_entered.connect(func():
 		hover_text = Loc.t("Remove one rune channel. Machines without another path to the Core will stop working."))
 	remove_channel_button.mouse_exited.connect(func(): hover_text = "")
-	network_actions.add_child(remove_channel_button)
+	row.add_child(remove_channel_button)
 	network_actions.hide()
 
 
+func _toggle_channel_laying() -> void:
+	if roster_open() or modal.visible or pause_panel.visible or howto.visible or settings_open != null:
+		return
+	if not view.show_network:
+		_toggle_network()
+	_select("channel")
+	_refresh_network_actions()
+
 func _toggle_network() -> void:
 	view.show_network = not view.show_network
-	if not view.show_network and tool == "cut":
+	if not view.show_network and tool in ["cut", "channel"]:
 		_select("")
 	if first_steps != null:
 		first_steps.net_seen = true
@@ -1238,6 +1262,7 @@ func _refresh_network_actions() -> void:
 	network_actions.visible = visible_now
 	remove_channel_button.set_pressed_no_signal(tool == "cut")
 	remove_channel_button.text = Loc.t("Cancel removal" if tool == "cut" else "Remove channel")
+	lay_channel_button.set_pressed_no_signal(tool == "channel")
 
 
 func _build_hud() -> void:
@@ -1275,18 +1300,24 @@ func _build_hud() -> void:
 	bar = ResourceBar.new()
 	bar.position = Vector2(8, 4)
 	layer.add_child(bar)
+	hud_actions = Panel.new()
+	hud_actions.position = Vector2(898, 3)
+	hud_actions.size = Vector2(377, 38)
+	hud_actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_actions.add_theme_stylebox_override("panel", Kit.flat(Color("101a20"), Color("304a52"), 2, 0))
+	layer.add_child(hud_actions)
 	_build_roster_shortcut(layer)
 	relic_row = HBoxContainer.new()
-	relic_row.position = Vector2(723, 8)
+	relic_row.position = Vector2(647, 8)
 	relic_row.add_theme_constant_override("separation", 4)
 	layer.add_child(relic_row)
 	var right := HBoxContainer.new()
-	right.position = Vector2(1074, 4)
+	right.position = Vector2(1080, 6)
 	right.add_theme_constant_override("separation", 4)
 	layer.add_child(right)
 	for spec in [["ui.channel", "network", "Network: what every machine makes, what sleeps and why"], ["ui.runes", "runes", "Runes: your bag, merging and the Rune Book"], ["ui.archive", "archive", "Memory Archive"],
 			["ui.log", "log", "Combat log: who died and why"], ["ui.pause", "", "Pause and menu"]]:
-		var ib := Kit.refine_hud_button(Kit.icon_button(str(spec[0]), "", 36))
+		var ib := Kit.refine_hud_button(Kit.icon_button(str(spec[0]), "", 32))
 		var action := str(spec[1])
 		var tip_s := Loc.t(str(spec[2]))
 		ib.mouse_entered.connect(func(): hover_text = "%s  [%s]" % [tip_s, Keys.label(Keys.key_of(action)) if action != "" else "Esc"])
@@ -1299,7 +1330,7 @@ func _build_hud() -> void:
 			ib.pressed.connect(func(): _press_key(Keys.key_of(action) if action != "" else KEY_ESCAPE))
 		right.add_child(ib)
 	_build_network_actions(layer)
-	# --- bottom dock: structures | channel | commands | Ren
+	# --- bottom dock: structures | combat commands | Ren
 	dock = Kit.panel(6)
 	dock.add_theme_stylebox_override("panel", Kit.hud_frame())
 	layer.add_child(dock)
@@ -1342,30 +1373,20 @@ func _build_hud() -> void:
 			fam_of[str(mid)] = fid
 	for i in TOOLS.size():
 		var id: String = TOOLS[i]
-		if id == "channel":
-			tools.add_child(Kit.separator())
 		var icon_id := id
-		var name_s := ""
-		var desc_s := ""
-		match id:
-			"channel":
-				icon_id = "ui.channel"
-				name_s = Loc.t("Rune channel") + " · " + _cost_text(Defs.ECONOMY["channel_cost"])
-				desc_s = Loc.t("Carve a rune channel. Shift+click carves the shortest route to the network.")
-			_:
-				var d := Reg.get_def(id)
-				name_s = "%s · %s" % [Loc.t(str(d.get("name", id))), _cost_text(d.get("cost", {}))]
-				desc_s = Loc.t(str(d.get("desc", "")))
-				var io: Array = []   # Design 5.14: what goes in and what comes out, at a glance
-				if not (d.get("produces", {}) as Dictionary).is_empty():
-					io.append(Loc.t("Makes %s") % _cost_text(d["produces"], true))
-				if not (d.get("upkeep", {}) as Dictionary).is_empty():
-					io.append(Loc.t("Upkeep %s") % _cost_text(d["upkeep"], true))
-				if not io.is_empty():
-					desc_s += "\n" + " · ".join(io)
-				var aff: Dictionary = Defs.HALL_AFFINITY.get(id, {})
-				for hk in aff:   # Design 5.9: say which hall suits this machine
-					desc_s += "\n" + Loc.t("Better in a %s: +%d%%") % [Loc.t(str(HALL_KIND_NAMES.get(hk, hk))), int(round((float(aff[hk]) - 1.0) * 100.0))]
+		var d := Reg.get_def(id)
+		var name_s := "%s · %s" % [Loc.t(str(d.get("name", id))), _cost_text(d.get("cost", {}))]
+		var desc_s := Loc.t(str(d.get("desc", "")))
+		var io: Array = []
+		if not (d.get("produces", {}) as Dictionary).is_empty():
+			io.append(Loc.t("Makes %s") % _cost_text(d["produces"], true))
+		if not (d.get("upkeep", {}) as Dictionary).is_empty():
+			io.append(Loc.t("Upkeep %s") % _cost_text(d["upkeep"], true))
+		if not io.is_empty():
+			desc_s += "\n" + " · ".join(io)
+		var aff: Dictionary = Defs.HALL_AFFINITY.get(id, {})
+		for hk in aff:
+			desc_s += "\n" + Loc.t("Better in a %s: +%d%%") % [Loc.t(str(HALL_KIND_NAMES.get(hk, hk))), int(round((float(aff[hk]) - 1.0) * 100.0))]
 		var b := Kit.refine_hud_button(Kit.icon_button(icon_id, str(TOOL_KEYS.get(id, "")), 48))
 		b.toggle_mode = true
 		b.pressed.connect(_select.bind(id))
@@ -1386,6 +1407,7 @@ func _build_hud() -> void:
 	first_steps = FirstSteps.new()
 	first_steps.sp = sp
 	first_steps.buttons = buttons
+	first_steps.redirect["channel"] = network_button
 	for mid in family_of:
 		first_steps.redirect[mid] = family_buttons[family_of[mid]]
 	layer.add_child(first_steps)
@@ -1926,6 +1948,7 @@ func _refresh_relics() -> void:
 		return
 	relic_seen = key
 	for ch in relic_row.get_children():
+		relic_row.remove_child(ch)
 		ch.queue_free()
 	if str(sp.state.omen) != "":
 		var od: Dictionary = Defs.OMENS[str(sp.state.omen)]
@@ -1941,7 +1964,7 @@ func _refresh_relics() -> void:
 	for i in (sp.state.relics as Array).size():
 		var rid: String = str(sp.state.relics[i])
 		var rd: Dictionary = Defs.RELICS[str(rid)]
-		if i >= 7:
+		if i >= 5:
 			more_lines.append(Loc.t("Relic: %s") % Loc.t(str(rd["name"])) + "\n" + Loc.t(str(rd["desc"])))
 			continue
 		var tr := TextureRect.new()
@@ -2935,7 +2958,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				if str(TOOL_KEYS[tid]) == str(k - KEY_0):
 					_select(tid)
 		match k:
-			KEY_C: _select("channel")
+			KEY_C: _toggle_channel_laying()
 			KEY_X: _toggle_channel_removal()
 			KEY_TAB:
 				_toggle_speed()

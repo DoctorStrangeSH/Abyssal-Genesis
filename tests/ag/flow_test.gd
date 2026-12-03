@@ -177,7 +177,9 @@ func _hud_layout(run) -> void:
 	_check(screen.encloses(phase) and screen.encloses(core) and screen.encloses(forecast), "phase, Core and forecast fit the map viewport")
 	_check(phase.end.y <= core.position.y and core.end.y <= forecast.position.y, "Core health and forecast no longer overlap the phase")
 	_check(run.phase_metric.text.contains(":") and run.phase_btn.visible, "planning time and the early-dawn action are both present")
-	_check(run.bar.get_rect().end.x <= run.count_label.position.x, "resources do not overlap roster access")
+	_check(run.bar.get_rect().end.x + 24.0 < run.hud_actions.position.x and not run.bar.get_rect().intersects(run.count_label.get_rect()), "the resource ledger is distinct from the controls group")
+	_check(run.hud_actions.get_rect().encloses(run.count_label.get_rect()), "creature roster belongs to the right-hand controls group")
+	_check(run.bar.labels.size() == 5 and run.bar.fractions.size() == 5 and run.bar.labels["resource.energy"].text.contains("/"), "five grouped gauges report current stock and capacity")
 	_check(run.count_label.get_rect().encloses(run.roster_keycap.get_global_rect()) and run.roster_keycap.text == "U", "the quick-key badge is inside the roster action")
 	_check(run.count_label.get_rect().encloses(run.roster_count.get_global_rect()) and run.roster_count.text.is_valid_int(), "the roster count shares the same action without clipping")
 	for family in run.family_buttons:
@@ -246,7 +248,16 @@ func _hud_network_controls(run) -> void:
 	_check(at.x >= 0, "the fixture includes a rune channel")
 	if at.x < 0:
 		return
-	_check(not run.buttons.has("cut") and not run.network_actions.visible, "no removal action clutters the normal dock")
+	_check(not run.buttons.has("cut") and not run.network_actions.visible and run.network_actions.is_ancestor_of(run.lay_channel_button), "channel actions stay out of the normal build dock")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--grouped-hud-screenshot=") and DisplayServer.get_name() != "headless":
+			run.banner_t = 0.0
+			run.banner.hide()
+			run.get_viewport().warp_mouse(Vector2(840, 20))
+			await _frames(2)
+			await RenderingServer.frame_post_draw
+			var frame := run.get_viewport().get_texture().get_image() as Image
+			_check(frame != null and frame.save_png(arg.trim_prefix("--grouped-hud-screenshot=")) == OK, "rendered the ledger and separate roster")
 	run._press_key(KEY_U)
 	_check(run.roster_open(), "the in-button U shortcut opens the roster")
 	run._press_key(KEY_U)
@@ -257,7 +268,10 @@ func _hud_network_controls(run) -> void:
 	click.position = run.view.get_global_transform_with_canvas() * run.view.cell_center(at)
 	run._unhandled_input(click)
 	_check(g.has_channel(at), "right-click on a channel never deletes it")
-	run.network_button.pressed.emit()
+	run._press_key(KEY_C)
+	_check(run.tool == "channel" and run.network_actions.visible, "C opens the network tray and selects channel placement")
+	run.lay_channel_button.pressed.emit()
+	_check(run.tool == "" and run.network_actions.visible, "the placement tool toggles without hiding the network")
 	await _frames(3)
 	_check(run.view.show_network and run.network_actions.visible and run.network_actions.get_rect().end.y <= run.minimap.position.y, "network tools open under the utility icons without covering the minimap")
 	for arg in OS.get_cmdline_user_args():

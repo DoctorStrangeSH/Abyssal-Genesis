@@ -2769,3 +2769,9 @@ RU.update({
     "Network [%s] · creatures [%s] · runes [%s]": "Сеть [%s] · существа [%s] · руны [%s]",
     "Space: pause · wheel: zoom · drag or arrows: move · Home: the Core": "Пробел: пауза · колесо: масштаб · перетаскивание или стрелки: камера · Home: к Ядру"
 })
+
+RU.update({
+    "Rune network": "Рунная сеть",
+    "Lay channel": "Проложить",
+    "Resources": "Ресурсы"
+})
