@@ -15,6 +15,9 @@ const RitualMotion = preload("res://scripts/ag/ui/ritual_motion.gd")
 const CS := 16.0
 const ORIGIN := Vector2(0, 0)
 const ART := "res://art/ag/%s.png"
+const STONE_GOLEM := "species.bone_crawler"
+const GOLEM_STEP_PX := 7.0
+const GOLEM_DUST_TIME := 0.24
 
 # Art Bible palette
 const ABYSS := Color("171b2e")
@@ -51,6 +54,8 @@ var pillars: Array = []      # Design 6.8: {"p", "col", "age", "len"}: light col
 var rings: Array = []        # Design 6.8: {"p", "col", "age", "r"}: shock rings on heavy blows and deaths
 var facing := {}             # uid -> -1 / 1
 var last_pos := {}
+var _golem_stride := {}     # uid -> visual distance along the left/right step cycle
+var _golem_dust: Array[Dictionary] = []
 var previous_unit_positions := {}
 var previous_unit_tick := -1
 var draw_zoom := 1.0
@@ -243,6 +248,9 @@ func organ_rect(uid: int) -> Rect2:
 
 func _reset_unit_positions() -> void:
 	previous_unit_positions.clear()
+	_golem_stride.clear()
+	_golem_dust.clear()
+	last_pos.clear()
 	previous_unit_tick = -1
 	_route_key = ""
 	_routes.clear()
@@ -537,9 +545,44 @@ func _burst(p: Vector2, col: Color, n: int) -> void:
 		sparks = sparks.slice(sparks.size() - 240)
 
 
+## Advance from rendered travel, not the clock: a blocked golem doesn't tread or stomp in place.
+func _advance_golem_stride(u: Dictionary, p: Vector2, before: Vector2) -> void:
+	var uid := int(u["uid"])
+	var travel := p.distance_to(before)
+	if sp.state.time_stopped():
+		return
+	if (u["path"] as Array).is_empty() or acts.has(uid) or travel > CS:
+		_golem_stride.erase(uid)
+		return
+	if travel <= 0.0001:
+		return
+	var from := float(_golem_stride.get(uid, 0.0))
+	var to := from + travel
+	var next_contact := (floorf(from / GOLEM_STEP_PX) + 1.0) * GOLEM_STEP_PX
+	if to >= next_contact:
+		var side := -1 if int(next_contact / GOLEM_STEP_PX) % 2 == 1 else 1
+		var contact := before.lerp(p, (next_contact - from) / travel)
+		_golem_dust.append({"p": contact + Vector2(side * 4.0 * int(facing.get(uid, 1)), 5), "t0": t})
+		Sfx.play_at("ag/step", p, -8.0, 0.08)
+	_golem_stride[uid] = fposmod(to, 2.0 * GOLEM_STEP_PX)
+
+
+func _draw_golem_dust(visible_world: Rect2) -> void:
+	for dust in _golem_dust:
+		var p: Vector2 = dust["p"]
+		if not visible_world.has_point(p):
+			continue
+		var k := clampf((t - float(dust["t0"])) / GOLEM_DUST_TIME, 0.0, 1.0)
+		for i in [-1, 0, 1]:
+			var drift := Vector2(float(i) * (1.0 + 3.0 * k), -k * (1.0 if i != 0 else 2.0))
+			draw_rect(Rect2(_snap_sprite(p + drift), Vector2.ONE), Color("aa9680", 0.68 * (1.0 - k)))
+
+
 func _process(delta: float) -> void:
 	t += delta
 	ritual_motion.advance(t)
+	if not _golem_dust.is_empty():
+		_golem_dust = _golem_dust.filter(func(d): return t - float(d["t0"]) < GOLEM_DUST_TIME)
 	for f in floaters:
 		f["age"] = float(f["age"]) + delta
 	floaters = floaters.filter(func(f): return float(f["age"]) < 1.0)
@@ -576,6 +619,7 @@ func _process(delta: float) -> void:
 				var dx: float = p.x - float(last_pos[uid].x)
 				if absf(dx) > 0.05:
 					facing[uid] = -1 if dx < 0.0 else 1
+			var before: Vector2 = last_pos.get(uid, p)
 			last_pos[uid] = p
 			var u: Dictionary = sp.state.units[uid]
 			last_def[uid] = str(u["def"])
@@ -583,12 +627,17 @@ func _process(delta: float) -> void:
 			if cdv > float(last_cd.get(uid, 0.0)) + 0.2:
 				acts[uid] = {"k": "attack", "t0": t}
 				_foley("swing", str(u["def"]), p)
-			if not (u["path"] as Array).is_empty() and MATERIAL.get(str(u["def"]), "") not in ["slime", "wisp"]:
+			if str(u["def"]) == STONE_GOLEM:
+				_advance_golem_stride(u, p, before)
+			elif not (u["path"] as Array).is_empty() and MATERIAL.get(str(u["def"]), "") not in ["slime", "wisp"]:
 				var ph := int(t * 3.0 + float(uid) * 0.5)   # a footstep every ~1/3 s while walking
 				if ph != int(_steps.get(uid, ph)):
 					_foley("step", str(u["def"]), p)
 				_steps[uid] = ph
 			last_cd[uid] = cdv
+		for uid in _golem_stride.keys():
+			if not sp.state.units.has(uid):
+				_golem_stride.erase(uid)
 		for uid in acts.keys():
 			if not sp.state.units.has(uid) or t - float(acts[uid]["t0"]) > _anim_len(str(last_def.get(uid, "")), str(acts[uid]["k"])):
 				acts.erase(uid)
@@ -642,6 +691,7 @@ func _draw() -> void:
 	_draw_fire()
 	# structures and units sorted by depth so lower ones overlap upper ones (3/4 view)
 	_draw_corpses()
+	_draw_golem_dust(world_bounds)
 	var items: Array = []
 	for uid in sp.state.organs:
 		items.append([organ_rect(int(uid)).end.y, 0, int(uid)])
@@ -1263,8 +1313,14 @@ func _draw_unit(u: Dictionary) -> void:
 			p.x -= float(facing.get(uid, 1)) * (2.0 if k < 0.5 else 1.0)
 			squash = 1.0 if k < 0.5 else 0.0
 	var moving := not (u["path"] as Array).is_empty()
+	var stone_gait := def_id == STONE_GOLEM and moving and not acts.has(uid)
+	var stone_travel := float(_golem_stride.get(uid, 0.0)) if stone_gait else 0.0
+	var stone_phase := fposmod(stone_travel, GOLEM_STEP_PX) / GOLEM_STEP_PX
 	var bob := 0.0
-	if moving:
+	if stone_gait:
+		# Hold the planted foot, then raise the body during the passing pose.
+		bob = -1.0 if stone_phase >= 0.43 and stone_phase < 0.85 else 0.0
+	elif moving and def_id != STONE_GOLEM:
 		bob = -1.0 if fmod(t * 6.0 + uid, 2.0) < 1.0 else 0.0
 	elif def_id == "species.lymphatic" or def_id == "species.blood_tick":
 		bob = roundf(sin(t * 3.0 + uid) * 1.0)
@@ -1330,6 +1386,11 @@ func _draw_unit(u: Dictionary) -> void:
 		var mirrored := int(facing.get(uid, 1)) < 0
 		if walk != null:
 			var frame := posmod(int(t * 8.0 + uid), 4)
+			if stone_gait:
+				# The strip is [standing, left contact, standing, right contact].
+				# After impact keep the corresponding foot forward until weight transfers.
+				var last_contact := 3 if stone_travel < GOLEM_STEP_PX else 1
+				frame = 0 if not _golem_stride.has(uid) or stone_phase >= 0.43 else last_contact
 			if mirrored:
 				draw_set_transform(Vector2(dst.get_center().x, 0), 0.0, Vector2(-1, 1))
 				dst.position.x = -dst.size.x / 2.0

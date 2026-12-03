@@ -237,6 +237,27 @@ func _garrison_controls(run) -> void:
 	_mouse(run, hall_pos, false, true)
 	await _frames(1)
 	_check(run.view.carry_uid == -1, "release captured by the HUD clears the drag")
+	# Watch a real garrison order on the live map, without simulating extra units or combat.
+	run.sp.state.paused = false
+	var touched_floor := false
+	var walked := false
+	var deadline := Time.get_ticks_msec() + 4800
+	while Time.get_ticks_msec() < deadline and not touched_floor:
+		await get_tree().process_frame
+		walked = walked or run.view._golem_stride.has(uid)
+		touched_floor = not run.view._golem_dust.is_empty()
+	_check(walked and touched_floor, "a live golem order advances the gait and makes a foot contact")
+	run.sp.state.paused = true
+	var held: float = run.view._golem_stride.get(uid, -1.0)
+	await _frames(4)
+	_check(held >= 0.0 and is_equal_approx(held, float(run.view._golem_stride.get(uid, -1.0))), "the gait does not advance on pause")
+	var stopped: Dictionary = run.sp.state.units[uid].duplicate()
+	stopped["path"] = []
+	run.sp.state.paused = false
+	var p: Vector2 = run.view.unit_screen_pos(stopped)
+	run.view._advance_golem_stride(stopped, p, p)
+	run.sp.state.paused = true
+	_check(not run.view._golem_stride.has(uid), "the golem returns to its standing pose off the path")
 
 
 func _hud_network_controls(run) -> void:
