@@ -14,6 +14,7 @@ const RootSigns = preload("res://scripts/ag/ui/root_signs.gd")
 const ChorusArt = preload("res://scripts/ag/ui/chorus_art.gd")
 const NerveArt = preload("res://scripts/ag/ui/nerve_art.gd")
 const DawnDrillArt = preload("res://scripts/ag/ui/dawn_drill_art.gd")
+const AlliedArt = preload("res://scripts/ag/ui/allied_roles_art.gd")
 const SeekerArt = preload("res://scripts/ag/ui/seeker_art.gd")
 const SecretArt = preload("res://scripts/ag/ui/secret_boss_art.gd")
 const PrimordialArt = preload("res://scripts/ag/ui/primordial_art.gd")
@@ -100,6 +101,7 @@ var last_cd := {}
 var acts := {}               # uid -> {"k": "attack"|"hurt", "t0"}: one-shot animations
 var discarded_helms: Array[Dictionary] = []
 var _brann_bows: Array[Dictionary] = []
+var _role_beats := {}
 var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
 var _anim = null
 var _ash_map := {}
@@ -236,6 +238,14 @@ func _anim_len(def_id: String, state: String) -> float:
 	return float(info["states"][state]["frames"]) / float(info["states"][state]["fps"])
 
 
+func _draw_role_impacts() -> void:
+	for beat in _role_beats.values():
+		var at := ORIGIN + (Vector2(beat["at"]) + Vector2(0.5, 0.5)) * CS
+		var source := ORIGIN + (Vector2(beat["from"]) + Vector2(0.5, 0.5)) * CS
+		var k := clampf((t - float(beat["t0"])) / AlliedArt.LENGTH, 0.0, 1.0)
+		AlliedArt.draw_impact(self, at, source, float(beat["radius"]) * CS, str(beat["kind"]), k)
+
+
 func _draw_brann_bows() -> void:
 	for bow in _brann_bows:
 		var age := t - float(bow["t0"])
@@ -319,6 +329,7 @@ func organ_rect(uid: int) -> Rect2:
 
 
 func _reset_unit_positions() -> void:
+	_role_beats.clear()
 	_brann_bows.clear()
 	_chorus_bosses.clear()
 	_echo_links.clear()
@@ -358,6 +369,11 @@ func unit_screen_pos(u: Dictionary) -> Vector2:
 
 ## Visible feedback for state.fx events.
 func add_fx(kind: String, target, amount: float) -> void:
+	if kind == "role_skill_impact":
+		var beat: Dictionary = target.duplicate()
+		beat["t0"] = t
+		_role_beats[int(beat["uid"])] = beat
+		return
 	if kind == "brann_yield":
 		if target is int and sp.state.units.has(target):
 			_brann_bows.append({"p": unit_screen_pos(sp.state.units[target]),
@@ -501,7 +517,8 @@ func add_fx(kind: String, target, amount: float) -> void:
 				if not sk.is_empty():
 					var col: Color = SKILL_COL.get(str(sk["kind"]), TREASURE)
 					_burst(p, col, 14)
-					floaters.append({"p": p + Vector2(0, -18), "text": Loc.t(str(sk["name"])), "col": col, "age": 0.0})
+					var label_y := -34.0 if _role_beats.has(target) else -18.0
+					floaters.append({"p": p + Vector2(0, label_y), "text": Loc.t(str(sk["name"])), "col": col, "age": 0.0})
 		"fusion":
 			_burst(p, MAGIC, 22)
 			floaters.append({"p": p + Vector2(0, -16), "text": "+", "col": MAGIC, "age": 0.0})
@@ -705,6 +722,9 @@ func _draw_golem_dust(visible_world: Rect2) -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	for uid in _role_beats.keys():
+		if t - float(_role_beats[uid]["t0"]) >= AlliedArt.LENGTH:
+			_role_beats.erase(uid)
 	for flight in _rune_flights:
 		flight["age"] = float(flight["age"]) + delta
 	_brann_bows = _brann_bows.filter(func(b): return t - float(b["t0"]) < SeekerArt.YIELD_TIME)
@@ -928,6 +948,7 @@ func _draw() -> void:
 	_draw_chorus_signs()
 	_draw_jam_structures()
 	_draw_sunburst_signs()
+	_draw_role_impacts()
 	_draw_rewrite_signs()
 	_draw_brann_bows()
 	var font := Kit.pixel_font()   # 8 px grid: crisp at any integer zoom
@@ -1764,12 +1785,12 @@ func _draw_unit(u: Dictionary) -> void:
 	if stone_gait:
 		# Hold the planted foot, then raise the body during the passing pose.
 		bob = -1.0 if stone_phase >= 0.43 and stone_phase < 0.85 else 0.0
-	elif def_id in [SOUL_WISP, Obsidian.ECHO, Obsidian.CHORUS]:
+	elif def_id in [SOUL_WISP, Obsidian.ECHO, Obsidian.CHORUS, Obsidian.LANTERN]:
 		bob = _wisp_hover(t, uid, moving and not acts.has(uid))
 	elif moving and def_id != STONE_GOLEM and def_id != OOZE and def_id != "species.skull":
 		bob = -1.0 if fmod(t * 6.0 + uid, 2.0) < 1.0 else 0.0
 	var hidden := bool(u.get("hidden", false))
-	if def_id == SOUL_WISP or def_id == "species.skull":
+	if def_id in [SOUL_WISP, "species.skull", Obsidian.LANTERN]:
 		draw_rect(Rect2((ground + Vector2(-4, 5)).floor(), Vector2(8, 1)), Color(0, 0, 0, 0.26))
 	else:
 		draw_rect(Rect2((p + Vector2(-5, 5)).floor(), Vector2(10, 2)), Color(0, 0, 0, 0.35))
@@ -1781,6 +1802,11 @@ func _draw_unit(u: Dictionary) -> void:
 		if moving and not acts.has(uid):
 			draw_rect(Rect2(_snap_sprite(lift + Vector2(-face * 6, 4)), Vector2.ONE), Color(SOULS, 0.53))
 			draw_rect(Rect2(_snap_sprite(lift + Vector2(-face * 8, 6)), Vector2.ONE), Color(SOULS, 0.24))
+	if def_id == Obsidian.LANTERN:
+		draw_circle(_snap_sprite(p + Vector2(0, -8 + bob)), 10.0, Color(AlliedArt.FLASH, 0.08))
+	elif def_id == Obsidian.THRALL and sp.state.grid.tissue_at(sp.creatures.cell_of(u)) == Grid.T_WATER:
+		var radius := 4.0 + fposmod(t * 11.0, 3.0) if moving else 4.5
+		draw_arc((p + Vector2(0, 4)).floor(), radius, 0.2, PI - 0.2, 12, Color(AlliedArt.SHOCK, 0.53), 1.05)
 	var rn: Dictionary = u.get("runes", {})
 	var rcp: Array = u.get("recipes", [])
 	if not rcp.is_empty():
@@ -1883,6 +1909,9 @@ func _draw_unit(u: Dictionary) -> void:
 	var secret := SecretArt.pose(u)
 	if not secret.is_empty() and (secret["state"] != "unstable" or not acts.has(uid)):
 		st = str(secret["state"])
+	var role_age := t - float(_role_beats.get(uid, {}).get("t0", -100.0))
+	if role_age < AlliedArt.POSE:
+		st = "role_skill"
 	var info := anim_info(art_id) if not is_boss or custom_boss else {}
 	var fr := 0
 	if not info.is_empty() and (info["states"] as Dictionary).has(st):
@@ -1893,6 +1922,8 @@ func _draw_unit(u: Dictionary) -> void:
 		fr = clampi(int(float(prayer["progress"]) * 6.0), 0, 5)
 	elif st == "erupt":
 		fr = clampi(int(float(eruption["progress"]) * 6.0), 0, 5)
+	elif st == "role_skill":
+		fr = clampi(int(role_age * 16.0), 0, 5)
 	elif st == "rewrite":
 		fr = clampi(int(float(secret["progress"]) * 6.0), 0, 5)
 	elif st == "child" and not moving:
@@ -1972,7 +2003,7 @@ func _draw_unit(u: Dictionary) -> void:
 		SeekerArt.bag(self, pos + Vector2(5, 5), 2.7)
 		draw_string(Kit.pixel_font(), pos + Vector2(10, 8), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SeekerArt.ESSENCE)
 	if ratio < 1.0 and not hidden and not is_boss:
-		var bar_y := -27.0 if def_id == Obsidian.BRANN else (-20.0 if def_id in Obsidian.CAST and def_id != OOZE else -14.0)
+		var bar_y := -27.0 if def_id in [Obsidian.BRANN, Obsidian.REAPER] else (-20.0 if def_id in Obsidian.CAST and def_id != OOZE else -14.0)
 		var bar := Rect2((p + Vector2(-6, bar_y)).floor(), Vector2(12, 2))
 		draw_rect(bar, Color(0, 0, 0, 0.75))
 		draw_rect(Rect2(bar.position, Vector2(floorf(12.0 * clampf(ratio, 0.0, 1.0)), 2)), SOULS if str(u["team"]) == "abyss" else FIRE)

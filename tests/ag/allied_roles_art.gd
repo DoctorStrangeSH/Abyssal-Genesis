@@ -1,0 +1,141 @@
+extends "res://tests/ag/late_threats.gd"
+## Plays the three real skills and checks their actual anchors and targets.
+
+const Art = preload("res://scripts/ag/ui/obsidian_art.gd")
+const Roles = preload("res://scripts/ag/ui/allied_roles_art.gd")
+const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
+
+
+func _test() -> void:
+	Saves.dir = "user://ag_allied_roles_art_%d/" % OS.get_process_id()
+	var campaign = Campaign.new()
+	campaign.rooted = Defs.BIOMES.keys()
+	campaign.sprouts = 6
+	campaign.sprouts_rooted = 6
+	for f in ["gated", "prologue", "first_steps", "roots_arrive", "mines_arrive", "labs_arrive"]:
+		campaign.flags[f] = true
+	_check(Saves.save_campaign(campaign), "isolated art fixture")
+	var schedule := [[Art.REAPER, "biome.roots", 31], [Art.THRALL, "biome.mines", 31], [Art.LANTERN, "biome.labs", 31]]
+	for entry in schedule:
+		await _open(str(entry[1]), int(entry[2]))
+		sp.set_process(false)
+		_atlas(str(entry[0]))
+		await _skill(str(entry[0]))
+		run.queue_free()
+		await get_tree().process_frame
+	print("ALLIED ROLES ART: %d failed" % failures)
+	get_tree().quit(1 if failures else 0)
+
+
+func _atlas(id: String) -> void:
+	var tx: Texture2D = run.view.tex(id + ".atlas")
+	_check(Kit.tex(id) != null and Kit.tex(id) == run.view.tex(id), "same portrait in archive, roster and field: " + id)
+	_check(tx != null, "original atlas: " + id)
+	if tx == null:
+		return
+	var pixels := tx.get_image()
+	var size_px := int(Art.clip(id).get("size", 32))
+	for st in Art.clip(id)["states"]:
+		var frames := {}
+		var complete := true
+		for i in int(Art.clip(id)["states"][st]["frames"]):
+			var patch := pixels.get_region(Rect2i(i * size_px, int(Art.ATLAS_ROWS[st]) * size_px, size_px, size_px))
+			complete = complete and patch.get_used_rect().has_area()
+			frames[hash(patch.get_data())] = true
+		_check(complete and frames.size() > 1, "%s has moving frames: %s" % [id, st])
+
+
+func _skill(id: String) -> void:
+	var heart: int = sp.organs.heart_uid()
+	var stand: Array = sp.creatures.paths.stand_cells(sp.organs.cells_of(heart))
+	if stand.is_empty():
+		_check(false, "walkable fixture")
+		return
+	var at: Vector2i = stand[0]
+	var aside := at + Vector2i(-1, -1)
+	if id != Art.THRALL and sp.state.grid.walkable(aside):
+		at = aside
+	if id == Art.THRALL:
+		var g = sp.state.grid
+		var waters: Array[Vector2i] = []
+		for i in g.tissue.size():
+			var c := Vector2i(i % g.w, i / g.w)
+			if g.tissue[i] == Grid.T_WATER and g.walkable(c):
+				waters.append(c)
+		waters.sort_custom(func(a, b): return a.distance_squared_to(at) < b.distance_squared_to(at))
+		if not waters.is_empty():
+			at = waters[0]
+		_check(g.tissue_at(at) == Grid.T_WATER and bool(Defs.SPECIES[id]["wades"]), "Thrall is standing in real water")
+	var a: int = sp.creatures.spawn_creature(id, at)
+	var foes: Array[int] = []
+	for i in 3:
+		foes.append(sp.creatures.spawn_enemy("enemy.knight", at))
+	_check(a >= 0 and not foes.has(-1), "real allied creature and three enemies")
+	if a < 0 or foes.has(-1):
+		return
+	var u: Dictionary = sp.state.units[a]
+	var reach := 1.0 if id == Art.REAPER else (1.3 if id == Art.THRALL else 3.2)
+	var placements := [Vector2(reach, 0), Vector2(reach, 1.0), Vector2(reach, 2.8)]
+	if id == Art.REAPER:
+		placements = [Vector2(1.0, 0), Vector2(0, 1.4), Vector2(-2.2, 0)]
+	var old_hp: Array[float] = []
+	for i in 3:
+		var target = sp.state.units[foes[i]]
+		var p := Vector2(at) + Vector2(placements[i])
+		target["pos"] = [p.x, p.y]
+		old_hp.append(float(target["hp"]))
+	var skill: Dictionary = Defs.SKILLS[id]
+	u["target_kind"] = "unit"
+	u["target"] = foes[0]
+	u["skill_cd"] = 0.0
+	_focus(at + Vector2i(1, 0))
+	await get_tree().process_frame
+	_check(sp.creatures.use_skill(u), "the real skill fires: " + str(skill["kind"]))
+	var beat: Dictionary = run.view._role_beats.get(a, {})
+	var exact: Vector2 = Vector2(at) if id == Art.REAPER else sp.creatures.pos_of(sp.state.units[foes[0]])
+	_check(beat.get("at") == exact and beat.get("from") == Vector2(at)
+		and beat.get("kind") == skill["kind"] and beat.get("radius") == skill["radius"],
+		"effect uses the ability's resolved center and exact radius")
+	for i in 3:
+		var enemy = sp.state.units[foes[i]]
+		var hit := i < 2
+		if id == Art.REAPER:
+			_check((float(enemy["hp"]) < old_hp[i]) == hit, "Harvest damage only in reach: %d" % i)
+		else:
+			_check((float(enemy.get("stun_t", 0.0)) > 0.0) == hit, "stun only in the actual radius: %d" % i)
+			_check((float(enemy["hp"]) < old_hp[i]) == (hit and id == Art.THRALL), "Shock damages; Flash only stuns: %d" % i)
+	var before: int = sp.state.state_hash()
+	await _shot(str(skill["kind"]))
+	_check(before == sp.state.state_hash(), "visual frames do not change simulation")
+	var last: Dictionary = run.view._role_beats.duplicate(true)
+	_check(not sp.creatures.use_skill(u) and run.view._role_beats == last, "cooldown creates no false cast")
+	run.view._process(Roles.LENGTH)
+	_check(run.view._role_beats.is_empty(), "the impact and pose expire")
+	if id == Art.THRALL:
+		sp.state.units[foes[0]]["hp"] = 1.0
+		u["skill_cd"] = 0.0
+		_check(sp.creatures.use_skill(u) and not sp.state.units.has(foes[0])
+			and run.view._role_beats.get(a, {}).get("at") == exact,
+			"Shock keeps the real impact anchor even when the primary target dies")
+
+
+func _focus(at: Vector2i) -> void:
+	run.minimap.set_detail(true)
+	run.cam.zoom = Vector2(3.0, 3.0)
+	run.cam.position = run.view.cell_center(at) + Vector2(24, -23)
+
+
+func _shot(suffix: String) -> void:
+	run.banner_t = 0.0
+	run.banner.hide()
+	run.whisper_label.hide()
+	run.view.flash.clear()
+	run.view.ritual_motion.beats.clear()
+	for i in 6:
+		await get_tree().process_frame
+	if screenshot_prefix.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	get_viewport().warp_mouse(Vector2(15, 20))
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	_check(image.save_png(screenshot_prefix + "-" + suffix + ".png") == OK, "actual Godot frame: " + suffix)

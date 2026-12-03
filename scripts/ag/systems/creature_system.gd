@@ -1977,6 +1977,7 @@ func use_skill(u: Dictionary) -> bool:
 	var atk := float(u.get("atk", 5.0))
 	var dkind := str(Reg.get_def(str(u["def"])).get("damage", "physical"))
 	var label := str(sk["name"])
+	var impact_at := me
 	match kind:
 		"mend", "ward", "spore":
 			var hurt := false
@@ -2039,6 +2040,7 @@ func use_skill(u: Dictionary) -> bool:
 						if s.units.has(e) and pos_of(s.units[e]).distance_to(me) <= float(sk["radius"]):
 							_hurt_unit(uid, e, atk * float(sk["mult"]), label, dkind)
 				"shock", "flash":
+					impact_at = tp
 					for e in foes:
 						if s.units.has(e) and pos_of(s.units[e]).distance_to(tp) <= float(sk["radius"]):
 							s.units[e]["stun_t"] = maxf(float(s.units[e].get("stun_t", 0.0)), float(sk["time"]))
@@ -2050,6 +2052,8 @@ func use_skill(u: Dictionary) -> bool:
 		return true
 	u["skill_cd"] = float(sk["cd"]) * skill_cd_mult(u)
 	s.count("skills_used")
+	if kind in ["spin", "shock", "flash"]:
+		s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": me, "at": impact_at, "radius": float(sk["radius"])}, 0.0)
 	s.fx.emit("skill", uid, 0.0)
 	return true
 
