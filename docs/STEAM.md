@@ -7,7 +7,9 @@ What the code already does and what has to be done in Steamworks by the owner.
 - Demo: preset **"Windows ABYSSAL GENESIS demo"** (features `ag_proto, ag_demo`) -> `builds/windows_ag_demo/`.
   The demo opens only the first three biomes (Forgotten Catacombs, Root Passages, Mushroom Depths;
   `ag_menu.DEMO_BIOMES`); the rest show "In the full game".
-- Before every export: `python3 tools/ag_import_pack.py <art repo>/packs` (licensed pack art, never committed).
+- To build with the optional artwork, run `python3 tools/ag_import_pack.py <art repo>/packs` locally. Never commit the inputs or intermediate contact sheets. The game has its own PNG fallback.
+- Before sharing the executable, make a local ZIP resource export and run `python3 tools/check_export_assets.py <archive> --with-art` (omit the flag for the fallback build); see [the asset audit](ASSET_AUDIT_RU.md).
+- Ship `fonts/Tiny5-OFL.txt` and `licenses/Godot-MIT.txt` as readable files beside the executable as well as in the pack. Include the third-party notices for the exact Godot export template version, using [Godot's official guidance](https://docs.godotengine.org/en/stable/about/complying_with_licenses.html).
 
 ## Achievements
 - Defined in `scripts/autoload/achievements.gd` (`LIST`, 21 entries), kept locally in `user://ag/achievements.json`.
