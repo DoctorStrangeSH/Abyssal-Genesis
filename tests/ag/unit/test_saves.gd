@@ -106,3 +106,27 @@ func test_settings_round_trip() -> void:
 	eq(float(m.load_settings().get_value("video", "ui_scale")), 1.25, "ui scale")
 	eq(float(m.load_settings().get_value("audio", "voice")), 0.9, "defaults filled")
 	m.free()
+
+
+func test_late_combat_checkpoint_keeps_ore_rally_and_warning() -> void:
+	var m = _manager("late_combat_stock")
+	var s := Sprout.new(9010, "biome.core")
+	s.phase = "wave"
+	s.wave = 7
+	s.resources["resource.ore"] = 8.35
+	s.mods["rally"] = true
+	s.root_t = 12.5
+	s.root_warn = true
+	s.song_warn = true
+	s.vent_warn = true
+	s.water_warn = true
+	check(m.save_sprout(s), "production file written")
+	var back = m.load_sprout()
+	check(back != null, "late checkpoint reloads")
+	if back != null:
+		eq(back.resources.get("resource.ore"), 8.35, "deep ore survives exactly")
+		eq(back.mods.get("rally"), true, "rally retains its boolean state")
+		check(back.root_warn and back.song_warn and back.vent_warn and back.water_warn, "biome warnings survive")
+		eq(back.state_hash(), s.state_hash(), "the whole checkpoint matches")
+		check(not m.has_sprout(), "the checkpoint remains single use")
+	m.free()

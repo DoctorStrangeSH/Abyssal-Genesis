@@ -82,3 +82,20 @@ func test_the_first_sprout_of_a_new_campaign_is_a_gentle_tutorial() -> void:
 	sp2.start_run(5, "biome.catacombs", c)
 	eq(int(sp2.state.mods.get("tutorial", 0)), 0, "the first victory unlocks the regular run")
 	sp2.free()
+
+
+func test_grimoire_purchases_survive_a_profile_reload() -> void:
+	var c := Campaign.new()
+	c.flags["gated"] = true
+	c.memory = 40
+	check(c.buy_grimoire("grim.relics_halls"), "purchase hall relics")
+	check(c.buy_grimoire("grim.nerve_node"), "purchase the Resonance Tower")
+	var data: Dictionary = JSON.parse_string(JSON.stringify(c.to_dict(), "", true, true))
+	data["unlocked"].append_array(["grim.removed", "relic.removed", "grim.relics_halls"])
+	var loaded = Campaign.from_dict(data)
+	eq(loaded.unlocked, c.unlocked, "valid unlocks stay, invented and duplicate IDs are filtered")
+	eq(loaded.memory, c.memory, "memory after purchase is unchanged")
+	eq(loaded.grimoire_state("grim.relics_halls"), "bought", "the relic purchase remains marked")
+	check(not loaded.buy_grimoire("grim.relics_halls"), "the game cannot charge again for this purchase")
+	check(loaded.relic_pool().has("relic.vein_compass"), "the purchased relic still drops")
+	check(loaded.is_open("organ.nerve_node"), "a purchased machine is still unlocked")

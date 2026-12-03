@@ -2,6 +2,7 @@ extends RefCounted
 ## Campaign data that survives sprouts (TECH_SPEC NARR-01, 5). Separate from Fallen Below's Meta.
 
 const Reg = preload("res://scripts/ag/core/registry.gd")
+const ProgressDefs = preload("res://scripts/ag/data/defs.gd")
 
 const SCHEMA := 3
 
@@ -178,7 +179,7 @@ func to_dict() -> Dictionary:
 
 static func from_dict(d: Dictionary):
 	var c = load("res://scripts/ag/core/campaign_state.gd").new()
-	c.unlocked = _ids(d.get("unlocked", []))
+	c.unlocked = _ids(d.get("unlocked", []), true)
 	c.recipes = _dict(d.get("recipes", {}))
 	c.memories = _dict(d.get("memories", {}))
 	c.act = clampi(int(d.get("act", 0)), 0, 5)
@@ -278,12 +279,14 @@ func buy_rank(species: String) -> bool:
 
 
 ## Known ids only (renamed ids are resolved, removed ones are dropped).
-static func _ids(v) -> Array:
+static func _ids(v, include_grimoire := false) -> Array:
 	var out: Array = []
 	if v is Array:
 		for x in v:
 			var id := Reg.resolve(str(x))
-			if Reg.has(id) and not out.has(id):
+			# Grimoire purchase receipts and rare relics live outside the general registry.
+			var campaign_unlock := include_grimoire and (ProgressDefs.GRIMOIRE.has(id) or ProgressDefs.RELICS.has(id))
+			if (campaign_unlock or Reg.has(id)) and not out.has(id):
 				out.append(id)
 	return out
 

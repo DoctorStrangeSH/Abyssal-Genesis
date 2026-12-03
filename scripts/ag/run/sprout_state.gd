@@ -4,6 +4,7 @@ extends RefCounted
 
 const Rng = preload("res://scripts/ag/core/rng_streams.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
+const Defs = preload("res://scripts/ag/data/defs.gd")
 
 ## Visible event for sound and effects: kind, target (uid or Vector2i), amount.
 signal fx(kind: String, target, amount: float)
@@ -120,6 +121,7 @@ func to_dict() -> Dictionary:
 		"kept_minds": kept_minds, "mind_stance": mind_stance, "combat_log": combat_log.duplicate(true),
 		"runes": runes.values(), "next_rune": next_rune, "book": book.duplicate(), "rune_timers": rune_timers.duplicate(),
 		"rebirths": rebirths.duplicate(true),
+		"water_warn": water_warn, "vent_warn": vent_warn, "song_warn": song_warn, "root_warn": root_warn,
 		"phase": phase, "phase_t": phase_t, "wave": wave, "next_wave": next_wave.duplicate(true),
 		"spawn_queue": spawn_queue.duplicate(true), "reward": reward.duplicate(true), "wave_report": wave_report.duplicate(true), "story": story.duplicate(true), "mods": mods.duplicate(true), "roots_plan": roots_plan.duplicate(true), "spores_plan": spores_plan.duplicate(true), "water_plan": water_plan.duplicate(true), "water_t": water_t, "quarantine_plan": quarantine_plan.duplicate(),
 		"lockdown_cells": lockdown_cells.duplicate(true), "lockdown_t": lockdown_t, "vent_t": vent_t, "song_t": song_t, "chorus_t": chorus_t, "chorus_target": chorus_target, "drill_plan": drill_plan.duplicate(true), "drill_t": drill_t, "verse_t": verse_t, "root_t": root_t, "halls_used": halls_used.duplicate(), "trap_t": trap_t, "relics": relics.duplicate(), "omen": omen, "ore_left": ore_left.duplicate(), "branches": branches.duplicate(), "items": items.duplicate(), "tasks": tasks.duplicate(true), "task_day": task_day, "task_core_min": task_core_min, "line_kills": line_kills.duplicate(),
@@ -138,8 +140,9 @@ static func from_dict(d: Dictionary):
 		s.rng = Rng.from_dict(r)
 	var res = d.get("resources", {})
 	if res is Dictionary:
-		for k in s.resources:
-			s.resources[k] = float(res.get(k, 0.0))
+		for k in Defs.RESOURCES:
+			if res.has(k):
+				s.resources[k] = float(res[k])
 	var g = d.get("grid", {})
 	if g is Dictionary and not (g as Dictionary).is_empty():
 		s.grid = Grid.from_dict(g)
@@ -300,6 +303,10 @@ static func from_dict(d: Dictionary):
 	if hu is Dictionary:
 		s.halls_used = (hu as Dictionary).duplicate()
 	s.root_t = float(d.get("root_t", 0.0))
+	s.water_warn = bool(d.get("water_warn", false))
+	s.vent_warn = bool(d.get("vent_warn", false))
+	s.song_warn = bool(d.get("song_warn", false))
+	s.root_warn = bool(d.get("root_warn", false))
 	var dp = d.get("drill_plan", {})
 	if dp is Dictionary:
 		s.drill_plan = (dp as Dictionary).duplicate(true)
@@ -317,7 +324,10 @@ static func from_dict(d: Dictionary):
 	var md = d.get("mods", {})
 	if md is Dictionary:
 		for k in md:
-			s.mods[str(k)] = (md[k] as Array).duplicate() if md[k] is Array else int(md[k])
+			if str(k) == "rally":
+				s.mods["rally"] = bool(md[k])
+			else:
+				s.mods[str(k)] = (md[k] as Array).duplicate() if md[k] is Array else int(md[k])
 	var sto = d.get("story", {})
 	if sto is Dictionary and not (sto as Dictionary).is_empty():
 		s.story = (sto as Dictionary).duplicate(true)
