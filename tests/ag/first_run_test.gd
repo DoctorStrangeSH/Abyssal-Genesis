@@ -152,8 +152,55 @@ func _ready() -> void:
 					_check(not new_run.sp.roots.forecast_key().is_empty() and not new_run.view.minimap_forecast().get("routes", []).is_empty(),
 						"the UI draws the projected Root Passages routes before dawn")
 					_check(new_run.rule_chip.visible and new_run.rule_chip.text == Loc.t("Routes shown after the roots move"), "the map tells the player when it shows the post-shift route")
+					if OS.get_cmdline_user_args().has("--check-root-turn"):
+						await _check_root_turn(new_run, ap)
+
 
 	_finish()
+
+
+func _check_root_turn(run, ap) -> void:
+	var sp = run.sp
+	for i in 20000:
+		ap.story(sp)
+		if sp.invasions.is_over():
+			break
+		if sp.state.phase == "reward":
+			ap.pick(sp)
+		if int(sp.state.wave) == 3 and sp.state.phase == "prep":
+			break
+		if i % 10 == 0:
+			ap.play(sp)
+		sp.step()
+		if i % 90 == 0:
+			await get_tree().process_frame
+	await _frames(5)
+	var plan: Dictionary = sp.state.roots_plan
+	var turn: Array = plan.get("turn", [])
+	if not _check(turn.size() == 3 and run.rule_chip.visible and run.rule_chip.text == Loc.t("Dawn: a corridor moves"),
+			"the fourth-wave corridor bend gets its own visible map control"):
+		return
+	var before: Dictionary = run.view.minimap_forecast().duplicate(true)
+	_check(before["root_opening"] == turn, "the minimap marks the three new floor cells")
+	var old_camera: Vector2 = run.cam.position
+	run.rule_chip.pressed.emit()
+	_check(run.cam.position != old_camera, "the corridor control moves the camera to the warning")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--turn-screenshot=") and DisplayServer.get_name() != "headless":
+			run.get_viewport().warp_mouse(Vector2(15, 20))
+			await _frames(3)
+			await RenderingServer.frame_post_draw
+			var screen := run.get_viewport().get_texture().get_image() as Image
+			_check(screen != null and screen.save_png(arg.trim_prefix("--turn-screenshot=")) == OK, "rendered the actual fourth-wave detour")
+	var p: Array = plan["grow"][0]
+	var held := Vector2i(p[0], p[1])
+	_check(sp.organs.lay_channel(held), "a paid channel keeps the contested tile")
+	await _frames(3)
+	var after: Dictionary = run.view.minimap_forecast()
+	_check(before["routes"] != after["routes"] and after["routes"].any(func(route): return route.has(held)),
+		"the minimap shows the preserved route without waiting for dawn")
+	sp.invasions.start_wave()
+	_check(sp.state.grid.is_floor(held), "the contested passage is still open after dawn")
 
 
 func _choose_roots(screen: Control) -> bool:

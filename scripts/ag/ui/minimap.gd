@@ -154,6 +154,14 @@ func _draw() -> void:
 		var color := ELITE if route[0] == elite else FOE
 		draw_polyline(points, Color(INK, 0.8), 3.0)
 		draw_polyline(points, Color(color, 0.82), 1.4)
+	var opening := PackedVector2Array()
+	for p in forecast.get("root_opening", []):
+		opening.append(_point(Vector2(p[0], p[1]), r, cell))
+	if opening.size() > 1:
+		draw_polyline(opening, INK, 4)
+		draw_polyline(opening, CORE, 2)
+	elif opening.size() == 1:
+		draw_circle(opening[0], 3, CORE, false, 1.4)
 	for e in g.entrances:
 		var entry := _point(Vector2(e), r, cell)
 		_triangle(entry, 3.6 if detailed else 2.7, ELITE if e == elite else FOE)

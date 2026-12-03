@@ -3231,6 +3231,13 @@ func _refresh_rule_chip() -> void:
 			txt = Loc.t("Routes shown after the roots move") if not plan.is_empty() else Loc.t("Roots are still")
 			if not plan.is_empty():
 				tipt = Loc.t("Root Passages: corridors can shift at dawn. Keep defenders mobile or protect a key cell with a rune channel.")
+			if not sp.roots.tactical_opening().is_empty():
+				if plan.has("turn"):
+					txt = Loc.t("Dawn: a corridor moves")
+					tipt = Loc.t("Click to view the bend. Place a channel on the closing tile to keep the old route.")
+				else:
+					txt = Loc.t("Dawn: a shortcut opens")
+					tipt = Loc.t("Click to see the new opening. Check whether to move your defenders.")
 	rule_chip.visible = txt != "" and str(sp.state.phase) != "sandbox"
 	if rule_chip.text != txt:
 		rule_chip.text = txt
@@ -3268,6 +3275,12 @@ func _jump_to_rule() -> void:
 				for i in range(0, ts.size(), 6):
 					cells.append(ts[i])
 		"biome.roots":
+			var opening: Array = sp.roots.tactical_opening()
+			if not opening.is_empty():
+				var mid: Array = opening[mini(1, opening.size() - 1)]
+				cam.position = view.cell_center(Vector2i(mid[0], mid[1]))
+				_clamp_cam(220.0)
+				return
 			for p in sp.state.roots_plan.get("grow", []):
 				cells.append(Vector2i(int(p[0]), int(p[1])))
 	if cells.is_empty():
@@ -3314,12 +3327,14 @@ func _apply(c: Vector2i, shift: bool) -> void:
 			sp.organs.place_joined(tool, c)
 
 
-func _clamp_cam() -> void:
+func _clamp_cam(focus_padding_x := 0.0) -> void:
 	var half := Vector2(640, 360) / cam.zoom.x
 	var ws: Vector2 = view.world_size() + Vector2(0, 160.0 / cam.zoom.x)   # room for the bars
 	var lo := half - Vector2(0, 40.0 / cam.zoom.x)
 	var hi := ws - half
-	cam.position.x = ws.x * 0.5 if hi.x < lo.x else clampf(cam.position.x, lo.x, hi.x)
+	# A rule jump may focus close to a map edge. Leave room for the side HUDs.
+	var x_padding := focus_padding_x / cam.zoom.x
+	cam.position.x = ws.x * 0.5 if hi.x < lo.x else clampf(cam.position.x, lo.x - x_padding, hi.x + x_padding)
 	cam.position.y = ws.y * 0.5 if hi.y < lo.y else clampf(cam.position.y, lo.y, hi.y)
 
 

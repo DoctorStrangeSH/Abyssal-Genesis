@@ -9,6 +9,8 @@ extends Node
 const Defs = preload("res://scripts/ag/data/defs.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
 const Pathing = preload("res://scripts/ag/systems/pathing.gd")
+const MIN_SHORTCUT_SAVING := 5
+const MAX_SHORTCUT_CELLS := 3
 
 var s
 var organs
@@ -31,6 +33,13 @@ func active() -> bool:
 
 func planned() -> Dictionary:
 	return s.roots_plan
+
+
+## Mark the opening in both map views without storing extra runtime state.
+func tactical_opening() -> Array:
+	if str(s.phase) != "prep":
+		return []
+	return s.roots_plan.get("turn", s.roots_plan.get("shortcut", []))
 
 
 func plan() -> void:
@@ -65,7 +74,21 @@ func plan() -> void:
 			if not g.is_floor(c) and _shortcut(c):
 				wcand.append(c)
 	_shuffle(wcand, r)
-	var wither: Array = []
+	# Keep the introductory wave and the boss approach readable. On waves 2, 4 and 6,
+	# reserve an opening for a shortcut that affects an entrance actually in use.
+	var wave := int(s.next_wave.get("number", 0))
+	var shortcut: Array = []
+	if wave >= 2 and wave % 2 == 0 and not s.next_wave.has("boss"):
+		shortcut = _tactical_shortcut(heart, closed)
+	# On the fourth wave, a direct route may leave nothing to shorten. Move one
+	# corridor sideways instead: a channel can keep the earlier, shorter passage open.
+	if wave == 4 and shortcut.is_empty() and not s.next_wave.has("boss"):
+		var turn := _corridor_turn(heart)
+		if not turn.is_empty():
+			s.roots_plan = {"grow": _pack([turn["close"]]), "wither": _pack(turn["open"]),
+				"turn": _pack(turn["open"]), "wave": wave}
+			return
+	var wither: Array = shortcut.duplicate()
 	for c in wcand:
 		if wither.size() >= int(Defs.ROOTS["wither"]):
 			break
@@ -76,6 +99,113 @@ func plan() -> void:
 		if not near:
 			wither.append(c)
 	s.roots_plan = {"grow": _pack(grow), "wither": _pack(wither), "wave": s.wave + 1}
+	if not shortcut.is_empty():
+		s.roots_plan["shortcut"] = _pack(shortcut)
+
+
+## Rank straight breaks through one to three wall cells by the steps they save
+## between an active entrance and the Core. Use the same walkability as Pathing.
+## A rank must still beat the current, pre-shift route after all scheduled closures.
+func _tactical_shortcut(heart: Vector2i, closed: Dictionary) -> Array:
+	var g = s.grid
+	var core_cells: Array = organs.cells_of(organs.heart_uid())
+	var goals: Array = creatures.paths.stand_cells(core_cells)
+	var to_core := _walk_field(goals, closed)
+	var old_to_core := to_core if closed.is_empty() else _walk_field(goals, {})
+	var lanes := {}
+	for enemy in s.next_wave.get("queue", []):
+		var entry := Vector2i(enemy["cell"][0], enemy["cell"][1])
+		if not lanes.has(entry) and old_to_core.has(entry):
+			lanes[entry] = _walk_field([entry], closed)
+	var best: Array = []
+	var saving := MIN_SHORTCUT_SAVING - 1
+	for y in range(1, g.h - 1):
+		for x in range(1, g.w - 1):
+			var a := Vector2i(x, y)
+			if not g.walkable(a) or closed.has(a) or g.is_entrance(a):
+				continue
+			for axis in [Vector2i.RIGHT, Vector2i.DOWN]:
+				var gap: Array = []
+				var b: Vector2i = a + axis
+				while gap.size() < MAX_SHORTCUT_CELLS and b.x > 0 and b.y > 0 and b.x < g.w - 1 and b.y < g.h - 1 and not g.is_floor(b):
+					if absi(b.x - heart.x) + absi(b.y - heart.y) <= 5 or g.is_sealed(b) or g.bulkhead[g.idx(b)] != 0:
+						break
+					gap.append(b)
+					b += axis
+				if gap.is_empty() or not g.walkable(b) or closed.has(b) or g.is_entrance(b):
+					continue
+				for e in lanes:
+					var d: Dictionary = lanes[e]
+					var link := gap.size() + 1
+					var via_ab := int(d.get(a, 100000)) + link + int(to_core.get(b, 100000))
+					var via_ba := int(d.get(b, 100000)) + link + int(to_core.get(a, 100000))
+					var delta := int(old_to_core[e]) - mini(via_ab, via_ba)
+					if delta > saving or (delta == saving and not best.is_empty() and gap.size() < best.size()):
+						best = gap
+						saving = delta
+	return best
+
+
+## A small, readable detour next to a straight section of the current invasion route.
+## Check both player choices against actual path distances before suggesting it.
+func _corridor_turn(heart: Vector2i) -> Dictionary:
+	var g = s.grid
+	var core_cells: Array = organs.cells_of(organs.heart_uid())
+	var goals: Array = creatures.paths.stand_cells(core_cells)
+	var visited := {}
+	for enemy in s.next_wave.get("queue", []):
+		var entry := Vector2i(enemy["cell"][0], enemy["cell"][1])
+		if visited.has(entry):
+			continue
+		visited[entry] = true
+		var route: Array = creatures.paths.path_to_any(entry, goals)
+		for i in range(1, route.size() - 1):
+			var c: Vector2i = route[i]
+			if not _can_grow(c, heart) or not g.walkable(c):
+				continue
+			var axis: Vector2i = c - route[i - 1]
+			if c + axis != route[i + 1]:
+				continue
+			var right := Vector2i(-axis.y, axis.x)
+			for side in [right, -right]:
+				var gap := [c + side - axis, c + side, c + side + axis]
+				var clear := true
+				for d in gap:
+					var inside: bool = d.x > 0 and d.y > 0 and d.x < g.w - 1 and d.y < g.h - 1
+					if not inside or g.is_floor(d) or g.is_sealed(d) or g.bulkhead[g.idx(d)] != 0:
+						clear = false
+						break
+				if not clear:
+					continue
+				var projected = Grid.from_dict(g.to_dict())
+				_open_cells(projected, _pack(gap))
+				var open_distance := _walk_field(goals, {}, projected)
+				if int(open_distance.get(entry, -1)) != route.size():
+					continue
+				var diverted := _walk_field(goals, {c: true}, projected)
+				if int(diverted.get(entry, -1)) == route.size() + 2 and _all_connected(heart, {c: true}, projected):
+					return {"close": c, "open": gap}
+	return {}
+
+
+func _walk_field(starts: Array, closed: Dictionary, grid_override = null) -> Dictionary:
+	var g = s.grid if grid_override == null else grid_override
+	var dist := {}
+	var active_cells: Array = []
+	for c in starts:
+		if g.walkable(c) and not closed.has(c) and not dist.has(c):
+			dist[c] = 0
+			active_cells.append(c)
+	var i := 0
+	while i < active_cells.size():
+		var c: Vector2i = active_cells[i]
+		i += 1
+		var distance := int(dist[c]) + 1
+		for n in g.neighbors(c):
+			if not dist.has(n) and not closed.has(n) and g.walkable(n):
+				dist[n] = distance
+				active_cells.append(n)
+	return dist
 
 
 ## Invalidate only when something can change the pending roots of this night.
@@ -130,21 +260,48 @@ func apply() -> void:
 
 func _apply_to(g, busy: Dictionary) -> Vector2i:
 	var heart := _heart_cell()
+	# The replacement route must exist before testing a paired closure. Old save
+	# plans without "turn" retain their original order and applied terrain.
+	var turn: Array = s.roots_plan.get("turn", [])
+	var turn_cell := Vector2i(-1, -1)
+	if not turn.is_empty() and not s.roots_plan["grow"].is_empty():
+		var p: Array = s.roots_plan["grow"][0]
+		var c := Vector2i(p[0], p[1])
+		if not busy.has(c) and _can_grow(c, heart, g):
+			turn_cell = c
+	var opened := _open_cells(g, turn)
 	var closed := {}
 	var grown := 0
 	for p in s.roots_plan["grow"]:
 		var c := Vector2i(int(p[0]), int(p[1]))
-		if busy.has(c) or not _can_grow(c, heart, g):
+		if c != turn_cell and (not turn.is_empty() or busy.has(c) or not _can_grow(c, heart, g)):
 			continue
 		closed[c] = true
-		if not _all_connected(heart, closed, g):
+		if not _all_connected(heart, closed, g) or (c == turn_cell and not _turn_keeps_walkways(g, closed)):
 			closed.erase(c)
 			continue
 		g.floor[g.idx(c)] = Grid.ROCK
 		g.tissue[g.idx(c)] = Grid.T_ROOT
 		grown += 1
+	opened += _open_cells(g, s.roots_plan["wither"])
+	return Vector2i(grown, opened)
+
+
+## Prep can change after the preview (e.g. a seal on the new corridor's mouth).
+## Do not remove any still-walkable route to the Core with this paired shift.
+func _turn_keeps_walkways(g, closed: Dictionary) -> bool:
+	var goals: Array = creatures.paths.stand_cells(organs.cells_of(organs.heart_uid()))
+	var before := _walk_field(goals, {}, g)
+	var after := _walk_field(goals, closed, g)
+	for e in g.entrances:
+		if before.has(e) and not after.has(e):
+			return false
+	return true
+
+
+func _open_cells(g, packed: Array) -> int:
 	var opened := 0
-	for p in s.roots_plan["wither"]:
+	for p in packed:
 		var c := Vector2i(int(p[0]), int(p[1]))
 		if g.is_floor(c):
 			continue
@@ -152,7 +309,7 @@ func _apply_to(g, busy: Dictionary) -> Vector2i:
 		g.tissue[g.idx(c)] = Grid.T_FLESH
 		g.room[g.idx(c)] = -1
 		opened += 1
-	return Vector2i(grown, opened)
+	return opened
 
 
 func _heart_cell() -> Vector2i:

@@ -268,3 +268,79 @@ func test_forecast_matches_dawn_and_updates_when_a_channel_holds_a_passage() -> 
 		actual.append(sp.creatures.paths.path_to_any(entry, sp.creatures.paths.stand_cells(core)))
 	eq(actual, expected, "the route drawn before dawn matches the path after roots shift")
 	sp.free()
+
+
+## Actual map and invasion rules, with two copies of the same preparation.
+func test_corridor_turn_changes_the_route_unless_player_holds_the_old_tile() -> void:
+	for seed_value in [41839, 5017, 7319]:
+		var a = _run(seed_value)
+		var b = _run(seed_value)
+		for sp in [a, b]:
+			sp.invasions.choose(-1)
+			sp.state.wave = 3
+			sp.invasions._plan_next()
+			sp.roots.plan()
+		var plan: Dictionary = a.state.roots_plan
+		var turn: Array = plan.get("turn", [])
+		check(not turn.is_empty(), "seed %d: scheduled wave uses a paired shift" % seed_value)
+		eq(b.state.roots_plan, plan, "same seed and actions produce the same shift")
+		eq(Sprout.unpack(a.state.pack()).roots_plan, plan, "paired closure/opening survives the save")
+		if not turn.is_empty():
+			var p: Array = plan["grow"][0]
+			var held := Vector2i(p[0], p[1])
+			var before: Dictionary = _root_test_routes(a, a.creatures.paths)
+			var free_routes: Dictionary = _root_test_routes(a, a.roots.forecast_paths(a.roots.forecast_key()))
+			var use_count := 0
+			for e in before:
+				if not before[e].has(held):
+					continue
+				for pair in turn:
+					if free_routes[e].has(Vector2i(pair[0], pair[1])) and free_routes[e].size() == before[e].size() + 2:
+						use_count += 1
+						break
+			check(use_count > 0, "an invader must leave the old line and go through the new bend")
+			var biomass: float = b.economy.amount("resource.biomass")
+			check(b.organs.lay_channel(held), "the contested cell can be held by a real channel")
+			check(b.economy.amount("resource.biomass") < biomass, "holding the cell costs resources")
+			var held_routes: Dictionary = _root_test_routes(b, b.roots.forecast_paths(b.roots.forecast_key()))
+			eq(held_routes, before, "the preview keeps the existing invasion line when the channel holds")
+			a.invasions.start_wave()
+			b.invasions.start_wave()
+			check(not a.state.grid.is_floor(held) and b.state.grid.is_floor(held), "dawn closes only the unprotected corridor")
+			eq(_root_test_routes(a, a.creatures.paths), free_routes, "dawn matches the unprotected preview")
+			eq(_root_test_routes(b, b.creatures.paths), held_routes, "dawn matches the protected preview")
+		a.free()
+		b.free()
+
+
+func _root_test_routes(sp, paths) -> Dictionary:
+	var cells: Array = sp.organs.cells_of(sp.organs.heart_uid())
+	var goals: Array = paths.stand_cells(cells)
+	var routes := {}
+	for enemy in sp.invasions.planned_queue():
+		var entry := Vector2i(enemy["cell"][0], enemy["cell"][1])
+		if not routes.has(entry):
+			routes[entry] = paths.path_to_any(entry, goals)
+	return routes
+
+
+func test_new_opening_shortens_a_real_scheduled_approach() -> void:
+	var sp = _run(5000)
+	sp.invasions.choose(-1)
+	# Sixth-wave generated queue on this map includes the entrance west of the Core.
+	sp.state.wave = 5
+	sp.invasions._plan_next()
+	sp.roots.plan()
+	var opening: Array = sp.roots.tactical_opening()
+	check(not opening.is_empty() and not sp.state.roots_plan.has("turn"), "a true shortcut is planned on the sixth wave")
+	check(opening.size() <= 3, "the opening stays local")
+	var old_routes: Dictionary = _root_test_routes(sp, sp.creatures.paths)
+	var routes: Dictionary = _root_test_routes(sp, sp.roots.forecast_paths(sp.roots.forecast_key()))
+	var saved_steps := 0
+	for entry in old_routes:
+		if not routes[entry].is_empty():
+			saved_steps = maxi(saved_steps, old_routes[entry].size() - routes[entry].size())
+	check(saved_steps >= 5, "a scheduled entrance actually reaches the Core sooner")
+	sp.invasions.start_wave()
+	eq(_root_test_routes(sp, sp.creatures.paths), routes, "the opening matches the drawn route at dawn")
+	sp.free()
