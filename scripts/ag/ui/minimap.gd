@@ -1,80 +1,248 @@
 extends Control
-## Design 4.3: the floor plan at a glance, like a roguelike's map. Halls by kind, yours outlined, the Core in gold,
-## entrances, invaders (red) and your creatures (teal), the camera's view. Click to look there.
+## Tactical overview. The terrain is cached; forecasts, troops and camera stay live.
 
-const S := 3.0   # pixels per cell
+const Grid = preload("res://scripts/ag/run/grid_state.gd")
+const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
+const COMPACT := Vector2(230, 146)
+const DETAIL := Vector2(410, 267)
+const INK := Color("0e171e")
+const LINE := Color("38565e")
+const CORRIDOR := Color("3b494f")
+const CORE := Color("ffdb91")
+const FOE := Color("ff8576")
+const ALLY := Color("9aead8")
+const ELITE := Color("ffc17f")
+const MUTED := Color("a1bbb8")
+const HALL_COL := {"core": Color("665846"), "plain": Color("48535e"), "vein": Color("38696d"),
+	"crypt": Color("655968"), "shrine": Color("554975"), "trap": Color("695245"), "vault": Color("665b45")}
 
 var sp
 var cam: Camera2D
 var view
 var on_jump: Callable
-
-const KIND_COL := {"core": Color("e8c86a"), "plain": Color("4a4060"), "vein": Color("5fd3c8"), "crypt": Color("e8dcc0"),
-	"shrine": Color("b48cff"), "trap": Color("ff9a4a"), "vault": Color("e8c86a")}
+var detailed := false
+var size_button: Button
+var drag := false
+var _grid: Grid
+var _grid_version := -1
+var _strips: Array[Vector4i] = []  # horizontal spans: x, y, cells, hall
+var _deposits: Array[Vector3i] = []  # x, y, kind
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	tooltip_text = ""
+	mouse_exited.connect(func(): drag = false)
+	visibility_changed.connect(func(): drag = false)
+	size_button = Kit.refine_hud_button(Kit.small_button("+", 23, 20))
+	size_button.pressed.connect(func(): set_detail(not detailed))
+	add_child(size_button)
+	set_detail(false)
 
 
-func _process(_dt: float) -> void:
+func set_detail(enabled: bool) -> void:
+	detailed = enabled
+	size = DETAIL if detailed else COMPACT
+	position = Vector2(1268.0 - size.x, 150.0 if detailed else 92.0)
+	if size_button != null:
+		size_button.position = Vector2(size.x - 29.0, 4.0)
+		size_button.text = "−" if detailed else "+"
+		size_button.tooltip_text = Loc.t("Shrink map" if detailed else "Expand map")
 	queue_redraw()
+
+
+func _process(_delta: float) -> void:
+	if is_visible_in_tree():
+		queue_redraw()
+
+
+## Fit the real dungeon dimensions, including taller or larger maps, without stretching.
+static func fit_map(grid_size: Vector2i, area: Rect2) -> Rect2:
+	if grid_size.x <= 0 or grid_size.y <= 0:
+		return Rect2()
+	var scale := minf(area.size.x / grid_size.x, area.size.y / grid_size.y)
+	var fitted := Vector2(grid_size) * scale
+	return Rect2(area.get_center() - fitted * 0.5, fitted)
+
+
+func map_rect() -> Rect2:
+	if sp == null or sp.state == null or sp.state.grid == null:
+		return Rect2()
+	var g: Grid = sp.state.grid
+	return fit_map(Vector2i(g.w, g.h), Rect2(8, 29, size.x - 16.0, size.y - (57.0 if detailed else 35.0)))
+
+
+func point_to_cell(local: Vector2) -> Vector2i:
+	var r := map_rect()
+	if not r.has_point(local) or not r.has_area():
+		return Vector2i(-1, -1)
+	var g: Grid = sp.state.grid
+	return Vector2i(((local - r.position) / r.size * Vector2(g.w, g.h)).floor())
+
+
+func _point(tile: Vector2, r: Rect2, cell: float) -> Vector2:
+	return r.position + (tile + Vector2(0.5, 0.5)) * cell
+
+
+func _bake(g: Grid, version: int) -> void:
+	if _grid == g and _grid_version == version:
+		return
+	_grid = g
+	_grid_version = version
+	_strips.clear()
+	_deposits.clear()
+	for y in g.h:
+		var start := 0
+		var kind := -2
+		for x in range(g.w + 1):
+			var next := -2
+			if x < g.w:
+				var c := Vector2i(x, y)
+				if g.is_floor(c):
+					next = g.room[g.idx(c)]
+					var tissue := g.tissue_at(c)
+					if tissue in [Grid.T_BONE, Grid.T_VEIN, Grid.T_ORE, Grid.T_CAP, Grid.T_BATTERY]:
+						_deposits.append(Vector3i(x, y, tissue))
+			if next != kind:
+				if kind >= -1:
+					_strips.append(Vector4i(start, y, x - start, kind))
+				start = x
+				kind = next
 
 
 func _draw() -> void:
 	if sp == null or sp.state == null or sp.state.grid == null:
 		return
-	var g = sp.state.grid
-	var box := Vector2(56, 30) * S + Vector2(8, 8)
-	draw_rect(Rect2(Vector2(-4, -4), box), Color("0d0a14", 0.88))
-	draw_rect(Rect2(Vector2(-4, -4), box), Color("5a4a78"), false, 1.0)
-	# corridors: every walkable cell outside a hall, faint
-	for y in g.h:
-		for x in g.w:
-			var c := Vector2i(x, y)
-			if g.is_floor(c) and g.room[g.idx(c)] < 0:
-				draw_rect(Rect2(Vector2(x, y) * S, Vector2(S, S)), Color("2c2638"))
+	var g: Grid = sp.state.grid
+	var r := map_rect()
+	if not r.has_area():
+		return
+	_bake(g, int(sp.state.grid_version))
+	var cell := r.size.x / g.w
+	draw_rect(Rect2(Vector2.ZERO, size), Color(INK, 0.96))
+	draw_rect(Rect2(Vector2.ZERO, size), LINE, false, 1.0)
+	draw_line(Vector2(8, 25), Vector2(size.x - 8, 25), LINE)
+	draw_string(ThemeDB.fallback_font, Vector2(9, 17), Loc.t("Dungeon map").to_upper(), HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 11, MUTED)
+	# The outlines and deposits are subordinate to entrances and moving units.
+	for span in _strips:
+		var shade: Color = CORRIDOR if span.w < 0 else HALL_COL.get(str(g.room_kind[span.w]) if span.w < g.room_kind.size() else "plain", HALL_COL["plain"])
+		draw_rect(Rect2(r.position + Vector2(span.x, span.y) * cell, Vector2(span.z, 1) * cell), shade)
 	for ri in g.rooms.size():
-		var rect: Rect2i = g.rooms[ri]
-		var k: String = sp.halls.kind(ri) if sp.halls != null else "plain"
-		var col: Color = KIND_COL.get(k, KIND_COL["plain"])
-		var mine: bool = sp.halls != null and sp.halls.is_claimed(ri)
-		var rr := Rect2(Vector2(rect.position) * S, Vector2(rect.size) * S)
-		draw_rect(rr, Color(col, 0.55 if mine else 0.22) if k != "plain" else Color("3a3350", 0.9 if mine else 0.6))
-		if mine:
-			draw_rect(rr, Color("c9f6fb", 0.8), false, 1.0)
-	# Design 5.2: seams of deep ore glow copper (dim once they run dry)
-	for y in g.h:
-		for x in g.w:
-			var oc := Vector2i(x, y)
-			if g.tissue_at(oc) == 23:
-				var dry: bool = float(sp.state.ore_left.get("%d,%d" % [x, y], 1.0)) <= 0.0
-				draw_rect(Rect2(Vector2(x, y) * S - Vector2(0.5, 0.5), Vector2(S + 1, S + 1)), Color("7a6a60") if dry else Color("f0a050"))
+		if not sp.halls.is_claimed(ri):
+			continue
+		var room: Rect2i = g.rooms[ri]
+		var rr := Rect2(r.position + Vector2(room.position) * cell, Vector2(room.size) * cell)
+		draw_rect(rr, Color(ALLY, 0.49), false, 1.0)
+	if detailed:
+		_draw_deposits(r, cell)
+		for i in g.floor.size():
+			if g.sealed[i] != 0 or g.bulkhead[i] != 0:
+				var closed := _point(Vector2(i % g.w, i / g.w), r, cell)
+				draw_line(closed - Vector2(2, 2), closed + Vector2(2, 2), Color("e4af78"), 1.4)
+				draw_line(closed + Vector2(-2, 2), closed + Vector2(2, -2), Color("e4af78"), 1.4)
+	if view.show_network:
+		for c in sp.state.network:
+			draw_circle(_point(Vector2(c), r, cell), 1.3, Color(ALLY, 0.56))
+	var forecast: Dictionary = view.minimap_forecast()
+	var elite: Vector2i = forecast.get("elite", Vector2i(-1, -1))
+	for route in forecast.get("routes", []):
+		if route.size() < 2:
+			continue
+		var points := PackedVector2Array()
+		for c in route:
+			points.append(_point(Vector2(c), r, cell))
+		var color := ELITE if route[0] == elite else FOE
+		draw_polyline(points, Color(INK, 0.8), 3.0)
+		draw_polyline(points, Color(color, 0.82), 1.4)
 	for e in g.entrances:
-		draw_rect(Rect2(Vector2(e) * S - Vector2(1, 1), Vector2(S + 2, S + 2)), Color("ff6a4a"))
-	if sp.invasions.dawn_trial_selected():
-		var entry: Vector2i = sp.invasions.dawn_trial_entry()
-		if g.in_bounds(entry):
-			var marker := Vector2(entry) * S + Vector2(S, S) * 0.5
-			draw_rect(Rect2(marker - Vector2(5, 5), Vector2(10, 10)), Color("ffab79"), false, 1.5)
-	for uid in sp.state.units:
-		var u: Dictionary = sp.state.units[uid]
-		var p: Vector2 = sp.creatures.pos_of(u) * S + Vector2(S, S) * 0.5
-		draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), Color("ff4a4a") if str(u["team"]) == "order" else Color("5fe8d8"))
-	var hu: int = sp.organs.heart_uid()
-	if hu >= 0:
-		var hc: Vector2 = Vector2(sp.organs.cells_of(hu)[0]) * S
-		draw_rect(Rect2(hc - Vector2(1, 1), Vector2(S + 2, S + 2)), Color("ffe08a"))
-	if cam != null and view != null:
-		var vs: Vector2 = get_viewport_rect().size / cam.zoom
-		var tl: Vector2 = view.cell_at(cam.position - vs * 0.5)
-		draw_rect(Rect2(Vector2(tl) * S, vs / 16.0 * S), Color(1, 1, 1, 0.5), false, 1.0)
+		_triangle(_point(Vector2(e), r, cell), 3.6 if detailed else 2.7, ELITE if e == elite else FOE)
+		if e == elite:
+			draw_arc(_point(Vector2(e), r, cell), 6.0, 0, TAU, 16, ELITE, 1.0)
+	for ri in forecast.get("posts", {}):
+		var p := _point(Vector2(g.room_center(int(ri))), r, cell)
+		var staffed: bool = not sp.creatures.garrison(int(ri)).is_empty()
+		_post(p, ALLY if staffed else CORE, staffed)
+	for u in sp.state.units.values():
+		var p := _point(sp.creatures.pos_of(u), r, cell)
+		var foe: bool = str(u["team"]) == "order"
+		var radius := 3.0 if bool(u.get("boss", false)) else (2.1 if detailed else 1.6)
+		draw_circle(p, radius + 0.8, Color(INK, 0.95))
+		draw_circle(p, radius, FOE if foe else ALLY)
+	var heart: int = sp.organs.heart_uid()
+	if heart >= 0:
+		var heart_pos := _point(Vector2(sp.organs.cells_of(heart)[0]), r, cell)
+		_diamond(heart_pos, 5.1 if detailed else 4.3, CORE)
+	_draw_view(r, cell)
+	if detailed:
+		_draw_legend()
+
+
+func _draw_view(r: Rect2, cell: float) -> void:
+	if cam == null or view == null:
+		return
+	var inverse: Transform2D = view.get_global_transform_with_canvas().affine_inverse()
+	var world := inverse * get_viewport_rect()
+	var ratio := cell / float(view.CS)
+	var frame := Rect2(r.position + world.position * ratio, world.size * ratio).intersection(r)
+	if frame.has_area():
+		draw_rect(frame, Color(0.92, 1.0, 1.0, 0.045))
+		draw_rect(frame, Color("d4ebdf", 0.67), false, 1.0)
+
+
+func _draw_deposits(r: Rect2, cell: float) -> void:
+	for d in _deposits:
+		var col := Color("73a9ca") if d.z in [Grid.T_BONE, Grid.T_BATTERY] else Color("8fc099")
+		if d.z == Grid.T_ORE:
+			col = Color("bd8c65") if float(sp.state.ore_left.get("%d,%d" % [d.x, d.y], 1.0)) > 0.0 else Color("615a58")
+		draw_rect(Rect2(_point(Vector2(d.x, d.y), r, cell) - Vector2.ONE, Vector2(2, 2)), col)
+
+
+func _triangle(p: Vector2, radius: float, color: Color) -> void:
+	var vertices := PackedVector2Array([p + Vector2(0, -radius), p + Vector2(-radius, radius), p + Vector2(radius, radius)])
+	draw_colored_polygon(vertices, color)
+
+
+func _post(p: Vector2, color: Color, staffed: bool) -> void:
+	var r := Rect2(p - Vector2(3, 3), Vector2(6, 6))
+	draw_rect(r, INK)
+	draw_rect(r, color, false, 1.0)
+	if staffed:
+		draw_rect(r.grow(-1), color)
+
+
+func _diamond(p: Vector2, radius: float, color: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -radius), p + Vector2(radius, 0), p + Vector2(0, radius), p - Vector2(radius, 0)]), color)
+
+
+func _draw_legend() -> void:
+	var y := size.y - 13.0
+	draw_line(Vector2(8, y - 11), Vector2(size.x - 8, y - 11), LINE)
+	var x := 12.0
+	for i in 5:
+		var p := Vector2(x + 4, y)
+		match i:
+			0: _diamond(p, 4, CORE)
+			1: _triangle(p, 3, FOE)
+			2: _post(p, CORE, false)
+			3: draw_circle(p, 2, ALLY)
+			4: draw_circle(p, 2, FOE)
+		var text := Loc.t(["Core", "Entrance", "Post", "Allies", "Invaders"][i])
+		var font := ThemeDB.fallback_font
+		draw_string(font, p + Vector2(9, 4), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)
+		x += font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 29.0
 
 
 func _gui_input(e: InputEvent) -> void:
-	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-		var cell := Vector2i(int(e.position.x / S), int(e.position.y / S))
-		if on_jump.is_valid():
-			on_jump.call(cell)
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		drag = e.pressed and point_to_cell(e.position).x >= 0
+		if drag:
+			_jump(e.position)
 		accept_event()
+	elif e is InputEventMouseMotion and drag and (e.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		_jump(e.position)
+		accept_event()
+
+
+func _jump(local: Vector2) -> void:
+	var cell := point_to_cell(local)
+	if cell.x >= 0 and on_jump.is_valid():
+		on_jump.call(cell)

@@ -56,6 +56,7 @@ func _ready() -> void:
 	_check(run.sp.campaign.act == 1, "campaign loaded (Act I)")
 	await _garrison_controls(run)
 	await _hud_network_controls(run)
+	await _minimap_controls(run)
 	await _task_collapse(run)
 	await _presentation(run)
 	await _creature_card(run)
@@ -297,6 +298,55 @@ func _hud_network_controls(run) -> void:
 	run.network_button.pressed.emit()
 	_check(not run.view.show_network and not run.network_actions.visible, "leaving the network hides its commands")
 	run.banner_t = 0.0
+
+
+func _minimap_controls(run) -> void:
+	var mini: Control = run.minimap
+	var g = run.sp.state.grid
+	var small: Rect2 = mini.map_rect()
+	var tall := preload("res://scripts/ag/ui/minimap.gd").fit_map(Vector2i(36, 60), Rect2(8, 25, 200, 110))
+	_check(absf(tall.size.x / tall.size.y - 0.6) < 0.001, "a tall minimap fits its real aspect instead of clipping")
+	_check(mini.point_to_cell(small.position + Vector2(0.1, 0.1)) == Vector2i.ZERO, "the first tile maps to the correct world cell")
+	_check(mini.point_to_cell(small.end - Vector2(0.1, 0.1)) == Vector2i(g.w - 1, g.h - 1), "the last tile maps to the correct world cell")
+	_check(mini.point_to_cell(Vector2(2, 5)).x < 0, "the title and padding do not move the camera")
+	run.dawn_trial_btn.button_pressed = true
+	var forecast: Dictionary = run.view.minimap_forecast()
+	_check(not forecast.get("routes", []).is_empty() and forecast.get("elite") == run.sp.invasions.dawn_trial_entry(), "minimap shares the dungeon forecast and elite entrance")
+	mini.size_button.pressed.emit()
+	await _frames(2)
+	var expanded: Rect2 = mini.map_rect()
+	var screen := mini.get_viewport_rect()
+	_check(mini.detailed and expanded.size.x > small.size.x and screen.encloses(mini.get_rect()), "the detail toggle grows the map without cropping")
+	_check(run.dawn_trial_focus_btn.position.y >= mini.get_rect().end.y, "the elite focus button stays below the enlarged map")
+	_check(not run.forecast_label.get_rect().intersects(run.task_panel.get_rect()) and not run.forecast_label.get_rect().intersects(mini.get_rect()), "the active wave forecast does not overlap objectives or the enlarged map")
+	var click := InputEventMouseButton.new()
+	click.pressed = true
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = expanded.position + expanded.size * 0.33
+	mini._gui_input(click)
+	_check(mini.drag, "a click inside the plan starts camera navigation")
+	var motion := InputEventMouseMotion.new()
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	motion.position = expanded.position + expanded.size * 0.72
+	mini._gui_input(motion)
+	click.pressed = false
+	mini._gui_input(click)
+	_check(not mini.drag, "releasing the drag ends map navigation")
+	run._focus_dawn_trial()
+	run.cam.force_update_scroll()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--minimap-screenshot=") and DisplayServer.get_name() != "headless":
+			run.banner_t = 0.0
+			run.banner.hide()
+			run.get_viewport().warp_mouse(Vector2(825, 20))
+			await _frames(2)
+			await RenderingServer.frame_post_draw
+			var frame := run.get_viewport().get_texture().get_image() as Image
+			_check(frame != null and frame.save_png(arg.trim_prefix("--minimap-screenshot=")) == OK, "rendered the expanded tactical view")
+	mini.size_button.pressed.emit()
+	run.dawn_trial_btn.button_pressed = false
+	await _frames(2)
+	_check(not mini.detailed and mini.map_rect().size.is_equal_approx(small.size), "collapsing restores the compact overview")
 
 
 func _presentation(run) -> void:

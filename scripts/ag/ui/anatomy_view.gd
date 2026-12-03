@@ -1962,6 +1962,15 @@ func is_interception_post(hall: int) -> bool:
 	return _route_posts.has(hall)
 
 
+## Use the same route and intercept posts on the dungeon and the tactical map.
+func minimap_forecast() -> Dictionary:
+	if str(sp.state.phase) != "prep":
+		return {}
+	_refresh_routes()
+	var elite: Vector2i = sp.invasions.dawn_trial_entry() if sp.invasions.dawn_trial_selected() else Vector2i(-1, -1)
+	return {"routes": _routes, "posts": _route_posts if str(sp.state.next_wave.get("boss", "")).is_empty() else {}, "elite": elite}
+
+
 func _refresh_routes() -> void:
 	var q: Array = sp.invasions.planned_queue()
 	var hu: int = sp.organs.heart_uid()

@@ -1279,12 +1279,10 @@ func _build_hud() -> void:
 	mm.sp = sp
 	mm.view = view
 	mm.cam = cam
-	mm.position = Vector2(1280 - 168 - 12, 92)
-	mm.size = Vector2(168, 90)
 	mm.on_jump = func(c: Vector2i):
 		cam.position = view.cell_center(c)
 		_clamp_cam()
-	mm.mouse_entered.connect(func(): hover_text = Loc.t("The floor plan: halls by kind, yours outlined. Click to look there."))
+	mm.mouse_entered.connect(func(): hover_text = Loc.t("Click or drag the map to move the camera. Use + for the tactical view."))
 	mm.mouse_exited.connect(func(): hover_text = "")
 	layer.add_child(mm)
 	# --- top strip: readable resource counters, roster access, relics and utility keys
@@ -1508,7 +1506,6 @@ func _build_hud() -> void:
 	dawn_trial_btn.visible = false
 	pill_row.add_child(dawn_trial_btn)
 	dawn_trial_focus_btn = Kit.refine_hud_button(Kit.small_button(Loc.t("Find elite route"), 168, 30))
-	dawn_trial_focus_btn.position = Vector2(1096, 190)
 	dawn_trial_focus_btn.visible = false
 	dawn_trial_focus_btn.pressed.connect(_focus_dawn_trial)
 	layer.add_child(dawn_trial_focus_btn)
@@ -1519,8 +1516,11 @@ func _build_hud() -> void:
 	speed_btn.mouse_exited.connect(func(): hover_text = "")
 	pill_row.add_child(speed_btn)
 	forecast_label = UI.label("", 13, Color("ffcfab"))
-	forecast_label.position = Vector2(250, 112)
-	forecast_label.size = Vector2(780, 20)
+	forecast_label.position = Vector2(324, 112)
+	forecast_label.size = Vector2(632, 20)
+	forecast_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	forecast_label.mouse_entered.connect(func(): hover_text = forecast_label.text)
+	forecast_label.mouse_exited.connect(func(): hover_text = "")
 	forecast_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	forecast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	forecast_label.add_theme_color_override("font_outline_color", Color(0.03, 0.03, 0.06))
@@ -2443,7 +2443,8 @@ func _refresh_dawn_trial() -> void:
 	var active: bool = sp.invasions.dawn_trial_selected()
 	dawn_trial_btn.set_pressed_no_signal(active)
 	var flanks: bool = dawn_trial_btn.visible and sp.invasions.dawn_trial_flanks()
-	dawn_trial_focus_btn.visible = dawn_trial_btn.visible and active
+	dawn_trial_focus_btn.visible = dawn_trial_btn.visible and active and minimap.visible
+	dawn_trial_focus_btn.position = Vector2(1100, minimap.position.y + minimap.size.y + 6.0)
 	dawn_trial_focus_btn.disabled = sp.dawn_requested
 	var title := ("✓ " if active else "") + Loc.t("Flank trial · Rune +1" if flanks else "Elite trial · Rune +1")
 	if dawn_trial_btn.text != title:
@@ -2536,8 +2537,8 @@ func _refresh_run() -> void:
 				forecast_label.text = Loc.t("Next wave: %s · Amber shields mark empty posts") % ", ".join(parts)
 			else:
 				forecast_label.text = Loc.t("Next wave: %d invaders · Amber shields mark empty posts") % int(f["size"])
-		if dawn_trial_focus_btn.visible:
-			var trial_status := Loc.t("Elite attacks on the marked flank (+75% HP)") if sp.invasions.dawn_trial_flanks() else Loc.t("Elite stays on the main route (+75% HP)")
+		if dawn_trial_btn.visible and sp.invasions.dawn_trial_selected():
+			var trial_status := Loc.t("Elite: flank (+75% HP)") if sp.invasions.dawn_trial_flanks() else Loc.t("Elite: main route (+75% HP)")
 			forecast_label.text = trial_status + ("  ·  " + forecast_label.text if not forecast_label.text.is_empty() else "")
 		if not (sp.state.spores_plan as Array).is_empty() and sp.state.phase == "prep":
 			forecast_label.text += "  ·  " + Loc.t("Spores will spread to %d cells (marked)") % (sp.state.spores_plan as Array).size()
@@ -3490,7 +3491,8 @@ func _process(delta: float) -> void:
 	# a wide panel would slide under the day pill and the Core bar: then it starts below them
 	breed_panel.position = Vector2(bx, 46.0 if bx > phase_pill.position.x + phase_pill.size.x + 4.0 else 126.0)
 	if minimap != null:
-		minimap.visible = not breed_panel.visible   # the structure panel takes the top-right corner
+		minimap.visible = not (breed_panel.visible or roster_open() or bag_panel.visible or archive_panel.visible
+			or modal.visible or pause_panel.visible or howto.visible or sp.story.active() or settings_open != null)
 	if view.selected_uid >= 0 and sp.state.organs.has(view.selected_uid):
 		var so: Dictionary = sp.state.organs[view.selected_uid]
 		var ssig := str(so.get("runes", [])) + str(sp.runes.free_runes().size()) + str(so.get("level", 1)) + str(so["connected"]) \
