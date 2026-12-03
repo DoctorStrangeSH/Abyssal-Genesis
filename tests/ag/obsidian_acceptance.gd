@@ -73,11 +73,11 @@ func _biome(id: String, seed_value: int) -> void:
 			_check(organ in Art.MACHINES and Kit.tex(organ) == run.view.tex(organ)
 				and Kit.tex(organ) != null, "original portrait and world PNG for " + organ)
 		var fallback: Array[String] = []
-		for unit_id in Defs.SPECIES.keys() + Defs.ENEMIES.keys():
+		for unit_id in Defs.SPECIES.keys() + ["species.zero"] + Defs.ENEMIES.keys():
 			_check(Kit.tex(unit_id) != null and Kit.tex(unit_id) == run.view.tex(unit_id), "consistent world and card portrait for " + unit_id)
 			if Art.clip(unit_id).is_empty():
 				fallback.append(unit_id)
-		print("OBSIDIAN LEGACY CAST: " + ", ".join(fallback))
+		_check(fallback.is_empty(), "every species (including Zero) and enemy uses Obsidian: " + ", ".join(fallback))
 	else:
 		var atlas: Texture2D = run.view._biome_atlas(PALETTE[id])
 		_check(atlas != null and atlas.get_size().x == 128.0, "original tilesheet loads: " + id)

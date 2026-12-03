@@ -137,6 +137,10 @@ const ZEALOT := "enemy.zealot"
 const REAPER := "species.reaper"
 const THRALL := "species.thrall"
 const LANTERN := "species.lantern"
+const PUFFCAP := "species.puffcap"
+const SALAMANDER := "species.salamander"
+const CRYSTAL_GUARD := "species.crystal_guard"
+const ECHO_KIN := "species.echo_kin"
 const ATLAS_ROWS := {"idle": 0, "move": 1, "attack": 2, "hurt": 3, "death": 4, "swell": 5, "cloud": 5, "bloom": 6, "quarantine": 5, "surge": 6, "sample": 5, "shard": 6, "carry": 5, "erupt": 5, "lull": 5, "last": 6, "grasp": 5, "drain": 6, "boring": 5, "dawn": 6, "overheat": 7, "flare": 5, "weathered": 6, "oldflare": 7, "rewrite": 5, "unstable": 6, "child": 5, "loot_run": 5, "yield_pose": 6, "role_skill": 5}
 const MOTHER_CLIP := {
 	"foot": 38, "cx": 24, "size": 48, "atlas": MOTHER + ".atlas",
@@ -176,7 +180,7 @@ const CAST := [
 	"species.bone_crawler", "species.blood_tick", "species.lymphatic",
 	"enemy.knight", "enemy.raider", "enemy.pilgrim",
 	"enemy.burner", "enemy.sapper", "species.devourer",
-	"species.nerve_stalker", "species.zero", "species.skull", OFFSHOOT, SPORE_CHILD, SPORE_BEARER, SENTINEL, ARCHIVIST, BROOD, SHIELD_NOTE, ECHO, SEEKER, BRANN, ZEALOT, REAPER, THRALL, LANTERN,
+	"species.nerve_stalker", "species.zero", "species.skull", OFFSHOOT, SPORE_CHILD, SPORE_BEARER, SENTINEL, ARCHIVIST, BROOD, SHIELD_NOTE, ECHO, SEEKER, BRANN, ZEALOT, REAPER, THRALL, LANTERN, PUFFCAP, SALAMANDER, CRYSTAL_GUARD, ECHO_KIN,
 ]
 const MACHINES := [
 	"organ.heart", "organ.incubator", "organ.stomach", "organ.ore_drill",
@@ -275,6 +279,10 @@ static var ALLIED_CLIPS := {
 	REAPER: _allied_clip(REAPER, 7.0),
 	THRALL: _allied_clip(THRALL, 6.0),
 	LANTERN: _allied_clip(LANTERN, 9.0),
+	PUFFCAP: _allied_clip(PUFFCAP, 7.0),
+	SALAMANDER: _allied_clip(SALAMANDER, 12.0),
+	CRYSTAL_GUARD: _allied_clip(CRYSTAL_GUARD, 5.0),
+	ECHO_KIN: _small_atlas(ECHO_KIN, 11.0),
 }
 static var NOTE_CLIP := _small_atlas(SHIELD_NOTE, 8.0)
 static var BROOD_CLIP := _small_atlas(BROOD, 15.0)

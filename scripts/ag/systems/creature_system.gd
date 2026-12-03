@@ -2016,6 +2016,7 @@ func use_skill(u: Dictionary) -> bool:
 							s.units[e]["stun_t"] = maxf(float(s.units[e].get("stun_t", 0.0)), float(sk["time"]))
 							_hurt_unit(uid, e, atk * float(sk["mult"]), label, dkind)
 				"acid", "breath":
+					impact_at = tp
 					for e in foes:
 						if s.units.has(e) and pos_of(s.units[e]).distance_to(tp) <= float(sk["radius"]):
 							_hurt_unit(uid, e, atk * float(sk["mult"]), label, "poison" if kind == "acid" else "fire")
@@ -2052,7 +2053,7 @@ func use_skill(u: Dictionary) -> bool:
 		return true
 	u["skill_cd"] = float(sk["cd"]) * skill_cd_mult(u)
 	s.count("skills_used")
-	if kind in ["spin", "shock", "flash"]:
+	if kind in ["spin", "shock", "flash", "spore", "breath", "ward"]:
 		s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": me, "at": impact_at, "radius": float(sk["radius"])}, 0.0)
 	s.fx.emit("skill", uid, 0.0)
 	return true
