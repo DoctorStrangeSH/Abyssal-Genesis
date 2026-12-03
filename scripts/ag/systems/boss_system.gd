@@ -129,8 +129,10 @@ func warnings() -> Array[Dictionary]:
 		if abilities.has("sunburst"):
 			var burst: Dictionary = u.get("burst", {})
 			if float(burst.get("t", 0.0)) > 0.0:
-				out.append({"kind": "sunburst", "left": burst["t"], "at": Vector2(burst["cell"][0], burst["cell"][1]),
-					"radius": d["sunburst"]["radius"]})
+				var at := Vector2(burst["cell"][0], burst["cell"][1])
+				var radius := float(d["sunburst"]["radius"])
+				out.append({"kind": "sunburst", "left": burst["t"], "at": at,
+					"radius": radius, "organs": sunburst_organs(at, radius)})
 		if abilities.has("bore") and float(u.get("bore_t", 0.0)) > 0.0 and drill != null:
 			var cells: Array = u.get("bore_cells", drill.bore_cells(creatures.cell_of(u), int(d["bore"]["length"])))
 			if not cells.is_empty():
@@ -651,6 +653,20 @@ func _radiance(u: Dictionary, d: Dictionary, dt: float) -> void:
 				break
 
 
+## Exact footprint used both for warning outlines and for the real hit. The Core is exempt.
+func sunburst_organs(at: Vector2, radius: float) -> Array[int]:
+	var out: Array[int] = []
+	var heart: int = organs.heart_uid()
+	for o in s.organs:
+		if int(o) == heart:
+			continue
+		for c in organs.cells_of(int(o)):
+			if Vector2(c).distance_to(at) <= radius:
+				out.append(int(o))
+				break
+	return out
+
+
 ## The Dawn Archon, phase 2: he marks a structure with light (telegraph); then the light bursts around it.
 func _sunburst(u: Dictionary, d: Dictionary, dt: float) -> void:
 	var sb: Dictionary = d["sunburst"]
@@ -659,13 +675,9 @@ func _sunburst(u: Dictionary, d: Dictionary, dt: float) -> void:
 		b["t"] = float(b["t"]) - dt
 		if float(b["t"]) <= 0.0:
 			var at := Vector2(float(b["cell"][0]), float(b["cell"][1]))
-			for o in s.organs.keys():
-				if not s.organs.has(o) or int(o) == organs.heart_uid():
-					continue
-				for c in organs.cells_of(int(o)):
-					if Vector2(c).distance_to(at) <= float(sb["radius"]):
-						organs.damage(int(o), float(s.organs[o]["max_hp"]) * float(sb["organ_damage"]), "holy", str(u["def"]))
-						break
+			for o in sunburst_organs(at, float(sb["radius"])):
+				if s.organs.has(o):
+					organs.damage(o, float(s.organs[o]["max_hp"]) * float(sb["organ_damage"]), "holy", str(u["def"]))
 			for a in creatures.team_units("abyss"):
 				if s.units.has(a) and creatures.pos_of(s.units[a]).distance_to(at) <= float(sb["radius"]):
 					creatures.hurt(int(u["uid"]), int(a), float(sb["damage"]), "a sunburst", "holy", str(u["def"]))

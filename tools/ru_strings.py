@@ -1643,6 +1643,8 @@ RU = {
 "Click to find a singing crystal. The song boosts runed structures and puts bare ones to sleep; it does not affect your creatures.": "Нажми, чтобы найти поющий кристалл. Песня усиливает руны установок и усыпляет установки без рун, но не трогает твоих существ.",
 "Memory thread": "Нить памяти",
 "Chorus target": "Цель Хора",
+"Shelter in starlight": "Звёздный свет",
+"Sunburst target": "Цель вспышки",
 "Planned tunnel": "Будущий тоннель",
 "Drill jam": "Бур заклинит",
 "Bored rock": "Пробитый тоннель",

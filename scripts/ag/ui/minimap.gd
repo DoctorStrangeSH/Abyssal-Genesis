@@ -2,6 +2,7 @@ extends Control
 ## Tactical overview. The terrain is cached; forecasts, troops and camera stay live.
 
 const ChorusArt = preload("res://scripts/ag/ui/chorus_art.gd")
+const PrimordialArt = preload("res://scripts/ag/ui/primordial_art.gd")
 const DawnDrillArt = preload("res://scripts/ag/ui/dawn_drill_art.gd")
 const NerveArt = preload("res://scripts/ag/ui/nerve_art.gd")
 const GuardianArt = preload("res://scripts/ag/ui/guardian_art.gd")
@@ -175,6 +176,14 @@ func _draw() -> void:
 			draw_circle(_point(Vector2(c), r, cell), 1.3, Color(ALLY, 0.56))
 	if sp.drill.active():
 		_draw_drill_route(r, cell)
+	if sp.root_song.active():
+		var singing: bool = sp.root_song.singing()
+		for c in sp.root_song.stars():
+			var at := _point(Vector2(c), r, cell)
+			if detailed or singing:
+				var radius: float = sp.root_song.k("light") * cell
+				draw_arc(at, radius, 0.0, TAU, 22, Color(PrimordialArt.LIGHT, 0.72 if singing else 0.46), 1.0)
+			PrimordialArt.star(self, at, 2.4 if detailed else 1.65)
 	var forecast: Dictionary = view.minimap_forecast()
 	var elite: Vector2i = forecast.get("elite", Vector2i(-1, -1))
 	var new_entries: Array = forecast.get("new_entries", [])
@@ -324,7 +333,18 @@ func _draw() -> void:
 			var p := _point(warn["at"], r, cell)
 			var radius := maxf(float(warn["radius"]) * cell, 4.0)
 			draw_arc(p, radius, 0, TAU, 24, INK, 3.2)
-			draw_arc(p, radius, 0, TAU, 24, CORE, 1.5)
+			var sunburst: bool = warn["kind"] == "sunburst"
+			draw_arc(p, radius, 0, TAU, 24, PrimordialArt.WARN if sunburst else CORE, 1.5)
+			if sunburst:
+				for uid in warn["organs"]:
+					var tiles: Array = sp.organs.cells_of(int(uid))
+					if not tiles.is_empty():
+						var anchor := Vector2(tiles[0])
+						for c in tiles:
+							if Vector2(c).distance_squared_to(warn["at"]) < anchor.distance_squared_to(warn["at"]):
+								anchor = Vector2(c)
+						PrimordialArt.target(self, _point(anchor, r, cell), 2.2)
+				PrimordialArt.target(self, p, 3.4 if detailed else 2.6)
 	for e in g.entrances:
 		var entry := _point(Vector2(e), r, cell)
 		_triangle(entry, 3.6 if detailed else 2.7, ELITE if e == elite else FOE)
@@ -371,6 +391,8 @@ func _draw() -> void:
 		_draw_legend()
 		if sp.drill.active():
 			_draw_drill_legend()
+		elif sp.root_song.active():
+			_draw_primordial_legend()
 		elif sp.chorus.active():
 			_draw_nerve_legend()
 		elif sp.resonance.active():
@@ -408,6 +430,22 @@ func _draw_drill_route(r: Rect2, cell: float) -> void:
 		draw_polyline(points, DawnDrillArt.INK, 3.2)
 		draw_polyline(points, color, 1.4)
 	DawnDrillArt.marker(self, at, 3.2 if detailed else 2.6, color, jammed)
+
+
+func _draw_primordial_legend() -> void:
+	var y := size.y - 29.0
+	draw_line(Vector2(8, y - 10), Vector2(size.x - 8, y - 10), LINE)
+	var font := ThemeDB.fallback_font
+	var x := 14.0
+	for i in 2:
+		var at := Vector2(x, y)
+		if i == 0:
+			PrimordialArt.star(self, at, 2.7)
+		else:
+			PrimordialArt.target(self, at, 2.7)
+		var label := Loc.t(["Shelter in starlight", "Sunburst target"][i])
+		draw_string(font, at + Vector2(8, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)
+		x += font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 23.0
 
 
 func _draw_drill_legend() -> void:

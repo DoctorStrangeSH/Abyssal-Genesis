@@ -92,7 +92,21 @@ const DRILL_CLIP := {
 		"overheat": {"frames": 8, "fps": 9.0},
 	},
 }
-const ATLAS_ROWS := {"idle": 0, "move": 1, "attack": 2, "hurt": 3, "death": 4, "swell": 5, "cloud": 5, "bloom": 6, "quarantine": 5, "surge": 6, "sample": 5, "shard": 6, "carry": 5, "erupt": 5, "lull": 5, "last": 6, "grasp": 5, "drain": 6, "boring": 5, "dawn": 6, "overheat": 7}
+const ARCHON := "boss.archon"
+const ARCHON_CLIP := {
+	"foot": 45, "cx": 27, "size": 56, "atlas": ARCHON + ".atlas",
+	"states": {
+		"idle": {"frames": 6, "fps": 4.0},
+		"move": {"frames": 8, "fps": 7.0},
+		"attack": {"frames": 6, "fps": 15.0},
+		"hurt": {"frames": 4, "fps": 15.0},
+		"death": {"frames": 6, "fps": 10.0},
+		"flare": {"frames": 6, "fps": 3.0},
+		"weathered": {"frames": 8, "fps": 5.0},
+		"oldflare": {"frames": 6, "fps": 4.0},
+	},
+}
+const ATLAS_ROWS := {"idle": 0, "move": 1, "attack": 2, "hurt": 3, "death": 4, "swell": 5, "cloud": 5, "bloom": 6, "quarantine": 5, "surge": 6, "sample": 5, "shard": 6, "carry": 5, "erupt": 5, "lull": 5, "last": 6, "grasp": 5, "drain": 6, "boring": 5, "dawn": 6, "overheat": 7, "flare": 5, "weathered": 6, "oldflare": 7}
 const MOTHER_CLIP := {
 	"foot": 38, "cx": 24, "size": 48, "atlas": MOTHER + ".atlas",
 	"states": {
@@ -162,6 +176,8 @@ const CLIP := {
 
 
 static func clip(id: String) -> Dictionary:
+	if id == ARCHON:
+		return ARCHON_CLIP
 	if id == DRILL:
 		return DRILL_CLIP
 	if id == CHORUS:
