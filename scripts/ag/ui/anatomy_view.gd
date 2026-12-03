@@ -48,6 +48,8 @@ var show_reach := false     # a structure tool is in hand: show where it would j
 var ghost_route: Array = []
 var hover_uid := -1
 var selected_uid := -1
+var lesson_gate := -1
+var lesson_ally := -1
 var ritual_motion := RitualMotion.new()
 var floaters: Array = []     # {"p", "text", "col", "age"}
 var sparks: Array = []       # {"p", "col", "age", "v"}
@@ -743,6 +745,7 @@ func _draw() -> void:
 			_draw_unit(sp.state.units[it[2]])
 	_draw_marks()
 	_draw_garrisons(g)
+	_draw_lesson_target()
 	if str(sp.state.biome_id) == "biome.labs":   # old lamps: now and then the whole hall blinks
 		var fl := fmod(t * 0.37, 7.0)
 		if fl < 0.08 or (fl > 0.16 and fl < 0.2):
@@ -1321,6 +1324,25 @@ func _draw_summon_portal(uid: int, r: Rect2) -> void:
 	var active: bool = sp.economy.is_working(uid) and bp < 1.0
 	RitualMotion.charge(self, c, bp, t, active)
 	draw_string(Kit.pixel_font(), r.position + Vector2(r.size.x - 6, r.size.y + 6), str(queued), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("e4d8ff"))
+
+
+## A map counterpart of the currently available shortcut in the first-dawn card.
+func _draw_lesson_target() -> void:
+	var r := Rect2()
+	if sp.state.organs.has(lesson_gate):
+		r = organ_rect(lesson_gate).grow(2.0)
+	elif sp.state.units.has(lesson_ally):
+		var p := unit_screen_pos(sp.state.units[lesson_ally])
+		r = Rect2(p - Vector2(9, 17), Vector2(18, 23))
+	else:
+		return
+	var edge := Color(Color("9aeee0"), 0.72 + 0.20 * sin(t * 3.4))
+	for x in [-1, 1]:
+		for y in [-1, 1]:
+			var corner := _snap_sprite(r.get_center() + r.size * Vector2(x, y) * 0.5)
+			draw_polyline(PackedVector2Array([corner - Vector2(x * 4, 0), corner, corner - Vector2(0, y * 4)]), edge, 1.0)
+	var top := _snap_sprite(Vector2(r.get_center().x, r.position.y - 3.0))
+	draw_polyline(PackedVector2Array([top + Vector2(-3, -3), top, top + Vector2(3, -3)]), edge, 1.0)
 
 
 func _draw_unit(u: Dictionary) -> void:

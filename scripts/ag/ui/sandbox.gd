@@ -1404,6 +1404,7 @@ func _build_hud() -> void:
 	family_of = fam_of
 	first_steps = FirstSteps.new()
 	first_steps.sp = sp
+	first_steps.guide_requested.connect(_follow_first_step)
 	first_steps.buttons = buttons
 	first_steps.redirect["channel"] = network_button
 	for mid in family_of:
@@ -1839,6 +1840,7 @@ func _open_structure(uid: int) -> void:
 					continue
 				var b := Kit.small_button(rune_label(rid), 150, 34)
 				b.add_theme_font_size_override("font_size", 12)
+				b.set_meta("socket_rune", int(rid))
 				Kit.rune_on_button(b, str(sp.state.runes[rid]["rune"]))
 				b.disabled = not ok["ok"]
 				var r2: int = rid
@@ -1901,6 +1903,7 @@ func _open_structure(uid: int) -> void:
 			b.icon = st
 			b.expand_icon = true
 			b.add_theme_constant_override("icon_max_width", 26)
+		b.set_meta("summon_species", id)
 		b.pressed.connect(func():
 			sp.creatures.queue_breed(uid, id))
 		b.gui_input.connect(func(ev: InputEvent):
@@ -2423,6 +2426,25 @@ func _mind_card(m: Dictionary) -> PanelContainer:
 		b.mouse_exited.connect(func(): hover_text = "")
 		row.add_child(b)
 	return card
+
+
+func _follow_first_step(step: String, uid: int) -> void:
+	if not first_steps.guide_active() or step != first_steps.guide_step or uid != first_steps.guide_uid:
+		return
+	if step == "garrison":
+		if not sp.state.units.has(uid):
+			return
+		_select("")
+		_open_structure(-1)
+		cam.position = view.unit_screen_pos(sp.state.units[uid])
+		_clamp_cam()
+		_select_creature_on_map(uid, Vector2.INF)
+	elif sp.state.organs.has(uid):
+		_select("")
+		_clear_creature_selection()
+		cam.position = view.organ_rect(uid).get_center()
+		_clamp_cam()
+		_open_structure(uid)
 
 
 func _focus_dawn_trial() -> void:
@@ -3472,12 +3494,22 @@ func _process(delta: float) -> void:
 			Loc.t("Paused") if sp.state.paused else Loc.t("Running")]
 	if view.selected_uid >= 0 and not sp.state.organs.has(view.selected_uid):
 		_open_breeding(-1)
-	first_steps.refresh(delta, sp.story.active() or bag_panel.visible or gene_panel.visible or modal.visible)
+	var lesson_blocked: bool = sp.story.active() or bag_panel.visible or gene_panel.visible or modal.visible \
+		or roster_open() or pause_panel.visible or howto.visible or settings_open != null or archive_panel.visible
+	first_steps.refresh(delta, lesson_blocked, view.selected_uid, view.carry_uid)
+	view.lesson_gate = -1
+	view.lesson_ally = -1
+	if first_steps.guide_active() and first_steps.guide_action.visible:
+		if first_steps.guide_step == "garrison":
+			view.lesson_ally = first_steps.guide_uid
+		else:
+			view.lesson_gate = first_steps.guide_uid
 	var tp_top := 46.0
 	if first_steps.visible:
 		tp_top = first_steps.position.y + first_steps.size.y + 6.0
-	task_panel.refresh(delta, sp.story.active() or bag_panel.visible or gene_panel.visible or modal.visible or roster_open() or pause_panel.visible or howto.visible or settings_open != null, tp_top)
-	if run_mode and campaign_ok() and ((shot_path == "" and autoplay <= 0) or shot_howto) and not sp.campaign.flags.has("howto") and sp.state.phase == "prep" and not sp.story.active() and not howto.visible and not modal.visible:
+	task_panel.refresh(delta, lesson_blocked or first_steps.guide_active(), tp_top)
+	if run_mode and campaign_ok() and shot_howto and not sp.campaign.flags.has("howto") \
+		and sp.state.phase == "prep" and not sp.story.active() and not howto.visible and not modal.visible:
 		_show_howto(true)
 	_refresh_offers()
 	_refresh_commands()

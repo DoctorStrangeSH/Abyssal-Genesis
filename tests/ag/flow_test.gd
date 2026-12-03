@@ -28,8 +28,8 @@ func _ready() -> void:
 	_check(run.run_mode, "run scene")
 	_check(run.sp.story.active() and str(run.sp.state.story["current"]["id"]) == "scene.prologue", "prologue at the first sprout")
 	run.sp.story.skip()
-	run.sp.invasions.choose(0)
 	run._refresh_run()
+	await _starter_guide(run)
 	await _hud_layout(run)
 	_check(run.dawn_trial_btn.visible and not run.dawn_trial_btn.button_pressed, "the first dawn offers an optional trial")
 	run.dawn_trial_btn.button_pressed = true
@@ -81,6 +81,107 @@ func _ready() -> void:
 	_check(not menu.sleep_lines.is_empty(), "while you slept")
 	print("FLOW TEST: %d failed" % fails)
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+func _starter_guide(run) -> void:
+	var take := _find_button(run.modal, "", null, Loc.t("Take both runes"))
+	_check(is_instance_valid(take) and run.modal.visible, "a clean profile offers a real starter rune pair")
+	if take == null:
+		run.sp.invasions.choose(0)
+		return
+	take.pressed.emit()
+	await _frames(4)
+	var guide = run.first_steps
+	_check(guide.guide_active() and guide.guide_step == "rune" and guide.rows["rune"].text.ends_with("(0/2)."), "first dawn guide starts with the empty rune pair")
+	_check(not run.howto.visible and not run.task_panel.visible, "the current starter action is not covered or contradicted by other help")
+	_check(run.get_viewport().get_visible_rect().encloses(guide.get_rect()) and not guide.get_rect().intersects(run.phase_pill.get_rect()), "the starter card fits beside the phase HUD")
+	if not guide.guide_active():
+		return
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--guide-screenshot=") and DisplayServer.get_name() != "headless":
+			run.banner_t = 0.0
+			run.banner.hide()
+			run.get_viewport().warp_mouse(Vector2(15, 20))
+			await _frames(3)
+			await RenderingServer.frame_post_draw
+			var image := run.get_viewport().get_texture().get_image() as Image
+			_check(image != null and image.save_png(arg.trim_prefix("--guide-screenshot=")) == OK, "rendered the clean first-action HUD")
+	var gate: int = guide.guide_uid
+	_check(gate >= 0 and run.view.lesson_gate == gate, "the guide marks the starter Gate on the map")
+	await _press_guide_button(guide.guide_action)
+	await _frames(4)
+	_check(run.breed_panel.visible and run.view.selected_uid == gate and not guide.guide_action.visible and run.view.lesson_gate < 0, "Open the Gate focuses and opens the correct map structure")
+	for i in 2:
+		var socket_button := _find_button(run.breed_box, "socket_rune")
+		_check(socket_button != null and not socket_button.disabled, "a starter rune can be fitted using the Gate button")
+		if socket_button == null or socket_button.disabled:
+			return
+		socket_button.pressed.emit()
+		await _frames(4)
+		if i == 0:
+			_check(guide.guide_step == "rune" and guide.rows["rune"].text.ends_with("(1/2)."), "one socket updates the count but keeps the same task")
+	_check(run.sp.runes.socketed(gate).size() == 2 and guide.guide_step == "summon", "two fitted runes reveal the summon action")
+	var summon := _find_button(run.breed_box, "summon_species", "species.bone_crawler")
+	_check(summon != null and not summon.disabled, "the Stone Golem has an available summon control")
+	if summon == null or summon.disabled:
+		return
+	summon.pressed.emit()
+	await _frames(4)
+	_check(guide.guide_step == "summon" and guide.rows["summon"].text == Loc.t("Summoning underway. The creature will appear beside the Gate."), "a queued summon does not count as a finished summon")
+	for i in 260:
+		if not run.sp.creatures.team_units("abyss").is_empty():
+			break
+		run.sp.step()
+	await _frames(4)
+	_check(guide.guide_step == "garrison" and guide.guide_action.visible, "a born ally reveals the post action")
+	if guide.guide_step != "garrison":
+		return
+	var uid: int = guide.guide_uid
+	await _press_guide_button(guide.guide_action)
+	await _frames(4)
+	_check(run.view.carry_uid == uid and not run.breed_panel.visible, "Find a creature selects the ally and makes the map available")
+	var u: Dictionary = run.sp.state.units[uid]
+	var g = run.sp.state.grid
+	var target := -1
+	for ri in run.sp.creatures.route_halls() + range(g.rooms.size()):
+		if ri != int(u.get("hall", -1)) and run.sp.creatures.assignment_preview(uid, ri).get("ok", false):
+			target = ri
+			break
+	_check(target >= 0, "there is a reachable different hall for the starter order")
+	if target >= 0:
+		run.cam.position = run.view.cell_center(g.room_center(target))
+		run._clamp_cam()
+		run.cam.force_update_scroll()
+		var pos: Vector2 = run.view.get_global_transform_with_canvas() * run.view.cell_center(g.room_center(target))
+		_mouse(run, pos, true)
+		_mouse(run, pos, false)
+		await _frames(4)
+		_check(int(u["hall"]) == target and not guide.guide_active() and run.task_panel.visible, "a real map assignment finishes the short guide and restores objectives")
+	run.cam.position = run.view.cell_center(g.room_center(g.heart_room))
+	run._clamp_cam()
+
+
+func _press_guide_button(button: Button) -> void:
+	var pos := button.get_global_rect().get_center()
+	for down in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		click.position = pos
+		click.global_position = pos
+		button.get_viewport().push_input(click, true)
+		await _frames(2)
+
+
+func _find_button(node: Node, key: String, value = null, title := "") -> Button:
+	if node is Button:
+		if (key.is_empty() and node.text == title) or (not key.is_empty() and node.has_meta(key) and (value == null or node.get_meta(key) == value)):
+			return node
+	for child in node.get_children():
+		var b := _find_button(child, key, value, title)
+		if b != null:
+			return b
+	return null
 
 
 func _first_dawn_music_and_route(run) -> void:

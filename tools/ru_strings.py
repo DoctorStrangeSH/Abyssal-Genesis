@@ -1,6 +1,17 @@
 # Russian translation source. Run `python3 tools/build_locale.py` to write locale/ru.json.
 # Keys are the exact English strings used in the game.
 RU = {
+# ---- first dawn guidance
+"Before the first dawn": "До первого рассвета",
+"Set the starter rune pair at the Gate (%d/2).": "Вставь две стартовые руны во Врата (%d/2).",
+"Open the Gate": "Открыть Врата",
+"Build a Summoning Gate in a hall outside the Core.": "Построй Врата Призыва в зале за пределами Ядра.",
+"Choose a creature at the Gate to summon it.": "Выбери существо во Вратах, чтобы призвать его.",
+"Summoning underway. The creature will appear beside the Gate.": "Призыв начался. Существо появится рядом с Вратами.",
+"Click another hall on the Order's route to assign a post.": "Выбери другой зал на пути Ордена, чтобы назначить пост.",
+"Choose a creature, then choose a hall for its post.": "Выбери существо, затем укажи зал для его поста.",
+"Find a creature": "Найти существо",
+
 # ---- cards
 "Crypt": "Склеп",
 "Room. 2 Skeletons, respawn daily.": "Зал. 2 скелета, возрождаются каждый день.",

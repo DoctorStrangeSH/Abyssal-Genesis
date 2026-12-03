@@ -3,6 +3,8 @@ extends PanelContainer
 ## is open and needed. Each step is checked against the sprout state; the current step's dock button pulses.
 ## A finished chapter sets its campaign flag and never shows again.
 
+signal guide_requested(step: String, uid: int)
+
 const UI = preload("res://scripts/ui/ui_style.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 
@@ -50,6 +52,9 @@ var rows := {}
 var t := 0.0
 var done_t := -1.0
 var progress: Label
+var guide_action: Button
+var guide_step := ""
+var guide_uid := -1
 
 
 func _ready() -> void:
@@ -81,8 +86,10 @@ func chapter() -> Dictionary:
 
 func _build(ch: Dictionary) -> void:
 	for c in box.get_children():
+		box.remove_child(c)
 		c.queue_free()
 	rows = {}
+	done_t = -1.0
 	var header := Kit.header(Loc.t(str(ch["title"])))
 	progress = header.get_child(0) as Label
 	box.add_child(header)
@@ -92,7 +99,102 @@ func _build(ch: Dictionary) -> void:
 		l.custom_minimum_size = Vector2(290, 0)
 		box.add_child(l)
 		rows[s[0]] = l
+	guide_action = Kit.refine_hud_button(Kit.small_button("", 0, 30))
+	guide_action.hide()
+	guide_action.pressed.connect(func(): guide_requested.emit(guide_step, guide_uid))
+	box.add_child(guide_action)
 	built = str(ch["flag"])
+
+
+func _guide_gate() -> int:
+	var best := -1
+	var most := -1
+	for uid in sp.state.organs:
+		if str(sp.state.organs[uid]["def"]) != "organ.incubator":
+			continue
+		var n: int = sp.runes.socketed(uid).size()
+		if n > most:
+			best = int(uid)
+			most = n
+	return best
+
+
+func _guide_creature() -> int:
+	for uid in sp.creatures.team_units("abyss"):
+		if str(sp.state.units[uid]["def"]) != "species.zero":
+			return int(uid)
+	return -1
+
+
+## While onboarding, replace the generic advisor with one verb and an optional map shortcut.
+func _prepare_guide(current: String, open_uid: int, carried_uid: int) -> bool:
+	if not is_instance_valid(guide_action):
+		return false
+	guide_uid = -1
+	if built != "first_steps" or str(sp.state.phase) != "prep":
+		return false
+	if int(sp.state.mods.get("tutorial", 0)) <= 0 or int(sp.state.wave) != 0:
+		return false
+	if not current in ["rune", "summon", "garrison"]:
+		return false
+	var gate := _guide_gate()
+	var count := 0 if gate < 0 else int(sp.runes.socketed(gate).size())
+	# Taking essence instead of a pair is allowed. Don't stall the guide on missing runes.
+	if current == "rune":
+		var free := 0
+		if gate >= 0:
+			for rid in sp.runes.free_runes():
+				if sp.runes.can_socket(int(rid), gate).get("ok", false):
+					free += 1
+				if count + free >= 2:
+					break
+		if gate < 0 or count + free < 2:
+			current = "summon" if _guide_creature() < 0 else "garrison"
+	var body: String
+	var step := ["rune", "summon", "garrison"].find(current) + 1
+	var action := ""
+	var display_uid := gate
+	match current:
+		"rune":
+			body = Loc.t("Set the starter rune pair at the Gate (%d/2).") % count
+			action = Loc.t("Open the Gate")
+		"summon":
+			if gate < 0:
+				body = Loc.t("Build a Summoning Gate in a hall outside the Core.")
+			else:
+				var entry: Dictionary = sp.state.breeding.get(gate, {})
+				var waiting: Array = entry.get("queue", [])
+				if waiting.is_empty():
+					body = Loc.t("Choose a creature at the Gate to summon it.")
+				elif not sp.economy.is_working(gate):
+					body = Loc.t("Summoning paused: the gate or nest is not working.")
+				else:
+					body = Loc.t("Summoning underway. The creature will appear beside the Gate.")
+				action = Loc.t("Open the Gate")
+		"garrison":
+			var ally := _guide_creature()
+			display_uid = ally
+			if carried_uid >= 0:
+				body = Loc.t("Click another hall on the Order's route to assign a post.")
+			elif ally < 0:
+				return false
+			else:
+				body = Loc.t("Choose a creature, then choose a hall for its post.")
+				action = Loc.t("Find a creature")
+	for key in rows:
+		(rows[key] as Label).visible = key == current
+	var row: Label = rows[current]
+	row.text = body
+	progress.text = "%s · %d/3" % [Loc.t("Before the first dawn"), step]
+	guide_step = current
+	guide_uid = display_uid
+	guide_action.text = action
+	guide_action.visible = not action.is_empty() and display_uid >= 0 and (current == "garrison" or gate != open_uid)
+	return true
+
+
+func guide_active() -> bool:
+	return visible and not guide_step.is_empty()
 
 
 func is_done(id: String) -> bool:
@@ -149,10 +251,11 @@ func _has(def_id: String) -> bool:
 	return false
 
 
-func refresh(delta: float, blocked: bool) -> void:
+func refresh(delta: float, blocked: bool, open_uid := -1, carried_uid := -1) -> void:
 	t += delta
 	var ch := chapter()
-	if ch.is_empty() or sp.state == null or sp.state.phase == "sandbox":
+	guide_step = ""
+	if ch.is_empty() or sp.state == null or str(sp.state.phase) in ["sandbox", "lost", "won"]:
 		visible = false
 		_clear_pulse()
 		return
@@ -175,6 +278,7 @@ func refresh(delta: float, blocked: bool) -> void:
 	var total: int = ch["steps"].size()
 	progress.text = "%s · %d/%d" % [Loc.t(str(ch["title"])), done, total]
 	if done == total:
+		guide_action.hide()
 		visible = not blocked
 		if done_t < 0.0:
 			done_t = 2.5
@@ -185,8 +289,14 @@ func refresh(delta: float, blocked: bool) -> void:
 			visible = false
 		_clear_pulse()
 		return
+	done_t = -1.0
 	visible = not blocked
 	_clear_pulse()
+	if not blocked and _prepare_guide(current, open_uid, carried_uid):
+		return
+	guide_action.hide()
+	if blocked:
+		return
 	for s in ch["steps"]:
 		if str(s[0]) == current and str(s[2]) != "" and buttons.has(str(s[2])):
 			var b: Button = buttons[str(s[2])]
