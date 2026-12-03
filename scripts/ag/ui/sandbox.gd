@@ -1122,15 +1122,6 @@ func _in_spore_plan(c: Vector2i) -> bool:
 	return false
 
 
-func _in_plan(c: Vector2i, key: String) -> bool:
-	if str(sp.state.phase) != "prep":
-		return false
-	for p in sp.state.roots_plan.get(key, []):
-		if int(p[0]) == c.x and int(p[1]) == c.y:
-			return true
-	return false
-
-
 func _toggle_speed() -> void:
 	sp.speed = 2.0 if sp.speed < 1.5 else 1.0
 	speed_btn.text = "×%d" % int(sp.speed)
@@ -3317,16 +3308,12 @@ func _refresh_rule_chip() -> void:
 			txt += "  ·  " + (Loc.t("they heal you") if int(sp.state.mods.get("spore_ally", 0)) > 0 else (Loc.t("you bear them") if int(sp.state.mods.get("spore_immune", 0)) > 0 else Loc.t("they poison everyone")))
 		"biome.roots":
 			var plan: Dictionary = sp.state.roots_plan
+			var terrain: Dictionary = sp.roots.terrain_preview()
 			txt = Loc.t("Routes shown after the roots move") if not plan.is_empty() else Loc.t("Roots are still")
-			if not plan.is_empty():
-				tipt = Loc.t("Root Passages: corridors can shift at dawn. Keep defenders mobile or protect a key cell with a rune channel.")
+			if not terrain.get("open", []).is_empty() or not terrain.get("close", []).is_empty():
+				tipt = Loc.t("Click to locate a change. A ring opens, a cross grows shut. A rune channel can keep the old route open.")
 			if not sp.roots.tactical_opening().is_empty():
-				if plan.has("turn"):
-					txt = Loc.t("Dawn: a corridor moves")
-					tipt = Loc.t("Click to view the bend. Place a channel on the closing tile to keep the old route.")
-				else:
-					txt = Loc.t("Dawn: a shortcut opens")
-					tipt = Loc.t("Click to see the new opening. Check whether to move your defenders.")
+				txt = Loc.t("Dawn: a corridor moves" if plan.has("turn") else "Dawn: a shortcut opens")
 	var ore_trial: Dictionary = sp.roots.ore_trial()
 	if not ore_trial.is_empty():
 		txt = Loc.t("Keep the wall") if sp.roots.ore_trial_selected() else Loc.t("Open a path to the ore")
@@ -3382,8 +3369,10 @@ func _jump_to_rule() -> void:
 				cam.position = view.cell_center(Vector2i(mid[0], mid[1]))
 				_clamp_cam(220.0)
 				return
-			for p in sp.state.roots_plan.get("grow", []):
-				cells.append(Vector2i(int(p[0]), int(p[1])))
+			var terrain: Dictionary = sp.roots.terrain_preview()
+			cells.append_array(terrain.get("close", []))
+			cells.append_array(terrain.get("open", []))
+			cells.append_array(terrain.get("held", []))
 	if cells.is_empty():
 		return
 	rule_jump = (rule_jump + 1) % cells.size()
@@ -3578,10 +3567,12 @@ func _process(delta: float) -> void:
 		text = Loc.t("Spores. They poison and slow invaders, and poison your creatures too, unless Ivara's people are your allies (then they heal). Burner Priests burn them; invaders who die here give evolution shards.") if int(sp.state.mods.get("spore_ally", 0)) == 0 else Loc.t("Spores. Allied with Ivara's people: they heal your creatures and poison invaders.")
 	elif g.in_bounds(c) and g.is_floor(c) and g.tissue_at(c) == Grid.T_CAP:
 		text = Loc.t("Spore caps. A Summoning Gate [2] built on them gives +%s evolution shards per second.") % str(Defs.ORGANS["organ.incubator"]["vein_bonus"]["resource.genome"])
-	elif _in_plan(c, "grow"):
+	elif sp.roots.terrain_preview().get("close", []).has(c):
 		text = Loc.t("Roots can close this passage at dawn. A rune channel keeps this cell open.")
-	elif _in_plan(c, "wither"):
+	elif sp.roots.terrain_preview().get("open", []).has(c):
 		text = Loc.t("These roots will wither when the next wave starts: a new passage opens here.")
+	elif sp.roots.terrain_preview().get("held", []).has(c):
+		text = Loc.t("Your rune channel holds this passage open.")
 	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_ORE:
 		var left: float = float(sp.state.ore_left.get("%d,%d" % [c.x, c.y], Defs.ORE["stock"]))
 		text = Loc.t("A seam of deep ore: %d left. Build a Deep Drill [7] on it; ore strengthens structures and feeds the Rune Forge.") % int(left) if left > 0.0 else Loc.t("This seam has run dry. Look for another one in the far halls.")

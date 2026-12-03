@@ -237,27 +237,47 @@ func _check_root_turn(run, ap) -> void:
 	if not _check(turn.size() == 3 and run.rule_chip.visible and run.rule_chip.text == Loc.t("Dawn: a corridor moves"),
 			"the fourth-wave corridor bend gets its own visible map control"):
 		return
+	var p: Array = plan["grow"][0]
+	var held := Vector2i(p[0], p[1])
+	var hash_before: int = sp.state.state_hash()
 	var before: Dictionary = run.view.minimap_forecast().duplicate(true)
+	var changes: Dictionary = before["root_terrain"]
 	_check(before["root_opening"] == turn, "the minimap marks the three new floor cells")
+	_check(changes["open"].size() == 3 and changes["close"] == [held] and changes["held"].is_empty(),
+		"both map views report exact opens and closures before dawn")
+	var atlas := load("res://art/ag/obsidian/roots.atlas.png") as Texture2D
+	_check(atlas != null and atlas.get_size() == Vector2(128, 32) and run.view._pack_set() == "roots",
+		"Root Passages uses its original sixteen-tile atlas")
+	_check(sp.state.state_hash() == hash_before, "visual forecast does not mutate the run")
+	run.minimap.set_detail(true)
+	_check(run.minimap._root_legend(changes), "expanded minimap reserves room for the root legend")
 	var old_camera: Vector2 = run.cam.position
 	run.rule_chip.pressed.emit()
 	_check(run.cam.position != old_camera, "the corridor control moves the camera to the warning")
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--turn-screenshot=") and DisplayServer.get_name() != "headless":
-			run.get_viewport().warp_mouse(Vector2(15, 20))
-			await _frames(3)
-			await RenderingServer.frame_post_draw
-			var screen := run.get_viewport().get_texture().get_image() as Image
-			_check(screen != null and screen.save_png(arg.trim_prefix("--turn-screenshot=")) == OK, "rendered the actual fourth-wave detour")
-	var p: Array = plan["grow"][0]
-	var held := Vector2i(p[0], p[1])
+	await _root_shot(run, "--turn-screenshot=")
 	_check(sp.organs.lay_channel(held), "a paid channel keeps the contested tile")
 	await _frames(3)
 	var after: Dictionary = run.view.minimap_forecast()
 	_check(before["routes"] != after["routes"] and after["routes"].any(func(route): return route.has(held)),
 		"the minimap shows the preserved route without waiting for dawn")
+	var defended: Dictionary = after["root_terrain"]
+	_check(defended["open"] == changes["open"] and defended["close"].is_empty() and defended["held"] == [held],
+		"the cross becomes a held marker immediately; the new passage still opens")
+	await _root_shot(run, "--held-screenshot=")
 	sp.invasions.start_wave()
-	_check(sp.state.grid.is_floor(held), "the contested passage is still open after dawn")
+	_check(sp.state.grid.is_floor(held) and defended["open"].all(func(c): return sp.state.grid.is_floor(c)),
+		"the crossing stays open and all forecast openings appear after dawn")
+	_check(sp.roots.terrain_preview().is_empty(), "forecast glyphs clear when the wave starts")
+
+
+func _root_shot(run, flag: String) -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with(flag) and DisplayServer.get_name() != "headless":
+			run.get_viewport().warp_mouse(Vector2(15, 20))
+			await _frames(3)
+			await RenderingServer.frame_post_draw
+			var screen := run.get_viewport().get_texture().get_image() as Image
+			_check(screen != null and screen.save_png(arg.trim_prefix(flag)) == OK, "rendered the actual fourth-wave detour")
 
 
 func _choose_roots(screen: Control) -> bool:

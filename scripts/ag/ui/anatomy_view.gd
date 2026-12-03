@@ -10,6 +10,8 @@ const Defs = preload("res://scripts/ag/data/defs.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Atmosphere = preload("res://scripts/ag/ui/dungeon_atmosphere.gd")
 
+const RootSigns = preload("res://scripts/ag/ui/root_signs.gd")
+const ROOT_ATLAS = preload("res://art/ag/obsidian/roots.atlas.png")
 const Obsidian = preload("res://scripts/ag/ui/obsidian_art.gd")
 
 const RitualMotion = preload("res://scripts/ag/ui/ritual_motion.gd")
@@ -857,8 +859,8 @@ func _pack_set() -> String:
 	if b == "biome.catacombs":
 		return "obsidian"
 	if b == "biome.roots":
-		name = "roots"
-	elif b == "biome.fungal":
+		return "roots"
+	if b == "biome.fungal":
 		name = "fungal"
 	elif b == "biome.mines":
 		name = "mines"
@@ -877,6 +879,11 @@ func _pack_set() -> String:
 	return name if tex("tile.%s.wall_top0" % name) != null else ""
 
 
+func _root_tile(index: int, r: Rect2, mod := Color.WHITE) -> void:
+	var source := Rect2(Vector2(index % 8, floori(index / 8.0)) * CS, Vector2(CS, CS))
+	draw_texture_rect_region(ROOT_ATLAS, r, source, mod)
+
+
 func _solid(g, c: Vector2i) -> bool:
 	return not g.in_bounds(c) or not g.is_floor(c)
 
@@ -887,6 +894,18 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 	var nn := _solid(g, c + Vector2i(0, -1)) == false
 	var e := _solid(g, c + Vector2i(1, 0)) == false
 	var w := _solid(g, c + Vector2i(-1, 0)) == false
+	if set_name == "roots":
+		var piece := 12
+		if s:
+			piece = 5 + (3 if n % 5 == 0 else n % 3)
+		elif nn:
+			piece = 9
+		elif e:
+			piece = 10
+		elif w:
+			piece = 11
+		_root_tile(piece, r)
+		return
 	if set_name == "obsidian":
 		var lithic := "wall.void"
 		if s:
@@ -922,6 +941,8 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 
 
 func _pack_floor(g, c: Vector2i, set_name: String, n: int) -> String:
+	if set_name == "roots":
+		return "roots.floor"
 	var slab := _slab_of(c)
 	var q := Vector2i(c.x - (slab.y % 2) - slab.x * 2, c.y - slab.y * 2)
 	if set_name == "obsidian":
@@ -967,10 +988,16 @@ func _draw_cell(g, c: Vector2i) -> void:
 	if pk != "" and (not g.is_floor(c)):
 		_draw_pack_rock(g, c, r, pk, n)
 		if g.tissue_at(c) == Grid.T_ROOT:
-			_tile("tile.root_growth", r)
+			if pk == "roots":
+				_root_tile(13, r)
+			else:
+				_tile("tile.root_growth", r)
 		return
 	if pk != "" and g.is_sealed(c):
-		_tile(_pack_floor(g, c, pk, n), r)
+		if pk == "roots":
+			_root_tile(4, r)
+		else:
+			_tile(_pack_floor(g, c, pk, n), r)
 		draw_rect(r, Color(MAGIC, 0.55))
 		return
 	if not g.is_floor(c) or g.is_sealed(c):
@@ -1001,10 +1028,13 @@ func _draw_cell(g, c: Vector2i) -> void:
 		# Unify the value of empty stone without flattening deposit art, walls or decorations.
 		# Imported slabs already have softer seams; retain more of their original texture.
 		draw_rect(r, FLOOR_ROOM if room >= 0 else FLOOR_PASSAGE)
-		_tile(id, r, Color(1, 1, 1, 0.77 if pk != "" else 0.54))
+		if id == "roots.floor":
+			_root_tile(4 if room < 0 else n % 4, r, Color(1, 1, 1, 0.92))
+		else:
+			_tile(id, r, Color(1, 1, 1, 0.77 if pk != "" else 0.54))
 	else:
 		_tile(id, r)
-	if pk != "" and (id.contains(".floorslab") or id.begins_with("slab.")):
+	if pk != "" and (id.contains(".floorslab") or id.begins_with("slab.") or id == "roots.floor"):
 		_floor_light(g, c, r)
 	if ov != "":
 		_tile(ov, r)
@@ -1131,6 +1161,7 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 		return
 	var torch_frame := int(t * 8.0) % 6
 	var catacombs := str(sp.state.biome_id) == "biome.catacombs"
+	var roots := str(sp.state.biome_id) == "biome.roots"
 	for y in range(first.y, last.y):
 		for x in range(first.x, last.x):
 			var c := Vector2i(x, y)
@@ -1138,7 +1169,11 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 			var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS))
 			if not g.is_floor(c):
 				# a torch on every few walls that face a hall
-				if _torch_at(g, c, n):
+				if roots and n % 9 == 0 and not _solid(g, c + Vector2i.DOWN):
+					var phase := 0.5 + 0.5 * sin(t * 1.7 + float(n))
+					draw_circle(r.get_center() + Vector2(0, 3), 15.0, Color("a8ca77", 0.05 + phase * 0.04))
+					_root_tile(14 + int(phase > 0.55), r)
+				elif not roots and _torch_at(g, c, n):
 					var prefix := "catacombs.torch" if catacombs else "deco.torch"
 					var tx := tex("%s%d" % [prefix, (torch_frame + n) % 6])
 					if tx != null:
@@ -2020,27 +2055,26 @@ func _draw_spores_plan() -> void:
 		draw_rect(r.grow(-2), Color(SOULS, 0.25 + 0.3 * k), false, 1.0)
 
 
-## Root Passages: the roots that will grow (thorny overlay) and wither (cracks of light) when the wave starts.
+## Overlay only the changes that would actually apply at the next dawn.
 func _draw_roots_plan() -> void:
-	var plan: Dictionary = sp.state.roots_plan
-	if plan.is_empty() or str(sp.state.phase) != "prep":
+	var forecast: Dictionary = sp.roots.terrain_preview()
+	if forecast.is_empty():
 		return
-	var k := 0.5 + 0.5 * sin(t * 4.0)
-	for p in plan.get("grow", []):
-		var r := Rect2(ORIGIN + Vector2(int(p[0]), int(p[1])) * CS, Vector2(CS, CS))
-		_tile("tile.root_growth", r, Color(1, 1, 1, 0.45 + 0.4 * k))
-		draw_rect(r.grow(-1), Color(NATURE, 0.5 + 0.4 * k), false, 1.0)
+	var k := 0.5 + 0.5 * sin(t * 3.2)
+	for kind in ["open", "close", "held"]:
+		for c in forecast.get(kind, []):
+			var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS))
+			var col := RootSigns.color(kind)
+			if kind == "close":
+				_root_tile(13, r, Color(1, 1, 1, 0.54 + 0.16 * k))
+			draw_rect(r.grow(-1), Color(col, 0.13 + 0.05 * k))
+			draw_rect(r.grow(-1), Color(col, 0.75), false, 1.0)
+			RootSigns.paint(self, r.get_center(), kind, 3.0, 1.4)
 	var trial: Dictionary = sp.roots.ore_trial()
 	if not trial.is_empty():
 		var seam: Array = trial["ore"]
 		var ore := cell_center(Vector2i(seam[0], seam[1]))
 		draw_arc(ore, CS * 0.66, 0.0, TAU, 22, TREASURE, 1.5, true)
-	var opening: Array = sp.roots.tactical_opening() if not trial.is_empty() else plan.get("wither", [])
-	for p in opening:
-		var r := Rect2(ORIGIN + Vector2(int(p[0]), int(p[1])) * CS, Vector2(CS, CS))
-		draw_rect(r.grow(-1), Color(TREASURE, 0.4 + 0.4 * k), false, 1.0)
-		draw_line(r.position + Vector2(4, 3), r.position + Vector2(8, 8), Color(TREASURE, 0.7 * k), 1.0)
-		draw_line(r.position + Vector2(8, 8), r.position + Vector2(12, 13), Color(TREASURE, 0.7 * k), 1.0)
 
 
 ## The boss: Dampening zone (phase 2+) and the Brand warning line to its target.
@@ -2315,7 +2349,7 @@ func minimap_forecast() -> Dictionary:
 	_refresh_routes()
 	var elite: Vector2i = sp.invasions.dawn_trial_entry() if sp.invasions.dawn_trial_selected() else Vector2i(-1, -1)
 	return {"routes": _routes, "posts": _route_posts if str(sp.state.next_wave.get("boss", "")).is_empty() else {}, "elite": elite,
-		"new_entries": sp.invasions.new_wave_entries(), "root_opening": sp.roots.tactical_opening(), "boss_entry": sp.invasions.boss_approach()}
+		"new_entries": sp.invasions.new_wave_entries(), "root_opening": sp.roots.tactical_opening(), "root_terrain": sp.roots.terrain_preview(), "boss_entry": sp.invasions.boss_approach()}
 
 
 func _refresh_routes() -> void:

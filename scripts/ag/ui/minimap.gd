@@ -1,6 +1,7 @@
 extends Control
 ## Tactical overview. The terrain is cached; forecasts, troops and camera stay live.
 
+const RootSigns = preload("res://scripts/ag/ui/root_signs.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const COMPACT := Vector2(230, 146)
@@ -68,7 +69,10 @@ func map_rect() -> Rect2:
 	if sp == null or sp.state == null or sp.state.grid == null:
 		return Rect2()
 	var g: Grid = sp.state.grid
-	return fit_map(Vector2i(g.w, g.h), Rect2(8, 29, size.x - 16.0, size.y - (57.0 if detailed else 35.0)))
+	var footer := 35.0
+	if detailed:
+		footer = 74.0 if _root_legend(sp.roots.terrain_preview()) else 57.0
+	return fit_map(Vector2i(g.w, g.h), Rect2(8, 29, size.x - 16.0, size.y - footer))
 
 
 func point_to_cell(local: Vector2) -> Vector2i:
@@ -155,14 +159,11 @@ func _draw() -> void:
 		var color := ELITE if route[0] == elite else FOE
 		draw_polyline(points, Color(INK, 0.8), 3.0)
 		draw_polyline(points, Color(color, 0.82), 1.4)
-	var opening := PackedVector2Array()
-	for p in forecast.get("root_opening", []):
-		opening.append(_point(Vector2(p[0], p[1]), r, cell))
-	if opening.size() > 1:
-		draw_polyline(opening, INK, 4)
-		draw_polyline(opening, CORE, 2)
-	elif opening.size() == 1:
-		draw_circle(opening[0], 3, CORE, false, 1.4)
+	var terrain: Dictionary = forecast.get("root_terrain", {})
+	for kind in ["open", "close", "held"]:
+		for c in terrain.get(kind, []):
+			var p := _point(Vector2(c), r, cell)
+			RootSigns.paint(self, p, kind, 2.6 if detailed else 1.8, 1.3)
 	var trial: Dictionary = sp.roots.ore_trial()
 	if not trial.is_empty():
 		var ore: Array = trial["ore"]
@@ -206,6 +207,8 @@ func _draw() -> void:
 	_draw_view(r, cell)
 	if detailed:
 		_draw_legend()
+		if _root_legend(terrain):
+			_draw_root_legend(terrain)
 
 
 func _draw_view(r: Rect2, cell: float) -> void:
@@ -261,6 +264,28 @@ func _draw_legend() -> void:
 		var font := ThemeDB.fallback_font
 		draw_string(font, p + Vector2(9, 4), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)
 		x += font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 29.0
+
+
+func _root_legend(terrain: Dictionary) -> bool:
+	return not terrain.get("open", []).is_empty() or not terrain.get("close", []).is_empty() or not terrain.get("held", []).is_empty()
+
+
+func _draw_root_legend(terrain: Dictionary) -> void:
+	var y := size.y - 29.0
+	draw_line(Vector2(8, y - 10), Vector2(size.x - 8, y - 10), LINE)
+	var font := ThemeDB.fallback_font
+	var x := 12.0
+	var dawn := Loc.t("At dawn:")
+	draw_string(font, Vector2(x, y + 4), dawn, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)
+	x += font.get_string_size(dawn, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 17.0
+	var labels := {"open": "Opens", "close": "Grows shut", "held": "Held by a channel"}
+	for kind in labels:
+		if terrain.get(kind, []).is_empty():
+			continue
+		var text := Loc.t(labels[kind])
+		RootSigns.paint(self, Vector2(x, y), kind, 3.0, 1.3)
+		draw_string(font, Vector2(x + 9.0, y + 4), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)
+		x += font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 25.0
 
 
 func _gui_input(e: InputEvent) -> void:

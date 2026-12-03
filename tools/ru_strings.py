@@ -67,6 +67,12 @@ RU = {
 "Preparation and combat: %d:%02d": "Подготовка и бой: %d:%02d",
 
 # ---- root passages forecast
+"At dawn:": "На рассвете:",
+"Opens": "Откроется",
+"Grows shut": "Зарастёт",
+"Held by a channel": "Защищён каналом",
+"Click to locate a change. A ring opens, a cross grows shut. A rune channel can keep the old route open.": "Нажми, чтобы увидеть изменения. Кольцо: ход откроется. Крест: зарастёт. Рунный канал может сохранить старый путь.",
+"Your rune channel holds this passage open.": "Рунный канал удерживает этот проход открытым.",
 "Roots can close this passage at dawn. A rune channel keeps this cell open.": "На рассвете корни могут закрыть проход. Рунный канал удержит эту клетку открытой.",
 "Dawn: a corridor moves": "На рассвете: сдвиг прохода",
 "Click to view the bend. Place a channel on the closing tile to keep the old route.": "Нажми, чтобы увидеть обход. Проложи канал на клетке, которую закроют корни, чтобы сохранить старый путь.",

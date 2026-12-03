@@ -17,6 +17,8 @@ var organs
 var creatures
 var _preview_key := ""
 var _preview_paths: Pathing
+var _terrain_key := ""
+var _terrain := {}
 
 
 func setup(state, organ_system, creature_system) -> void:
@@ -25,6 +27,8 @@ func setup(state, organ_system, creature_system) -> void:
 	creatures = creature_system
 	_preview_key = ""
 	_preview_paths = null
+	_terrain_key = ""
+	_terrain = {}
 
 
 func active() -> bool:
@@ -290,6 +294,37 @@ func forecast_paths(key: String) -> Pathing:
 		_preview_paths.setup({"grid": projected, "grid_version": s.grid_version})
 		_preview_key = key
 	return _preview_paths
+
+
+## Exact terrain deltas from the same private grid used for the invasion route.
+## A prepared channel is called out separately; an occupied but unprotected
+## tile simply loses its warning while the creature is standing on it.
+func terrain_preview() -> Dictionary:
+	var key := forecast_key()
+	if key.is_empty():
+		return {}
+	if key == _terrain_key:
+		return _terrain
+	var current = s.grid
+	var projected = forecast_paths(key).s.grid
+	var out := {"open": [], "close": [], "held": []}
+	var opening: Array = tactical_opening().duplicate()
+	if not s.roots_plan.has("ore_trial"):
+		opening.append_array(s.roots_plan.get("wither", []))
+	for p in opening:
+		var c := Vector2i(p[0], p[1])
+		if not current.is_floor(c) and projected.is_floor(c) and not out["open"].has(c):
+			out["open"].append(c)
+	for p in s.roots_plan.get("grow", []):
+		var c := Vector2i(p[0], p[1])
+		if current.is_floor(c):
+			if not projected.is_floor(c):
+				out["close"].append(c)
+			elif current.has_channel(c):
+				out["held"].append(c)
+	_terrain_key = key
+	_terrain = out
+	return out
 
 
 func _busy_cells() -> Dictionary:
