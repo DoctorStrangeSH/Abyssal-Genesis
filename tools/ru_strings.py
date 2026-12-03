@@ -40,6 +40,12 @@ RU = {
 "New entrance marked on the map": "Новый вход отмечен на карте",
 "New entrances marked: %d": "Отмечены новые входы: %d",
 
+# ---- run result clock
+"Waves cleared: %d of %d": "Волн отбито: %d из %d",
+"Training run": "Учебный росток",
+"Live play time was not measured.": "Время игры не замерялось.",
+"Preparation and combat: %d:%02d": "Подготовка и бой: %d:%02d",
+
 # ---- cards
 "Crypt": "Склеп",
 "Room. 2 Skeletons, respawn daily.": "Зал. 2 скелета, возрождаются каждый день.",

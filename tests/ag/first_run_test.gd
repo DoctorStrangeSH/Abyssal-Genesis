@@ -114,6 +114,9 @@ func _ready() -> void:
 		_check(seen_boss == "boss.iron_executioner" and int(state.stats.get("bosses_slain", 0)) == 1, "the Iron Executioner spawned and was defeated in combat")
 		_check(state.phase == "won" and int(state.stats.get("waves_cleared", 0)) == run.sp.invasions.total_waves(), "every first-run wave cleared")
 		_check(run.modal.visible and _has_text(run.modal, Loc.t("The sprout has taken root")), "the victory result is visible")
+		var waves := "%s · %s" % [Loc.t("Training run"), Loc.t("Waves cleared: %d of %d") % [5, 5]]
+		_check(_has_text(run.modal, waves), "the result labels the shortened run and counts waves, not calendar days")
+		_check(_has_text(run.modal, Loc.t("Live play time was not measured.")), "a simulated playthrough does not show fake minutes")
 		await _capture_result(run)
 		if _click(run.modal, "Fall asleep"):
 			await _frames(6)

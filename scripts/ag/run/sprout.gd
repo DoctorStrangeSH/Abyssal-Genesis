@@ -388,6 +388,8 @@ func _process(delta: float) -> void:
 		return
 	if state == null or state.time_stopped() or state.lost:
 		return
+	if state.live_seconds >= 0.0 and str(state.phase) in ["prep", "wave"]:
+		state.live_seconds += delta
 	_acc += delta * speed * slowmo * (night_scale if state.phase == "prep" else 1.0)
 	while _acc >= TICK:
 		_acc -= TICK

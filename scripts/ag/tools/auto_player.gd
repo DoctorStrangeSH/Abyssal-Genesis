@@ -13,6 +13,7 @@ var beat := 0   # calls of play(); the costly searches run on a few of them
 const ARMY := ["species.bone_crawler", "species.devourer", "species.blood_tick", "species.devourer", "species.lymphatic", "species.nerve_stalker"]
 
 var army_i := 0
+var expand_ore := true    # disable the generic ore policy for controlled economy comparisons
 
 
 ## Story scenes: read through, take the first option of a decision.
@@ -141,7 +142,7 @@ func _place_smart(sp, def_id: String) -> int:
 
 ## Design 5.2/5.3: a drill on the seam with the cheapest channel, then ore into the Core, the Gate and the Altar.
 func _expand(sp) -> void:
-	if OS.get_cmdline_user_args().has("--turtle") or beat % 10 != 5:
+	if not expand_ore or OS.get_cmdline_user_args().has("--turtle") or beat % 10 != 5:
 		return
 	if str(sp.state.phase) == "prep" and int(sp.state.wave) >= 2 and _has(sp, "organ.ore_drill") < 0 \
 			and not (sp.state.mods.get("closed", []) as Array).has("organ.ore_drill"):

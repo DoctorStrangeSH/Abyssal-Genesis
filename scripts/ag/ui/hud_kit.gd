@@ -12,6 +12,18 @@ const CYAN := Color("51c8d6")
 const GOLD := Color("e7b85f")
 const PAPER := Color("ddd5c5")
 
+static func run_waves(cleared: int, total: int, training: bool) -> String:
+	var progress := Loc.t("Waves cleared: %d of %d") % [cleared, total]
+	return Loc.t("Training run") + " · " + progress if training else progress
+
+
+static func run_live_time(seconds: float) -> String:
+	if seconds <= 0.0:
+		return Loc.t("Live play time was not measured.")
+	var whole := floori(seconds)
+	return Loc.t("Preparation and combat: %d:%02d") % [floori(whole / 60.0), whole % 60]
+
+
 static var _tex := {}
 
 

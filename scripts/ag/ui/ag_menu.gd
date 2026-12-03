@@ -37,7 +37,7 @@ func _ready() -> void:
 			shot_path = a.substr(7)
 		elif a == "--sleep":
 			Saves.next_screen = "sleep"
-			Saves.last_summary = {"won": true, "waves": 7, "total": 7, "kills": 74, "born": 41, "lost": 12, "fusions": 3, "minutes": 24, "memory": 11, "opened": ["species.skull"]}
+			Saves.last_summary = {"won": true, "waves": 7, "total": 7, "kills": 74, "born": 41, "lost": 12, "fusions": 3, "live_seconds": 1440.0, "memory": 11, "opened": ["species.skull"]}
 		elif a == "--nosave":
 			Saves.disabled = true
 			Achievements.disabled = true
@@ -881,11 +881,11 @@ func _show_sleep(summary: Dictionary) -> void:
 		var won := bool(summary.get("won", false))
 		left.add_child(UI.label(Loc.t("The sprout has taken root") if won else Loc.t("The Core has shattered"), 20, UI.GOLD if won else Color(1.0, 0.6, 0.5)))
 		for line in [
-			Loc.t("Days survived: %d of %d") % [int(summary["waves"]), int(summary["total"])],
+			Kit.run_waves(int(summary["waves"]), int(summary["total"]), bool(summary.get("training", false))),
 			Loc.t("Invaders defeated: %d") % int(summary["kills"]),
 			Loc.t("Creatures summoned: %d · fallen: %d") % [int(summary["born"]), int(summary["lost"])],
 			Loc.t("Fusions discovered: %d") % int(summary["fusions"]),
-			Loc.t("Time: %d min") % int(summary["minutes"]),
+			Kit.run_live_time(float(summary.get("live_seconds", -1.0))),
 		]:
 			left.add_child(UI.label(line, 14, PAPER))
 		left.add_child(UI.label(Loc.t("Memory gained: +%d") % int(summary.get("memory", 0)), 16, CYAN))

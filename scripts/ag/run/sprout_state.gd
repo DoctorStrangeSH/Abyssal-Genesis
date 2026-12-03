@@ -15,6 +15,7 @@ var seed_value: int = 0
 var gen_version: int = GEN_VERSION
 var biome_id: String = "biome.catacombs"
 var tick: int = 0           # fixed 10 Hz simulation ticks
+var live_seconds := 0.0      # elapsed live preparation and combat; -1 for older saves
 var rng: Rng
 var resources := {"resource.biomass": 0.0, "resource.energy": 0.0, "resource.genome": 0.0}
 var paused := false
@@ -108,7 +109,7 @@ func time_stopped() -> bool:
 func to_dict() -> Dictionary:
 	return {
 		"schema": SCHEMA, "gen_version": gen_version, "seed": str(seed_value), "biome": biome_id,
-		"tick": tick, "rng": rng.to_dict(), "resources": resources.duplicate(),
+		"tick": tick, "live_seconds": live_seconds, "rng": rng.to_dict(), "resources": resources.duplicate(),
 		"grid": grid.to_dict() if grid else {}, "organs": organs.values(), "next_uid": next_uid, "lost": lost,
 		"bodies": bodies.duplicate(true), "impulses": impulses, "ledger": ledger.duplicate(true),
 		"units": units.values(), "breeding": _int_keys_to_str(breeding), "zero_dead": zero_dead, "stats": stats.duplicate(true),
@@ -131,6 +132,7 @@ static func from_dict(d: Dictionary):
 		return null
 	var s = load("res://scripts/ag/run/sprout_state.gd").new(int(str(d.get("seed", "0"))), str(d.get("biome", "biome.catacombs")))
 	s.tick = int(d.get("tick", 0))
+	s.live_seconds = float(d.get("live_seconds", -1.0))
 	var r = d.get("rng", {})
 	if r is Dictionary:
 		s.rng = Rng.from_dict(r)
@@ -387,5 +389,8 @@ func count(stat: String, n: int = 1) -> void:
 
 ## Stable fingerprint of the serialised state (save/load round-trip and determinism tests).
 func state_hash() -> int:
+	# Wall time is presentation metadata, not part of deterministic simulation.
+	var snapshot := to_dict()
+	snapshot.erase("live_seconds")
 	# normalised through JSON so 3 and 3.0 hash the same before and after a save
-	return hash(JSON.stringify(JSON.parse_string(JSON.stringify(to_dict(), "", true, true)), "", true, true))
+	return hash(JSON.stringify(JSON.parse_string(JSON.stringify(snapshot, "", true, true)), "", true, true))

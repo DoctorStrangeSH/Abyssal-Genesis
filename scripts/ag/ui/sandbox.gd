@@ -1032,7 +1032,8 @@ func _fall_asleep() -> void:
 	Saves.last_summary = {
 		"won": sp.state.phase == "won", "waves": int(st.get("waves_cleared", 0)), "total": sp.invasions.total_waves(),
 		"kills": int(st.get("invaders_killed", 0)), "born": int(st.get("creatures_born", 0)), "lost": int(st.get("creatures_lost", 0)),
-		"fusions": sp.state.book.size(), "minutes": roundi(float(sp.state.tick) / 600.0), "memory": int(sp.state.story.get("memory", 0)),
+		"fusions": sp.state.book.size(), "live_seconds": float(sp.state.live_seconds),
+		"training": int(sp.state.mods.get("tutorial", 0)) > 0, "memory": int(sp.state.story.get("memory", 0)),
 		"opened": (sp.state.story.get("opened", []) as Array).duplicate(),
 		"memory_parts": (sp.state.story.get("memory_parts", []) as Array).duplicate(),
 	}
@@ -2764,11 +2765,11 @@ func _build_modal() -> void:
 		box.add_child(UI.label(Loc.t("The sprout has taken root") if won else Loc.t("The Core has shattered"), 22, UI.GOLD if won else Color(1.0, 0.6, 0.5)))
 		var st: Dictionary = sp.state.stats
 		var lines := [
-			Loc.t("Days survived: %d of %d") % [int(st.get("waves_cleared", 0)), sp.invasions.total_waves()],
+			Kit.run_waves(int(st.get("waves_cleared", 0)), sp.invasions.total_waves(), int(sp.state.mods.get("tutorial", 0)) > 0),
 			Loc.t("Invaders defeated: %d") % int(st.get("invaders_killed", 0)),
 			Loc.t("Creatures summoned: %d · fallen: %d") % [int(st.get("creatures_born", 0)), int(st.get("creatures_lost", 0))],
 			Loc.t("Fusions discovered: %d") % sp.state.book.size(),
-			Loc.t("Time: %d min") % roundi(float(sp.state.tick) / 600.0),
+			Kit.run_live_time(float(sp.state.live_seconds)),
 		]
 		for l in lines:
 			box.add_child(UI.label(l, 14, Color(0.92, 0.9, 1.0)))

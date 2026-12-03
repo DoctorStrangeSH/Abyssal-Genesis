@@ -178,3 +178,31 @@ func test_prep_move_budget_stops_at_new_obstacles() -> void:
 		eq(sp.creatures.pos_of(u), waypoint, "the remaining budget is not spent moving into a blocked waypoint")
 		check((u["path"] as Array).is_empty(), "blocked path is reset for replanning")
 	sp.free()
+
+
+func test_live_play_clock_ignores_fast_forward_pause_and_fixed_simulation_ticks() -> void:
+	var sp = _run()
+	sp.night_scale = 0.2
+	sp.speed = 2.0
+	sp._process(2.5)
+	check(is_equal_approx(sp.state.live_seconds, 2.5), "double simulation speed does not double real time")
+	var before := float(sp.state.live_seconds)
+	sp.state.paused = true
+	sp._process(3.0)
+	eq(sp.state.live_seconds, before, "the pause does not count")
+	sp.state.paused = false
+	for i in 5:
+		sp.step()
+	eq(sp.state.live_seconds, before, "raw simulation ticks used by tests do not count")
+	sp.request_dawn()
+	sp._process(0.5)
+	eq(sp.state.live_seconds, before, "skipping to dawn does not turn simulated time into real time")
+	var restored = SproutState.unpack(sp.state.pack())
+	eq(restored.live_seconds, before, "real time survives a save")
+	var hash_before: int = sp.state.state_hash()
+	sp.state.live_seconds += 1.0
+	eq(sp.state.state_hash(), hash_before, "real time cannot change the simulation fingerprint")
+	var old: Dictionary = sp.state.to_dict()
+	old.erase("live_seconds")
+	eq(SproutState.from_dict(old).live_seconds, -1.0, "an older save is honest about unknown duration")
+	sp.free()
