@@ -126,6 +126,31 @@ func _guide_creature() -> int:
 	return -1
 
 
+func _element_turrets() -> int:
+	var total := 0
+	for uid in sp.state.organs:
+		if sp.state.organs[uid]["def"] != "organ.bone_turret" or not sp.economy.is_working(uid):
+			continue
+		for rid in sp.runes.socketed(uid):
+			var rune: Dictionary = sp.state.runes[rid]
+			if rune.get("active", false) and rune["rune"] in ["rune.fire", "rune.ice", "rune.lightning"]:
+				total += 1
+				break
+	return total
+
+
+func _prepare_turret_guide(count: int) -> void:
+	for key in rows:
+		(rows[key] as Label).visible = key == "rune"
+	var row: Label = rows["rune"]
+	row.text = Loc.t("Build a second turret along the marked route and fit the other rune.")
+	if count >= 2:
+		row.text = Loc.t("Two runed turrets are ready. Check the route, then meet the dawn.")
+	progress.text = "%s · %d/2" % [Loc.t("Turret defence"), mini(count, 2)]
+	guide_step = "turret"
+	guide_action.hide()
+
+
 ## While onboarding, replace the generic advisor with one verb and an optional map shortcut.
 func _prepare_guide(current: String, open_uid: int, carried_uid: int) -> bool:
 	if not is_instance_valid(guide_action):
@@ -139,6 +164,10 @@ func _prepare_guide(current: String, open_uid: int, carried_uid: int) -> bool:
 		return false
 	var gate := _guide_gate()
 	var count := 0 if gate < 0 else int(sp.runes.socketed(gate).size())
+	var turrets := _element_turrets()
+	if count == 0 and turrets > 0 and not is_done("garrison"):
+		_prepare_turret_guide(turrets)
+		return true
 	# Taking essence instead of a pair is allowed. Don't stall the guide on missing runes.
 	if current == "rune":
 		var free := 0
@@ -266,8 +295,10 @@ func refresh(delta: float, blocked: bool, open_uid := -1, carried_uid := -1) -> 
 	look_t += delta
 	var current := ""
 	var done := 0
+	var defended_with_turrets := built == "first_steps" and int(sp.state.mods.get("tutorial", 0)) > 0 \
+		and int(sp.state.stats.get("waves_cleared", 0)) > 0 and _element_turrets() >= 2
 	for s in ch["steps"]:
-		var ok := is_done(str(s[0]))
+		var ok := is_done(str(s[0])) or (defended_with_turrets and str(s[0]) in ["rune", "summon", "garrison"])
 		var l: Label = rows[s[0]]
 		l.visible = not ok and current == ""
 		if l.visible:

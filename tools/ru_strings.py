@@ -12,6 +12,12 @@ RU = {
 "Choose a creature, then choose a hall for its post.": "Выбери существо, затем укажи зал для его поста.",
 "Find a creature": "Найти существо",
 
+# ---- alternate first dawn
+"Fit both runes at the Gate for your fighters, or fit one in each of two Bone Turrets.": "Вставь обе руны во Врата для бойцов или по одной в две костяные турели.",
+"Turret defence": "Оборона турелями",
+"Build a second turret along the marked route and fit the other rune.": "Поставь вторую турель вдоль отмеченного маршрута и вставь оставшуюся руну.",
+"Two runed turrets are ready. Check the route, then meet the dawn.": "Две турели с рунами готовы. Сверься с маршрутом и встречай рассвет.",
+
 # ---- cards
 "Crypt": "Склеп",
 "Room. 2 Skeletons, respawn daily.": "Зал. 2 скелета, возрождаются каждый день.",

@@ -1220,7 +1220,6 @@ const HALLS := {"vein_rate": 1.5, "crypt_digest": 2.0, "trap_period": 3.0, "trap
 const PROGRESSION := {
 	"organ.sensor": {"sprouts": 1},
 	"organ.rune_forge": {"sprouts": 1},
-	"organ.bone_turret": {"sprouts": 1},
 	"organ.guard_post": {"sprouts": 1},
 	"organ.sacrifice_altar": {"sprouts": 2},
 	"organ.soul_well": {"sprouts": 1},

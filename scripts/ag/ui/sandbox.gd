@@ -2596,7 +2596,10 @@ func _build_modal() -> void:
 		if bool(sp.state.reward.get("dawn_trial", false)):
 			box.add_child(UI.label(Loc.t("Risk paid off: offered runes are one level higher (up to III)."), 14, Kit.PAPER))
 		if starter_fusions:
-			box.add_child(UI.label(Loc.t("Put both runes into your Summoning Gate, then summon a creature to use them."), 14, Kit.PAPER))
+			var starter_hint := UI.label(Loc.t("Fit both runes at the Gate for your fighters, or fit one in each of two Bone Turrets."), 14, Kit.PAPER)
+			starter_hint.custom_minimum_size.x = 690.0
+			starter_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(starter_hint)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		box.add_child(row)
