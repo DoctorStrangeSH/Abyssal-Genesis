@@ -232,6 +232,11 @@ func _draw() -> void:
 			AshArt.warn_mark(self, p, 2.4 if detailed else 1.9)
 		elif detailed:
 			draw_circle(p, 1.8, AshArt.FLAME, false, 1.0)
+	for eruption in view.eruptions().values():
+		for c in eruption["cells"]:
+			var p := _point(Vector2(c), r, cell)
+			draw_rect(Rect2(p - Vector2.ONE * cell * 0.5, Vector2.ONE * cell), Color(AshArt.ERUPTION, 0.82), false, 1.0)
+		AshArt.eruption_mark(self, _point(Vector2(eruption["at"]), r, cell), 2.8 if detailed else 2.0)
 	var trial: Dictionary = sp.roots.ore_trial()
 	if not trial.is_empty():
 		var ore: Array = trial["ore"]
@@ -429,13 +434,14 @@ func _draw_ash_legend() -> void:
 	draw_line(Vector2(8, y - 10), Vector2(size.x - 8, y - 10), LINE)
 	var font := ThemeDB.fallback_font
 	var x := 14.0
-	for i in 3:
+	for i in 4:
 		var at := Vector2(x, y)
 		match i:
 			0: draw_circle(at, 2.4, AshArt.FLAME, false, 1.0)
 			1: draw_rect(Rect2(at - Vector2(3, 3), Vector2(6, 6)), AshArt.FLAME)
 			2: AshArt.warn_mark(self, at, 3.0)
-		var label := Loc.t(["Ember vent", "Burning now", "About to flare"][i])
+			3: AshArt.eruption_mark(self, at, 3.0)
+		var label := Loc.t(["Ember vent", "Burning now", "About to flare", "Eruption"][i])
 		draw_string(font, at + Vector2(8, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)
 		x += font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 23.0
 

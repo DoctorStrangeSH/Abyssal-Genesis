@@ -37,7 +37,20 @@ const COLLECTOR_CLIP := {
 		"shard": {"frames": 6, "fps": 5.0},
 	},
 }
-const ATLAS_ROWS := {"idle": 0, "move": 1, "attack": 2, "hurt": 3, "death": 4, "swell": 5, "cloud": 5, "bloom": 6, "quarantine": 5, "surge": 6, "sample": 5, "shard": 6, "carry": 5}
+const COLOSSUS := "boss.colossus"
+const BROOD := "enemy.brood"
+const COLOSSUS_CLIP := {
+	"foot": 45, "cx": 28, "size": 56, "atlas": COLOSSUS + ".atlas",
+	"states": {
+		"idle": {"frames": 6, "fps": 4.0},
+		"move": {"frames": 8, "fps": 6.0},
+		"attack": {"frames": 6, "fps": 13.0},
+		"hurt": {"frames": 4, "fps": 15.0},
+		"death": {"frames": 6, "fps": 10.0},
+		"erupt": {"frames": 6, "fps": 3.0},
+	},
+}
+const ATLAS_ROWS := {"idle": 0, "move": 1, "attack": 2, "hurt": 3, "death": 4, "swell": 5, "cloud": 5, "bloom": 6, "quarantine": 5, "surge": 6, "sample": 5, "shard": 6, "carry": 5, "erupt": 5}
 const MOTHER_CLIP := {
 	"foot": 38, "cx": 24, "size": 48, "atlas": MOTHER + ".atlas",
 	"states": {
@@ -76,7 +89,7 @@ const CAST := [
 	"species.bone_crawler", "species.blood_tick", "species.lymphatic",
 	"enemy.knight", "enemy.raider", "enemy.pilgrim",
 	"enemy.burner", "enemy.sapper", "species.devourer",
-	"species.nerve_stalker", "species.zero", "species.skull", OFFSHOOT, SPORE_CHILD, SPORE_BEARER, SENTINEL, ARCHIVIST,
+	"species.nerve_stalker", "species.zero", "species.skull", OFFSHOOT, SPORE_CHILD, SPORE_BEARER, SENTINEL, ARCHIVIST, BROOD,
 ]
 const MACHINES := [
 	"organ.heart", "organ.incubator", "organ.stomach", "organ.ore_drill",
@@ -107,6 +120,10 @@ const CLIP := {
 
 
 static func clip(id: String) -> Dictionary:
+	if id == COLOSSUS:
+		return COLOSSUS_CLIP
+	if id == BROOD:
+		return BROOD_CLIP
 	if id == COLLECTOR:
 		return COLLECTOR_CLIP
 	if id == ARCHIVIST:
@@ -139,6 +156,7 @@ static var FUNGAL_CLIPS := {
 	SPORE_CHILD: _small_atlas(SPORE_CHILD, 12.0),
 	SPORE_BEARER: _small_atlas(SPORE_BEARER, 6.0),
 }
+static var BROOD_CLIP := _small_atlas(BROOD, 15.0)
 static var ARCHIVIST_CLIP := _archivist_clip()
 static var SENTINEL_CLIP := _small_atlas(SENTINEL, 9.0)
 static var OFFSHOOT_CLIP := _small_atlas(OFFSHOOT, 14.0)

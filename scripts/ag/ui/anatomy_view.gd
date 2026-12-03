@@ -89,6 +89,7 @@ var discarded_helms: Array[Dictionary] = []
 var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
 var _anim = null
 var _ash_map := {}
+var _eruptions := {}
 var _labs_map := {"doors": {}, "terminals": {}}
 var _labs_geometry_key := Vector2i(-1, -1)
 var _labs_doors := {}
@@ -701,6 +702,11 @@ func _process(delta: float) -> void:
 		_charged = MinesArt.charge(sp)
 		_refresh_labs_map()
 		_ash_map = AshArt.snapshot(sp)
+		_eruptions.clear()
+		for boss_id in sp.bosses.bosses():
+			var eruption := AshArt.eruption(sp, sp.state.units[boss_id])
+			if not eruption.is_empty():
+				_eruptions[boss_id] = eruption
 		_keeper_casts.clear()
 		if sp.water.active():
 			for boss_id in sp.bosses.bosses():
@@ -856,6 +862,7 @@ func _draw() -> void:
 		_draw_keeper_badges(int(uid))
 	_draw_rune_tracking()
 	_draw_vent_badges()
+	_draw_eruption_badges()
 	var font := Kit.pixel_font()   # 8 px grid: crisp at any integer zoom
 	for rg in rings:
 		var k := float(rg["age"]) / 0.4
@@ -1617,7 +1624,7 @@ func _draw_unit(u: Dictionary) -> void:
 	var def_id := str(u["def"])
 	var squash := 0.0    # +: wider and lower (wind-up / landing), -: taller
 	var art_id := Obsidian.BARE if def_id == Obsidian.KASSIAN and bool(u.get("unhelmed", false)) else def_id
-	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER, Obsidian.MOTHER, Obsidian.KEEPER, Obsidian.COLLECTOR]
+	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER, Obsidian.MOTHER, Obsidian.KEEPER, Obsidian.COLLECTOR, Obsidian.COLOSSUS]
 	var procedural := anim_info(art_id).is_empty() or (bool(u.get("boss", false)) and not custom_boss)
 	var ground := p
 	var face := int(facing.get(uid, 1))
@@ -1742,13 +1749,18 @@ func _draw_unit(u: Dictionary) -> void:
 		st = "carry"
 	elif def_id == Obsidian.COLLECTOR and int(u["phase"]) >= 3 and carried > 0 and not moving and not acts.has(uid):
 		st = "shard"
+	var eruption: Dictionary = _eruptions.get(uid, {})
+	if not eruption.is_empty():
+		st = "erupt"
 	var info := anim_info(art_id) if not is_boss or custom_boss else {}
 	var fr := 0
 	if not info.is_empty() and (info["states"] as Dictionary).has(st):
 		fr = int((t - t0) * float(info["states"][st]["fps"]))
 		if st in ["idle", "move", "bloom", "carry", "shard"]:
 			fr = posmod(fr, int(info["states"][st]["frames"]))
-	if st == "sample":
+	if st == "erupt":
+		fr = clampi(int(float(eruption["progress"]) * 6.0), 0, 5)
+	elif st == "sample":
 		fr = clampi(int(float(sample["progress"]) * 6.0), 0, 5)
 	elif st == "carry" and not moving:
 		fr = 0
@@ -1872,6 +1884,27 @@ func _draw_fire() -> void:
 				draw_polyline(PackedVector2Array([p - Vector2(x * 3, 0), p, p - Vector2(0, y * 3)]), AshArt.WARN, 1.2)
 		if _ash_map["vents"].has(c):
 			AshArt.warn_mark(self, r.get_center(), 3.0)
+
+
+func eruptions() -> Dictionary:
+	return _eruptions
+
+
+func _draw_eruption_badges() -> void:
+	for uid in _eruptions:
+		var cast: Dictionary = _eruptions[uid]
+		for c in cast["cells"]:
+			var center := cell_center(c)
+			var r := Rect2(center - Vector2.ONE * 6.0, Vector2.ONE * 12.0)
+			draw_rect(r, Color(AshArt.ERUPTION, 0.10))
+			draw_line(Vector2(r.position.x + 2.0, r.end.y), Vector2(r.end.x - 2.0, r.end.y), AshArt.ERUPTION, 1.0)
+		var center := cell_center(cast["at"])
+		if sp.state.units.has(uid):
+			center = unit_screen_pos(sp.state.units[uid])
+		var p := (center + Vector2(-14, -47)).round()
+		draw_rect(Rect2(p, Vector2(28, 10)), AshArt.INK)
+		AshArt.eruption_mark(self, p + Vector2(6, 5), 2.8)
+		draw_string(Kit.pixel_font(), p + Vector2(12, 8), "%.1f" % float(cast["left"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, AshArt.ERUPTION)
 
 
 func _draw_vent_badges() -> void:
