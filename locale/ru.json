@@ -1,4 +1,6 @@
 {
+  "New entrance marked on the map": "Новый вход отмечен на карте",
+  "New entrances marked: %d": "Отмечены новые входы: %d",
   "Unidentified source": "Неизвестный источник",
   "The Core took no damage this wave.": "Ядро не получило боевого урона за волну.",
   "Core damage: %s HP · %s": "Ядро получило %s урона · %s",

@@ -2561,6 +2561,12 @@ func _refresh_run() -> void:
 				forecast_label.text = Loc.t("Next wave: %s · Amber shields mark empty posts") % ", ".join(parts)
 			else:
 				forecast_label.text = Loc.t("Next wave: %d invaders · Amber shields mark empty posts") % int(f["size"])
+		var changed: Array = sp.invasions.new_wave_entries()
+		if not changed.is_empty():
+			var label := Loc.t("New entrance marked on the map") if changed.size() == 1 else Loc.t("New entrances marked: %d") % changed.size()
+			# Put the actionable change first, without clipping the count against a second map hint.
+			var summary := forecast_label.text.get_slice(" · ", 0)
+			forecast_label.text = label + ("  ·  " + summary if not summary.is_empty() else "")
 		if dawn_trial_btn.visible and sp.invasions.dawn_trial_selected():
 			var trial_status := Loc.t("Elite: flank (+75% HP)") if sp.invasions.dawn_trial_flanks() else Loc.t("Elite: main route (+75% HP)")
 			forecast_label.text = trial_status + ("  ·  " + forecast_label.text if not forecast_label.text.is_empty() else "")

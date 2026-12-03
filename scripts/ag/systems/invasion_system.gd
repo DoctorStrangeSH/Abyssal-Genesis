@@ -349,6 +349,30 @@ func _apply_trial_leader(queue: Array, breach: Vector2i) -> void:
 
 
 ## Dawn may be called immediately or arrive on the normal timer.
+## Only genuinely new approach cells. An old save has no previous approach to compare.
+func new_wave_entries() -> Array[Vector2i]:
+	var added: Array[Vector2i] = []
+	if str(s.phase) != "prep":
+		return added
+	var previous: Array = s.wave_report.get("entries", [])
+	if previous.is_empty():
+		return added
+	for xy in _entry_pairs(planned_queue()):
+		if not previous.has(xy):
+			added.append(Vector2i(xy[0], xy[1]))
+	return added
+
+
+func _entry_pairs(queue: Array) -> Array:
+	var entries: Array = []
+	for row in queue:
+		var cell: Array = row["cell"]
+		var xy := [int(cell[0]), int(cell[1])]
+		if not entries.has(xy):
+			entries.append(xy)
+	return entries
+
+
 func start_wave() -> void:
 	if str(s.phase) != "prep":
 		return
@@ -379,7 +403,7 @@ func start_wave() -> void:
 			s.spawn_queue.append({"enemy": "enemy.knight", "cell": [int(ec[0]), int(ec[1])], "elite": 1.5})
 	organs.symbiont_bite()
 	s.phase = "wave"
-	s.wave_report = {"wave": s.wave}
+	s.wave_report = {"wave": s.wave, "entries": _entry_pairs(s.spawn_queue)}
 	s.phase_t = 0.0
 	s.count("waves_started")
 	s.fx.emit("wave_started", -1, float(s.wave))

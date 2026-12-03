@@ -69,6 +69,7 @@ func _ready() -> void:
 	_check(run.tip.position.y >= 152.0, "a tooltip near the top leaves the phase and Core HUD clear")
 	await _first_dawn_music_and_route(run)
 	await _wave_debrief_ui(run)
+	await _changed_entrance_ui(run)
 	run.sp.state.phase = "lost"
 	run.sp.state.lost = true
 	await _frames(3)
@@ -247,6 +248,34 @@ func _wave_debrief_ui(run) -> void:
 			await RenderingServer.frame_post_draw
 			var screen := run.get_viewport().get_texture().get_image() as Image
 			_check(screen != null and screen.save_png(arg.trim_prefix("--debrief-screenshot=")) == OK, "rendered the debrief on the reward screen")
+
+
+func _changed_entrance_ui(run) -> void:
+	if not run.sp.invasions.choose(-1):
+		_check(false, "reward can advance to the next preparation")
+		return
+	var entries: Array = run.sp.invasions.new_wave_entries()
+	if entries.is_empty():
+		# Random maps can reuse the previous entrance. Supply an alternate real cell solely for the HUD assertion.
+		var old: Array = run.sp.state.wave_report.get("entries", [])
+		for c in run.sp.state.grid.entrances:
+			if not old.has([c.x, c.y]):
+				run.sp.state.next_wave["queue"] = [{"enemy": "enemy.pilgrim", "cell": [c.x, c.y]}]
+				break
+		entries = run.sp.invasions.new_wave_entries()
+	run.minimap.set_detail(true)
+	await _frames(3)
+	_check(not entries.is_empty() and run.view.minimap_forecast().get("new_entries", []) == entries, "the map receives the newly used entrances")
+	_check(run.forecast_label.text.contains(Loc.t("New entrance marked on the map") if entries.size() == 1 else Loc.t("New entrances marked: %d") % entries.size()),
+		"the forecast points the player to the changed approach")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--changed-entrance-screenshot=") and DisplayServer.get_name() != "headless":
+			run.banner_t = 0.0
+			run.get_viewport().warp_mouse(Vector2(15, 20))
+			await _frames(2)
+			await RenderingServer.frame_post_draw
+			var screen := run.get_viewport().get_texture().get_image() as Image
+			_check(screen != null and screen.save_png(arg.trim_prefix("--changed-entrance-screenshot=")) == OK, "rendered the new entrance marker")
 
 
 func _display_settings() -> void:

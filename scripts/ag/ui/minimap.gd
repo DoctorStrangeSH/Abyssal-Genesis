@@ -144,6 +144,7 @@ func _draw() -> void:
 			draw_circle(_point(Vector2(c), r, cell), 1.3, Color(ALLY, 0.56))
 	var forecast: Dictionary = view.minimap_forecast()
 	var elite: Vector2i = forecast.get("elite", Vector2i(-1, -1))
+	var new_entries: Array = forecast.get("new_entries", [])
 	for route in forecast.get("routes", []):
 		if route.size() < 2:
 			continue
@@ -154,9 +155,12 @@ func _draw() -> void:
 		draw_polyline(points, Color(INK, 0.8), 3.0)
 		draw_polyline(points, Color(color, 0.82), 1.4)
 	for e in g.entrances:
-		_triangle(_point(Vector2(e), r, cell), 3.6 if detailed else 2.7, ELITE if e == elite else FOE)
+		var entry := _point(Vector2(e), r, cell)
+		_triangle(entry, 3.6 if detailed else 2.7, ELITE if e == elite else FOE)
 		if e == elite:
-			draw_arc(_point(Vector2(e), r, cell), 6.0, 0, TAU, 16, ELITE, 1.0)
+			draw_arc(entry, 6.0, 0, TAU, 16, ELITE, 1.0)
+		if new_entries.has(e):
+			draw_arc(entry, 5.3 if detailed else 4.7, 0, TAU, 20, Color("9aeee0"), 1.4)
 	for ri in forecast.get("posts", {}):
 		var p := _point(Vector2(g.room_center(int(ri))), r, cell)
 		var staffed: bool = not sp.creatures.garrison(int(ri)).is_empty()

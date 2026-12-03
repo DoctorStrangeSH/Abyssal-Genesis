@@ -36,6 +36,10 @@ RU = {
 "Next choice: %s": "На следующую волну: %s",
 "the Core": "Ядро",
 
+# ---- changed approach
+"New entrance marked on the map": "Новый вход отмечен на карте",
+"New entrances marked: %d": "Отмечены новые входы: %d",
+
 # ---- cards
 "Crypt": "Склеп",
 "Room. 2 Skeletons, respawn daily.": "Зал. 2 скелета, возрождаются каждый день.",

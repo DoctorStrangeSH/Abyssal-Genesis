@@ -284,8 +284,38 @@ func test_wave_report_attributes_core_damage_and_survives_reload() -> void:
 	sp.invasions._wave_cleared()
 	sp.invasions.choose(-1)
 	sp.invasions.start_wave()
-	eq(sp.state.wave_report, {"wave": 2}, "the next wave starts with clean counters")
+	eq(int(sp.state.wave_report.get("wave", 0)), 2, "the report knows the active wave")
+	check(not sp.state.wave_report.has("core_hits") and not sp.state.wave_report.has("defence"), "the next wave starts with clean combat counters")
 	var old: Dictionary = sp.state.to_dict()
 	old.erase("wave_report")
 	check(Sprout.from_dict(old).wave_report.is_empty(), "old saves stay readable and do not claim a clean wave")
+	sp.free()
+
+func test_new_route_marks_only_added_entrances_and_survives_reload() -> void:
+	var sp = _run_sprout(4)
+	sp.invasions.choose(0)
+	check(sp.invasions.new_wave_entries().is_empty(), "first dawn does not claim that its route changed")
+	sp.invasions.start_wave()
+	var first: Array = sp.state.wave_report.get("entries", [])
+	check(not first.is_empty(), "the report remembers entrances actually used")
+	sp.invasions._wave_cleared()
+	sp.invasions.choose(-1)
+	var next := Vector2i(-1, -1)
+	for cell in sp.state.grid.entrances:
+		if not first.has([cell.x, cell.y]):
+			next = cell
+			break
+	check(next.x >= 0, "another entrance is available")
+	if next.x >= 0:
+		var row := {"enemy": "enemy.pilgrim", "cell": [next.x, next.y]}
+		sp.state.next_wave["queue"] = [row, {"enemy": "enemy.pilgrim", "cell": first[0]}, row]
+		eq(sp.invasions.new_wave_entries(), [next], "only the newly used entrance is marked, exactly once")
+		var back := SproutRoot.new()
+		back.resume(Sprout.unpack(sp.state.pack()), sp.campaign)
+		eq(back.invasions.new_wave_entries(), [next], "the changed entrance remains marked after resume")
+		back.state.next_wave["queue"] = [{"enemy": "enemy.pilgrim", "cell": first[0]}]
+		check(back.invasions.new_wave_entries().is_empty(), "no alert when the previous entrance repeats")
+		back.state.wave_report.clear()
+		check(back.invasions.new_wave_entries().is_empty(), "old saves do not invent a changed route")
+		back.free()
 	sp.free()
