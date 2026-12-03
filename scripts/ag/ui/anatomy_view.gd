@@ -13,6 +13,8 @@ const Atmosphere = preload("res://scripts/ag/ui/dungeon_atmosphere.gd")
 const RootSigns = preload("res://scripts/ag/ui/root_signs.gd")
 const ChorusArt = preload("res://scripts/ag/ui/chorus_art.gd")
 const NerveArt = preload("res://scripts/ag/ui/nerve_art.gd")
+const DawnDrillArt = preload("res://scripts/ag/ui/dawn_drill_art.gd")
+const DAWN_DRILL_ATLAS = preload("res://art/ag/obsidian/dawn_drill.atlas.png")
 const NERVE_ATLAS = preload("res://art/ag/obsidian/nerve.atlas.png")
 const GuardianArt = preload("res://scripts/ag/ui/guardian_art.gd")
 const CrystalArt = preload("res://scripts/ag/ui/crystal_art.gd")
@@ -899,6 +901,7 @@ func _draw() -> void:
 	_draw_guardian_signs()
 	_draw_nerve_signs()
 	_draw_chorus_signs()
+	_draw_jam_structures()
 	var font := Kit.pixel_font()   # 8 px grid: crisp at any integer zoom
 	for rg in rings:
 		var k := float(rg["age"]) / 0.4
@@ -962,7 +965,7 @@ func _pack_set() -> String:
 	if b == "biome.nerve":
 		return "nerve"
 	if b == "biome.drill":
-		name = "drill"
+		return "dawn_drill"
 	elif b == "biome.core":
 		name = "core"
 	return name if tex("tile.%s.wall_top0" % name) != null else ""
@@ -976,6 +979,7 @@ func _biome_atlas(tag: String) -> Texture2D:
 		"ash": return ASH_ATLAS
 		"crystal": return CRYSTAL_ATLAS
 		"nerve": return NERVE_ATLAS
+		"dawn_drill": return DAWN_DRILL_ATLAS
 		_: return ROOT_ATLAS
 
 
@@ -1011,7 +1015,7 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 	var nn := _solid(g, c + Vector2i(0, -1)) == false
 	var e := _solid(g, c + Vector2i(1, 0)) == false
 	var w := _solid(g, c + Vector2i(-1, 0)) == false
-	if set_name in ["roots", "fungal", "mines", "labs", "ash", "crystal", "nerve"]:
+	if set_name in ["roots", "fungal", "mines", "labs", "ash", "crystal", "nerve", "dawn_drill"]:
 		var piece := 12
 		if s:
 			piece = 5 + (3 if n % 5 == 0 else n % 3)
@@ -1058,7 +1062,7 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 
 
 func _pack_floor(g, c: Vector2i, set_name: String, n: int) -> String:
-	if set_name in ["roots", "fungal", "mines", "labs", "ash", "crystal", "nerve"]:
+	if set_name in ["roots", "fungal", "mines", "labs", "ash", "crystal", "nerve", "dawn_drill"]:
 		return set_name + ".floor"
 	var slab := _slab_of(c)
 	var q := Vector2i(c.x - (slab.y % 2) - slab.x * 2, c.y - slab.y * 2)
@@ -1111,7 +1115,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 				_tile("tile.root_growth", r)
 		return
 	if pk != "" and g.is_sealed(c):
-		if pk in ["roots", "fungal", "mines", "labs", "ash", "crystal", "nerve"]:
+		if pk in ["roots", "fungal", "mines", "labs", "ash", "crystal", "nerve", "dawn_drill"]:
 			_biome_tile(_biome_atlas(pk), 4, r)
 		else:
 			_tile(_pack_floor(g, c, pk, n), r)
@@ -1145,7 +1149,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 		# Unify the value of empty stone without flattening deposit art, walls or decorations.
 		# Imported slabs already have softer seams; retain more of their original texture.
 		draw_rect(r, FLOOR_ROOM if room >= 0 else FLOOR_PASSAGE)
-		if id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor", "ash.floor", "crystal.floor", "nerve.floor"]:
+		if id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor", "ash.floor", "crystal.floor", "nerve.floor", "dawn_drill.floor"]:
 			_biome_tile(_biome_atlas(pk), 4 if room < 0 else n % 4, r, Color(1, 1, 1, 0.92))
 		else:
 			_tile(id, r, Color(1, 1, 1, 0.77 if pk != "" else 0.54))
@@ -1153,7 +1157,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 		_biome_tile(MINES_ATLAS, 16 + (int(t * 3.0) + n / 23) % 4, r)
 	else:
 		_tile(id, r)
-	if pk != "" and (id.contains(".floorslab") or id.begins_with("slab.") or id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor", "ash.floor", "crystal.floor", "nerve.floor"]):
+	if pk != "" and (id.contains(".floorslab") or id.begins_with("slab.") or id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor", "ash.floor", "crystal.floor", "nerve.floor", "dawn_drill.floor"]):
 		_floor_light(g, c, r)
 	if ov != "":
 		_tile(ov, r)
@@ -1227,12 +1231,12 @@ func _draw_cell(g, c: Vector2i) -> void:
 		if (n + int(t * 3.0)) % 9 == 0:
 			draw_rect(Rect2(r.position + Vector2(3 + n % 10, 2 + n % 11), Vector2(1, 1)), Color(1, 1, 1, 0.9))
 	elif g.tissue_at(c) == Grid.T_BORE:
-		draw_rect(r, Color("1c0f0a", 0.55))
-		var hot := 0.25 + 0.15 * sin(t * 2.0 + n * 0.7)
-		draw_line(r.position + Vector2(2, 5 + n % 5), r.position + Vector2(13, 9 + n % 4), Color(FIRE, hot), 1.0)
-		draw_line(r.position + Vector2(4, 12), r.position + Vector2(11, 3 + n % 3), Color(FIRE, hot * 0.7), 1.0)
+		_biome_tile(DAWN_DRILL_ATLAS, 16 + (int(t * 3.0) + n) % 4, r)
 	elif g.tissue_at(c) == Grid.T_DAWN:
-		_tile("tile.dawn", r)
+		if pk == "dawn_drill":
+			_biome_tile(DAWN_DRILL_ATLAS, 13, r)
+		else:
+			_tile("tile.dawn", r)
 		if sp.campaign != null and not sp.campaign.flags.has("find.dawnstone"):
 			draw_circle(r.get_center(), 10.0, Color(TREASURE, 0.10 + 0.07 * sin(t * 2.0 + n)))
 	elif g.tissue_at(c) == Grid.T_THREAD:
@@ -1333,6 +1337,7 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 	var ash := str(sp.state.biome_id) == "biome.ash"
 	var crystal := str(sp.state.biome_id) == "biome.crystal"
 	var nerve := str(sp.state.biome_id) == "biome.nerve"
+	var dawn_drill := str(sp.state.biome_id) == "biome.drill"
 	for y in range(first.y, last.y):
 		for x in range(first.x, last.x):
 			var c := Vector2i(x, y)
@@ -1368,7 +1373,11 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 					var lit := 0.5 + 0.5 * sin(t * 0.7 + float(n))
 					draw_circle(r.get_center() + Vector2(0, 4), 18.0, Color("cda5ef", 0.045 + lit * 0.05))
 					_biome_tile(NERVE_ATLAS, 14 + int(lit > 0.46), r)
-				elif not roots and not fungal and not mines and not labs and not ash and not crystal and not nerve and _torch_at(g, c, n):
+				elif dawn_drill and n % 6 == 0 and not _solid(g, c + Vector2i.DOWN):
+					var lit := 0.5 + 0.5 * sin(t * 1.2 + float(n))
+					draw_circle(r.get_center() + Vector2(0, 4), 19.0, Color("e6ad82", 0.06 + lit * 0.045))
+					_biome_tile(DAWN_DRILL_ATLAS, 14 + int(lit > 0.45), r)
+				elif not roots and not fungal and not mines and not labs and not ash and not crystal and not nerve and not dawn_drill and _torch_at(g, c, n):
 					var prefix := "catacombs.torch" if catacombs else "deco.torch"
 					var tx := tex("%s%d" % [prefix, (torch_frame + n) % 6])
 					if tx != null:
@@ -1689,7 +1698,7 @@ func _draw_unit(u: Dictionary) -> void:
 	var def_id := str(u["def"])
 	var squash := 0.0    # +: wider and lower (wind-up / landing), -: taller
 	var art_id := Obsidian.BARE if def_id == Obsidian.KASSIAN and bool(u.get("unhelmed", false)) else def_id
-	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER, Obsidian.MOTHER, Obsidian.KEEPER, Obsidian.COLLECTOR, Obsidian.COLOSSUS, Obsidian.GUARDIAN, Obsidian.CHORUS]
+	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER, Obsidian.MOTHER, Obsidian.KEEPER, Obsidian.COLLECTOR, Obsidian.COLOSSUS, Obsidian.GUARDIAN, Obsidian.CHORUS, Obsidian.DRILL]
 	var procedural := anim_info(art_id).is_empty() or (bool(u.get("boss", false)) and not custom_boss)
 	var ground := p
 	var face := int(facing.get(uid, 1))
@@ -1825,16 +1834,21 @@ func _draw_unit(u: Dictionary) -> void:
 		st = "grasp"
 	elif not chorus.get("drain", []).is_empty():
 		st = "drain"
+	var drill_pose := DawnDrillArt.pose(u)
+	if not drill_pose.is_empty() and (drill_pose["state"] != "overheat" or not acts.has(uid)):
+		st = str(drill_pose["state"])
 	var info := anim_info(art_id) if not is_boss or custom_boss else {}
 	var fr := 0
 	if not info.is_empty() and (info["states"] as Dictionary).has(st):
 		fr = int((t - t0) * float(info["states"][st]["fps"]))
-		if st in ["idle", "move", "bloom", "carry", "shard", "drain"]:
+		if st in ["idle", "move", "bloom", "carry", "shard", "drain", "overheat"]:
 			fr = posmod(fr, int(info["states"][st]["frames"]))
 	if st in ["lull", "last"]:
 		fr = clampi(int(float(prayer["progress"]) * 6.0), 0, 5)
 	elif st == "erupt":
 		fr = clampi(int(float(eruption["progress"]) * 6.0), 0, 5)
+	elif st in ["boring", "dawn"]:
+		fr = clampi(int(float(drill_pose["progress"]) * 6.0), 0, 5)
 	elif st == "grasp":
 		fr = clampi(int(float(chorus["progress"]) * 6.0), 0, 5)
 	elif st == "sample":
@@ -2522,12 +2536,14 @@ func _draw_boss_warnings() -> void:
 		if warn["kind"] == "bore":
 			for p in warn["cells"]:
 				var tile := Rect2(ORIGIN + Vector2(p[0], p[1]) * CS, Vector2(CS, CS))
-				draw_rect(tile.grow(-1), Color(FIRE, pulse + 0.12))
-				draw_rect(tile.grow(-1), Color("ffbe82"), false, 1.5)
+				draw_rect(tile.grow(-1), Color(DawnDrillArt.PLAN, pulse + 0.12))
+				draw_rect(tile.grow(-1), DawnDrillArt.PLAN, false, 1.5)
+				var mid := tile.get_center()
+				draw_line(mid - Vector2(5, 5), mid + Vector2(5, 5), Color(DawnDrillArt.PLAN, 0.65), 1.1)
 			continue
 		var cc: Vector2 = ORIGIN + (warn["at"] + Vector2(0.5, 0.5)) * CS
 		var rad: float = float(warn["radius"]) * CS
-		var col := Color("ffab78") if warn["kind"] == "dawnlight" else Color("fff4c8")
+		var col := DawnDrillArt.LIGHT if warn["kind"] == "dawnlight" else Color("fff4c8")
 		draw_circle(cc, rad, Color(col, pulse))
 		draw_arc(cc, rad, 0.0, TAU, 48, Color("d73f38"), 4.0, true)
 		draw_arc(cc, rad, 0.0, TAU, 48, col, 1.7, true)
@@ -2535,23 +2551,33 @@ func _draw_boss_warnings() -> void:
 
 ## Dawn's Drill: the tunnel the drills will open next wave, and its breach (a structure next to it jams the drill).
 func _draw_drill_plan() -> void:
-	var plan: Dictionary = sp.state.drill_plan
-	if plan.is_empty() or str(sp.state.phase) != "prep":
+	var plan := DawnDrillArt.route(sp)
+	if plan.is_empty():
 		return
-	var k := 0.5 + 0.5 * sin(t * 4.0)
-	var i := 0
-	for p in plan["cells"]:
-		var r := Rect2(ORIGIN + Vector2(int(p[0]), int(p[1])) * CS, Vector2(CS, CS))
-		var lit := (int(t * 8.0) - i) % 6 == 0
-		draw_rect(r.grow(-3), Color(FIRE, 0.35 + (0.5 if lit else 0.2) * k), false, 1.0)
-		i += 1
-	var b: Array = plan["breach"]
-	var br := Rect2(ORIGIN + Vector2(int(b[0]), int(b[1])) * CS, Vector2(CS, CS))
-	var jam: bool = not sp.drill.pluggers().is_empty()
-	var col := SOULS if jam else FIRE
-	draw_rect(br.grow(CS), Color(col, 0.08 + 0.08 * k))
-	draw_rect(br.grow(CS), Color(col, 0.5 + 0.4 * k), false, 1.0)
-	draw_string(Kit.pixel_font(), br.position + Vector2(-2, -CS - 3), "!" if not jam else "X", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, col)
+	var cells: Array = plan["cells"]
+	var jammed: bool = not plan["plugs"].is_empty()
+	var col := DawnDrillArt.JAM if jammed else DawnDrillArt.PLAN
+	for i in cells.size():
+		var at := cell_center(cells[i])
+		if i + 1 < cells.size():
+			draw_line(at, cell_center(cells[i + 1]), Color(col, 0.7), 1.4)
+		var pulse := posmod(int(t * 6.0) - i, 6) == 0
+		draw_rect(Rect2(at - Vector2.ONE * 7.0, Vector2.ONE * 14.0), Color(col, 0.22 if pulse else 0.09))
+		draw_rect(Rect2(at - Vector2.ONE * 6.0, Vector2.ONE * 12.0), Color(col, 0.75), false, 1.0)
+	var breach := cell_center(plan["breach"])
+	if jammed:
+		var stop := cell_center(plan["stop"])
+		DawnDrillArt.marker(self, stop, 4.0, col, true)
+	else:
+		draw_line(cell_center(cells.back()), breach, Color(col, 0.78), 1.4)
+		DawnDrillArt.marker(self, breach, 4.0, col)
+
+
+func _draw_jam_structures() -> void:
+	var plan := DawnDrillArt.route(sp)
+	for uid in plan.get("plugs", []):
+		var r := organ_rect(int(uid))
+		draw_rect(r.grow(1.0), DawnDrillArt.JAM, false, 1.2)
 
 
 func _draw_water_plan() -> void:

@@ -2,6 +2,7 @@ extends Control
 ## Tactical overview. The terrain is cached; forecasts, troops and camera stay live.
 
 const ChorusArt = preload("res://scripts/ag/ui/chorus_art.gd")
+const DawnDrillArt = preload("res://scripts/ag/ui/dawn_drill_art.gd")
 const NerveArt = preload("res://scripts/ag/ui/nerve_art.gd")
 const GuardianArt = preload("res://scripts/ag/ui/guardian_art.gd")
 const CrystalArt = preload("res://scripts/ag/ui/crystal_art.gd")
@@ -172,6 +173,8 @@ func _draw() -> void:
 	if view.show_network:
 		for c in sp.state.network:
 			draw_circle(_point(Vector2(c), r, cell), 1.3, Color(ALLY, 0.56))
+	if sp.drill.active():
+		_draw_drill_route(r, cell)
 	var forecast: Dictionary = view.minimap_forecast()
 	var elite: Vector2i = forecast.get("elite", Vector2i(-1, -1))
 	var new_entries: Array = forecast.get("new_entries", [])
@@ -316,7 +319,7 @@ func _draw() -> void:
 		if warn["kind"] == "bore":
 			for p in warn["cells"]:
 				var c := _point(Vector2(p[0], p[1]), r, cell)
-				draw_rect(Rect2(c - Vector2.ONE * cell * 0.5, Vector2.ONE * cell), ELITE)
+				draw_rect(Rect2(c - Vector2.ONE * cell * 0.5, Vector2.ONE * cell), DawnDrillArt.PLAN)
 		else:
 			var p := _point(warn["at"], r, cell)
 			var radius := maxf(float(warn["radius"]) * cell, 4.0)
@@ -366,7 +369,9 @@ func _draw() -> void:
 	_draw_view(r, cell)
 	if detailed:
 		_draw_legend()
-		if sp.chorus.active():
+		if sp.drill.active():
+			_draw_drill_legend()
+		elif sp.chorus.active():
 			_draw_nerve_legend()
 		elif sp.resonance.active():
 			_draw_crystal_legend()
@@ -380,6 +385,45 @@ func _draw() -> void:
 			_draw_spore_legend()
 		elif _root_legend(terrain):
 			_draw_root_legend(terrain)
+
+
+func _draw_drill_route(r: Rect2, cell: float) -> void:
+	var g = sp.state.grid
+	for i in g.tissue.size():
+		if g.tissue[i] == Grid.T_BORE and g.floor[i] == Grid.FLOOR:
+			var pos := r.position + Vector2(i % g.w, floori(float(i) / g.w)) * cell
+			draw_rect(Rect2(pos, Vector2.ONE * cell), DawnDrillArt.SCAR)
+	var plan := DawnDrillArt.route(sp)
+	if plan.is_empty():
+		return
+	var jammed: bool = not plan["plugs"].is_empty()
+	var color := DawnDrillArt.JAM if jammed else DawnDrillArt.PLAN
+	var points := PackedVector2Array()
+	for c in plan["cells"]:
+		points.append(_point(Vector2(c), r, cell))
+	var stop: Vector2i = plan["stop"] if jammed else plan["breach"]
+	var at := _point(Vector2(stop), r, cell)
+	points.append(at)
+	if points.size() > 1:
+		draw_polyline(points, DawnDrillArt.INK, 3.2)
+		draw_polyline(points, color, 1.4)
+	DawnDrillArt.marker(self, at, 3.2 if detailed else 2.6, color, jammed)
+
+
+func _draw_drill_legend() -> void:
+	var y := size.y - 29.0
+	draw_line(Vector2(8, y - 10), Vector2(size.x - 8, y - 10), LINE)
+	var font := ThemeDB.fallback_font
+	var x := 14.0
+	for i in 3:
+		var at := Vector2(x, y)
+		if i == 2:
+			draw_line(at - Vector2(3, 0), at + Vector2(3, 0), DawnDrillArt.SCAR, 2.0)
+		else:
+			DawnDrillArt.marker(self, at, 2.7, DawnDrillArt.PLAN if i == 0 else DawnDrillArt.JAM, i == 1)
+		var label := Loc.t(["Planned tunnel", "Drill jam", "Bored rock"][i])
+		draw_string(font, at + Vector2(8, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)
+		x += font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 23.0
 
 
 func _draw_view(r: Rect2, cell: float) -> void:
