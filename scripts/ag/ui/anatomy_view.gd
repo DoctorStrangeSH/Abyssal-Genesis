@@ -17,6 +17,7 @@ const RitualMotion = preload("res://scripts/ag/ui/ritual_motion.gd")
 const CS := 16.0
 const ORIGIN := Vector2(0, 0)
 const ART := "res://art/ag/%s.png"
+const DECOR_CORE := "hall.core-relief"
 const OOZE := "species.blood_tick"
 const SOUL_WISP := "species.lymphatic"
 const OOZE_CYCLE_PX := 10.0
@@ -67,9 +68,11 @@ var _golem_dust: Array[Dictionary] = []
 var previous_unit_positions := {}
 var previous_unit_tick := -1
 var draw_zoom := 1.0
+var last_art := {}           # last visual variant, including Kassian without his helmet
 var last_def := {}           # uid -> def id (kept after death for the corpse)
 var last_cd := {}
 var acts := {}               # uid -> {"k": "attack"|"hurt", "t0"}: one-shot animations
+var discarded_helms: Array[Dictionary] = []
 var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
 var _anim = null
 var _charged := {}           # water cells about to carry current (Flooded Mines telegraph)
@@ -108,6 +111,8 @@ func tex(id: String) -> Texture2D:
 
 
 func anim_info(def_id: String) -> Dictionary:
+	if def_id in [Obsidian.KASSIAN, Obsidian.BARE]:
+		return Obsidian.KASSIAN_CLIP
 	if def_id in Obsidian.CAST:
 		return Obsidian.CLIP
 	if _anim == null:
@@ -124,7 +129,7 @@ func _snap_sprite(p: Vector2) -> Vector2:
 	return (p * draw_zoom).round() / draw_zoom
 
 
-## Draws a frame (32x32) anchored at the same spot in every pose.
+## Draws a frame anchored at the same spot in every pose.
 func _draw_anim(def_id: String, state: String, frame: int, p: Vector2, face: int, mod: Color) -> bool:
 	var info := anim_info(def_id)
 	if info.is_empty() or not (info["states"] as Dictionary).has(state):
@@ -133,14 +138,15 @@ func _draw_anim(def_id: String, state: String, frame: int, p: Vector2, face: int
 	if tx == null:
 		return false
 	var n := int(info["states"][state]["frames"])
-	var src := Rect2(clampi(frame, 0, n - 1) * 32, 0, 32, 32)
+	var size := float(info.get("size", 32))
+	var src := Rect2(clampi(frame, 0, n - 1) * size, 0, size, size)
 	var top := p.y + 4.0 - float(info["foot"])
 	if face < 0:   # mirrored around the feet (negative rect sizes are not drawn for regions)
 		draw_set_transform(_snap_sprite(Vector2(p.x + 1.0, 0.0)), 0.0, Vector2(-1, 1))
-		draw_texture_rect_region(tx, Rect2(_snap_sprite(Vector2(-float(info["cx"]), top)), Vector2(32, 32)), src, mod)
+		draw_texture_rect_region(tx, Rect2(_snap_sprite(Vector2(-float(info["cx"]), top)), Vector2(size, size)), src, mod)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
-		draw_texture_rect_region(tx, Rect2(_snap_sprite(Vector2(p.x - float(info["cx"]), top)), Vector2(32, 32)), src, mod)
+		draw_texture_rect_region(tx, Rect2(_snap_sprite(Vector2(p.x - float(info["cx"]), top)), Vector2(size, size)), src, mod)
 	return true
 
 
@@ -260,6 +266,8 @@ func organ_rect(uid: int) -> Rect2:
 
 
 func _reset_unit_positions() -> void:
+	last_art.clear()
+	discarded_helms.clear()
 	previous_unit_positions.clear()
 	_ooze_stride.clear()
 	_golem_stride.clear()
@@ -367,7 +375,7 @@ func add_fx(kind: String, target, amount: float) -> void:
 			if kind == "unit_died" and target is int and last_def.has(target):
 				_foley("death", str(last_def[target]), p)
 			if kind == "unit_died" and target is int and last_def.has(target) and _anim_len(str(last_def[target]), "death") > 0.0:
-				corpses.append({"def": last_def[target], "p": p, "face": int(facing.get(target, 1)), "t0": t})
+				corpses.append({"def": last_art.get(target, last_def[target]), "p": p, "face": int(facing.get(target, 1)), "t0": t})
 		"cmd_seal", "unsealed":
 			_burst(p, STONE_L, 10)
 		"cmd_regen":
@@ -536,6 +544,8 @@ func add_fx(kind: String, target, amount: float) -> void:
 			floaters.append({"p": p + Vector2(0, -14), "text": "+", "col": SOULS, "age": 0.0})
 		"boss_phase":
 			_burst(p, FIRE, 24)
+			if amount == 3.0 and target is int and sp.state.units.has(target) and str(sp.state.units[target]["def"]) == Obsidian.KASSIAN:
+				discarded_helms.append({"p": p, "dir": -int(facing.get(target, 1)), "t0": t})
 		"boss_arrives":
 			_burst(p, TREASURE, 24)
 	if floaters.size() > 60:
@@ -660,6 +670,8 @@ func _process(delta: float) -> void:
 			last_pos[uid] = p
 			var u: Dictionary = sp.state.units[uid]
 			last_def[uid] = str(u["def"])
+			if last_def[uid] == Obsidian.KASSIAN:
+				last_art[uid] = Obsidian.BARE if bool(u.get("unhelmed", false)) else Obsidian.KASSIAN
 			var cdv := float(u["cd"])
 			if cdv > float(last_cd.get(uid, 0.0)) + 0.2:
 				acts[uid] = {"k": "attack", "t0": t}
@@ -688,8 +700,10 @@ func _process(delta: float) -> void:
 			for uid in last_def.keys():
 				if not sp.state.units.has(uid):
 					last_def.erase(uid)
+					last_art.erase(uid)
 					last_pos.erase(uid)
 					last_cd.erase(uid)
+	discarded_helms = discarded_helms.filter(func(h): return t - float(h["t0"]) < 1.15)
 	queue_redraw()
 
 
@@ -746,6 +760,11 @@ func _draw() -> void:
 		else:
 			_draw_unit(sp.state.units[it[2]])
 	_draw_marks()
+	_draw_discarded_helms()
+	for uid in sp.bosses.bosses():
+		var boss: Dictionary = sp.state.units[uid]
+		if str(boss["def"]) == Obsidian.KASSIAN:
+			_draw_executioner_warning(boss)
 	_draw_garrisons(g)
 	_draw_lesson_target()
 	if str(sp.state.biome_id) == "biome.labs":   # old lamps: now and then the whole hall blinks
@@ -1373,7 +1392,9 @@ func _draw_unit(u: Dictionary) -> void:
 	var p := unit_screen_pos(u)
 	var def_id := str(u["def"])
 	var squash := 0.0    # +: wider and lower (wind-up / landing), -: taller
-	var procedural := anim_info(def_id).is_empty() or bool(u.get("boss", false))
+	var art_id := Obsidian.BARE if def_id == Obsidian.KASSIAN and bool(u.get("unhelmed", false)) else def_id
+	var custom_boss := def_id == Obsidian.KASSIAN
+	var procedural := anim_info(art_id).is_empty() or (bool(u.get("boss", false)) and not custom_boss)
 	var ground := p
 	var face := int(facing.get(uid, 1))
 	if procedural and acts.has(uid):
@@ -1440,6 +1461,8 @@ func _draw_unit(u: Dictionary) -> void:
 	var is_boss := bool(u.get("boss", false))
 	if is_boss:
 		_draw_boss_marks(u, p)
+	if custom_boss:
+		draw_rect(Rect2((ground + Vector2(-11, 5)).floor(), Vector2(22, 3)), Color(0, 0, 0, 0.35))
 	var tx := tex(def_id + (".unhelmed" if bool(u.get("unhelmed", false)) else ""))
 	if int(t * 2.0 + uid * 0.37) % 2 == 1:   # pack characters breathe: two idle frames
 		var f2 := tex(def_id + ".1")
@@ -1459,19 +1482,28 @@ func _draw_unit(u: Dictionary) -> void:
 	if acts.has(uid):
 		st = str(acts[uid]["k"])
 		t0 = float(acts[uid]["t0"])
-	var info := anim_info(def_id) if not is_boss else {}
+	var progress := brand_progress(u) if custom_boss else -1.0
+	if progress >= 0.0:
+		st = "brand"
+		var target := int(u["brand"]["target"])
+		if sp.state.organs.has(target):
+			var dx := organ_rect(target).get_center().x - p.x
+			face = -1 if dx < -2.0 else (1 if dx > 2.0 else face)
+	var info := anim_info(art_id) if not is_boss or custom_boss else {}
 	var fr := 0
 	if not info.is_empty() and (info["states"] as Dictionary).has(st):
 		fr = int((t - t0) * float(info["states"][st]["fps"]))
 		if st == "idle" or st == "move":
 			fr = posmod(fr, int(info["states"][st]["frames"]))
+	if st == "brand":
+		fr = mini(5, int(progress * 6.0))
 	# Keep the heavy gait and slime compression tied to actual travel.
 	if st == "move" and def_id == STONE_GOLEM:
 		fr = int(stone_travel / (GOLEM_STEP_PX * 2.0) * 8.0) if _golem_stride.has(uid) else 0
 	elif st == "move" and def_id == OOZE:
 		fr = int(float(_ooze_stride.get(uid, 0.0)) / OOZE_CYCLE_PX * 8.0)
 	var anim_p := p + Vector2(0, bob) if def_id == SOUL_WISP else p
-	if not info.is_empty() and _draw_anim(def_id, st, fr, anim_p, int(facing.get(uid, 1)), mod):
+	if not info.is_empty() and _draw_anim(art_id, st, fr, anim_p, face, mod):
 		pass
 	elif tx != null:
 		if squash == 0.0 and not moving and def_id != SOUL_WISP and tex(def_id + ".1") == null and fmod(t * 1.6 + float(uid) * 0.53, 2.0) < 1.0:
@@ -1737,6 +1769,8 @@ func _draw_halls(g) -> void:
 		if ri == g.heart_room:
 			draw_rect(rr, Color(FLOOR_CORE, 0.09))
 			_hall_corners(rr, FLOOR_CORE, 0.48, 12.0)
+			if str(sp.state.biome_id) == "biome.catacombs":
+				_draw_executioner_hall(rr)
 		elif HALL_COL.has(k):
 			var col: Color = HALL_COL[k]
 			var mine: bool = sp.halls.is_claimed(ri)
@@ -1779,6 +1813,81 @@ func _draw_halls(g) -> void:
 					var dv := Vector2.RIGHT.rotated(PI * 0.5 * i + (t * 1.5 if mine and str(sp.state.phase) == "wave" else 0.0)) * 4.5
 					draw_rect(Rect2(p + dv - Vector2(1, 1), Vector2(2, 2)), Color(col, a))
 				draw_circle(p, 1.0, Color("15101e"))
+
+
+func _draw_discarded_helms() -> void:
+	if discarded_helms.is_empty():
+		return
+	var tx := tex("effect.kassian-helm")
+	if tx == null:
+		return
+	for h in discarded_helms:
+		var age := t - float(h["t0"])
+		var k := clampf(age / 0.62, 0.0, 1.0)
+		var side := float(h["dir"])
+		var p := (h["p"] as Vector2) + Vector2(26.0 * k * side, -27.0 * (1.0 - k) - 17.0 * sin(k * PI) + 4.0)
+		draw_set_transform(_snap_sprite(p), roundf(k * 6.0) * side * PI / 8.0, Vector2.ONE)
+		var a := 1.0 - clampf((age - 0.82) / 0.33, 0.0, 1.0)
+		draw_texture(tx, -tx.get_size() * 0.5, Color(1, 1, 1, a))
+	draw_set_transform(Vector2.ZERO)
+
+
+## Visual treatment of the existing Core chamber. Changes no tiles, pathing or room rules.
+func _draw_executioner_hall(room: Rect2) -> void:
+	var core: int = sp.organs.heart_uid()
+	if core < 0:
+		return
+	var ctr := organ_rect(core).get_center().floor()
+	var size := Vector2(72, 52)
+	var floor_mark := Rect2(ctr - size * 0.5, size)
+	if not room.encloses(floor_mark):
+		return
+	_tile(DECOR_CORE, floor_mark)
+	var arriving := str(sp.state.next_wave.get("boss", "")) == Obsidian.KASSIAN
+	for uid in sp.bosses.bosses():
+		if str(sp.state.units[uid]["def"]) == Obsidian.KASSIAN:
+			arriving = true
+			break
+	for i in 4:
+		var off: Vector2 = [Vector2(-23, -13), Vector2(23, -13), Vector2(-23, 13), Vector2(23, 13)][i]
+		var pulse := 0.58 + 0.22 * sin(t * 2.4 + float(i) * 0.6)
+		var col := FIRE if arriving else SOULS
+		var point := ctr + off
+		draw_rect(Rect2(point - Vector2.ONE, Vector2(3, 3)), Color(col, pulse))
+		draw_rect(Rect2(point, Vector2.ONE), Color("fff3cf" if arriving else "d5fff2", 0.8))
+
+
+## Negative outside a real warning. Reading the existing timer keeps the pose paused and save-safe.
+static func brand_progress(u: Dictionary) -> float:
+	var brand: Dictionary = u.get("brand", {})
+	if brand.is_empty() or not brand.has("t") or float(brand["t"]) <= 0.0:
+		return -1.0
+	var phase := clampi(int(u.get("phase", 1)) - 1, 0, 2)
+	var total := float(Defs.BOSSES[Obsidian.KASSIAN]["phases"][phase]["telegraph"])
+	return clampf(1.0 - float(brand["t"]) / maxf(total, 0.01), 0.0, 1.0)
+
+
+func _draw_executioner_warning(u: Dictionary) -> void:
+	var progress := brand_progress(u)
+	if progress < 0.0:
+		return
+	var target := int(u["brand"]["target"])
+	if not sp.state.organs.has(target):
+		return
+	var r := organ_rect(target)
+	var c := r.get_center().floor()
+	var radius := maxf(r.size.x, r.size.y) * 0.59 + 3.0
+	draw_arc(c, radius, 0, TAU, 30, Color("f6ae79", 0.28), 1.0)
+	if progress > 0.0:
+		draw_arc(c, radius, -PI * 0.5, -PI * 0.5 + TAU * progress, 30, Color("ffd2a0"), 1.8)
+	for dx in [-1, 1]:
+		for dy in [-1, 1]:
+			var p := c + r.size * Vector2(dx, dy) * 0.5 + Vector2(dx * 2, dy * 2)
+			draw_polyline(PackedVector2Array([p - Vector2(dx * 4, 0), p, p - Vector2(0, dy * 4)]), Color("ef9c73"), 1.0)
+	var label := "%.1f" % float(u["brand"]["t"])
+	var q := (c + Vector2(-9, -radius - 11.0)).floor()
+	draw_rect(Rect2(q, Vector2(18, 9)), Color("231a27", 0.95))
+	draw_string(Kit.pixel_font(), q + Vector2(3, 8), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("ffe6bc"))
 
 
 ## Highlight the exact live area; the outline stays visible when paused or loaded.
@@ -1884,7 +1993,8 @@ func _draw_boss_marks(u: Dictionary, p: Vector2) -> void:
 		var c := r.get_center()
 		var k := 0.5 + 0.5 * sin(t * 14.0)
 		draw_line(p + Vector2(0, -6), c, Color(FIRE, 0.35 + 0.3 * k), 1.0)
-		draw_arc(c, r.size.x * 0.6 + 2.0, 0.0, TAU, 24, Color(FIRE, 0.6 + 0.4 * k), 2.0)
+		if str(u["def"]) != Obsidian.KASSIAN:
+			draw_arc(c, r.size.x * 0.6 + 2.0, 0.0, TAU, 24, Color(FIRE, 0.6 + 0.4 * k), 2.0)
 		draw_circle(c, r.size.x * 0.5, Color(FIRE, 0.12 + 0.12 * k))
 	draw_circle(p, 14.0, Color(FIRE, 0.05 + 0.03 * sin(t * 3.0)))
 	var cl: Dictionary = u.get("cloud", {})
