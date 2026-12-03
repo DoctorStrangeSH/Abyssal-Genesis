@@ -21,6 +21,7 @@ func _ready() -> void:
 	get_tree().change_scene_to_file("res://scenes/ag/menu.tscn")
 	await _frames(5)
 	_check(get_tree().current_scene.name == "Menu", "menu opens")
+	await _obsidian_title_shot()
 	await _display_settings()
 	get_tree().current_scene._start("new")
 	await _frames(10)
@@ -668,3 +669,19 @@ func _check(ok: bool, what: String) -> void:
 	print(("  ok    " if ok else "  FAIL  ") + what)
 	if not ok:
 		fails += 1
+
+
+## Optional acceptance capture; ordinary flow assertions remain unchanged.
+func _obsidian_title_shot() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if not arg.begins_with("--title-screenshot="):
+			continue
+		var menu = get_tree().current_scene
+		_check(menu.title_hall != null and menu.logo_tex != null, "original Obsidian menu background and logo are loaded")
+		var rows := menu.screen.get_child(0) as Control
+		_check(rows != null and get_viewport().get_visible_rect().encloses(rows.get_rect()), "actual main-menu actions fit the viewport")
+		if DisplayServer.get_name() != "headless":
+			menu.get_viewport().warp_mouse(Vector2(15, 20))
+			await RenderingServer.frame_post_draw
+			var screen := get_viewport().get_texture().get_image() as Image
+			_check(screen != null and screen.save_png(arg.trim_prefix("--title-screenshot=")) == OK, "rendered original title art")

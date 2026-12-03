@@ -82,10 +82,26 @@ func map_rect() -> Rect2:
 	if sp == null or sp.state == null or sp.state.grid == null:
 		return Rect2()
 	var g: Grid = sp.state.grid
+	# Map points and circular warning glyphs need room above both rows of labels.
 	var footer := 35.0
 	if detailed:
-		footer = 74.0 if sp.spores.active() or sp.water.active() or sp.quarantine.active() or sp.fire.active() or sp.resonance.active() or sp.chorus.active() or _root_legend(sp.roots.terrain_preview()) else 57.0
+		footer = 57.0 if _legend_kind() == "" else 74.0
 	return fit_map(Vector2i(g.w, g.h), Rect2(8, 29, size.x - 16.0, size.y - footer))
+
+
+func _legend_kind() -> String:
+	match str(sp.state.biome_id):
+		"biome.drill": return "drill"
+		"biome.core": return "primordial"
+		"biome.nerve": return "nerve"
+		"biome.crystal": return "crystal"
+		"biome.ash": return "ash"
+		"biome.labs": return "labs"
+		"biome.mines": return "mines"
+		"biome.fungal": return "spore"
+		"biome.roots":
+			return "roots" if _root_legend(sp.roots.terrain_preview()) else ""
+	return ""
 
 
 func point_to_cell(local: Vector2) -> Vector2i:
@@ -405,24 +421,16 @@ func _draw() -> void:
 	_draw_view(r, cell)
 	if detailed:
 		_draw_legend()
-		if sp.drill.active():
-			_draw_drill_legend()
-		elif sp.root_song.active():
-			_draw_primordial_legend()
-		elif sp.chorus.active():
-			_draw_nerve_legend()
-		elif sp.resonance.active():
-			_draw_crystal_legend()
-		elif sp.fire.active():
-			_draw_ash_legend()
-		elif sp.quarantine.active():
-			_draw_labs_legend()
-		elif sp.water.active():
-			_draw_mines_legend()
-		elif sp.spores.active():
-			_draw_spore_legend()
-		elif _root_legend(terrain):
-			_draw_root_legend(terrain)
+		match _legend_kind():
+			"drill": _draw_drill_legend()
+			"primordial": _draw_primordial_legend()
+			"nerve": _draw_nerve_legend()
+			"crystal": _draw_crystal_legend()
+			"ash": _draw_ash_legend()
+			"labs": _draw_labs_legend()
+			"mines": _draw_mines_legend()
+			"spore": _draw_spore_legend()
+			"roots": _draw_root_legend(terrain)
 
 
 func _draw_drill_route(r: Rect2, cell: float) -> void:

@@ -1,0 +1,138 @@
+extends Node
+## Graphical smoke matrix: the ten actual biome scenes without licensed optional art.
+
+const Run = preload("res://scenes/ag/run.tscn")
+const Defs = preload("res://scripts/ag/data/defs.gd")
+const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
+const Art = preload("res://scripts/ag/ui/obsidian_art.gd")
+const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
+
+const PALETTE := {
+	"biome.catacombs": "obsidian", "biome.roots": "roots", "biome.fungal": "fungal",
+	"biome.mines": "mines", "biome.labs": "labs", "biome.ash": "ash",
+	"biome.crystal": "crystal", "biome.nerve": "nerve", "biome.drill": "dawn_drill",
+	"biome.core": "primordial",
+}
+
+var failures := 0
+var capture := ""
+
+
+func _ready() -> void:
+	exercise.call_deferred()
+
+
+func exercise() -> void:
+	Saves.dir = "user://ag_obsidian_accept_%d/" % OS.get_process_id()
+	Achievements.disabled = true
+	Loc.set_language("ru", false)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--capture="):
+			capture = arg.trim_prefix("--capture=")
+	if capture != "" and DirAccess.make_dir_recursive_absolute(capture) != OK:
+		get_tree().quit(1)
+		return
+	_check(Defs.BIOMES.size() == PALETTE.size(), "every campaign biome is in the matrix")
+	var campaign := Campaign.new()
+	campaign.rooted = Defs.BIOMES.keys()
+	campaign.sprouts = 9
+	campaign.sprouts_rooted = 9
+	for flag in ["gated", "first_steps", "prologue", "roots_arrive", "fungal_arrive", "mines_arrive",
+		"labs_arrive", "ash_arrive", "crystal_arrive", "nerve_arrive", "drill_arrive", "core_arrive"]:
+		campaign.flags[flag] = true
+	_check(Saves.save_campaign(campaign), "isolated run profile")
+	for id in Defs.BIOMES:
+		await _biome(id, 9009 if id == "biome.drill" else 9010)
+	print("OBSIDIAN ACCEPTANCE: %d biomes, %d failed" % [Defs.BIOMES.size(), failures])
+	get_tree().quit(1 if failures else 0)
+
+
+func _biome(id: String, seed_value: int) -> void:
+	var run = Run.instantiate()
+	run.biome_arg = id
+	run.seed_value = seed_value
+	run.seed_given = true
+	add_child(run)
+	run.save_campaign = false
+	var sp = run.sp
+	sp.set_process(false)
+	for i in 12:
+		sp.story.poll()
+		sp.story.skip()
+	sp.invasions.choose(-1)
+	_check(str(sp.state.biome_id) == id and run.view._pack_set() == PALETTE[id], "original palette selected: " + id)
+	if id == "biome.catacombs":
+		_check(run.view.tex("wall.0") != null and run.view.tex("slab.0_00") != null, "original Catacomb wall and floor textures")
+		for boss in Defs.BOSSES:
+			var clip := Art.clip(boss)
+			var atlas: Texture2D = run.view.tex(str(clip.get("atlas", boss + ".atlas")))
+			# Kassian uses named strips instead of a packed atlas.
+			_check(not clip.is_empty() and Kit.tex(boss) == run.view.tex(boss)
+				and Kit.tex(boss) != null and (atlas != null or boss == Art.KASSIAN), "mapped original portrait and animation for " + boss)
+		for organ in Defs.ORGANS:
+			_check(organ in Art.MACHINES and Kit.tex(organ) == run.view.tex(organ)
+				and Kit.tex(organ) != null, "original portrait and world PNG for " + organ)
+		var fallback: Array[String] = []
+		for unit_id in Defs.SPECIES.keys() + Defs.ENEMIES.keys():
+			_check(Kit.tex(unit_id) != null and Kit.tex(unit_id) == run.view.tex(unit_id), "consistent world and card portrait for " + unit_id)
+			if Art.clip(unit_id).is_empty():
+				fallback.append(unit_id)
+		print("OBSIDIAN LEGACY CAST: " + ", ".join(fallback))
+	else:
+		var atlas: Texture2D = run.view._biome_atlas(PALETTE[id])
+		_check(atlas != null and atlas.get_size().x == 128.0, "original tilesheet loads: " + id)
+
+	sp.state.phase = "prep"
+	sp.state.wave = 1
+	var mid: Vector2i = sp.state.grid.room_center(sp.state.grid.heart_room)
+	var focus := mid
+	if id == "biome.drill":
+		sp.drill.plan()
+		if sp.drill.breach().x >= 0:
+			focus = sp.drill.breach()
+	elif id == "biome.core" and not sp.root_song.stars().is_empty():
+		var stars: Array = sp.root_song.stars()
+		stars.sort_custom(func(a, b): return a.distance_squared_to(mid) < b.distance_squared_to(mid))
+		focus = stars[0]
+		sp.state.phase = "wave"
+		sp.state.root_t = sp.root_song.k("period") - 0.02
+		sp.root_song.tick(0.04)
+		_check(sp.root_song.singing(), "active star range in the graphical matrix")
+
+	run.cam.zoom = Vector2(2.5, 2.5)
+	run.cam.position = run.view.cell_center(focus) + Vector2(25, -12)
+	run.minimap.set_detail(true)
+	run._refresh_run()
+	await get_tree().process_frame
+	_check(get_viewport().get_visible_rect().encloses(run.minimap.get_global_rect())
+		and not run.minimap.get_global_rect().intersects(run.rule_chip.get_global_rect()), "tactical map fits below the rule chip: " + id)
+	var map: Rect2 = run.minimap.map_rect()
+	var has_legend: bool = run.minimap._legend_kind() != ""
+	var required_end: float = run.minimap.size.y - (45.0 if has_legend else 28.0)
+	_check(map.end.y <= required_end and map.has_area(), "map clears subtitle and legend rows: " + id)
+	var footer := Vector2(map.get_center().x, run.minimap.size.y - 29.0)
+	if has_legend:
+		_check(run.minimap.point_to_cell(footer) == Vector2i(-1, -1), "legend cannot be mistaken for a clickable cell: " + id)
+	run.banner_t = 0.0
+	run.banner.hide()
+	run.whisper_label.hide()
+	await _shot(id.trim_prefix("biome."))
+	run.minimap.set_detail(false)
+	_check(run.minimap.map_rect().get_area() > 0.0 and run.minimap.map_rect().end.y <= run.minimap.size.y - 6.0,
+		"compact map keeps clickable area within its frame: " + id)
+	run.queue_free()
+	await get_tree().process_frame
+
+
+func _shot(id: String) -> void:
+	if capture.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	get_viewport().warp_mouse(Vector2(15, 20))
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image() as Image
+	_check(image != null and image.save_png(capture.path_join(id + ".png")) == OK, "actual Godot frame: " + id)
+
+
+func _check(ok: bool, label: String) -> void:
+	print(("  ok    " if ok else "  FAIL  ") + label)
+	failures += int(not ok)
