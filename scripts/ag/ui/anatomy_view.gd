@@ -136,12 +136,14 @@ func _draw_anim(def_id: String, state: String, frame: int, p: Vector2, face: int
 	var info := anim_info(def_id)
 	if info.is_empty() or not (info["states"] as Dictionary).has(state):
 		return false
-	var tx := tex("anim.%s.%s" % [def_id, state])
+	var atlas := str(info.get("atlas", ""))
+	var tx := tex(atlas if atlas != "" else "anim.%s.%s" % [def_id, state])
 	if tx == null:
 		return false
 	var n := int(info["states"][state]["frames"])
 	var size := float(info.get("size", 32))
-	var src := Rect2(clampi(frame, 0, n - 1) * size, 0, size, size)
+	var y := float(Obsidian.ATLAS_ROWS.get(state, 0)) * size if atlas != "" else 0.0
+	var src := Rect2(clampi(frame, 0, n - 1) * size, y, size, size)
 	var top := p.y + 4.0 - float(info["foot"])
 	if face < 0:   # mirrored around the feet (negative rect sizes are not drawn for regions)
 		draw_set_transform(_snap_sprite(Vector2(p.x + 1.0, 0.0)), 0.0, Vector2(-1, 1))
@@ -401,6 +403,10 @@ func add_fx(kind: String, target, amount: float) -> void:
 			_burst(p, MAGIC, 10)
 		"brand_hit":
 			_burst(p, FIRE, 20)
+		"offshoots":
+			if sp.state.units.has(target) and str(sp.state.units[target]["def"]) == Obsidian.HUNGER:
+				_burst(p, Color("f1c182"), 15)
+				rings.append({"p": p, "col": Color("c4e882"), "age": 0.0, "r": 19.0})
 		"spore_burst":
 			_burst(p, Color("9fd46a"), 16)
 		"branch_taken":
@@ -775,6 +781,8 @@ func _draw() -> void:
 		var boss: Dictionary = sp.state.units[uid]
 		if str(boss["def"]) == Obsidian.KASSIAN:
 			_draw_executioner_warning(boss)
+		elif str(boss["def"]) == Obsidian.HUNGER:
+			_draw_hunger_warning(boss)
 	_draw_garrisons(g)
 	_draw_lesson_target()
 	if str(sp.state.biome_id) == "biome.labs":   # old lamps: now and then the whole hall blinks
@@ -1483,7 +1491,7 @@ func _draw_unit(u: Dictionary) -> void:
 	var def_id := str(u["def"])
 	var squash := 0.0    # +: wider and lower (wind-up / landing), -: taller
 	var art_id := Obsidian.BARE if def_id == Obsidian.KASSIAN and bool(u.get("unhelmed", false)) else def_id
-	var custom_boss := def_id == Obsidian.KASSIAN
+	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER]
 	var procedural := anim_info(art_id).is_empty() or (bool(u.get("boss", false)) and not custom_boss)
 	var ground := p
 	var face := int(facing.get(uid, 1))
@@ -1575,13 +1583,16 @@ func _draw_unit(u: Dictionary) -> void:
 	var job := catacomb_pose(u)
 	if job != "":
 		st = job
-	var progress := brand_progress(u) if custom_boss else -1.0
+	var progress := brand_progress(u) if def_id == Obsidian.KASSIAN else -1.0
+	var swell := hunger_progress(u)
 	if progress >= 0.0:
 		st = "brand"
 		var target := int(u["brand"]["target"])
 		if sp.state.organs.has(target):
 			var dx := organ_rect(target).get_center().x - p.x
 			face = -1 if dx < -2.0 else (1 if dx > 2.0 else face)
+	if swell >= 0.0:
+		st = "swell"
 	var info := anim_info(art_id) if not is_boss or custom_boss else {}
 	var fr := 0
 	if not info.is_empty() and (info["states"] as Dictionary).has(st):
@@ -1590,6 +1601,8 @@ func _draw_unit(u: Dictionary) -> void:
 			fr = posmod(fr, int(info["states"][st]["frames"]))
 	if st == "brand":
 		fr = mini(5, int(progress * 6.0))
+	elif st == "swell":
+		fr = clampi(int(swell * float(info["states"][st]["frames"])), 0, int(info["states"][st]["frames"]) - 1)
 	elif st == "work":
 		var cut_time := float(Defs.RAIDS["enemy.sapper"]["cut_time"])
 		fr = clampi(int(float(u.get("cut_t", 0.0)) / cut_time * 6.0), 0, 5)
@@ -2104,10 +2117,42 @@ func _draw_boss_marks(u: Dictionary, p: Vector2) -> void:
 		draw_line(p + Vector2(0, -8), cp, Color(SOULS, 0.3), 1.0)
 	if bool(u.get("rooted", false)):
 		draw_arc(p + Vector2(0, 4), 13.0, 0.0, TAU, 24, Color(NATURE, 0.7), 2.0)
-	if float(u.get("swell_t", 0.0)) > 0.0:   # First Hunger is about to shed offshoots
-		var sw := 1.0 - float(u["swell_t"]) / 1.5
-		draw_arc(p, 10.0 + 14.0 * sw, 0.0, TAU, 32, Color(NATURE, 0.9), 2.0)
-		draw_circle(p, 10.0 + 14.0 * sw, Color(NATURE, 0.08))
+	var swell := hunger_progress(u)
+	if swell >= 0.0:
+		var r := 13.0 + 9.0 * swell
+		draw_arc(p + Vector2(0, 3), r, 0.0, TAU, 32, Color("263024"), 2.8)
+		draw_arc(p + Vector2(0, 3), r, -PI / 2.0, -PI / 2.0 + TAU * swell, 32, Color("c4e882"), 1.3)
+
+
+## Use the combat countdown, not animation time: pause, load, or a phase
+## change should never fake a spawn. Returns -1 when there is no cast.
+static func hunger_progress(u: Dictionary) -> float:
+	var remaining := float(u.get("swell_t", 0.0))
+	if str(u.get("def", "")) != Obsidian.HUNGER or remaining <= 0.0:
+		return -1.0
+	var phase := int(u.get("phase", 1)) - 1
+	var phases: Array = Defs.BOSSES[Obsidian.HUNGER]["phases"]
+	if phase < 0 or phase >= phases.size() or not phases[phase]["abilities"].has("sprout_offshoots"):
+		return -1.0
+	return clampf(1.0 - remaining / float(phases[phase]["telegraph"]), 0.0, 1.0)
+
+
+func _draw_hunger_warning(u: Dictionary) -> void:
+	var progress := hunger_progress(u)
+	if progress < 0.0:
+		return
+	var p := (unit_screen_pos(u) + Vector2(0, -39)).round()
+	var col := Color("ffe1a0")
+	var bar := Rect2(p + Vector2(-14, 6), Vector2(28, 4))
+	draw_rect(bar, Color("21191a"))
+	draw_rect(bar.grow(-1), Color("866341"))
+	draw_rect(Rect2(bar.position + Vector2.ONE, Vector2(floorf(progress * 26.0), 2)), col)
+	var count: int = Defs.BOSSES[Obsidian.HUNGER]["offshoots"]["count"]
+	for i in count:
+		var at := p + Vector2(6.0 * (float(i) - (count - 1) * 0.5), 1)
+		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -4), at + Vector2(3, 0),
+			at + Vector2(0, 4), at + Vector2(-3, 0)]), Color("21191a"))
+		draw_line(at + Vector2(0, -2), at + Vector2(0, 2), col if progress >= float(i) / count else Color("866341"), 2.0)
 
 
 ## Freed minds wait as soul lights until the player (or the stance) decides.

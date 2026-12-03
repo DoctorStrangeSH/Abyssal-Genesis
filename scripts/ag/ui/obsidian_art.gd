@@ -4,6 +4,20 @@ extends RefCounted
 const ROOT := "res://art/ag/obsidian/"
 const KASSIAN := "boss.iron_executioner"
 const BARE := "boss.iron_executioner.unhelmed"
+const HUNGER := "boss.first_hunger"
+const OFFSHOOT := "enemy.offshoot"
+const ATLAS_ROWS := {"idle": 0, "move": 1, "attack": 2, "hurt": 3, "death": 4, "swell": 5}
+const HUNGER_CLIP := {
+	"foot": 38, "cx": 24, "size": 48, "atlas": HUNGER + ".atlas",
+	"states": {
+		"idle": {"frames": 6, "fps": 5.0},
+		"move": {"frames": 8, "fps": 7.0},
+		"attack": {"frames": 6, "fps": 13.0},
+		"hurt": {"frames": 4, "fps": 16.0},
+		"death": {"frames": 6, "fps": 10.0},
+		"swell": {"frames": 6, "fps": 4.0},
+	},
+}
 const KASSIAN_CLIP := {
 	"foot": 38, "cx": 24, "size": 48,
 	"states": {
@@ -19,7 +33,7 @@ const CAST := [
 	"species.bone_crawler", "species.blood_tick", "species.lymphatic",
 	"enemy.knight", "enemy.raider", "enemy.pilgrim",
 	"enemy.burner", "enemy.sapper", "species.devourer",
-	"species.nerve_stalker", "species.zero", "species.skull",
+	"species.nerve_stalker", "species.zero", "species.skull", OFFSHOOT,
 ]
 const MACHINES := [
 	"organ.heart", "organ.incubator", "organ.stomach", "organ.ore_drill",
@@ -50,6 +64,10 @@ const CLIP := {
 
 
 static func clip(id: String) -> Dictionary:
+	if id == HUNGER:
+		return HUNGER_CLIP
+	if id == OFFSHOOT:
+		return OFFSHOOT_CLIP
 	if id in [KASSIAN, BARE]:
 		return KASSIAN_CLIP
 	if id not in CAST:
@@ -62,8 +80,16 @@ static func clip(id: String) -> Dictionary:
 	return CLIP
 
 
+static var OFFSHOOT_CLIP := _offshoot_clip()
 static var SAPPER_CLIP := _with_clip("work", 6)
 static var MIMIC_CLIP := _with_clip("disguise", 1)
+
+
+static func _offshoot_clip() -> Dictionary:
+	var info := CLIP.duplicate(true)
+	info["atlas"] = OFFSHOOT + ".atlas"
+	info["states"]["move"]["fps"] = 14.0
+	return info
 
 
 static func _with_clip(name: String, frames: int) -> Dictionary:
