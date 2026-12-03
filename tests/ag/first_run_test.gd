@@ -116,6 +116,8 @@ func _ready() -> void:
 		_check(run.modal.visible and _has_text(run.modal, Loc.t("The sprout has taken root")), "the victory result is visible")
 		var waves := "%s · %s" % [Loc.t("Training run"), Loc.t("Waves cleared: %d of %d") % [5, 5]]
 		_check(_has_text(run.modal, waves), "the result labels the shortened run and counts waves, not calendar days")
+		if OS.get_cmdline_user_args().has("--russian"):
+			_check(waves.begins_with("Учебный забег"), "Russian terminology uses a run, not a sprout")
 		_check(_has_text(run.modal, Loc.t("Live play time was not measured.")), "a simulated playthrough does not show fake minutes")
 		await _capture_result(run)
 		if _click(run.modal, "Fall asleep"):
@@ -125,16 +127,40 @@ func _ready() -> void:
 			_check(Saves.last_summary.get("won", false) and int(Saves.last_summary.get("memory", 0)) > 0 and not Saves.has_sprout(), "Sleep preserves rewards and removes the finished save")
 			if _click(menu, "Grow a new sprout"):
 				await _frames(3)
+				var root_branch := OS.get_cmdline_user_args().has("--next-roots")
 				if get_tree().current_scene == menu:
-					_click(menu.screen, "Grow here")
+					if root_branch:
+						_check(_choose_roots(menu.screen), "newly unlocked Root Passages can be selected in the biome menu")
+					else:
+						_click(menu.screen, "Grow here")
 					await _frames(3)
 				if get_tree().current_scene == menu:
+					if root_branch:
+						_check(_has_text(menu.screen, Loc.t("Root Passages: corridors can shift at dawn. Keep defenders mobile or protect a key cell with a rune channel.")), "the equipment screen explains the Root Passages rule")
+						var descend := _button(menu.screen, "Descend")
+						_check(descend != null and get_viewport().get_visible_rect().encloses(descend.get_global_rect()), "the root hint keeps the Descend button in view")
 					_click(menu.screen, "Descend")
 					await _frames(6)
 				var new_run = get_tree().current_scene
 				_check(new_run.name == "Run" and new_run.sp.state.wave == 0 and new_run.sp.state.phase == "reward" and new_run.sp.campaign.sprouts_rooted == 1 and int(new_run.sp.state.mods.get("tutorial", 0)) == 0,
 					"the Sleep screen can start another sprout with campaign progress intact")
+				if root_branch and new_run.name == "Run":
+					_check(new_run.sp.state.biome_id == "biome.roots", "Root Passages open as an ordinary seven-wave run")
+					ap.story(new_run.sp)
+					new_run.sp.invasions.choose(0)
+					await _frames(5)
+					_check(not new_run.sp.roots.forecast_key().is_empty() and not new_run.view.minimap_forecast().get("routes", []).is_empty(),
+						"the UI draws the projected Root Passages routes before dawn")
+					_check(new_run.rule_chip.visible and new_run.rule_chip.text == Loc.t("Routes shown after the roots move"), "the map tells the player when it shows the post-shift route")
+
 	_finish()
+
+
+func _choose_roots(screen: Control) -> bool:
+	for label in screen.find_children("*", "Label", true, false):
+		if label.text == Loc.t("Root Passages"):
+			return _click(label.get_parent(), "Grow here")
+	return false
 
 
 func _capture_result(run) -> void:

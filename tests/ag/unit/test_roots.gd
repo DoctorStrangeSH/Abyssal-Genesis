@@ -238,3 +238,33 @@ func test_finds() -> void:
 	var text: String = load("res://scripts/ag/ui/archive_text.gd").build(sp.campaign)
 	check(text.contains("Wooden sword") or text.contains("Деревянный"), "in the Archive")
 	sp.free()
+
+func test_forecast_matches_dawn_and_updates_when_a_channel_holds_a_passage() -> void:
+	var sp = _run(11)
+	sp.invasions.choose(-1)
+	var before: int = sp.state.state_hash()
+	var key: String = sp.roots.forecast_key()
+	var paths = sp.roots.forecast_paths(key)
+	paths.ensure()
+	eq(sp.state.state_hash(), before, "looking at the next routes does not advance or mutate the run")
+	var grow: Array = sp.state.roots_plan.get("grow", [])
+	check(not grow.is_empty(), "at least one threatened passage")
+	if not grow.is_empty():
+		var cell := Vector2i(grow[0][0], grow[0][1])
+		check(paths.walk.is_point_solid(cell), "unprotected corridor closes in the forecast")
+		check(sp.organs.lay_channel(cell), "build a channel on the threatened cell")
+		var changed: String = sp.roots.forecast_key()
+		check(changed != key, "placing a channel invalidates the cached projected route")
+		paths = sp.roots.forecast_paths(changed)
+		paths.ensure()
+		check(not paths.walk.is_point_solid(cell), "protected corridor stays open in the forecast")
+	var core: Array = sp.organs.cells_of(sp.organs.heart_uid())
+	var expected: Array = []
+	for entry in sp.state.grid.entrances:
+		expected.append(paths.path_to_any(entry, paths.stand_cells(core)))
+	sp.invasions.start_wave()
+	var actual: Array = []
+	for entry in sp.state.grid.entrances:
+		actual.append(sp.creatures.paths.path_to_any(entry, sp.creatures.paths.stand_cells(core)))
+	eq(actual, expected, "the route drawn before dawn matches the path after roots shift")
+	sp.free()

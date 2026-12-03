@@ -2119,15 +2119,17 @@ func _refresh_routes() -> void:
 			ents[entry] = true
 	var entries := ents.keys()
 	entries.sort()
-	var key := "%d:%d:%d:%s" % [int(sp.state.next_wave.get("number", 0)), int(sp.state.grid_version), hu, str(entries)]
+	var root_key: String = sp.roots.forecast_key()
+	var key := "%d:%d:%d:%s:%s" % [int(sp.state.next_wave.get("number", 0)), int(sp.state.grid_version), hu, str(entries), root_key]
 	if key == _route_key:
 		return
 	_route_key = key
 	_routes.clear()
 	var reachable: Array = []
-	var goal: Array = sp.creatures.paths.stand_cells(sp.organs.cells_of(hu))
+	var pathing = sp.roots.forecast_paths(root_key)
+	var goal: Array = pathing.stand_cells(sp.organs.cells_of(hu))
 	for e in entries:
-		var path: Array = sp.creatures.paths.path_to_any(e, goal)
+		var path: Array = pathing.path_to_any(e, goal)
 		var can_reach := not path.is_empty() or goal.has(e)
 		path.push_front(e)
 		_routes.append(path)

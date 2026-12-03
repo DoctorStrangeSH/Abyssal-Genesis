@@ -17,6 +17,9 @@ var expand_ore := true    # disable the generic ore policy for controlled econom
 
 
 ## Story scenes: read through, take the first option of a decision.
+var defence_branch := "branch.bulwark"
+var offence_branch := "branch.fury"
+var prefer_reward_rune := ""
 var last_choice := false   # run_bot --choice=last: take the last option of every decision
 
 
@@ -44,6 +47,8 @@ func pick(sp, policy: String = "greedy") -> void:
 	for i in opts.size():
 		var o: Dictionary = opts[i]
 		var rank := (-60 if USEFUL_BLUEPRINTS.has(str(o["blueprint"])) else 60) if o.has("blueprint") else (-50 if o.has("relic") else PREF.find(str(o["rune"])) - (5 if int(o["level"]) > 1 else 0))
+		if not prefer_reward_rune.is_empty() and str(o.get("rune", "")) == prefer_reward_rune:
+			rank = -75
 		if rank < best_rank:
 			best_rank = rank
 			best = i
@@ -216,7 +221,7 @@ func play(sp) -> void:
 		_wear_loot(sp)
 	for line in sp.creatures.branch_ready():   # Design 5.13: defenders take Bulwark, the rest Fury
 		var role := str(Reg.get_def(str(line)).get("role", ""))
-		sp.creatures.choose_branch(str(line), "branch.bulwark" if role == "defender" else "branch.fury")
+		sp.creatures.choose_branch(str(line), defence_branch if role == "defender" else offence_branch)
 	# Ash Depths: put out fire that touches a structure, while mana lasts
 	if sp.fire != null and sp.fire.active():
 		var g = sp.state.grid

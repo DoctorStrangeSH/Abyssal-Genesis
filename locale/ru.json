@@ -1,6 +1,9 @@
 {
+  "Roots can close this passage at dawn. A rune channel keeps this cell open.": "На рассвете корни могут закрыть проход. Рунный канал удержит эту клетку открытой.",
+  "Routes shown after the roots move": "Маршрут после сдвига корней",
+  "Root Passages: corridors can shift at dawn. Keep defenders mobile or protect a key cell with a rune channel.": "Корневые ходы: на рассвете коридоры меняются. Переводи защитников или удержи ключевую клетку рунным каналом.",
   "Waves cleared: %d of %d": "Волн отбито: %d из %d",
-  "Training run": "Учебный росток",
+  "Training run": "Учебный забег",
   "Live play time was not measured.": "Время игры не замерялось.",
   "Preparation and combat: %d:%02d": "Подготовка и бой: %d:%02d",
   "New entrance marked on the map": "Новый вход отмечен на карте",

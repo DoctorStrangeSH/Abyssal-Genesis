@@ -8,16 +8,21 @@ extends Node
 
 const Defs = preload("res://scripts/ag/data/defs.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
+const Pathing = preload("res://scripts/ag/systems/pathing.gd")
 
 var s
 var organs
 var creatures
+var _preview_key := ""
+var _preview_paths: Pathing
 
 
 func setup(state, organ_system, creature_system) -> void:
 	s = state
 	organs = organ_system
 	creatures = creature_system
+	_preview_key = ""
+	_preview_paths = null
 
 
 func active() -> bool:
@@ -73,23 +78,66 @@ func plan() -> void:
 	s.roots_plan = {"grow": _pack(grow), "wither": _pack(wither), "wave": s.wave + 1}
 
 
+## Invalidate only when something can change the pending roots of this night.
+func forecast_key() -> String:
+	if not active() or s.roots_plan.is_empty() or str(s.phase) != "prep":
+		return ""
+	var g = s.grid
+	var watched := {}
+	for p in s.roots_plan["grow"]:
+		var c := Vector2i(p[0], p[1])
+		watched[c] = int(g.has_channel(c))
+	var busy := _busy_cells()
+	var stamp: Array = []
+	for c in watched:
+		stamp.append(int(watched[c]) + (2 if busy.has(c) else 0))
+	return "%s:%s:%s" % [s.grid_version, s.roots_plan.hash(), stamp]
+
+
+## Walk predictions use the very same terrain changes as dawn, on a private grid.
+## No path lookup changes the real terrain, RNG, resources or idle creatures.
+func forecast_paths(key: String) -> Pathing:
+	if key.is_empty():
+		return creatures.paths
+	if key != _preview_key or _preview_paths == null:
+		var projected = Grid.from_dict(s.grid.to_dict())
+		_apply_to(projected, _busy_cells())
+		_preview_paths = Pathing.new()
+		_preview_paths.setup({"grid": projected, "grid_version": s.grid_version})
+		_preview_key = key
+	return _preview_paths
+
+
+func _busy_cells() -> Dictionary:
+	var busy := {}
+	for uid in s.units:
+		busy[creatures.cell_of(s.units[uid])] = true
+	return busy
+
+
 ## The wave starts: the roots move. Cells that became busy meanwhile are spared.
 func apply() -> void:
 	if not active() or (s.roots_plan as Dictionary).is_empty():
 		return
-	var g = s.grid
+	var change := _apply_to(s.grid, _busy_cells())
+	s.roots_plan = {}
+	if change.x + change.y > 0:
+		s.grid_version += 1
+		s.count("roots_grown", change.x)
+		s.count("roots_withered", change.y)
+		s.fx.emit("roots_shift", -1, float(change.x + change.y))
+
+
+func _apply_to(g, busy: Dictionary) -> Vector2i:
 	var heart := _heart_cell()
-	var busy := {}
-	for uid in s.units:
-		busy[creatures.cell_of(s.units[uid])] = true
 	var closed := {}
 	var grown := 0
 	for p in s.roots_plan["grow"]:
 		var c := Vector2i(int(p[0]), int(p[1]))
-		if busy.has(c) or not _can_grow(c, heart):
+		if busy.has(c) or not _can_grow(c, heart, g):
 			continue
 		closed[c] = true
-		if not _all_connected(heart, closed):
+		if not _all_connected(heart, closed, g):
 			closed.erase(c)
 			continue
 		g.floor[g.idx(c)] = Grid.ROCK
@@ -104,12 +152,7 @@ func apply() -> void:
 		g.tissue[g.idx(c)] = Grid.T_FLESH
 		g.room[g.idx(c)] = -1
 		opened += 1
-	s.roots_plan = {}
-	if grown + opened > 0:
-		s.grid_version += 1
-		s.count("roots_grown", grown)
-		s.count("roots_withered", opened)
-		s.fx.emit("roots_shift", -1, float(grown + opened))
+	return Vector2i(grown, opened)
 
 
 func _heart_cell() -> Vector2i:
@@ -118,8 +161,8 @@ func _heart_cell() -> Vector2i:
 
 
 ## A straight corridor cell, free of everything, not by an entrance or the Core's room.
-func _can_grow(c: Vector2i, heart: Vector2i) -> bool:
-	var g = s.grid
+func _can_grow(c: Vector2i, heart: Vector2i, grid_override = null) -> bool:
+	var g = s.grid if grid_override == null else grid_override
 	if not g.is_floor(c) or g.room[g.idx(c)] >= 0 or g.is_entrance(c):
 		return false
 	if g.organ[g.idx(c)] != -1 or g.has_channel(c) or g.is_sealed(c) or g.tissue_at(c) == Grid.T_WATER:
@@ -148,8 +191,8 @@ func _shortcut(c: Vector2i) -> bool:
 
 ## Every entrance and every structure still reaches the Core with `closed` cells blocked
 ## (nothing is ever sealed off: an invader can always reach its goal, a creature its home).
-func _all_connected(heart: Vector2i, closed: Dictionary) -> bool:
-	var g = s.grid
+func _all_connected(heart: Vector2i, closed: Dictionary, grid_override = null) -> bool:
+	var g = s.grid if grid_override == null else grid_override
 	var seen := {heart: true}
 	var queue: Array = [heart]
 	while not queue.is_empty():

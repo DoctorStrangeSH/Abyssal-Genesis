@@ -371,6 +371,11 @@ func _show_loadout(biome: String) -> void:
 	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	head.custom_minimum_size = Vector2(1120, 0)
 	v.add_child(head)
+	if biome == "biome.roots":
+		var clue := UI.label(Loc.t("Root Passages: corridors can shift at dawn. Keep defenders mobile or protect a key cell with a rune channel."), 14, CYAN)
+		clue.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		clue.custom_minimum_size = Vector2(1120, 0)
+		v.add_child(clue)
 	var count_l := UI.label("", 16, UI.GOLD)
 	v.add_child(count_l)
 	var grid := GridContainer.new()

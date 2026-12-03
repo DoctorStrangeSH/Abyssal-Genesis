@@ -2573,9 +2573,6 @@ func _refresh_run() -> void:
 			forecast_label.text = trial_status + ("  ·  " + forecast_label.text if not forecast_label.text.is_empty() else "")
 		if not (sp.state.spores_plan as Array).is_empty() and sp.state.phase == "prep":
 			forecast_label.text += "  ·  " + Loc.t("Spores will spread to %d cells (marked)") % (sp.state.spores_plan as Array).size()
-		var rp: Dictionary = sp.state.roots_plan
-		if not rp.is_empty() and sp.state.phase == "prep":
-			forecast_label.text += "  ·  " + Loc.t("Roots: %d passages close, %d open (marked)") % [(rp["grow"] as Array).size(), (rp["wither"] as Array).size()]
 	var sig := str(sp.state.phase) + str(sp.state.reward) + str(sp.state.wave) + str(sp.story.active())
 	if sig != modal_sig:
 		modal_sig = sig
@@ -3217,7 +3214,9 @@ func _refresh_rule_chip() -> void:
 			txt += "  ·  " + (Loc.t("they heal you") if int(sp.state.mods.get("spore_ally", 0)) > 0 else (Loc.t("you bear them") if int(sp.state.mods.get("spore_immune", 0)) > 0 else Loc.t("they poison everyone")))
 		"biome.roots":
 			var plan: Dictionary = sp.state.roots_plan
-			txt = Loc.t("Roots: %d passages close, %d open") % [(plan.get("grow", []) as Array).size(), (plan.get("wither", []) as Array).size()] if not plan.is_empty() else Loc.t("Roots are still")
+			txt = Loc.t("Routes shown after the roots move") if not plan.is_empty() else Loc.t("Roots are still")
+			if not plan.is_empty():
+				tipt = Loc.t("Root Passages: corridors can shift at dawn. Keep defenders mobile or protect a key cell with a rune channel.")
 	rule_chip.visible = txt != "" and str(sp.state.phase) != "sandbox"
 	if rule_chip.text != txt:
 		rule_chip.text = txt
@@ -3450,7 +3449,7 @@ func _process(delta: float) -> void:
 	elif g.in_bounds(c) and g.is_floor(c) and g.tissue_at(c) == Grid.T_CAP:
 		text = Loc.t("Spore caps. A Summoning Gate [2] built on them gives +%s evolution shards per second.") % str(Defs.ORGANS["organ.incubator"]["vein_bonus"]["resource.genome"])
 	elif _in_plan(c, "grow"):
-		text = Loc.t("Roots will grow over this passage when the next wave starts.")
+		text = Loc.t("Roots can close this passage at dawn. A rune channel keeps this cell open.")
 	elif _in_plan(c, "wither"):
 		text = Loc.t("These roots will wither when the next wave starts: a new passage opens here.")
 	elif g.in_bounds(c) and g.tissue_at(c) == Grid.T_ORE:
