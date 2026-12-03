@@ -63,6 +63,7 @@ func _ready() -> void:
 	var bounds: Rect2 = run.get_viewport().get_visible_rect()
 	var tooltip: Rect2 = run.tip.get_rect()
 	_check(tooltip.size.y < 160 and bounds.encloses(tooltip), "a wrapped tooltip stays compact and on the map")
+	await _first_dawn_music_and_route(run)
 	run.sp.state.phase = "lost"
 	run.sp.state.lost = true
 	await _frames(3)
@@ -76,6 +77,40 @@ func _ready() -> void:
 	_check(not menu.sleep_lines.is_empty(), "while you slept")
 	print("FLOW TEST: %d failed" % fails)
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+func _first_dawn_music_and_route(run) -> void:
+	await _frames(3)
+	_check(Music.suite == "ag" and Music.current == "run" and Music.target_intensity < 0.15, "night uses the quiet Abyssal Genesis score")
+	var calm := Music.players.get("run_calm") as AudioStreamPlayer
+	var combat := Music.players.get("run_combat") as AudioStreamPlayer
+	_check(calm != null and combat != null and calm.stream != null and combat.stream != null, "both music layers load in the run")
+	if calm != null and combat != null and calm.stream != null and combat.stream != null:
+		var a := calm.stream as AudioStreamOggVorbis
+		var b := combat.stream as AudioStreamOggVorbis
+		_check(a != null and b != null and a.loop and b.loop and absf(a.get_length() - b.get_length()) < 0.025, "the looping layers have matching durations")
+	run.dawn_trial_btn.button_pressed = true
+	var focus: Button = run.dawn_trial_focus_btn
+	_check(focus.visible and run.get_viewport().get_visible_rect().encloses(focus.get_rect()), "the trial exposes a reachable map focus button")
+	focus.pressed.emit()
+	run.cam.force_update_scroll()
+	var landing: Vector2i = run.sp.invasions.dawn_trial_entry()
+	var post: int = run.sp.invasions.dawn_trial_post()
+	if post >= 0:
+		landing = run.sp.state.grid.room_center(post)
+	var landing_screen: Vector2 = run.view.get_global_transform_with_canvas() * run.view.cell_center(landing)
+	_check(run.get_viewport().get_visible_rect().has_point(landing_screen), "the focus button brings the interception point into view")
+	var preview: Array = run.sp.invasions.planned_queue()
+	_check(not preview.is_empty() and float(preview[0].get("elite", 0.0)) > 1.0, "the trial forecasts its elite leader")
+	run.sp.state.phase_t = 0.05
+	run.phase_btn.pressed.emit()
+	await _frames(4)
+	_check(run.sp.state.phase == "wave" and Music.current == "run" and Music.target_intensity > 0.9, "actual dawn raises the combat layer without changing the base track")
+	_check(Music.players.get("run_calm") == calm and Music.players.get("run_combat") == combat, "the night-to-battle mix keeps the same players")
+	_check(not run.sp.state.spawn_queue.is_empty() and not preview.is_empty() and run.sp.state.spawn_queue[0]["cell"] == preview[0]["cell"], "the elite uses the live forecast entrance")
+	run.sp.step()
+	var born: Array = run.sp.creatures.team_units("order")
+	_check(not born.is_empty() and bool(run.sp.state.units[int(born[0])].get("elite", false)), "the first invader arrives as the trial elite")
 
 
 func _display_settings() -> void:

@@ -8,8 +8,8 @@ warm strings, a soft choir; drums only when the Order is in the halls.
 
   menu        66 bpm, 32 bars  music box -> cello answer; then strings sing it, flute over cello
   story       72 bpm, 16 bars  music box lullaby alone, then flute and strings join
-  run_calm   100 bpm, 64 bars  pizzicato + harp ostinato, frame drum; flute, music box, cello (base layer)
-  run_combat 100 bpm, 64 bars  taiko, string sixteenths, brass knock motif, horns, bass (layer on top)
+  run_calm   96 bpm, 32 bars  The Hollow Below: glass, cello, distant harp and drones (base layer)
+  run_combat 96 bpm, 32 bars  The Order in the Dark: asymmetric percussion, strings and horn (overlay)
   boss       128 bpm, 32 bars  the lullaby bent into D Phrygian: brass and choir, taiko, distorted bass
   victory / defeat             short cadences of the lullaby
 
@@ -17,6 +17,8 @@ Run: python3 tools/ag_music.py [track ...]   -> audio/music/ag/*.ogg   (numpy, s
 """
 import os
 import sys
+import subprocess
+import tempfile
 
 import numpy as np
 
@@ -75,10 +77,6 @@ def music_box(m, dur=2.0, gain=1.0):
     b = celesta(m + 12, dur * 0.6, gain * 0.18)
     a[: len(b)] += b[: len(a)]
     return a
-
-
-def pizz(m, gain=1.0):
-    return staccato(m, 0.11, gain, cutoff=1800)
 
 
 # ---------------------------------------------------------------- tracks
@@ -148,90 +146,94 @@ def story():
     return tr.render(rt=4.6, bright=3800)
 
 
-RUN_BPM = 100
-RUN_BARS = 64   # two passes of the 16-chord progression (two bars per chord); the second pass varies
+RUN_BPM = 96
+RUN_BARS = 32
+# Each 8-bar section has its own color and rhythm. Both stems must use the same grid.
+RUN_PROG = [
+    "Dm", "G", "Bb", "A", "Dm", "F", "Gm", "A",
+    "Bb", "F", "C", "Dm", "Dm", "F", "Gm", "A",
+    "Dm", "F", "Gm", "A", "Bb", "C", "Gm", "A",
+    "Dm", "F", "G", "Bb", "Gm", "Dm", "Asus", "A",
+]
 
 
 def run_calm():
+    """The Hollow Below: four quiet movements with room for construction sounds."""
+    mg.rng = np.random.default_rng(731)
     tr = Track(RUN_BPM, RUN_BARS)
-    for p in range(2):
-        P = p * 128
-        for i, ch in enumerate(PROG):
-            b0 = P + i * 8   # two bars per chord
-            tr.add(strings(voicing(ch, 55, 69), tr.beats(8) + 0.5, attack=1.4, cutoff=1300 + 300 * p, gain=0.34), b0, pan=-0.15, verb=0.55)
-            tr.add(drone(root(ch) - 12, tr.beats(8) + 1.0, 0.38), b0, verb=0.2)
-            t0 = tones(ch, 50)
-            bassline = [t0[0] - 12, t0[0], t0[2] - 12, t0[0]] if p == 0 else [t0[0] - 12, t0[2] - 12, t0[1] - 12, t0[2] - 12]
-            for k in range(8):   # pizzicato walking under the harp
-                tr.add(pizz(bassline[k % 4] + 12, 0.42 if k % 2 == 0 else 0.3), b0 + k, pan=-0.3, verb=0.3)
-            h = tones(ch, 62)
-            pattern = [h[0], h[1], h[2], h[1] + 12, h[2], h[1], h[0] + 12, h[2]]
-            if p == 1:   # second pass: the harp rises in triplet-like groups
-                pattern = [h[0], h[2], h[0] + 12, h[1] + 12, h[0] + 12, h[2], h[1], h[2]]
-            for k in range(16):
-                tr.add(harp(pattern[k % 8], 1.6, 0.28 if k % 4 == 0 else 0.18), b0 + k * 0.5, pan=0.3 if k % 2 else 0.1, verb=0.4)
-            for bar in range(2):
-                bb = b0 + bar * 4
-                knock(tr, bb, 0.45)
-                if i >= 4 or p == 1:
-                    tr.add(frame_drum(0.32), bb + 2, pan=0.2, verb=0.2)
-                    for k in range(8):
-                        tr.add(shaker(0.32 if k % 2 == 0 else 0.2), bb + k * 0.5, pan=0.5, verb=0.1)
-    # pass 1: the answer phrase on a quiet cello, then the lullaby on flute with a music-box echo
-    for b, m, d in theme_notes(LULLABY[8:], 8):
-        tr.add(cello(m - 12, tr.beats(d) * 0.92, 0.28, cutoff=1600), b, pan=0.2, verb=0.5)
-    for b, m, d in theme_notes(LULLABY[:8], 8):
-        tr.add(flute(m, tr.beats(d) * 0.95, 0.36), 64 + b, pan=-0.2, verb=0.5)
-        if d >= 2:
-            tr.add(music_box(m + 12, 1.6, 0.16), 64 + b + 1, pan=0.35, verb=0.6)
-    # pass 2: the music box sings the lullaby alone, then the cello takes the answer with the flute above
-    for b, m, d in theme_notes(LULLABY[:8], 8):
-        tr.add(music_box(m, 2.2, 0.34), 128 + b, pan=0.2, verb=0.6)
-    for b, m, d in theme_notes(LULLABY[8:], 8):
-        tr.add(cello(m - 12, tr.beats(d) * 0.92, 0.34, cutoff=2200), 192 + b, pan=-0.1, verb=0.5)
-        tr.add(flute(m + 12, tr.beats(d) * 0.9, 0.18), 192 + b, pan=0.3, verb=0.55)
-    return tr.render(rt=3.2, bright=4500)
+    for i, ch in enumerate(RUN_PROG):
+        b = i * 4
+        movement = i // 8
+        notes = tones(ch, 57)
+        tr.add(strings(voicing(ch, 52, 68), tr.beats(4) + 0.7, attack=0.75, release=1.3,
+                       cutoff=1300 + movement * 100, gain=0.26), b, pan=-0.16, verb=0.62)
+        if i % 2 == 0:
+            tr.add(drone(38 if movement != 2 else 34, tr.beats(8) + 0.3, 0.23),
+                   b, pan=0.02, verb=0.32)
+        if i % 4 in (0, 3):
+            knock(tr, b, 0.24 if movement < 2 else 0.18)
+        if i % 8 in (1, 3, 6) and movement != 3:
+            for j, (offset, degree) in enumerate([(1, 0), (2.5, 2), (3.25, 1)]):
+                tr.add(harp(notes[degree], 1.65, 0.21 - 0.032 * j), b + offset,
+                       pan=-0.26 + 0.22 * j, verb=0.59)
+        if i % 8 in (0, 4):
+            tr.add(bell(notes[0] + 12, 4.2, 0.14), b + 1.5, pan=0.36, verb=0.71)
+        if movement == 2 and i % 2 == 0:
+            tr.add(choir(voicing(ch, 56, 70), tr.beats(4) + 0.7, "u", attack=0.93,
+                         gain=0.18), b, pan=0.19, verb=0.74)
+    # Lia's repeated knocks in glass, answered by the cello instead of a constant ostinato.
+    for beat, midi, length in theme_notes(LULLABY[:4], 4):
+        tr.add(music_box(midi - 12, 2.05, 0.32), beat + 0.25, pan=0.2, verb=0.66)
+    for beat, midi, length in theme_notes(LULLABY[8:12], 4):
+        tr.add(cello(midi - 24, tr.beats(length + 0.15), 0.33, cutoff=1450), 32 + beat,
+               pan=-0.2, verb=0.58)
+    for beat, midi, length in theme_notes(LULLABY[12:], 4):
+        tr.add(music_box(midi, 2.3, 0.21), 112 + beat, pan=0.22, verb=0.74)
+        if length >= 2:
+            tr.add(harp(midi - 12, 2.4, 0.17), 112 + beat + 0.75, pan=-0.30, verb=0.53)
+    return tr.render(rt=3.3, bright=3300) * (0.51 / 0.89)
 
 
 def run_combat():
+    """The Order in the Dark: low drums, asymmetric strings and a descending horn answer."""
+    mg.rng = np.random.default_rng(1041)
     tr = Track(RUN_BPM, RUN_BARS)
-    for p in range(2):
-        P = p * 128
-        for i, ch in enumerate(PROG):
-            b0 = P + i * 8
-            r = root(ch)
-            tr.add(low_boom(0.65), b0, verb=0.3)
-            for off, d in KNOCK:   # the knock motif in the brass at the head of every chord
-                tr.add(brass(voicing(ch, 50, 64), tr.beats(d * 0.9), 0.62 if off == 0 else 0.72, swell=0.04), b0 + off, pan=-0.1, verb=0.35)
-            tr.add(brass(voicing(ch, 50, 64), tr.beats(0.75), 0.5, swell=0.05), b0 + 6.5, pan=-0.1, verb=0.35)
-            for bar in range(2):
-                bb = b0 + bar * 4
-                for beat, g in [(0, 1.0), (0.5, 0.7), (2, 0.85), (3, 0.55), (3.5, 0.5)]:
-                    tr.add(taiko(g, 1.0 if beat in (0, 2) else 1.3), bb + beat, pan=-0.2 if beat % 1 else 0.2, verb=0.25)
-                if (i * 2 + bar) % 4 == 3:
-                    for k in range(4):
-                        tr.add(frame_drum(0.45 + k * 0.12), bb + 3 + k * 0.25, pan=0.3, verb=0.2)
-                if i >= 8 or p == 1:
-                    tr.add(clap(0.5), bb + 1, verb=0.25)
-                    tr.add(clap(0.5), bb + 3, verb=0.25)
-                fig = [r, r + 7, r + 12, r + 7] if p == 0 else [r + 12, r + 7, r + 3 if ch.endswith("m") else r + 4, r + 7]
-                for k in range(16):
-                    tr.add(staccato(fig[k % 4] + 12, 0.13, 0.5 if k % 4 == 0 else 0.36), bb + k * 0.25, pan=0.35, verb=0.25)
-                for k in range(8):
-                    tr.add(bass(r - 12, tr.beats(0.45), 0.5), bb + k * 0.5, verb=0.05)
-            if i % 4 == 0:
-                tr.add(crash(0.55), b0, pan=0.4, verb=0.3)
-            if i % 4 == 3:
-                tr.add(cymbal_swell(tr.beats(4), 0.55), b0 + 4, pan=-0.3, verb=0.2)
-    # pass 1: the lullaby on high strings over the flute of the calm layer
-    for b, m, d in theme_notes(LULLABY[:8], 8):
-        tr.add(strings([m + 12], tr.beats(d) * 0.98, attack=0.08, release=0.4, cutoff=4200, gain=0.48, voices=3, depth=0.008), 64 + b, pan=-0.25, verb=0.4)
-    # pass 2: horns take the lullaby; the strings answer
-    for b, m, d in theme_notes(LULLABY[:8], 8):
-        tr.add(brass([m - 12], tr.beats(d) * 0.95, 0.55, swell=0.1), 128 + b, pan=-0.2, verb=0.35)
-    for b, m, d in theme_notes(LULLABY[8:], 8):
-        tr.add(strings([m + 12], tr.beats(d) * 0.98, attack=0.08, release=0.4, cutoff=4200, gain=0.44, voices=3, depth=0.008), 192 + b, pan=0.25, verb=0.4)
-    return tr.render(rt=2.4, bright=5200)
+    motifs = [(0, 1.5, 3), (0, 1, 2.5, 3.5), (0, 1.5, 2.75), (0, 1.5, 3.25)]
+    for i, ch in enumerate(RUN_PROG):
+        b = i * 4
+        movement = i // 8
+        r = root(ch)
+        arp = tones(ch, 50)
+        for j, beat in enumerate(motifs[movement]):
+            tr.add(taiko(0.78 if j == 0 else 0.49, 1.0 + (j % 2) * 0.16), b + beat,
+                   pan=0.17 if j % 2 else -0.13, verb=0.20, humanize=0.0)
+        for j, beat in enumerate((0.0, 0.75, 1.5, 2.25, 3.0, 3.5) if i % 2 == 0 else
+                                 (0.0, 0.5, 1.5, 2.0, 2.75, 3.5)):
+            note = arp[(j + movement) % 3] + (12 if j in (2, 4) else 0)
+            tr.add(staccato(note, 0.19, 0.38 if j in (0, 3) else 0.25, cutoff=1550 + 170 * movement),
+                   b + beat, pan=0.37 if i % 2 else -0.28, verb=0.25)
+        for j, beat in enumerate((0.0, 1.5, 3.0)):
+            tr.add(bass(r - 12 if r >= 43 else r, tr.beats(0.84), 0.25 if j else 0.4, cutoff=540),
+                   b + beat, verb=0.11)
+        if i % 4 == 0:
+            tr.add(low_boom(0.32), b, verb=0.28)
+        if i % 4 == 3:
+            for j in range(3):
+                tr.add(frame_drum(0.29 + 0.1 * j), b + 2.95 + j * 0.25, pan=0.28, verb=0.25)
+        if i % 8 in (0, 2, 5):
+            chord = voicing(ch, 50, 65)
+            for offset, length in KNOCK:
+                tr.add(brass(chord, tr.beats(length * 0.87), 0.38, swell=0.095, dark=500, bright=1900),
+                       b + offset, pan=-0.09, verb=0.45)
+        if movement >= 1 and i % 2 == 1:
+            for off in [0.75, 1.5, 2.75, 3.5]:
+                tr.add(shaker(0.21), b + off, pan=0.48, verb=0.17)
+        if i in (7, 15, 23, 31):
+            tr.add(cymbal_swell(tr.beats(2.25), 0.26), b + 1.75, pan=-0.30, verb=0.32)
+    for beat, midi, length in theme_notes(LULLABY[4:8], 4):
+        tr.add(brass([midi - 12], tr.beats(length * 0.86), 0.36, swell=0.075, dark=570,
+                     bright=2360), 64 + beat, pan=0.19, verb=0.44)
+    return tr.render(rt=2.15, bright=3100) * (0.55 / 0.89)
 
 
 def boss():
@@ -306,6 +308,20 @@ def defeat():
 TRACKS = {"menu": menu, "story": story, "run_calm": run_calm, "run_combat": run_combat,
           "boss": boss, "victory": victory, "defeat": defeat}
 
+def write_run(name, stereo):
+    from scipy.io import wavfile
+
+    os.makedirs(mg.OUT, exist_ok=True)
+    ogg = os.path.join(mg.OUT, name + ".ogg")
+    with tempfile.TemporaryDirectory() as tmp:
+        wav = os.path.join(tmp, name + ".wav")
+        wavfile.write(wav, mg.SR, (stereo.T * 32767).astype(np.int16))
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav, "-c:a", "libvorbis",
+                        "-ar", "32000", "-b:a", "56k", ogg], check=True)
+    print(f"{name}: {stereo.shape[1] / mg.SR:.1f}s -> {os.path.getsize(ogg) // 1024} KB")
+
+
 if __name__ == "__main__":
     for name in (sys.argv[1:] or TRACKS.keys()):
-        mg.write(name, TRACKS[name]())
+        writer = write_run if name in ("run_calm", "run_combat") else mg.write
+        writer(name, TRACKS[name]())

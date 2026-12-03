@@ -108,9 +108,20 @@ func set_intensity(x: float) -> void:
 
 
 func _process(delta: float) -> void:
-	intensity = move_toward(intensity, target_intensity, COMBAT_FOLLOW * delta)
+	if suite == "ag":
+		# Lead into a fight promptly, then let the last notes breathe into the quiet phase.
+		var response := 6.0 if target_intensity > intensity else 2.4
+		intensity = lerpf(intensity, target_intensity, 1.0 - exp(-response * delta))
+	else:
+		intensity = move_toward(intensity, target_intensity, COMBAT_FOLLOW * delta)
 	if current == "run" and target.has("run_combat"):
-		target["run_combat"] = intensity
+		if suite == "ag":
+			# Both stems keep playing in phase. Duck the bed (don't mute it) to leave room for
+			# the rhythmic stem, wave cues and combat SFX.
+			target["run_calm"] = 1.0 - 0.40 * intensity
+			target["run_combat"] = 0.92 * intensity
+		else:
+			target["run_combat"] = intensity
 	var master: float = Meta.music_volume
 	for t in players:
 		level[t] = move_toward(level[t], target[t], FADE_SPEED * delta * (3.0 if t == "run_combat" else 1.0))

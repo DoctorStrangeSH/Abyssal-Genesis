@@ -221,3 +221,42 @@ func test_dawn_trial_upgrades_only_the_first_wave() -> void:
 	check(not trial.invasions.can_choose_dawn_trial() and not trial.invasions.dawn_trial_selected(), "trial does not carry into the next day")
 	trial.free()
 	regular.free()
+
+
+func test_dawn_trial_adds_a_forecast_flank_without_mutating_the_squad() -> void:
+	var sp = _run_sprout(32)
+	sp.invasions.choose(0)
+	var baseline: Array = sp.invasions.planned_queue().duplicate(true)
+	var original := Vector2i(int(baseline[0]["cell"][0]), int(baseline[0]["cell"][1]))
+	check(sp.invasions.dawn_trial_flanks(), "test seed has a reachable second post off the main approach")
+	var breach: Vector2i = sp.invasions.dawn_trial_entry()
+	check(breach != original and sp.state.grid.entrances.has(breach), "the trial previews a different real entrance")
+	var post: int = sp.invasions.dawn_trial_post()
+	check(post >= 0 and post != sp.state.grid.heart_room, "the player can intercept the trial outside the Core hall")
+	sp.invasions.set_dawn_trial(true)
+	var preview: Array = sp.invasions.planned_queue().duplicate(true)
+	eq(preview[0]["cell"], [breach.x, breach.y], "preview marks the actual elite entrance")
+	eq(preview.slice(1), baseline.slice(1), "the remaining attackers keep their original approaches")
+	eq(sp.state.next_wave["queue"], baseline, "opt-in never rewrites the saved schedule")
+	var copy = Sprout.from_dict(JSON.parse_string(JSON.stringify(sp.state.to_dict(), "", true, true)))
+	var restored = SproutRoot.new()
+	restored.resume(copy, sp.campaign)
+	eq(restored.invasions.dawn_trial_entry(), breach, "save and continue preserve the route")
+	sp.invasions.start_wave()
+	eq(sp.state.spawn_queue, preview, "actual wave matches the pre-dawn forecast")
+	restored.free()
+	sp.free()
+
+
+func test_dawn_trial_keeps_primary_route_if_there_is_no_flank() -> void:
+	var sp = _run_sprout(32)
+	sp.invasions.choose(0)
+	var base: Array = sp.state.next_wave["queue"]
+	var entry := Vector2i(int(base[0]["cell"][0]), int(base[0]["cell"][1]))
+	sp.state.grid.entrances.clear()
+	sp.state.grid.entrances.append(entry)
+	check(sp.invasions.set_dawn_trial(true), "single-entrance floors still offer the elite challenge")
+	check(not sp.invasions.dawn_trial_flanks(), "single entrance does not promise another route")
+	eq(sp.invasions.planned_queue()[0]["cell"], [entry.x, entry.y], "the elite falls back to the original entrance")
+	eq(sp.invasions.planned_queue()[0]["elite"], 1.75, "unchanged risk and reward in the fallback")
+	sp.free()

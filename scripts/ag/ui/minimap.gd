@@ -53,6 +53,11 @@ func _draw() -> void:
 				draw_rect(Rect2(Vector2(x, y) * S - Vector2(0.5, 0.5), Vector2(S + 1, S + 1)), Color("7a6a60") if dry else Color("f0a050"))
 	for e in g.entrances:
 		draw_rect(Rect2(Vector2(e) * S - Vector2(1, 1), Vector2(S + 2, S + 2)), Color("ff6a4a"))
+	if sp.invasions.dawn_trial_selected():
+		var entry: Vector2i = sp.invasions.dawn_trial_entry()
+		if g.in_bounds(entry):
+			var marker := Vector2(entry) * S + Vector2(S, S) * 0.5
+			draw_rect(Rect2(marker - Vector2(5, 5), Vector2(10, 10)), Color("ffab79"), false, 1.5)
 	for uid in sp.state.units:
 		var u: Dictionary = sp.state.units[uid]
 		var p: Vector2 = sp.creatures.pos_of(u) * S + Vector2(S, S) * 0.5

@@ -1929,7 +1929,7 @@ func is_interception_post(hall: int) -> bool:
 
 
 func _refresh_routes() -> void:
-	var q: Array = sp.state.next_wave.get("queue", [])
+	var q: Array = sp.invasions.planned_queue()
 	var hu: int = sp.organs.heart_uid()
 	if q.is_empty() or hu < 0:
 		_route_key = ""
@@ -1966,12 +1966,18 @@ func _draw_route() -> void:
 		return
 	_refresh_routes()
 	var marked := {}
+	var elite_from: Vector2i = sp.invasions.dawn_trial_entry() if sp.invasions.dawn_trial_selected() else Vector2i(-1, -1)
 	var entry_icon := tex("field.entry")
 	var arrow := tex("field.route")
 	for path in _routes:
 		var entry := cell_center(path[0])
+		var elite_route: bool = path[0] == elite_from
 		if entry_icon != null:
-			draw_texture(entry_icon, entry + Vector2(-6, -13))
+			draw_texture(entry_icon, entry + Vector2(-6, -13), Color("ff946c") if elite_route else Color.WHITE)
+		if elite_route:
+			var mark := entry + Vector2(0, -18)
+			draw_rect(Rect2(mark - Vector2(5, 5), Vector2(10, 10)), Color("29171d"))
+			draw_string(ThemeDB.fallback_font, mark + Vector2(-2, 3), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("ff9c75"))
 		for i in range(path.size() - 1):
 			var c: Vector2i = path[i]
 			if marked.has(c):
@@ -1983,7 +1989,7 @@ func _draw_route() -> void:
 			var start := here + direction * 3.0
 			var stop := ahead - direction * 3.0
 			draw_line(start, stop, Color("20151e", 0.88), 3.0)
-			draw_line(start, stop, Color(FLOOR_ROUTE, 0.74), 1.5)
+			draw_line(start, stop, Color("ff946c", 0.87) if elite_route else Color(FLOOR_ROUTE, 0.74), 1.5)
 			if i > 0 and i % 4 == 0 and arrow != null:
 				draw_set_transform(here, (ahead - here).angle())
 				draw_texture(arrow, Vector2(-6, -6))

@@ -109,6 +109,7 @@ var phase_label: Label
 var phase_metric: Label
 var phase_btn: Button
 var dawn_trial_btn: Button
+var dawn_trial_focus_btn: Button
 var forecast_label: Label
 var rule_chip: Button        # biome rule status under the top bar (click: jump to the next pump / patch)
 var rule_jump := 0
@@ -999,7 +1000,7 @@ func _update_music(delta: float) -> void:
 	if want != music_track:
 		music_track = want
 		Music.play(want)
-	Music.set_intensity(1.0 if sp.state.phase == "wave" else 0.25)
+	Music.set_intensity(1.0 if sp.state.phase == "wave" else 0.04)
 	if sp.state.phase in ["prep", "wave"] and not sp.state.time_stopped():
 		autosave_t += delta
 		if autosave_t >= 60.0:
@@ -1341,10 +1342,19 @@ func _build_hud() -> void:
 		if not sp.dawn_requested and sp.invasions.set_dawn_trial(on):
 			_refresh_dawn_trial())
 	dawn_trial_btn.mouse_entered.connect(func():
-		hover_text = Loc.t("Optional: the first invader has 75% more health. Win to add one level to the offered runes (max III)."))
+		hover_text = Loc.t("An optional risk before dawn. The elite invader has 75% more health. Win to add one level to the offered runes (max III).")
+		if sp.invasions.dawn_trial_flanks():
+			hover_text += "\n" + Loc.t("The elite takes a separate route. Split your garrison and use the map marker to find its post.")
+		else:
+			hover_text += "\n" + Loc.t("No separate route here: the elite stays with the main wave."))
 	dawn_trial_btn.mouse_exited.connect(func(): hover_text = "")
 	dawn_trial_btn.visible = false
 	pill_row.add_child(dawn_trial_btn)
+	dawn_trial_focus_btn = Kit.refine_hud_button(Kit.small_button(Loc.t("Find elite route"), 168, 30))
+	dawn_trial_focus_btn.position = Vector2(1096, 190)
+	dawn_trial_focus_btn.visible = false
+	dawn_trial_focus_btn.pressed.connect(_focus_dawn_trial)
+	layer.add_child(dawn_trial_focus_btn)
 	speed_btn = Kit.refine_hud_button(Kit.small_button("×1", 36, 30))
 	speed_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	speed_btn.pressed.connect(_toggle_speed)
@@ -2254,12 +2264,27 @@ func _mind_card(m: Dictionary) -> PanelContainer:
 	return card
 
 
+func _focus_dawn_trial() -> void:
+	if not sp.invasions.can_choose_dawn_trial() or not sp.invasions.dawn_trial_selected():
+		return
+	var cell: Vector2i = sp.invasions.dawn_trial_entry()
+	var ri: int = sp.invasions.dawn_trial_post()
+	if ri >= 0:
+		cell = sp.state.grid.room_center(ri)
+	if sp.state.grid.in_bounds(cell):
+		cam.position = view.cell_center(cell)
+		_clamp_cam()
+
+
 func _refresh_dawn_trial() -> void:
 	dawn_trial_btn.visible = sp.invasions.can_choose_dawn_trial()
 	dawn_trial_btn.disabled = sp.dawn_requested
 	var active: bool = sp.invasions.dawn_trial_selected()
 	dawn_trial_btn.set_pressed_no_signal(active)
-	var title := ("✓ " if active else "") + Loc.t("Risk: foe +75% HP → rune +1")
+	var flanks: bool = dawn_trial_btn.visible and sp.invasions.dawn_trial_flanks()
+	dawn_trial_focus_btn.visible = dawn_trial_btn.visible and active
+	dawn_trial_focus_btn.disabled = sp.dawn_requested
+	var title := ("✓ " if active else "") + Loc.t("Flank trial · Rune +1" if flanks else "Elite trial · Rune +1")
 	if dawn_trial_btn.text != title:
 		dawn_trial_btn.text = title
 	# A tick and warm text make the armed state visible without relying on colour.
@@ -2350,6 +2375,9 @@ func _refresh_run() -> void:
 				forecast_label.text = Loc.t("Next wave: %s · Amber shields mark empty posts") % ", ".join(parts)
 			else:
 				forecast_label.text = Loc.t("Next wave: %d invaders · Amber shields mark empty posts") % int(f["size"])
+		if dawn_trial_focus_btn.visible:
+			var trial_status := Loc.t("Elite attacks on the marked flank (+75% HP)") if sp.invasions.dawn_trial_flanks() else Loc.t("Elite stays on the main route (+75% HP)")
+			forecast_label.text = trial_status + ("  ·  " + forecast_label.text if not forecast_label.text.is_empty() else "")
 		if not (sp.state.spores_plan as Array).is_empty() and sp.state.phase == "prep":
 			forecast_label.text += "  ·  " + Loc.t("Spores will spread to %d cells (marked)") % (sp.state.spores_plan as Array).size()
 		var rp: Dictionary = sp.state.roots_plan

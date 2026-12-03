@@ -23,10 +23,16 @@ var spores = null   # SporeSystem (Mushroom Depths rule)
 var water = null    # WaterSystem (Flooded Mines rule)
 var quarantine = null   # QuarantineSystem (White Labs rule)
 var drill = null    # DrillSystem (Dawn's Drill rule)
+var _trial_version := -1
+var _trial_entry := Vector2i(-1, -1)
+var _trial_post := -1
+var _trial_initial_entry := Vector2i(-1, -1)
+var _trial_core := -1
 
 
 func setup(state, organ_system, creature_system, rune_system, economy_system) -> void:
 	s = state
+	_trial_version = -1
 	organs = organ_system
 	creatures = creature_system
 	runes = rune_system
@@ -166,7 +172,7 @@ static func _sorted(d: Dictionary) -> Array:
 
 ## What the player is told about the next wave: everything with a working Seer's Orb, a rough size without.
 func forecast() -> Dictionary:
-	var q: Array = s.next_wave.get("queue", [])
+	var q := planned_queue()
 	var seer := false
 	for uid in s.organs:
 		if str(s.organs[uid]["def"]) == "organ.sensor" and economy.is_working(int(uid)):
@@ -233,11 +239,123 @@ func set_dawn_trial(enabled: bool) -> bool:
 	return true
 
 
+static func _entry(item: Dictionary) -> Vector2i:
+	return Vector2i(int(item["cell"][0]), int(item["cell"][1]))
+
+
+func _first_post(entry: Vector2i, route: Array) -> int:
+	for i in range(-1, route.size()):
+		var cell: Vector2i = entry if i < 0 else route[i]
+		var ri: int = creatures.hall_at(cell)
+		if ri == int(s.grid.heart_room):
+			break
+		if ri >= 0:
+			return ri
+	return -1
+
+
+## The elite uses a viable second approach with its own garrison post when a map supports it.
+## This is derived, not saved or randomized, so the preview matches a continued save.
+func _refresh_trial_route() -> void:
+	var base: Array = s.next_wave.get("queue", [])
+	if base.is_empty():
+		_trial_entry = Vector2i(-1, -1)
+		_trial_post = -1
+		return
+	var first := _entry(base[0])
+	var core: int = organs.heart_uid()
+	if _trial_version == int(s.grid_version) and _trial_initial_entry == first and _trial_core == core:
+		return
+	_trial_initial_entry = first
+	_trial_version = int(s.grid_version)
+	_trial_core = core
+	_trial_entry = first
+	_trial_post = -1
+	if core < 0:
+		return
+	creatures.paths.ensure()
+	var goals: Array = creatures.paths.stand_cells(organs.cells_of(core))
+	var used_entries := {}
+	var used_posts := {}
+	for item in base:
+		var from := _entry(item)
+		if used_entries.has(from):
+			continue
+		used_entries[from] = true
+		var route: Array = creatures.paths.path_to_any(from, goals)
+		var post := _first_post(from, route)
+		if from == first:
+			_trial_post = post
+		if post >= 0:
+			used_posts[post] = true
+	# One attacker cannot form a flank alongside a main force.
+	if base.size() < 2:
+		return
+	var entrances: Array = s.grid.entrances.duplicate()
+	entrances.sort()
+	var best_distance := 1000000
+	for from in entrances:
+		if used_entries.has(from):
+			continue
+		var route: Array = creatures.paths.path_to_any(from, goals)
+		if route.is_empty():
+			continue
+		var post := _first_post(from, route)
+		if post < 0 or used_posts.has(post) or route.size() >= best_distance:
+			continue
+		best_distance = route.size()
+		_trial_entry = from
+		_trial_post = post
+
+
+func dawn_trial_entry() -> Vector2i:
+	if not can_choose_dawn_trial():
+		return Vector2i(-1, -1)
+	_refresh_trial_route()
+	return _trial_entry
+
+
+func dawn_trial_post() -> int:
+	if not can_choose_dawn_trial():
+		return -1
+	_refresh_trial_route()
+	return _trial_post
+
+
+func dawn_trial_flanks() -> bool:
+	if not can_choose_dawn_trial():
+		return false
+	return dawn_trial_entry() != _entry(s.next_wave["queue"][0])
+
+
+## Shared by the map forecast and the actual wave. Never mutates the saved base plan.
+func planned_queue() -> Array:
+	var base: Array = s.next_wave.get("queue", [])
+	if not dawn_trial_selected() or not can_choose_dawn_trial():
+		return base
+	var queue := base.duplicate()
+	_apply_trial_leader(queue, dawn_trial_entry())
+	return queue
+
+
+func _apply_trial_leader(queue: Array, breach: Vector2i) -> void:
+	if queue.is_empty():
+		return
+	var captain: Dictionary = queue[0].duplicate()
+	if breach.x >= 0:
+		captain["cell"] = [breach.x, breach.y]
+	captain["elite"] = maxf(float(captain.get("elite", 0.0)), 1.0) * DAWN_TRIAL_ELITE_HP
+	queue[0] = captain
+
+
 ## Dawn may be called immediately or arrive on the normal timer.
 func start_wave() -> void:
 	if str(s.phase) != "prep":
 		return
+	# Snapshot the displayed flank before terrain edits. The rest of the queue must still
+	# be read after those edits: e.g. a drill can reroute half the regular invaders at dawn.
 	var trial := can_choose_dawn_trial() and dawn_trial_selected()
+	var flank := dawn_trial_entry() if trial and dawn_trial_flanks() else Vector2i(-1, -1)
 	s.wave = int(s.next_wave["number"])
 	if roots != null:
 		roots.apply()
@@ -250,9 +368,8 @@ func start_wave() -> void:
 	if drill != null:
 		drill.apply()
 	s.spawn_queue = (s.next_wave["queue"] as Array).duplicate(true)
-	if trial and not s.spawn_queue.is_empty():
-		var leader: Dictionary = s.spawn_queue[0]
-		leader["elite"] = maxf(float(leader.get("elite", 0.0)), 1.0) * DAWN_TRIAL_ELITE_HP
+	if trial:
+		_apply_trial_leader(s.spawn_queue, flank)
 	s.stats["wave_size"] = s.spawn_queue.size()   # Design 6.2: the day dial counts down from it
 	creatures.void_pull(s.wave)
 	var el := int(s.mods.get("echo_elites", 0))
