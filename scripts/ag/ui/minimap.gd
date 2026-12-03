@@ -1,6 +1,7 @@
 extends Control
 ## Tactical overview. The terrain is cached; forecasts, troops and camera stay live.
 
+const NerveArt = preload("res://scripts/ag/ui/nerve_art.gd")
 const GuardianArt = preload("res://scripts/ag/ui/guardian_art.gd")
 const CrystalArt = preload("res://scripts/ag/ui/crystal_art.gd")
 const AshArt = preload("res://scripts/ag/ui/ash_art.gd")
@@ -79,7 +80,7 @@ func map_rect() -> Rect2:
 	var g: Grid = sp.state.grid
 	var footer := 35.0
 	if detailed:
-		footer = 74.0 if sp.spores.active() or sp.water.active() or sp.quarantine.active() or sp.fire.active() or sp.resonance.active() or _root_legend(sp.roots.terrain_preview()) else 57.0
+		footer = 74.0 if sp.spores.active() or sp.water.active() or sp.quarantine.active() or sp.fire.active() or sp.resonance.active() or sp.chorus.active() or _root_legend(sp.roots.terrain_preview()) else 57.0
 	return fit_map(Vector2i(g.w, g.h), Rect2(8, 29, size.x - 16.0, size.y - footer))
 
 
@@ -269,6 +270,25 @@ func _draw() -> void:
 			if sp.state.units.has(n):
 				var q := _point(sp.creatures.pos_of(sp.state.units[n]), r, cell)
 				draw_line(p, q, Color(GuardianArt.SHIELD, 0.8), 1.2)
+	var nerve: Dictionary = view.nerve_map()
+	if detailed:
+		for c in nerve.get("threads", []):
+			var p := _point(Vector2(c), r, cell)
+			draw_rect(Rect2(p - Vector2.ONE * cell * 0.5, Vector2.ONE * cell), Color(NerveArt.THREAD, 0.58))
+	var risk: Dictionary = nerve.get("warning", {})
+	if not risk.is_empty() and sp.state.organs.has(risk["target"]):
+		var tiles: Array = sp.organs.cells_of(int(risk["target"]))
+		if not tiles.is_empty():
+			var p := _point(Vector2(tiles[0]), r, cell)
+			if risk["from"].x >= 0:
+				draw_line(_point(Vector2(risk["from"]), r, cell), p, NerveArt.WARN, 1.0)
+			NerveArt.mark(self, p, 3.4 if detailed else 2.8, false)
+	for uid in nerve.get("seized", {}):
+		if sp.state.organs.has(uid):
+			var tiles: Array = sp.organs.cells_of(int(uid))
+			if not tiles.is_empty():
+				var p := _point(Vector2(tiles[0]), r, cell)
+				NerveArt.mark(self, p, 3.4 if detailed else 2.8, true)
 	var trial: Dictionary = sp.roots.ore_trial()
 	if not trial.is_empty():
 		var ore: Array = trial["ore"]
@@ -329,7 +349,9 @@ func _draw() -> void:
 	_draw_view(r, cell)
 	if detailed:
 		_draw_legend()
-		if sp.resonance.active():
+		if sp.chorus.active():
+			_draw_nerve_legend()
+		elif sp.resonance.active():
 			_draw_crystal_legend()
 		elif sp.fire.active():
 			_draw_ash_legend()
@@ -494,6 +516,22 @@ func _draw_crystal_legend() -> void:
 		var at := Vector2(x, y)
 		CrystalArt.mark(self, at, 2.6, ["crystal", "tuned", "asleep", "note"][i])
 		var label := Loc.t(["Singing crystal", "Rune boost", "Asleep", "Lullaby note"][i])
+		draw_string(font, at + Vector2(8, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)
+		x += font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 23.0
+
+
+func _draw_nerve_legend() -> void:
+	var y := size.y - 29.0
+	draw_line(Vector2(8, y - 10), Vector2(size.x - 8, y - 10), LINE)
+	var font := ThemeDB.fallback_font
+	var x := 14.0
+	for i in 3:
+		var at := Vector2(x, y)
+		if i == 0:
+			draw_line(at - Vector2(3, 0), at + Vector2(3, 0), NerveArt.THREAD, 2.0)
+		else:
+			NerveArt.mark(self, at, 2.6, i == 2)
+		var label := Loc.t(["Memory thread", "Chorus target", "Seized structure"][i])
 		draw_string(font, at + Vector2(8, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)
 		x += font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 23.0
 

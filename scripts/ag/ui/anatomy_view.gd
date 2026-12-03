@@ -11,6 +11,8 @@ const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Atmosphere = preload("res://scripts/ag/ui/dungeon_atmosphere.gd")
 
 const RootSigns = preload("res://scripts/ag/ui/root_signs.gd")
+const NerveArt = preload("res://scripts/ag/ui/nerve_art.gd")
+const NERVE_ATLAS = preload("res://art/ag/obsidian/nerve.atlas.png")
 const GuardianArt = preload("res://scripts/ag/ui/guardian_art.gd")
 const CrystalArt = preload("res://scripts/ag/ui/crystal_art.gd")
 const CRYSTAL_ATLAS = preload("res://art/ag/obsidian/crystal_caves.atlas.png")
@@ -94,6 +96,10 @@ var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
 var _anim = null
 var _ash_map := {}
 var _crystal_map := {}
+var _nerve_map := {}
+var _nerve_grid := -1
+var _nerve_version := -1
+var _nerve_threads := []
 var _guardians := {}
 var _eruptions := {}
 var _labs_map := {"doors": {}, "terminals": {}}
@@ -555,7 +561,8 @@ func add_fx(kind: String, target, amount: float) -> void:
 		"chorus_hold":
 			_burst(p, MAGIC, 12)
 		"chorus_warn":
-			if target is int:
+			# Ambient Chorus has a saved countdown; preserve the boss-only transient for now.
+			if target is int and (amount > 0.0 or not sp.chorus.active()):
 				chorus_marks[target] = t
 		"seized":
 			_burst(p, MAGIC, 14)
@@ -709,6 +716,7 @@ func _process(delta: float) -> void:
 		_refresh_labs_map()
 		_ash_map = AshArt.snapshot(sp)
 		_crystal_map = CrystalArt.snapshot(sp)
+		_refresh_nerve()
 		_guardians.clear()
 		for gu in sp.bosses.bosses():
 			var u: Dictionary = sp.state.units[gu]
@@ -879,6 +887,7 @@ func _draw() -> void:
 	_draw_eruption_badges()
 	_draw_crystal_signs()
 	_draw_guardian_signs()
+	_draw_nerve_signs()
 	var font := Kit.pixel_font()   # 8 px grid: crisp at any integer zoom
 	for rg in rings:
 		var k := float(rg["age"]) / 0.4
@@ -940,8 +949,8 @@ func _pack_set() -> String:
 	if b == "biome.crystal":
 		return "crystal"
 	if b == "biome.nerve":
-		name = "nerve"
-	elif b == "biome.drill":
+		return "nerve"
+	if b == "biome.drill":
 		name = "drill"
 	elif b == "biome.core":
 		name = "core"
@@ -955,6 +964,7 @@ func _biome_atlas(tag: String) -> Texture2D:
 		"labs": return LABS_ATLAS
 		"ash": return ASH_ATLAS
 		"crystal": return CRYSTAL_ATLAS
+		"nerve": return NERVE_ATLAS
 		_: return ROOT_ATLAS
 
 
@@ -990,7 +1000,7 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 	var nn := _solid(g, c + Vector2i(0, -1)) == false
 	var e := _solid(g, c + Vector2i(1, 0)) == false
 	var w := _solid(g, c + Vector2i(-1, 0)) == false
-	if set_name in ["roots", "fungal", "mines", "labs", "ash", "crystal"]:
+	if set_name in ["roots", "fungal", "mines", "labs", "ash", "crystal", "nerve"]:
 		var piece := 12
 		if s:
 			piece = 5 + (3 if n % 5 == 0 else n % 3)
@@ -1037,7 +1047,7 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 
 
 func _pack_floor(g, c: Vector2i, set_name: String, n: int) -> String:
-	if set_name in ["roots", "fungal", "mines", "labs", "ash", "crystal"]:
+	if set_name in ["roots", "fungal", "mines", "labs", "ash", "crystal", "nerve"]:
 		return set_name + ".floor"
 	var slab := _slab_of(c)
 	var q := Vector2i(c.x - (slab.y % 2) - slab.x * 2, c.y - slab.y * 2)
@@ -1090,7 +1100,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 				_tile("tile.root_growth", r)
 		return
 	if pk != "" and g.is_sealed(c):
-		if pk in ["roots", "fungal", "mines", "labs", "ash", "crystal"]:
+		if pk in ["roots", "fungal", "mines", "labs", "ash", "crystal", "nerve"]:
 			_biome_tile(_biome_atlas(pk), 4, r)
 		else:
 			_tile(_pack_floor(g, c, pk, n), r)
@@ -1124,7 +1134,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 		# Unify the value of empty stone without flattening deposit art, walls or decorations.
 		# Imported slabs already have softer seams; retain more of their original texture.
 		draw_rect(r, FLOOR_ROOM if room >= 0 else FLOOR_PASSAGE)
-		if id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor", "ash.floor", "crystal.floor"]:
+		if id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor", "ash.floor", "crystal.floor", "nerve.floor"]:
 			_biome_tile(_biome_atlas(pk), 4 if room < 0 else n % 4, r, Color(1, 1, 1, 0.92))
 		else:
 			_tile(id, r, Color(1, 1, 1, 0.77 if pk != "" else 0.54))
@@ -1132,7 +1142,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 		_biome_tile(MINES_ATLAS, 16 + (int(t * 3.0) + n / 23) % 4, r)
 	else:
 		_tile(id, r)
-	if pk != "" and (id.contains(".floorslab") or id.begins_with("slab.") or id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor", "ash.floor", "crystal.floor"]):
+	if pk != "" and (id.contains(".floorslab") or id.begins_with("slab.") or id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor", "ash.floor", "crystal.floor", "nerve.floor"]):
 		_floor_light(g, c, r)
 	if ov != "":
 		_tile(ov, r)
@@ -1217,7 +1227,10 @@ func _draw_cell(g, c: Vector2i) -> void:
 	elif g.tissue_at(c) == Grid.T_THREAD:
 		_draw_thread(g, c, r, n)
 	elif g.tissue_at(c) == Grid.T_NAMES:
-		_tile("tile.names", r)
+		if pk == "nerve":
+			_biome_tile(NERVE_ATLAS, 13, r)
+		else:
+			_tile("tile.names", r)
 		if sp.campaign != null and not sp.campaign.flags.has("find.names"):
 			draw_circle(r.get_center(), 10.0, Color(MAGIC, 0.10 + 0.06 * sin(t * 2.0 + n)))
 	elif g.tissue_at(c) == Grid.T_NOTE:
@@ -1308,6 +1321,7 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 	var labs := str(sp.state.biome_id) == "biome.labs"
 	var ash := str(sp.state.biome_id) == "biome.ash"
 	var crystal := str(sp.state.biome_id) == "biome.crystal"
+	var nerve := str(sp.state.biome_id) == "biome.nerve"
 	for y in range(first.y, last.y):
 		for x in range(first.x, last.x):
 			var c := Vector2i(x, y)
@@ -1339,7 +1353,11 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 					var lit := 0.5 + 0.5 * sin(t * 0.8 + float(n))
 					draw_circle(r.get_center() + Vector2(0, 4), 20.0, Color("a3d8e8", 0.07 + lit * 0.04))
 					_biome_tile(CRYSTAL_ATLAS, 14 + int(lit > 0.5), r)
-				elif not roots and not fungal and not mines and not labs and not ash and not crystal and _torch_at(g, c, n):
+				elif nerve and n % 6 == 0 and not _solid(g, c + Vector2i.DOWN):
+					var lit := 0.5 + 0.5 * sin(t * 0.7 + float(n))
+					draw_circle(r.get_center() + Vector2(0, 4), 18.0, Color("cda5ef", 0.045 + lit * 0.05))
+					_biome_tile(NERVE_ATLAS, 14 + int(lit > 0.46), r)
+				elif not roots and not fungal and not mines and not labs and not ash and not crystal and not nerve and _torch_at(g, c, n):
 					var prefix := "catacombs.torch" if catacombs else "deco.torch"
 					var tx := tex("%s%d" % [prefix, (torch_frame + n) % 6])
 					if tx != null:
@@ -1554,7 +1572,8 @@ func _draw_organ(uid: int) -> void:
 	if pr != 1:
 		draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(2, 2)), TREASURE if pr == 2 else Color("6a7290"))
 	if float(o.get("seized_t", 0.0)) > 0.0:   # Nerve Labyrinth: a voice of the Chorus holds this structure
-		_draw_seized(r, float(o["seized_t"]))
+		if not sp.chorus.active():
+			_draw_seized(r, float(o["seized_t"]))
 	elif chorus_marks.has(uid) and t - float(chorus_marks[uid]) < 2.5:
 		draw_rect(r.grow(1), Color("c79be8", 0.25 + 0.35 * absf(sin(t * 9.0))), false, 1.0)
 		draw_rect(r, Color(MAGIC, 0.10 + 0.12 * absf(sin(t * 9.0))))
@@ -1572,6 +1591,17 @@ func _draw_organ(uid: int) -> void:
 
 ## A living thread of memory: a violet strand joining the neighbouring thread cells, with a slow pulse running along it.
 func _draw_thread(g, c: Vector2i, r: Rect2, n: int) -> void:
+	if sp.chorus.active():
+		var mask := 0
+		for i in NerveArt.PORTS.size():
+			var next: Vector2i = c + NerveArt.PORTS[i]
+			if g.in_bounds(next) and g.tissue_at(next) == Grid.T_THREAD:
+				mask |= 1 << i
+		var shimmer := 0.84 + 0.14 * sin(t * 1.8 - float(c.x + c.y) * 0.7)
+		_biome_tile(NERVE_ATLAS, 16 + mask, r, Color(1, 1, 1, shimmer))
+		if (n + int(t * 3.0)) % 13 == 0:
+			draw_rect(Rect2(r.get_center().floor(), Vector2.ONE), Color("f6dcff", 0.8))
+		return
 	var ctr := r.get_center()
 	var col := Color("ffd2ff")
 	var pulse := 0.55 + 0.4 * sin(t * 2.2 - float(c.x + c.y) * 0.6)
@@ -2031,6 +2061,59 @@ func _draw_guardian_signs() -> void:
 			draw_rect(Rect2(p, Vector2(28, 10)), GuardianArt.INK)
 			GuardianArt.gem(self, p + Vector2(6, 5), 2.4, col)
 			draw_string(Kit.pixel_font(), p + Vector2(12, 8), "%.1f" % float(cast["left"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, col)
+
+
+func nerve_map() -> Dictionary:
+	return _nerve_map
+
+
+func _refresh_nerve() -> void:
+	if not sp.chorus.active():
+		_nerve_map = {}
+		return
+	var key: int = sp.state.grid.get_instance_id()
+	var version := int(sp.state.grid_version)
+	if key != _nerve_grid or version != _nerve_version:
+		_nerve_grid = key
+		_nerve_version = version
+		_nerve_threads = sp.chorus.threads()
+	_nerve_map = NerveArt.status(sp, _nerve_threads)
+	_nerve_map["threads"] = _nerve_threads
+
+
+func _draw_nerve_signs() -> void:
+	var warn: Dictionary = _nerve_map.get("warning", {})
+	if not warn.is_empty() and sp.state.organs.has(warn["target"]):
+		var r := organ_rect(int(warn["target"])).grow(2.0)
+		var origin: Vector2i = warn["from"]
+		if origin.x >= 0:
+			var a := cell_center(origin)
+			var b := r.get_center()
+			draw_line(a, b, Color(NerveArt.INK, 0.84), 3.1)
+			draw_line(a, b, Color(NerveArt.WARN, 0.76), 1.1)
+			NerveArt.mark(self, a, 2.8, false)
+		for y in [-1, 1]:
+			for x in [-1, 1]:
+				var p := r.get_center() + r.size * Vector2(x, y) * 0.5
+				draw_polyline(PackedVector2Array([p - Vector2(x * 5, 0), p, p - Vector2(0, y * 5)]), NerveArt.WARN, 1.4)
+		_nerve_badge((Vector2(r.get_center().x, r.position.y) + Vector2(-14, -10)).round(), float(warn["left"]), false)
+	for uid in _nerve_map.get("seized", {}):
+		if not sp.state.organs.has(uid):
+			continue
+		var r := organ_rect(int(uid))
+		draw_rect(r.grow(1.0), Color(NerveArt.SEIZED, 0.83), false, 1.2)
+		draw_rect(r, Color(NerveArt.SEIZED, 0.18))
+		for y in [0.26, 0.67]:
+			var a := r.position + Vector2(0, r.size.y * float(y))
+			draw_line(a, a + Vector2(r.size.x, 3.0), Color(NerveArt.SEIZED, 0.68), 1.2)
+		_nerve_badge((Vector2(r.get_center().x, r.end.y) + Vector2(-14, 3)).round(), float(_nerve_map["seized"][uid]), true)
+
+
+func _nerve_badge(p: Vector2, left: float, captured: bool) -> void:
+	draw_rect(Rect2(p, Vector2(28, 10)), NerveArt.INK)
+	NerveArt.mark(self, p + Vector2(6, 5), 2.8, captured)
+	var col := NerveArt.SEIZED if captured else NerveArt.WARN
+	draw_string(Kit.pixel_font(), p + Vector2(12, 8), "%.1f" % left, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, col)
 
 
 func _draw_vent_badges() -> void:

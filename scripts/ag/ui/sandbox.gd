@@ -3303,8 +3303,9 @@ func _refresh_rule_chip() -> void:
 			txt = Loc.t("Seized: %d") % sp.chorus.seized_count()
 			if str(sp.state.phase) == "wave":
 				var cl := ceili(sp.chorus.period() - float(sp.state.chorus_t))
-				txt += "  ·  " + (Loc.t("THE CHORUS REACHES!") if int(sp.state.chorus_target) >= 0 else Loc.t("the Chorus in %d s") % cl)
-			txt += "  ·  " + (Loc.t("names are free") if sp.chorus.voiced() else Loc.t("click seized: name (%d mana)") % int(sp.chorus.name_cost()))
+				txt += "  ·  " + Loc.t("the Chorus in %d s") % cl
+			tipt = Loc.t("Click to find a marked installation. Click a seized installation to name the voice and free it.")
+			tipt += "\n" + (Loc.t("names are free") if sp.chorus.voiced() else Loc.t("click seized: name (%d mana)") % int(sp.chorus.name_cost()))
 		"biome.ash":
 			txt = Loc.t("Fire: %d cells") % sp.fire.burning_count()
 			if str(sp.state.phase) == "wave":
@@ -3340,7 +3341,7 @@ func _refresh_rule_chip() -> void:
 		rule_chip.reset_size()
 		rule_chip.position.x = 1272.0 - rule_chip.size.x
 	rule_chip.tooltip_text = tipt
-	var hot: bool = (b == "biome.mines" and bool(sp.state.water_warn)) or (b == "biome.nerve" and int(sp.state.chorus_target) >= 0) or (b == "biome.core" and bool(sp.state.root_warn))
+	var hot: bool = (b == "biome.mines" and bool(sp.state.water_warn)) or (b == "biome.core" and bool(sp.state.root_warn))
 	rule_chip.modulate = Color(1.3, 1.3, 1.3) if hot and int(Time.get_ticks_msec() / 150) % 2 == 0 else Color.WHITE
 
 
