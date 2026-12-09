@@ -36,6 +36,9 @@ const MinesArt = preload("res://scripts/ag/ui/mines_art.gd")
 const MINES_ATLAS = preload("res://art/ag/obsidian/mines.atlas.png")
 const FungalArt = preload("res://scripts/ag/ui/fungal_art.gd")
 const FUNGAL_ATLAS = preload("res://art/ag/obsidian/fungal.atlas.png")
+const CATACOMB_RELIEFS := preload("res://art/ag/obsidian/catacombs.reliefs.png")
+const CATACOMB_BASALT := preload("res://art/ag/obsidian/catacombs.basalt.png")
+const RELIEF_ROOM := {"core": 0, "crypt": 1, "shrine": 2, "vault": 3}
 const ROOT_ATLAS = preload("res://art/ag/obsidian/roots.atlas.png")
 const Obsidian = preload("res://scripts/ag/ui/obsidian_art.gd")
 
@@ -1059,6 +1062,47 @@ func _solid(g, c: Vector2i) -> bool:
 	return not g.in_bounds(c) or not g.is_floor(c)
 
 
+## Select one two-tile relief in the north wall of each featured Catacombs room.
+## Either half verifies both cells, so an open passage never displays a fake wall.
+static func catacomb_relief_cell(g: Grid, cell: Vector2i) -> int:
+	var below := cell + Vector2i.DOWN
+	if not g.is_floor(below) or not g.in_bounds(cell) or g.is_floor(cell):
+		return -1
+	var ri: int = g.room[g.idx(below)]
+	if ri < 0 or ri >= g.rooms.size() or ri >= g.room_kind.size():
+		return -1
+	var frame: int = RELIEF_ROOM.get(str(g.room_kind[ri]), -1)
+	if frame < 0:
+		return -1
+	var room: Rect2i = g.rooms[ri]
+	if room.size.x < 4 or below.y != room.position.y:
+		return -1
+	var middle := room.position.x + floori(room.size.x * 0.5) - 1
+	var wall_y := cell.y
+	# A central corridor can divide the wall. In that case move to the closest
+	# intact pair, so the relief remains visible in real generated rooms.
+	for distance in room.size.x:
+		var offsets := [0] if distance == 0 else [-distance, distance]
+		for offset in offsets:
+			var x: int = middle + offset
+			if x < room.position.x or x + 1 >= room.end.x:
+				continue
+			if not _catacomb_relief_anchor(g, Vector2i(x, wall_y), ri):
+				continue
+			var half := cell.x - x
+			return frame * 2 + half if half >= 0 and half < 2 else -1
+	return -1
+
+
+static func _catacomb_relief_anchor(g: Grid, left: Vector2i, ri: int) -> bool:
+	for dx in 2:
+		var wall := left + Vector2i(dx, 0)
+		var floor_cell := wall + Vector2i.DOWN
+		if not g.in_bounds(wall) or g.is_floor(wall) or not g.is_floor(floor_cell) or g.room[g.idx(floor_cell)] != ri:
+			return false
+	return true
+
+
 ## Walls from the pack: each rock cell picks its piece from the floor around it (3/4 view).
 func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void:
 	var s := _solid(g, c + Vector2i(0, 1)) == false
@@ -1087,7 +1131,14 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 			lithic = "wall.east"
 		elif w:
 			lithic = "wall.west"
-		_tile(lithic, r)
+		if lithic == "wall.void":
+			draw_texture_rect_region(CATACOMB_BASALT, r, Rect2((n % 4) * 16, 0, 16, 16))
+		else:
+			_tile(lithic, r)
+		if s:
+			var relief := catacomb_relief_cell(g, c)
+			if relief >= 0:
+				draw_texture_rect_region(CATACOMB_RELIEFS, r, Rect2(relief * 16, 0, 16, 16))
 		return
 	var id := ""
 	if s:
@@ -1358,6 +1409,8 @@ func _torch_at(g, c: Vector2i, n: int) -> bool:
 	if n % 6 != 0 or str(sp.state.biome_id) == "biome.fungal":
 		return false
 	if _solid(g, c + Vector2i(0, 1)) or _decorated_wall(n):
+		return false
+	if str(sp.state.biome_id) == "biome.catacombs" and catacomb_relief_cell(g, c) >= 0:
 		return false
 	for dx in [-1, 1]:
 		var side := c + Vector2i(dx, 0)

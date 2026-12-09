@@ -7,6 +7,8 @@ const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
 const Art = preload("res://scripts/ag/ui/obsidian_art.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Bar = preload("res://scripts/ag/ui/resource_bar.gd")
+const View = preload("res://scripts/ag/ui/anatomy_view.gd")
+const Grid = preload("res://scripts/ag/run/grid_state.gd")
 
 const PALETTE := {
 	"biome.catacombs": "obsidian", "biome.roots": "roots", "biome.fungal": "fungal",
@@ -34,6 +36,7 @@ func exercise() -> void:
 		get_tree().quit(1)
 		return
 	_check(Defs.BIOMES.size() == PALETTE.size(), "every campaign biome is in the matrix")
+	_check_catacomb_reliefs()
 	var campaign := Campaign.new()
 	campaign.rooted = Defs.BIOMES.keys()
 	campaign.sprouts = 9
@@ -46,6 +49,40 @@ func exercise() -> void:
 		await _biome(id, 9009 if id == "biome.drill" else 9010)
 	print("OBSIDIAN ACCEPTANCE: %d biomes, %d failed" % [Defs.BIOMES.size(), failures])
 	get_tree().quit(1 if failures else 0)
+
+
+func _check_catacomb_reliefs() -> void:
+	_check(View.CATACOMB_BASALT.get_size() == Vector2(64, 16), "quiet basalt backdrop uses four original tiles")
+	_check(View.CATACOMB_RELIEFS.get_size() == Vector2(128, 16), "four complete two-tile room reliefs")
+	var g := Grid.new(12, 10)
+	var r := Rect2i(2, 3, 8, 5)
+	g.rooms.append(r)
+	g.room_kind.append("core")
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			var p := Vector2i(x, y)
+			g.floor[g.idx(p)] = Grid.FLOOR
+			g.room[g.idx(p)] = 0
+	var left := Vector2i(5, 2)
+	for kind in View.RELIEF_ROOM:
+		g.room_kind[0] = kind
+		var frame: int = View.RELIEF_ROOM[kind]
+		_check(View.catacomb_relief_cell(g, left) == 2 * frame
+			and View.catacomb_relief_cell(g, left + Vector2i.RIGHT) == 2 * frame + 1,
+			"north wall relief matches the room: " + kind)
+	_check(View.catacomb_relief_cell(g, left + Vector2i.DOWN) == -1
+		and View.catacomb_relief_cell(g, Vector2i(5, 8)) == -1
+		and View.catacomb_relief_cell(g, Vector2i(-1, 2)) == -1,
+		"reliefs never replace a floor, a south wall or an out-of-bounds cell")
+	g.floor[g.idx(left)] = Grid.FLOOR
+	_check(View.catacomb_relief_cell(g, left) == -1,
+		"an opening is never painted over")
+	_check(View.catacomb_relief_cell(g, left + Vector2i.RIGHT) == 6
+		and View.catacomb_relief_cell(g, left + Vector2i(2, 0)) == 7,
+		"the relief shifts to the nearest intact pair beside a passage")
+	g.floor[g.idx(left)] = Grid.ROCK
+	g.room_kind[0] = "plain"
+	_check(View.catacomb_relief_cell(g, left) == -1, "ordinary room keeps plain stone")
 
 
 func _biome(id: String, seed_value: int) -> void:
@@ -63,6 +100,16 @@ func _biome(id: String, seed_value: int) -> void:
 	sp.invasions.choose(-1)
 	_check(str(sp.state.biome_id) == id and run.view._pack_set() == PALETTE[id], "original palette selected: " + id)
 	if id == "biome.catacombs":
+		var placed := 0
+		for ri in sp.state.grid.rooms.size():
+			var room: Rect2i = sp.state.grid.rooms[ri]
+			for x in range(room.position.x, room.end.x):
+				var left := Vector2i(x, room.position.y - 1)
+				var relief := View.catacomb_relief_cell(sp.state.grid, left)
+				if relief >= 0 and relief % 2 == 0:
+					placed += 1
+					_check(not run.view._torch_at(sp.state.grid, left, 6), "real relief does not compete with a torch")
+		_check(placed > 0, "the actual seeded Catacombs have carved rooms")
 		_check(Bar.RESOURCE_ART.get_size() == Vector2(Bar.ICON_SIDE * Bar.SLOTS.size(), Bar.ICON_SIDE), "five complete resource icons")
 		_check(run.bar.labels.size() == Bar.SLOTS.size(), "five economy values remain in the top strip")
 		_check(run.bar.get_global_rect().end.x < run.relic_row.get_global_rect().position.x
