@@ -10,6 +10,8 @@ const SLOTS := ["resource.biomass", "resource.energy", "resource.genome", "resou
 const SLOT_W := 108.0
 const LEDGER_LABEL_W := 76.0
 const FILL := [Color("ad93df"), Color("62bed1"), Color("deb879"), Color("cc8b65"), Color("a4d4c7")]
+const RESOURCE_ART := preload("res://art/ag/ui/command_resources.png")
+const ICON_SIDE := 20
 const SLOT_LABELS := ["Essence", "Mana", "Shards", "Deep Ore", "Impulses"]
 const FORECAST_SECONDS := 10.0
 
@@ -29,9 +31,9 @@ func _ready() -> void:
 	var ledger := Panel.new()
 	ledger.size = size
 	ledger.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ledger.add_theme_stylebox_override("panel", Kit.flat(Color("131e24"), Color("304c51"), 2, 0))
+	ledger.add_theme_stylebox_override("panel", Kit.hud_frame(0))
 	add_child(ledger)
-	var heading := UI.label(Loc.t("Resources").to_upper(), 11, Color("a4c3bd"))
+	var heading := UI.label(Loc.t("Resources").to_upper(), 11, Color("d5b78e"))
 	heading.position = Vector2(9, 9)
 	heading.size = Vector2(LEDGER_LABEL_W - 16.0, 17)
 	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -44,7 +46,7 @@ func _ready() -> void:
 		tile.size = Vector2(SLOT_W, 36)
 		tile.mouse_filter = Control.MOUSE_FILTER_PASS
 		add_child(tile)
-		var title := UI.label(Loc.t(SLOT_LABELS[i]), 10, Color("a2bab8"))
+		var title := UI.label(Loc.t(SLOT_LABELS[i]), 10, Color("bcada0"))
 		title.position = Vector2(28, 2)
 		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		title.size.x = SLOT_W - 35
@@ -111,29 +113,13 @@ func _tooltip(id: String) -> String:
 func _draw_icons() -> void:
 	for i in SLOTS.size():
 		var left := LEDGER_LABEL_W + i * SLOT_W
-		icons.draw_line(Vector2(left, 6), Vector2(left, 30), Color("365057"))
+		icons.draw_line(Vector2(left, 6), Vector2(left, 30), Color("46383a"))
 		var gauge := Rect2(left + 28.0, 30.0, SLOT_W - 36.0, 2.0)
-		icons.draw_rect(gauge, Color("2b3b40"))
+		icons.draw_rect(gauge, Color("302b34"))
 		var filled := floorf(gauge.size.x * fractions[i])
 		if filled > 0.0:
 			var col: Color = Color("e49c79") if SLOTS[i] == "resource.energy" and shortages > 0 else FILL[i]
 			icons.draw_rect(Rect2(gauge.position, Vector2(filled, 2)), Color(col, 0.86))
-		var c := Vector2(left + 15.0, 17.0)
-		match SLOTS[i]:
-			"resource.biomass":   # Essence: a violet drop of magic
-				var pts0 := PackedVector2Array([c + Vector2(0, -9), c + Vector2(6, 2), c + Vector2(3, 7), c + Vector2(-3, 7), c + Vector2(-6, 2)])
-				icons.draw_colored_polygon(pts0, Color("8969d1"))
-				icons.draw_circle(c + Vector2(-2, 1), 2.0, Color("e4d8ff"))
-			"resource.energy":    # Mana: a pulsing soul-blue orb
-				icons.draw_circle(c, 7.0, Color("51c8d6"))
-				icons.draw_circle(c + Vector2(-2, -2), 2.5, Color("c9f6fb"))
-			"resource.genome":    # Evolution Shards: golden crystals
-				icons.draw_colored_polygon(PackedVector2Array([c + Vector2(-2, -9), c + Vector2(2, -3), c + Vector2(0, 8), c + Vector2(-4, -2)]), Color("e7b85f"))
-				icons.draw_colored_polygon(PackedVector2Array([c + Vector2(4, -4), c + Vector2(7, 1), c + Vector2(5, 8), c + Vector2(2, 2)]), Color("a0702c"))
-			"resource.ore":       # Deep Ore: a copper nugget in dark stone
-				icons.draw_colored_polygon(PackedVector2Array([c + Vector2(-7, 2), c + Vector2(-3, -6), c + Vector2(5, -5), c + Vector2(8, 3), c + Vector2(2, 8), c + Vector2(-5, 7)]), Color("3a2c3c"))
-				icons.draw_colored_polygon(PackedVector2Array([c + Vector2(-3, 0), c + Vector2(0, -4), c + Vector2(4, -1), c + Vector2(1, 4)]), Color("d98c46"))
-				icons.draw_rect(Rect2(c + Vector2(0, -3), Vector2(2, 2)), Color("ffe2a0"))
-			"impulse":
-				var pts2 := PackedVector2Array([c + Vector2(2, -9), c + Vector2(-5, 1), c + Vector2(0, 1), c + Vector2(-2, 9), c + Vector2(5, -2), c + Vector2(0, -2)])
-				icons.draw_colored_polygon(pts2, Color("c9f6fb"))
+		var rect := Rect2(left + 5.0, 7.0, ICON_SIDE, ICON_SIDE)
+		var atlas := Rect2(i * ICON_SIDE, 0, ICON_SIDE, ICON_SIDE)
+		icons.draw_texture_rect_region(RESOURCE_ART, rect, atlas)

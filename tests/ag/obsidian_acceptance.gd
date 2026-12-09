@@ -6,6 +6,7 @@ const Defs = preload("res://scripts/ag/data/defs.gd")
 const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
 const Art = preload("res://scripts/ag/ui/obsidian_art.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
+const Bar = preload("res://scripts/ag/ui/resource_bar.gd")
 
 const PALETTE := {
 	"biome.catacombs": "obsidian", "biome.roots": "roots", "biome.fungal": "fungal",
@@ -62,6 +63,15 @@ func _biome(id: String, seed_value: int) -> void:
 	sp.invasions.choose(-1)
 	_check(str(sp.state.biome_id) == id and run.view._pack_set() == PALETTE[id], "original palette selected: " + id)
 	if id == "biome.catacombs":
+		_check(Bar.RESOURCE_ART.get_size() == Vector2(Bar.ICON_SIDE * Bar.SLOTS.size(), Bar.ICON_SIDE), "five complete resource icons")
+		_check(run.bar.labels.size() == Bar.SLOTS.size(), "five economy values remain in the top strip")
+		_check(run.bar.get_global_rect().end.x < run.relic_row.get_global_rect().position.x
+			and not run.bar.get_global_rect().intersects(run.hud_actions.get_global_rect()),
+			"resources clear relic and utility HUD controls")
+		_check(run.minimap.frame.texture == Kit.COMMAND_FRAME
+			and run.dock.get_theme_stylebox("panel").texture == Kit.COMMAND_FRAME
+			and run.hud_actions.get_theme_stylebox("panel").texture == Kit.COMMAND_FRAME,
+			"map, dock and actions share the same pixel frame")
 		_check(run.view.tex("wall.0") != null and run.view.tex("slab.0_00") != null, "original Catacomb wall and floor textures")
 		for boss in Defs.BOSSES:
 			var clip := Art.clip(boss)

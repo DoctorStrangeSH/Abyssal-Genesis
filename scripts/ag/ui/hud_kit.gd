@@ -328,8 +328,17 @@ const HUD_TEAL := Color("70c0b7")
 const HUD_AMBER := Color("e5be7d")
 
 
-static func hud_frame() -> StyleBox:
-	return box(Color(HUD_INK, 0.96), Color(HUD_EDGE, 0.8), 6, 7)
+const COMMAND_FRAME := preload("res://art/ag/ui/command_frame.png")
+
+
+## The fixed-size pixel corners stay intact on short strips, the dock and both map sizes.
+static func hud_frame(margin: int = 7) -> StyleBoxTexture:
+	var frame := StyleBoxTexture.new()
+	frame.texture = COMMAND_FRAME
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		frame.set_texture_margin(side, 7.0)
+		frame.set_content_margin(side, margin if side == SIDE_LEFT or side == SIDE_RIGHT else maxi(margin - 1, 0))
+	return frame
 
 
 static func refine_hud_button(b: Button, primary: bool = false) -> Button:

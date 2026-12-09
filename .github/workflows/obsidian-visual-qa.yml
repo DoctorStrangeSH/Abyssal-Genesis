@@ -1,0 +1,53 @@
+name: Obsidian visual QA
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/obsidian-visual-qa.yml'
+      - 'art/ag/ui/**'
+      - 'scripts/ag/ui/**'
+      - 'tests/ag/obsidian_acceptance.gd'
+      - 'tools/ag_command_hud_art.py'
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: Godot biome and HUD screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Godot and software display
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth libgl1-mesa-dri
+          curl --fail --location --silent --show-error \
+            https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip \
+            --output "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Import art and verify all ten biomes
+        shell: bash
+        run: |
+          set -euo pipefail
+          engine=Godot_v4.7.2-stable_linux.x86_64
+          "$engine" --headless --editor --import --quit > "$RUNNER_TEMP/import.log" 2>&1
+          export LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s '-screen 0 1600x900x24' "$engine" --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 \
+            res://tests/ag/obsidian_acceptance.tscn -- --capture="$RUNNER_TEMP/obsidian-hud" \
+            2>&1 | tee "$RUNNER_TEMP/visual-qa.log"
+          grep -F 'OBSIDIAN ACCEPTANCE: 10 biomes, 0 failed' "$RUNNER_TEMP/visual-qa.log"
+          ! grep -q "SCRIPT ERROR:" "$RUNNER_TEMP/visual-qa.log"
+          test -s "$RUNNER_TEMP/obsidian-hud/catacombs.png"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: obsidian-hud-screenshots
+          path: ${{ runner.temp }}/obsidian-hud/*.png
+          retention-days: 14
+          if-no-files-found: error

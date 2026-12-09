@@ -1288,8 +1288,8 @@ func _build_hud() -> void:
 	strip.position = Vector2.ZERO
 	strip.size = Vector2(1280, 44)
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := Kit.flat(Color("0c131a"), Color(0, 0, 0, 0), 0, 0)
-	sb.border_color = Kit.HUD_EDGE
+	var sb := Kit.flat(Color("100f17"), Color(0, 0, 0, 0), 0, 0)
+	sb.border_color = Color("4c3939")
 	sb.border_width_bottom = 1
 	strip.add_theme_stylebox_override("panel", sb)
 	layer.add_child(strip)
@@ -1300,7 +1300,7 @@ func _build_hud() -> void:
 	hud_actions.position = Vector2(898, 3)
 	hud_actions.size = Vector2(377, 38)
 	hud_actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud_actions.add_theme_stylebox_override("panel", Kit.flat(Color("101a20"), Color("304a52"), 2, 0))
+	hud_actions.add_theme_stylebox_override("panel", Kit.hud_frame(0))
 	layer.add_child(hud_actions)
 	_build_roster_shortcut(layer)
 	relic_row = HBoxContainer.new()

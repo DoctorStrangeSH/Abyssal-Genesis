@@ -21,7 +21,7 @@ const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const COMPACT := Vector2(230, 146)
 const DETAIL := Vector2(410, 267)
 const INK := Color("0e171e")
-const LINE := Color("38565e")
+const LINE := Color("514043")
 const CORRIDOR := Color("3b494f")
 const CORE := Color("ffdb91")
 const FOE := Color("ff8576")
@@ -36,6 +36,7 @@ var cam: Camera2D
 var view
 var on_jump: Callable
 var detailed := false
+var frame := Kit.hud_frame(0)
 var size_button: Button
 var drag := false
 var _grid: Grid
@@ -152,8 +153,7 @@ func _draw() -> void:
 		return
 	_bake(g, int(sp.state.grid_version))
 	var cell := r.size.x / g.w
-	draw_rect(Rect2(Vector2.ZERO, size), Color(INK, 0.96))
-	draw_rect(Rect2(Vector2.ZERO, size), LINE, false, 1.0)
+	draw_style_box(frame, Rect2(Vector2.ZERO, size))
 	draw_line(Vector2(8, 25), Vector2(size.x - 8, 25), LINE)
 	draw_string(ThemeDB.fallback_font, Vector2(9, 17), Loc.t("Dungeon map").to_upper(), HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 11, MUTED)
 	# The outlines and deposits are subordinate to entrances and moving units.
