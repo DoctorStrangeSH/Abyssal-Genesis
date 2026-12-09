@@ -23,8 +23,13 @@ static func bake(g: Grid, s: Vector2i, detailed: bool) -> Image:
 	var skin := PackedInt32Array()
 	skin.resize(mask.size())
 	var palette: Array[Color] = [PASSAGE, FLOOR]
-	for kind in g.room_kind:
-		palette.append(WARMTH.get(str(kind), FLOOR))
+	var chambers: Array[Rect2i] = []
+	for i in g.room_kind.size():
+		palette.append(WARMTH.get(str(g.room_kind[i]), FLOOR))
+		var room: Rect2i = g.rooms[i] if i < g.rooms.size() else Rect2i()
+		var begin := Vector2i((Vector2(room.position) * Vector2(s) / Vector2(g.w, g.h)).round())
+		var end := Vector2i((Vector2(room.end) * Vector2(s) / Vector2(g.w, g.h)).round())
+		chambers.append(Rect2i(begin, end - begin))
 	for y in s.y:
 		var cy := floori((y + 0.5) * g.h / s.y)
 		for x in s.x:
@@ -63,6 +68,9 @@ static func bake(g: Grid, s: Vector2i, detailed: bool) -> Image:
 							color = stone.darkened(0.13)
 						elif y % 7 == 1 and joint > 2:
 							color = stone.lightened(0.036)
+					if detailed and skin[idx] >= 2:
+						var i := skin[idx] - 2
+						color = _inlay(color, stone, chambers[i], Vector2i(x, y), str(g.room_kind[i]))
 			else:
 				var under := _sample(mask, s, x, y - 1) or _sample(mask, s, x - 1, y - 1)
 				var near := _sample(mask, s, x, y - rim) or _sample(mask, s, x, y + rim) \
@@ -75,3 +83,47 @@ static func bake(g: Grid, s: Vector2i, detailed: bool) -> Image:
 					color = VOID.lightened(0.018)
 			image.set_pixel(x, y, color)
 	return image
+
+
+## Incised borders and room-specific floor plans. These are kept deliberately
+## below the contrast of the real wall, routes and the tactical markers.
+static func _inlay(base: Color, stone: Color, room: Rect2i, at: Vector2i, kind: String) -> Color:
+	if mini(room.size.x, room.size.y) < 19:
+		return base
+	var q := at - room.position
+	var border := Vector2i(mini(q.x, room.size.x - 1 - q.x), mini(q.y, room.size.y - 1 - q.y))
+	if border.x < 2 or border.y < 2:
+		return base
+	var diagonal := border.x + border.y
+	if diagonal < 8:
+		return base.darkened(0.20)
+	if diagonal == 8 or mini(border.x, border.y) == 3:
+		return stone.lightened(0.085) if kind != "plain" else stone.darkened(0.14)
+	if kind == "plain":
+		return base
+	var d := (at - room.get_center()).abs()
+	var edge := mini(border.x, border.y)
+	var half := mini(room.size.x, room.size.y) / 2
+	match kind:
+		"core":
+			var radius := half - 8
+			if radius >= 5 and (maxi(d.x, d.y) == radius and mini(d.x, d.y) < radius - 3 				or d.x + d.y == radius * 2 - 4 and maxi(d.x, d.y) <= radius):
+				return stone.lightened(0.21)
+			if radius >= 5 and maxi(d.x, d.y) <= radius:
+				return base.lightened(0.04)
+		"crypt":
+			if edge == 7 and maxi(border.x, border.y) % 9 < 6:
+				return stone.darkened(0.29)
+		"shrine":
+			if d.x + d.y == half - 6 and edge >= 5:
+				return stone.lightened(0.15)
+		"vault":
+			if edge == 6 and diagonal >= 15:
+				return stone.lightened(0.11)
+		"vein":
+			if edge >= 6 and (q.x + (q.y + 2) / 3) % 13 == 0 and q.y % 11 < 8:
+				return stone.lightened(0.13)
+		"trap":
+			if edge >= 6 and d.y >= 6 and q.x % 5 == 0:
+				return base.darkened(0.14)
+	return base
