@@ -22,7 +22,7 @@ const COMPACT := Vector2(230, 146)
 const DETAIL := Vector2(410, 267)
 const INK := Color("0e171e")
 const LINE := Color("514043")
-const CORRIDOR := Color("3b494f")
+const Engraving = preload("res://scripts/ag/ui/minimap_engraving.gd")
 const CORE := Color("ffdb91")
 const FOE := Color("ff8576")
 const ALLY := Color("9aead8")
@@ -32,8 +32,6 @@ const ROOM_STAMPS := preload("res://art/ag/obsidian/map.room-stamps.png")
 const STAMP_IDS := {"crypt": 0, "shrine": 1, "vault": 2, "vein": 3, "trap": 4}
 const ROOM_NAMES := {"core": "Core", "plain": "Ordinary hall", "crypt": "Crypt", "shrine": "Shrine hall",
 	"vault": "Vault hall", "vein": "Vein hall", "trap": "Trap hall"}
-const HALL_COL := {"core": Color("665846"), "plain": Color("48535e"), "vein": Color("38696d"),
-	"crypt": Color("655968"), "shrine": Color("554975"), "trap": Color("695245"), "vault": Color("665b45")}
 
 var sp
 var cam: Camera2D
@@ -45,12 +43,14 @@ var size_button: Button
 var drag := false
 var _grid: Grid
 var _grid_version := -1
-var _strips: Array[Vector4i] = []  # horizontal spans: x, y, cells, hall
 var _deposits: Array[Vector3i] = []  # x, y, kind
-var _coast := PackedVector2Array()
+var _ground: ImageTexture
+var _ground_size := Vector2i.ZERO
+var _ground_detail := false
 
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_exited.connect(func(): drag = false)
 	visibility_changed.connect(func(): drag = false)
@@ -128,58 +128,27 @@ func _bake(g: Grid, version: int) -> void:
 		return
 	_grid = g
 	_grid_version = version
-	_strips.clear()
+	_ground = null
 	_deposits.clear()
-	_coast.clear()
 	for y in g.h:
-		var start := 0
-		var kind := -2
-		for x in range(g.w + 1):
-			var next := -2
-			if x < g.w:
-				var c := Vector2i(x, y)
-				if g.is_floor(c):
-					next = g.room[g.idx(c)]
-					_append_shore(g, c, _coast)
-					var tissue := g.tissue_at(c)
-					if tissue in [Grid.T_BONE, Grid.T_VEIN, Grid.T_ORE, Grid.T_CAP, Grid.T_BATTERY]:
-						_deposits.append(Vector3i(x, y, tissue))
-			if next != kind:
-				if kind >= -1:
-					_strips.append(Vector4i(start, y, x - start, kind))
-				start = x
-				kind = next
+		for x in g.w:
+			var c := Vector2i(x, y)
+			if not g.is_floor(c):
+				continue
+			var tissue := g.tissue_at(c)
+			if tissue in [Grid.T_BONE, Grid.T_VEIN, Grid.T_ORE, Grid.T_CAP, Grid.T_BATTERY]:
+				_deposits.append(Vector3i(x, y, tissue))
 
 
-## Edges only between walkable stone and rock, never across doorways or corridors.
-static func _append_shore(g: Grid, c: Vector2i, out: PackedVector2Array) -> void:
-	if not g.is_floor(c):
-		return
-	var a := Vector2(c)
-	if not g.is_floor(c + Vector2i.UP):
-		out.append(a)
-		out.append(a + Vector2.RIGHT)
-	if not g.is_floor(c + Vector2i.LEFT):
-		out.append(a)
-		out.append(a + Vector2.DOWN)
-	if not g.is_floor(c + Vector2i.DOWN):
-		out.append(a + Vector2.DOWN)
-		out.append(a + Vector2.ONE)
-	if not g.is_floor(c + Vector2i.RIGHT):
-		out.append(a + Vector2.RIGHT)
-		out.append(a + Vector2.ONE)
-
-
-func _engrave_terrain(r: Rect2, cell: float, g: Grid) -> void:
-	draw_rect(r.grow(2.0), Color("131822"))
-	draw_rect(r.grow(2.0), Color("352e34"), false, 1.0)
-	if detailed:
-		for x in range(0, g.w, 8):
-			var px := r.position.x + float(x) * cell
-			draw_line(Vector2(px, r.position.y), Vector2(px, r.end.y), Color("252733"))
-		for y in range(0, g.h, 8):
-			var py := r.position.y + float(y) * cell
-			draw_line(Vector2(r.position.x, py), Vector2(r.end.x, py), Color("252733"))
+func _engrave_terrain(r: Rect2, g: Grid) -> void:
+	var target := Vector2i(r.size.round())
+	if _ground == null or _ground_size != target or _ground_detail != detailed:
+		_ground = ImageTexture.create_from_image(Engraving.bake(g, target, detailed))
+		_ground_size = target
+		_ground_detail = detailed
+	draw_rect(r.grow(2.0), Color("090e14"))
+	draw_rect(r.grow(2.0), Color("414049"), false, 1.0)
+	draw_texture_rect(_ground, r, false)
 
 
 func _stamp_rooms(r: Rect2, cell: float, g: Grid, posts: Dictionary) -> void:
@@ -194,8 +163,9 @@ func _stamp_rooms(r: Rect2, cell: float, g: Grid, posts: Dictionary) -> void:
 		if minf(map_room.size.x, map_room.size.y) * cell < 12.0:
 			continue
 		var pos := _point(Vector2(g.room_center(ri)), r, cell).round()
-		var stamp := Rect2(pos - Vector2(4, 4), Vector2(9, 9))
-		draw_texture_rect_region(ROOM_STAMPS, stamp, Rect2(frame_index * 9, 0, 9, 9), Color(1, 1, 1, 0.82))
+		var width := 18.0 if minf(map_room.size.x, map_room.size.y) * cell >= 30.0 else 9.0
+		var stamp := Rect2((pos - Vector2.ONE * width * 0.5).floor(), Vector2.ONE * width)
+		draw_texture_rect_region(ROOM_STAMPS, stamp, Rect2(frame_index * 9, 0, 9, 9))
 
 
 func _get_tooltip(at: Vector2) -> String:
@@ -223,16 +193,7 @@ func _draw() -> void:
 	draw_style_box(frame, Rect2(Vector2.ZERO, size))
 	draw_line(Vector2(8, 25), Vector2(size.x - 8, 25), LINE)
 	draw_string(ThemeDB.fallback_font, Vector2(9, 17), Loc.t("Dungeon map").to_upper(), HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 11, MUTED)
-	_engrave_terrain(r, cell, g)
-	# The outlines and deposits are subordinate to entrances and moving units.
-	for span in _strips:
-		var shade: Color = CORRIDOR if span.w < 0 else HALL_COL.get(str(g.room_kind[span.w]) if span.w < g.room_kind.size() else "plain", HALL_COL["plain"])
-		draw_rect(Rect2(r.position + Vector2(span.x, span.y) * cell, Vector2(span.z, 1) * cell), shade.darkened(0.30))
-		draw_rect(Rect2(r.position + Vector2(span.x, span.y) * cell, Vector2(span.z, 1) * cell), Color(shade, 0.26))
-	if _coast.size() >= 2:
-		draw_set_transform(r.position, 0.0, Vector2.ONE * cell)
-		draw_multiline(_coast, Color("6a7580", 0.61 if detailed else 0.39), -1.0)
-		draw_set_transform(Vector2.ZERO)
+	_engrave_terrain(r, g)
 	if detailed and sp.spores.active():
 		var tint := FungalArt.spore_tint(sp.state.mods)
 		for i in g.spore.size():
@@ -254,7 +215,7 @@ func _draw() -> void:
 			continue
 		var room: Rect2i = g.rooms[ri]
 		var rr := Rect2(r.position + Vector2(room.position) * cell, Vector2(room.size) * cell)
-		draw_rect(rr, Color(ALLY, 0.49), false, 1.0)
+		_corners(rr.grow(-1), Color(ALLY, 0.75), 4.0)
 	if detailed:
 		for i in g.floor.size():
 			if g.sealed[i] != 0 or (g.bulkhead[i] != 0 and not sp.quarantine.active()):
@@ -495,7 +456,9 @@ func _draw() -> void:
 	var heart: int = sp.organs.heart_uid()
 	if heart >= 0:
 		var heart_pos := _point(Vector2(sp.organs.cells_of(heart)[0]), r, cell)
-		_diamond(heart_pos, 5.1 if detailed else 4.3, CORE)
+		_diamond(heart_pos, 8.0 if detailed else 5.8, INK)
+		_diamond(heart_pos, 6.4 if detailed else 4.8, CORE.darkened(0.30))
+		_diamond(heart_pos, 4.1 if detailed else 3.1, CORE)
 	_draw_view(r, cell)
 	if detailed:
 		_draw_legend()
@@ -575,13 +538,18 @@ func _draw_view(r: Rect2, cell: float) -> void:
 	var frame := Rect2(r.position + world.position * ratio, world.size * ratio).intersection(r)
 	if frame.has_area():
 		draw_rect(frame, Color(0.92, 1.0, 1.0, 0.025))
-		var length := minf(9.0, minf(frame.size.x, frame.size.y) * 0.5)
-		for x in [-1, 1]:
-			for y in [-1, 1]:
-				var corner := frame.get_center() + Vector2(x, y) * frame.size * 0.5
-				var color := Color("d4ebdf", 0.82)
-				draw_line(corner, corner - Vector2(x * length, 0), color, 1.0)
-				draw_line(corner, corner - Vector2(0, y * length), color, 1.0)
+		_corners(frame, Color("d4ebdf", 0.68), 8.0)
+
+
+func _corners(bounds: Rect2, color: Color, max_length: float) -> void:
+	var length := minf(max_length, minf(bounds.size.x, bounds.size.y) * 0.5)
+	if length <= 0.0:
+		return
+	for x in [-1, 1]:
+		for y in [-1, 1]:
+			var corner := (bounds.get_center() + Vector2(x, y) * bounds.size * 0.5).round()
+			draw_line(corner, corner - Vector2(x * length, 0), color, 1.0)
+			draw_line(corner, corner - Vector2(0, y * length), color, 1.0)
 
 
 func _draw_deposits(r: Rect2, cell: float) -> void:

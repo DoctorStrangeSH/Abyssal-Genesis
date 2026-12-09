@@ -92,13 +92,18 @@ func _check_cartography() -> void:
 	var g := Grid.new(3, 3)
 	g.floor[g.idx(Vector2i(0, 1))] = Grid.FLOOR
 	g.floor[g.idx(Vector2i(1, 1))] = Grid.FLOOR
-	var map := Mini.new()
-	map._bake(g, 0)
-	_check(map._coast.size() == 12, "two connected floor cells have six perimeter edges, no wall across their connection")
+	var size := Vector2i(30, 30)
+	var connected := Mini.Engraving.bake(g, size, true)
+	_check(connected.get_size() == size
+		and connected.get_pixel(9, 15).v > 0.17
+		and connected.get_pixel(10, 15).v < 0.34
+		and connected.get_pixel(10, 15).v > 0.17, "two connected floor cells have no bright wall across their connection")
+	_check(connected.get_pixel(10, 10).v > connected.get_pixel(10, 15).v, "rock edge has a carved top bevel")
 	g.floor[g.idx(Vector2i(1, 1))] = Grid.ROCK
-	map._bake(g, 1)
-	_check(map._coast.size() == 8, "terrain version invalidates the minimap outline")
-	map.free()
+	var closed := Mini.Engraving.bake(g, size, true)
+	_check(closed.get_pixel(15, 15).v < 0.16
+		and closed.get_pixel(9, 15).v < connected.get_pixel(9, 15).v,
+		"changed terrain cuts the passage and casts a border")
 
 
 func _biome(id: String, seed_value: int) -> void:
@@ -197,6 +202,8 @@ func _biome(id: String, seed_value: int) -> void:
 	run.whisper_label.hide()
 	await _shot(id.trim_prefix("biome."))
 	run.minimap.set_detail(false)
+	if id == "biome.catacombs":
+		await _shot("catacombs-compact")
 	_check(run.minimap.map_rect().get_area() > 0.0 and run.minimap.map_rect().end.y <= run.minimap.size.y - 6.0,
 		"compact map keeps clickable area within its frame: " + id)
 	run.queue_free()
