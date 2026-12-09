@@ -4,6 +4,7 @@ Frame anchors: actors (16, 25); portal 32x24; Core float in rows 0..22.
 Run from any directory: python tools/ag_obsidian_art.py (requires Pillow).
 """
 from pathlib import Path
+import sys
 from PIL import Image, ImageDraw
 
 OUT = Path(__file__).resolve().parents[1] / "art/ag/obsidian"
@@ -48,61 +49,78 @@ def basalt(c, x, y, w, h, light=EDGE):
 
 
 def golem(c, state, f):
-    # Pose tables: left & right contact, load, passing, strike, recoil.
-    step = ([(0,-2,0),(-2,2,0),(-1,1,1),(0,0,-1),
-             (2,-2,0),(1,-1,1),(0,0,-1),(0,-1,0)][f]
-            if state == "move" else (0,0,[0,0,-1,-1,0,0][f % 6] if state == "idle" else 0))
-    left, right, body = step
+    # Fixed world anchor: the planted heel stays at row 25; only the passing
+    # foot clears the floor. The hammer arm moves farther than the torso.
+    gait = [(-2,1,0,1,0),(-2,2,0,1,1),(-1,1,0,2,0),(0,0,0,1,-1),
+            (1,-2,1,0,0),(2,-2,1,0,1),(1,-1,2,0,0),(0,0,1,0,-1)]
+    l,r,ll,rl,body = gait[f] if state == "move" else (0,0,0,0,0)
+    if state == "idle":
+        body = [0,0,-1,-1,0,0][f]
     if state == "death" and f >= 2:
         for x,y,w,h in [(6,22,6,4),(12,20+min(f-2,2),8,5),(21,23,5,3),(18,24,4,2)]:
             basalt(c,x,y,w,h)
         c.dot(15,23, MINT if f == 2 else TEAL)
         return
-    c.x = [-1,-2,1,1,2,0][f] if state == "attack" else (-min(f+1,2) if state == "hurt" else 0)
-    if state == "death":
+    if state == "attack":
+        body = [1,-1,-2,1,1,0][f]
+    elif state == "hurt":
+        body = [1,2,0,0][f]
+    elif state == "death":
         body = f*3
-    basalt(c,9+left,19,6,7)
-    basalt(c,17+right,19,7,7)
+    basalt(c,8+l,19-ll,7,7)
+    basalt(c,17+r,19-rl,8,7)
+    c.x = [-1,-2,-1,1,1,0][f] if state == "attack" else (-min(f+1,2) if state == "hurt" else 0)
     c.y = body
-    basalt(c,6,13,7,8)
-    c.poly([(10,11),(13,8),(20,9),(24,13),(22,18),(18,22),(11,20),(9,17)], ROCK, INK)
-    c.poly([(12,11),(14,10),(19,10),(21,12),(18,14),(12,14)], EDGE)
+    basalt(c,5,12,8,9)
+    c.poly([(9,11),(13,8),(20,9),(24,13),(22,18),(18,22),(11,20),(9,17)], ROCK, INK)
+    c.poly([(11,11),(14,10),(19,10),(21,12),(18,14),(12,14)], EDGE)
     c.line([(10,17),(14,20),(19,19),(21,17)], DARK, 2)
+    c.line([(7,14),(10,15),(10,18)], "#6c828a")
     c.poly([(16,13),(19,15),(16,19),(14,16)], GOLD, INK)
-    c.poly([(16,14),(17,15),(16,17),(15,16)], MINT)
+    c.poly([(16,14),(18,15),(16,17),(15,16)], MINT)
     c.dot(16,15, PALE)
     basalt(c,13,5,9,8,LIP)
     c.rect((17,9),(20,10),INK)
     c.line([(18,9),(20,9)], MINT)
-    ax, ay = ([(20,12),(19,10),(23,11),(24,13),(23,14),(21,14)][f] if state == "attack" else (21-int(right>0), 13+int(right<0)))
-    basalt(c,ax,ay,6,9)
-    c.line([(ax+2,ay+3),(ax+3,ay+4),(ax+4,ay+3)], GOLD)
+    ax,ay = [(19,12),(20,7),(23,5),(23,14),(23,16),(21,14)][f] if state == "attack" else (21-int(r>0), 13+int(r<0))
+    c.line([(21,13),(ax+3,ay+4)], DARK, 4)
+    c.line([(21,13),(ax+3,ay+4)], ROCK, 2)
+    basalt(c,ax,ay,7,8)
+    c.line([(ax+1,ay+3),(ax+4,ay+3),(ax+5,ay+2)], GOLD)
+    c.dot(ax+4,ay+4, "#6a654f")
 
 
 def slime(c, state, f):
-    height, spread, dx = {
-        "idle": [(9,0,0),(9,0,0),(10,-1,0),(10,-1,0),(9,0,0),(8,1,0)],
-        "move": [(8,1,-1),(7,2,-1),(10,-1,0),(12,-2,1),(11,0,2),(9,1,1),(7,2,0),(8,1,0)],
-        "attack": [(7,1,-1),(6,2,-2),(10,1,1),(9,2,4),(7,1,3),(8,1,1)],
-        "hurt": [(8,1,-1),(6,2,-2),(8,1,-1),(9,0,0)],
-        "death": [(8,1,0),(6,1,0),(4,2,0),(2,3,0),(1,3,0),(1,2,0)],
+    # Two height controls keep the rear compressed while the front pours over
+    # the ground. The bottom contour is anchored, except in the death strip.
+    rear, front, span, dx = {
+        "idle": [(8,9,0,0),(8,9,0,0),(9,10,-1,0),(9,10,-1,0),(8,9,0,0),(7,8,1,0)],
+        "move": [(8,8,0,-1),(10,7,1,-1),(10,9,-1,-1),(9,11,-1,0),(7,11,1,1),(6,9,2,2),(7,8,2,1),(8,8,1,0)],
+        "attack": [(9,7,0,-1),(10,6,1,-2),(8,10,1,0),(5,9,2,2),(6,8,2,2),(7,8,1,1)],
+        "hurt": [(8,7,1,-1),(7,6,2,-2),(7,8,1,-1),(8,9,0,0)],
+        "death": [(8,8,0,0),(6,6,1,0),(4,4,2,0),(2,2,3,0),(1,1,3,0),(1,1,2,0)],
     }[state][f]
-    lx, rx, top = 7-spread+dx, 24+spread+dx, 25-height
-    c.poly([(lx,24),(lx,22),(lx+2,21),(lx+3,top+2),(lx+6,top),(rx-6,top),(rx-3,top+2),(rx-1,21),(rx,23),(rx,24),(rx-2,25),(lx+2,25)], "#247a84", INK)
-    if height <= 4:
+    lx, rx, a, b = 7-span+dx, 24+span+dx, 25-rear, 25-front
+    if state == "attack" and f == 3:
+        rx += 1
+    c.poly([(lx,24),(lx,22),(lx+2,21),(lx+4,a+1),(lx+7,a),(rx-7,b),(rx-4,b+1),
+            (rx-2,min(22,b+4)),(rx,23),(rx,24),(rx-3,25),(lx+3,25)], "#247a84", INK)
+    if rear <= 4:
         c.line([(lx+3,24),(rx-3,24)], "#4bacad")
         for a,b in [(lx+1,22),(rx-3,21),(rx+2,24)]:
             c.dot(a,b, TEAL)
         return
-    c.poly([(lx+2,23),(lx+4,21),(lx+5,top+2),(lx+8,top+1),(rx-6,top+1),(rx-3,top+3),(rx-2,22),(rx-4,23)], "#49bcb7")
-    c.line([(lx+5,top+3),(lx+7,top+2),(lx+10,top+2)], PALE)
-    c.dot(lx+6,top+4,MINT)
+    c.poly([(lx+2,23),(lx+5,a+3),(lx+8,a+1),(rx-7,b+1),(rx-4,b+2),(rx-2,22),(rx-4,23)], "#49bcb7")
+    c.line([(lx+5,a+4),(lx+7,a+2),(lx+10,a+2)], "#a2e8d6")
+    c.dot(lx+6,a+5,MINT)
     c.poly([(lx+4,24),(lx+10,22),(rx-5,23),(rx-3,24)], "#28596f")
-    ey = min(21,top+5) if state != "attack" or f < 2 else min(22,top+6)
+    ey = min(21,b+5) if state != "attack" or f < 2 else min(22,b+6)
     for x in (rx-8, rx-4):
         c.rect((x,ey),(x+1,ey+1),INK)
         if state != "hurt":
             c.dot(x,ey,PALE)
+    if state == "attack" and f == 3:
+        c.line([(rx-4,22),(rx-2,22),(rx-1,23)], MINT)
     c.dot(lx+8,22, "#f5cf7a")
 
 
@@ -314,7 +332,10 @@ def main():
         "species.lymphatic": wisp,
         **{"enemy."+role: (lambda c,s,f,role=role: order(c,s,f,role)) for role in ["knight","raider","pilgrim"]},
     }
+    allies_only = "--allies-only" in sys.argv
     for key, draw in names.items():
+        if allies_only and key not in {"species.bone_crawler", "species.blood_tick"}:
+            continue
         for state,n in [("idle",6),("move",8),("attack",6),("hurt",4),("death",6)]:
             frames=[]
             for f in range(n):
@@ -324,6 +345,8 @@ def main():
             strip(frames).save(OUT/f"anim.{key}.{state}.png")
             if state=="idle":
                 frames[0].save(OUT/f"{key}.png")
+    if allies_only:
+        return
     altar = core()
     altar.save(OUT/"organ.heart.png")
     from ag_logo import hexc, shade_word, word_mask

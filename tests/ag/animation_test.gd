@@ -9,6 +9,7 @@ const SUBJECTS := ["species.bone_crawler", "species.blood_tick", "species.lympha
 var fails := 0
 var capture := ""
 var baseline := false
+var keyframes := false
 
 
 func _ready() -> void:
@@ -16,6 +17,7 @@ func _ready() -> void:
 		if arg.begins_with("--capture="):
 			capture = arg.trim_prefix("--capture=")
 		baseline = baseline or arg == "--baseline"
+		keyframes = keyframes or arg == "--keyframes"
 	if not capture.is_empty():
 		if DisplayServer.get_name() == "headless" or DirAccess.make_dir_recursive_absolute(capture) != OK:
 			_check(false, "capture requires a graphical display and writable folder")
@@ -48,6 +50,8 @@ func _duel(species: String, index: int) -> void:
 		var foe := -1
 		var went_idle := false
 		var went_moving := false
+		var first_step := -1
+		var poses := {}
 		var attacked := false
 		var hurt := false
 		var ooze_frames := {}
@@ -68,6 +72,8 @@ func _duel(species: String, index: int) -> void:
 			var walking := not u.is_empty() and not (u["path"] as Array).is_empty() and action.is_empty()
 			went_idle = went_idle or (frame < 39 and not u.is_empty() and not walking and action.is_empty())
 			went_moving = went_moving or walking
+			if walking and first_step < 0:
+				first_step = frame
 			if action == "attack" and not attacked:
 				attack_frame = frame
 			attacked = attacked or action == "attack"
@@ -76,17 +82,30 @@ func _duel(species: String, index: int) -> void:
 			hurt = hurt or action == "hurt"
 			if walking and species == "species.blood_tick" and not baseline:
 				ooze_frames[view.call("_ooze_frame", uid)] = true
-			if not capture.is_empty() and frame % 3 == 0:
+			var still := ""
+			if keyframes and index < 2:
+				if frame == 37 and action.is_empty() and not walking:
+					still = "idle"
+				elif walking and not poses.has("move") and frame >= first_step + 5:
+					still = "move"
+				elif frame == attack_frame + 8 and action == "attack":
+					still = "attack"
+				if not still.is_empty():
+					poses[still] = true
+			if not capture.is_empty() and ((keyframes and not still.is_empty()) or (not keyframes and frame % 3 == 0)):
 				await RenderingServer.frame_post_draw
 				var image := get_viewport().get_texture().get_image()
 				var bounds := image.get_size()
 				var size := Vector2i(480, 320)
 				var crop := image.get_region(Rect2i((bounds - size) / 2, size))
-				if crop.save_png(capture.path_join("%d-%03d.png" % [index, frame / 3])) != OK:
+				var file := "%s-%s.png" % [["golem", "slime"][index], still] if keyframes else "%d-%03d.png" % [index, frame / 3]
+				if crop.save_png(capture.path_join(file)) != OK:
 					_check(false, "wrote comparison frame")
 					break
 		_check(uid >= 0 and foe >= 0 and went_idle and went_moving, species + " idles and moves")
 		_check(attacked and hurt, species + " plays a live attack and a separate damage event")
+		if keyframes and index < 2:
+			_check(poses.size() == 3, species + " captured idle, movement and attack from the duel")
 		if not baseline and species == "species.blood_tick":
 			_check(ooze_frames.has(1) and ooze_frames.has(3), "ooze gathers and pushes with separate frames")
 		print("DUEL %s: tick=%d hash=%d attack=%d hurt=%d" % [species, sp.state.tick, sp.state.state_hash(), attack_frame, hurt_frame])
