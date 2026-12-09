@@ -231,8 +231,75 @@ func _biome(id: String, seed_value: int) -> void:
 					break
 	_check(run.minimap.map_rect().get_area() > 0.0 and run.minimap.map_rect().end.y <= run.minimap.size.y - 6.0,
 		"compact map keeps clickable area within its frame: " + id)
+	if id == "biome.catacombs":
+		await _live_catacomb_battle(run, core_center)
 	run.queue_free()
 	await get_tree().process_frame
+
+
+## Use the full run scene and the live combat system, not a composited art preview.
+## Fixed starting positions keep the readability comparison repeatable.
+func _live_catacomb_battle(run, middle: Vector2i) -> void:
+	var sp = run.sp
+	var g: Grid = sp.state.grid
+	var lane := Vector2i(-1, -1)
+	for dy in [-3, 3, -2, 2, -4, 4]:
+		var left := middle + Vector2i(-2, dy)
+		var clear := true
+		for dx in 5:
+			var c := left + Vector2i(dx, 0)
+			clear = clear and g.walkable(c) and g.room[g.idx(c)] == g.heart_room
+		if clear:
+			lane = left
+			break
+	if not _check_ready(lane.x >= 0, "battle capture has room for a real melee"):
+		return
+	sp.invasions.start_wave()
+	var golem: int = sp.creatures.spawn_creature("species.bone_crawler", lane)
+	var slime: int = sp.creatures.spawn_creature("species.blood_tick", lane + Vector2i(1, 0))
+	var knight: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(4, 0))
+	var entrance: Array = sp.creatures.paths.stand_cells(sp.organs.cells_of(sp.organs.heart_uid()))
+	if not _check_ready(golem >= 0 and slime >= 0 and knight >= 0 and not entrance.is_empty(), "battle fields allies and an invader"):
+		return
+	var boss: int = sp.bosses.spawn(Art.KASSIAN, entrance.back())
+	if not _check_ready(boss >= 0, "battle fields Kassian beside the Core"):
+		return
+	# Preload the cooldown only in this fixture; wind-up, hit and damage all use normal ticks.
+	sp.state.units[boss]["brand_cd"] = 0.8
+	var log := {"hit": false, "warn": false, "brand_hit": false}
+	sp.state.fx.connect(func(kind, _target, _amount):
+		if kind == "unit_hit":
+			log["hit"] = true
+		elif kind == "brand_warn":
+			log["warn"] = true
+		elif kind == "brand_hit":
+			log["brand_hit"] = true)
+	run.cam.zoom = Vector2(3.0, 3.0)
+	run.cam.position = run.view.cell_center(middle)
+	run.cam.reset_smoothing()
+	run._refresh_run()
+	run.banner.hide()
+	run.whisper_label.hide()
+	await get_tree().process_frame
+	await _shot("catacombs-battle-lines")
+	var struck := false
+	var warned := false
+	for i in 145:
+		sp.step()
+		if log["hit"] and not struck:
+			struck = true
+			await _shot("catacombs-battle-impact")
+		if log["warn"] and not warned:
+			warned = true
+			await _shot("catacombs-battle-warning")
+		if struck and warned and log["brand_hit"]:
+			break
+	_check(struck and warned and log["brand_hit"], "live melee impact and Kassian warning both resolve")
+
+
+func _check_ready(ok: bool, label: String) -> bool:
+	_check(ok, label)
+	return ok
 
 
 func _shot(id: String) -> void:

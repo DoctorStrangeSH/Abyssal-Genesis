@@ -48,6 +48,9 @@ jobs:
           grep -F 'OBSIDIAN ACCEPTANCE: 10 biomes, 0 failed' "$RUNNER_TEMP/visual-qa.log"
           ! grep -q "SCRIPT ERROR:" "$RUNNER_TEMP/visual-qa.log"
           test -s "$RUNNER_TEMP/obsidian-hud/catacombs.png"
+          test -s "$RUNNER_TEMP/obsidian-hud/catacombs-battle-lines.png"
+          test -s "$RUNNER_TEMP/obsidian-hud/catacombs-battle-impact.png"
+          test -s "$RUNNER_TEMP/obsidian-hud/catacombs-battle-warning.png"
       - uses: actions/upload-artifact@v4
         with:
           name: obsidian-hud-screenshots
