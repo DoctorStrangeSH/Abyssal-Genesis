@@ -1674,14 +1674,19 @@ func _draw_organ(uid: int) -> void:
 	var gate := tex("field.gate") if def_id == "organ.incubator" else null
 	var animated := tex("machine." + def_id.trim_prefix("organ.")) if def_id in Obsidian.MOTION_MACHINES else null
 	# soft magic light under working structures
-	if st != "disabled" and st != "asleep" and st != "dormant":
+	if st != "disabled" and st != "asleep" and st != "dormant" and def_id not in ["organ.heart", "organ.incubator", "organ.ore_drill"]:
 		var lc := MAGIC
 		match def_id:
 			"organ.sensor": lc = SOULS
 			"organ.regen_tissue": lc = NATURE
 		draw_circle(r.get_center(), r.size.x * 0.9, Color(lc, 0.06 + 0.03 * sin(t * 2.0 + uid)))
 	if def_id == "organ.heart" and tx != null:
-		draw_circle(r.get_center() + Vector2(0, -4), 28.0, Color(SOULS, 0.07 + 0.03 * sin(t * 1.5)))
+		# Keep the Core's reflected light on its dais rather than washing out the stonework.
+		var reflection := Color("78bfb0", 0.11 + 0.025 * sin(t * 1.6))
+		var foot := r.position + Vector2(16, 24)
+		draw_colored_polygon(PackedVector2Array([foot + Vector2(-13, 1),
+			foot + Vector2(-6, -4), foot + Vector2(6, -4), foot + Vector2(13, 1),
+			foot + Vector2(8, 6), foot + Vector2(-8, 6)]), reflection)
 		var bob := roundf(sin(t * 1.6) * 1.5)
 		draw_texture_rect_region(tx, Rect2(r.position + Vector2(0, bob - 4), Vector2(32, 23)), Rect2(0, 0, 32, 23), mod)
 		draw_texture_rect_region(tx, Rect2(r.position + Vector2(0, 19), Vector2(32, 9)), Rect2(0, 23, 32, 9), mod)
@@ -1691,10 +1696,10 @@ func _draw_organ(uid: int) -> void:
 			var mp := r.get_center() + Vector2(cos(a) * 15.0, sin(a) * 5.0 - 6.0)
 			draw_rect(Rect2(mp.floor(), Vector2(1, 1)), SOULS if sin(a) > 0.0 else Color(SOULS, 0.4))
 	elif gate != null:
-		var frame := (int(t * 7.0) % 4) if machine_in_motion(uid) else 0
+		var frame := 1 + posmod(int(t * 7.0) + uid, 3) if machine_in_motion(uid) else 0
 		draw_texture_rect_region(gate, Rect2(r.position + Vector2(0, r.size.y - 24), Vector2(32, 24)), Rect2(frame * 32, 0, 32, 24), mod)
 	elif def_id == "organ.ore_drill" and tex("field.drill") != null:
-		var frame := int(t * 9.0) % 4 if machine_in_motion(uid) else 0
+		var frame := 1 + posmod(int(t * 9.0) + uid, 3) if machine_in_motion(uid) else 0
 		draw_texture_rect_region(tex("field.drill"), Rect2(r.position + Vector2(0, r.size.y - 24), Vector2(16, 24)), Rect2(frame * 16, 0, 16, 24), mod)
 	elif animated != null and tx != null:
 		var frame := _machine_frame(uid, def_id)
@@ -1820,8 +1825,20 @@ func _draw_summon_portal(uid: int, r: Rect2) -> void:
 	var bp: float = sp.creatures.breed_progress(uid)
 	var c := r.get_center() + Vector2(0, 1)
 	var active: bool = sp.economy.is_working(uid) and bp < 1.0
-	RitualMotion.charge(self, c, bp, t, active)
-	draw_string(Kit.pixel_font(), r.position + Vector2(r.size.x - 6, r.size.y + 6), str(queued), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("e4d8ff"))
+	if str(sp.state.organs[uid]["def"]) == "organ.incubator":
+		# Five brass-set cells below the threshold; the arch itself stays readable.
+		var base := (r.position + Vector2(5, r.size.y)).floor()
+		draw_rect(Rect2(base, Vector2(22, 4)), Color("181923"))
+		for i in 5:
+			var segment := base + Vector2(2 + 4 * i, 1)
+			draw_rect(Rect2(segment, Vector2(2, 2)), Color("65564e"))
+			var amount := clampf(bp * 5.0 - i, 0.0, 1.0)
+			if amount > 0.0:
+				draw_rect(Rect2(segment, Vector2(ceilf(amount * 2.0), 2)),
+					Color("a5e5d6") if active else Color("afa1b9"))
+	else:
+		RitualMotion.charge(self, c, bp, t, active)
+	draw_string(Kit.pixel_font(), r.position + Vector2(r.size.x - 4, r.size.y + 4), str(queued), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("e4d8ff"))
 
 
 ## A map counterpart of the currently available shortcut in the first-dawn card.

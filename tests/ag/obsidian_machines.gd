@@ -85,9 +85,17 @@ func _ready() -> void:
 	for uid in sp.state.organs:
 		view.machine_in_motion(int(uid))
 	_check(before == sp.state.state_hash(), "visual queries mutate no gameplay state")
+	for id in ["field.gate", "field.drill"]:
+		var pixels: Image = view.tex(id).get_image()
+		var width := pixels.get_width() / 4
+		var idle := pixels.get_region(Rect2i(0, 0, width, 24)).get_data()
+		for f in range(1, 4):
+			_check(idle != pixels.get_region(Rect2i(f * width, 0, width, 24)).get_data(), id + " has distinct working pixels")
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--machine-shot=") and DisplayServer.get_name() != "headless":
 			await _shot(sp, view, arg.trim_prefix("--machine-shot="))
+		elif arg.begins_with("--machine-states=") and DisplayServer.get_name() != "headless":
+			await _state_shots(sp, view, gate, drill, key, stock, arg.trim_prefix("--machine-states="))
 	print("OBSIDIAN MACHINES: %d failed" % failures)
 	get_tree().quit(1 if failures else 0)
 
@@ -127,6 +135,49 @@ func _shot(sp, view, path: String) -> void:
 	var box := Vector2i(960, 680)
 	var crop := image.get_region(Rect2i((image.get_size() - box) / 2, box))
 	_check(crop.save_png(path) == OK, "saved a real map frame")
+
+
+func _state_shots(sp, view, gate: int, drill: int, key: String, stock: float, folder: String) -> void:
+	var cam := Camera2D.new()
+	cam.zoom = Vector2(6, 6)
+	add_child(cam)
+	cam.make_current()
+	view.draw_zoom = 6.0
+	view.set_process(false)
+	var queued: Dictionary = sp.state.breeding[gate].duplicate(true)
+	var gate_center: Vector2 = view.organ_rect(gate).get_center()
+	cam.position = gate_center
+	sp.state.breeding[gate]["queue"] = []
+	var gate_idle := await _detail(cam, view, folder.path_join("gate-idle.png"))
+	sp.state.breeding[gate] = queued
+	sp.state.breeding[gate]["progress"] = sp.creatures.breed_time("species.blood_tick") * 0.62
+	_check(view.machine_in_motion(gate), "captured Gate is charging")
+	var gate_work := await _detail(cam, view, folder.path_join("gate-working.png"))
+	_check(gate_idle.get_data() != gate_work.get_data(), "Gate visibly changes while charging")
+	cam.position = view.organ_rect(drill).get_center()
+	sp.state.ore_left[key] = 0.0
+	var drill_idle := await _detail(cam, view, folder.path_join("drill-dry.png"))
+	sp.state.ore_left[key] = stock
+	_check(view.machine_in_motion(drill), "captured Drill has ore and power")
+	var drill_work := await _detail(cam, view, folder.path_join("drill-working.png"))
+	_check(drill_idle.get_data() != drill_work.get_data(), "Drill visibly changes while mining")
+	for uid in sp.state.organs:
+		if str(sp.state.organs[uid]["def"]) == "organ.heart":
+			cam.position = view.organ_rect(int(uid)).get_center()
+			await _detail(cam, view, folder.path_join("core-reflection.png"))
+			break
+
+
+func _detail(cam: Camera2D, view: Node2D, path: String) -> Image:
+	cam.force_update_scroll()
+	view.queue_redraw()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	var box := Vector2i(312, 288)
+	var out := image.get_region(Rect2i((image.get_size() - box) / 2, box))
+	_check(out.save_png(path) == OK, "saved " + path.get_file())
+	return out
 
 
 func _check(ok: bool, label: String) -> void:

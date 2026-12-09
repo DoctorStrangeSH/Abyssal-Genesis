@@ -225,12 +225,16 @@ def machine(tag, frame=0):
         c.poly([(5,20),(5,9),(10,3),(15,1),(21,2),(26,7),(27,20),(21,20),(21,9),(18,5),(13,5),(10,9),(10,20)],ROCK,INK)
         c.line([(6,18),(6,9),(11,4),(15,2),(20,3),(25,7),(26,17)],LIP)
         c.line([(9,19),(9,9),(13,5),(18,5),(22,9),(22,19)],GOLD)
-        c.poly([(11,18),(11,10),(14,6),(17,6),(21,10),(21,18),(19,20),(12,20)],"#24354f")
-        for k in range(4):
-            y=17-(frame*3+k*3)%11
-            x=13+(k*3+frame)%7
-            c.line([(x,y),(x+1,y-1)], (TEAL,MINT,PALE,TEAL)[k])
-        c.line([(11,21),(20,21)],MINT)
+        c.poly([(11,18),(11,10),(14,6),(17,6),(21,10),(21,18),(19,20),(12,20)],"#19262e")
+        c.line([(12,17),(12,10),(15,7),(17,7),(20,10),(20,17)],"#3a565d")
+        if frame:
+            # Three stepped sheets of turquoise light, clipped to the arch.
+            c.poly([(12,16),(12,11),(15,8),(18,9),(20,12),(20,17),(18,19),(13,19)],"#254d55")
+            for k in range(3):
+                y=15-(frame*2+k*3)%7
+                x=13+(k*2+frame)%5
+                c.line([(x,y+2),(x+1,y),(x+2,y-1)], (TEAL,MINT,PALE)[k])
+        c.line([(11,21),(20,21)],MINT if frame else "#527477")
         c.dot(15,3,PALE)
     elif tag=="stomach":
         basalt(c,5,9,22,13)
@@ -244,11 +248,18 @@ def machine(tag, frame=0):
         basalt(c,2,5,12,15)
         c.line([(4,6),(8,3),(12,4),(14,7)],GOLD,2)
         c.rect((5,7),(10,11),INK)
-        c.line([(6,9),(9,9)],FIRE)
-        c.poly([(4,12),(11,12),(10,17),(8,21),(6,18)],LIP,INK)
+        c.line([(6,9),(9,9)],FIRE if frame else "#6d5144")
+        shift = 1 if frame == 2 else 0
+        c.poly([(4,12+shift),(11,12+shift),(10,17+shift),(8,21+shift),(6,18+shift)],LIP,INK)
         for k in range(3):
-            y=13+(k*2+frame)%6
+            y=13+(k*2+frame)%6+shift
             c.line([(6+(y>16),y),(10-(y>16),y-1)],DARK)
+        if frame:
+            # Fresh ore chips fly off the bit close to the plinth.
+            chips = [((3,19),(12,20)), ((2,17),(13,18)), ((4,15),(14,16))][frame-1]
+            for i, (x, y) in enumerate(chips):
+                c.dot(x,y, FIRE if i == 0 else "#bc9066")
+            c.dot(8,21,"#eab681")
     elif tag=="rune_forge":
         basalt(c,4,8,24,13)
         c.poly([(5,9),(10,5),(24,5),(27,9),(21,13),(7,13)],GOLD,INK)
