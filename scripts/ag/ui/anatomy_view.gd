@@ -438,12 +438,15 @@ func add_fx(kind: String, target, amount: float) -> void:
 			elif kind == "organ_hit" and target is int and sp.state.organs.has(target) and str(sp.state.organs[target]["def"]) == "organ.heart":
 				add_shake(1.5)   # the Core itself is struck
 				big = amount >= 10.0
+			var cut := str(sp.state.biome_id) == "biome.catacombs"
 			if amount >= 1.0:
-				floaters.append({"p": p + Vector2(0, -8), "text": str(int(round(amount))), "col": hcol, "age": 0.0, "big": big})
-			_burst(p, hcol, 6 if big else 3)
+				floaters.append({"p": p + Vector2(0, -8), "text": str(int(round(amount))), "col": hcol,
+					"age": 0.0, "big": big, "damage_tag": cut})
+			_burst(p, hcol, 4 if big and cut else (6 if big else 3))
 			if big:
-				ritual_motion.add(p, t, hcol)
-				rings.append({"p": p, "col": hcol, "age": 0.0, "r": 10.0})
+				if not cut:
+					ritual_motion.add(p, t, hcol)
+					rings.append({"p": p, "col": hcol, "age": 0.0, "r": 10.0})
 				add_shake(1.0)
 		"zero_level":
 			floaters.append({"p": p + Vector2(0, -14), "text": "LV %d" % int(amount), "col": SOULS, "age": 0.0})
@@ -980,6 +983,9 @@ func _draw() -> void:
 	for f in floaters:
 		var col: Color = f["col"]
 		col.a = 1.0 - float(f["age"])
+		if bool(f.get("damage_tag", false)):
+			_draw_catacomb_damage_tag(font, f, col)
+			continue
 		var big := bool(f.get("big", false))
 		var fsz := 8
 		if big:
@@ -988,6 +994,31 @@ func _draw() -> void:
 		var fp: Vector2 = ((f["p"] as Vector2) + Vector2(-4 - (4 if big else 0), -rise)).floor()
 		draw_string(font, fp + Vector2(1, 1), str(f["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color(0, 0, 0, col.a * 0.8))
 		draw_string(font, fp, str(f["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, col)
+
+
+## One small outlined label beside the target, rather than a big numeral
+## over the head or the boss's marker. Its visual scale never alters damage.
+func _draw_catacomb_damage_tag(font: Font, f: Dictionary, color: Color) -> void:
+	var age: float = f["age"]
+	var point: Vector2 = f["p"]
+	var label: String = f["text"]
+	var sz := 10 if bool(f.get("big", false)) else 8
+	var w := ceilf(font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x)
+	var at := (point + Vector2(11.0, 3.0 - age * 11.0)).floor()
+	var plaque := Rect2(at - Vector2(3.0, sz - 1.0), Vector2(w + 6.0, sz + 2.0))
+	draw_rect(plaque, Color("161821", color.a * 0.93))
+	draw_rect(Rect2(plaque.position, Vector2(1.0, plaque.size.y)), Color(color, color.a * 0.8))
+	draw_string(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, sz, color)
+
+
+func _impact_color(uid: int, mod: Color) -> Color:
+	if not flash.has(uid):
+		return mod
+	if str(sp.state.biome_id) != "biome.catacombs":
+		return Color(2.4, 2.4, 2.4, mod.a)
+	# A brief luminance change keeps ink outlines and equipment colors visible.
+	var lift := 1.0 + 0.25 * clampf(float(flash[uid]) / 0.12, 0.0, 1.0)
+	return Color(mod.r * lift, mod.g * lift, mod.b * lift, mod.a)
 
 
 func _tile(id: String, r: Rect2, mod := Color.WHITE) -> void:
@@ -1635,7 +1666,9 @@ func _draw_organ(uid: int) -> void:
 	var r := organ_rect(uid)
 	var st := str(o["state"])
 	var mod := _state_mod(st)
-	if flash.has(uid):
+	if str(sp.state.biome_id) == "biome.catacombs":
+		mod = _impact_color(uid, mod)
+	elif flash.has(uid):
 		mod = Color(2.2, 2.2, 2.2)
 	var tx := tex(def_id)
 	var gate := tex("field.gate") if def_id == "organ.incubator" else null
@@ -1908,8 +1941,7 @@ func _draw_unit(u: Dictionary) -> void:
 	var mod := Color.WHITE
 	if hidden:
 		mod = Color(1, 1, 1, 0.55)
-	if flash.has(uid):
-		mod = Color(2.4, 2.4, 2.4, mod.a)
+	mod = _impact_color(uid, mod)
 	if str(u["team"]) == "abyss" and bool(sp.state.starving):
 		mod = mod * Color(0.8, 0.8, 0.9)
 	var mirrored_copy := SecretArt.mirror(u)
