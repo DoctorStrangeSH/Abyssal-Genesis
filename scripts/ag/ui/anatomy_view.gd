@@ -40,6 +40,9 @@ const CATACOMB_RELIEFS := preload("res://art/ag/obsidian/catacombs.reliefs.png")
 const CATACOMB_WALLS := preload("res://art/ag/obsidian/catacombs.joined-walls.png")
 const CATACOMB_SIGNS := preload("res://art/ag/obsidian/catacombs.floor-signs.png")
 const CATACOMB_SHRINE := preload("res://art/ag/obsidian/catacombs.shrine-inlay.png")
+const BIOME_WALLS := preload("res://art/ag/obsidian/biomes.joined-walls.png")
+const BIOME_WALL_SETS := ["roots", "fungal", "mines", "labs", "ash", "crystal", "nerve", "dawn_drill", "primordial"]
+const BIOME_VOIDS := ["181c1d", "151825", "141c2b", "182633", "1d1922", "1b2034", "1e192c", "231e29", "211a2b"]
 const CATACOMB_VOID := Color("151b26")
 const CATACOMB_WALL_NEIGHBORS := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT,
 	Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1)]
@@ -860,9 +863,9 @@ func _draw() -> void:
 	var g = sp.state.grid
 	var camera := get_viewport().get_camera_2d()
 	draw_zoom = camera.zoom.x if camera != null else 1.0
-	var backing := CATACOMB_VOID if str(sp.state.biome_id) == "biome.catacombs" else ABYSS.darkened(0.35)
-	draw_rect(Rect2(ORIGIN - Vector2(64, 64), world_size() + Vector2(128, 128)), backing)
 	var world_bounds := (get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()).grow(CS * 3.0)
+	# Paint to the screen edge, not to the rectangular limits of the generator.
+	draw_rect(world_bounds, biome_void(_pack_set()))
 	var first := cell_at(world_bounds.position).clamp(Vector2i.ZERO, Vector2i(g.w, g.h))
 	var last := (cell_at(world_bounds.end) + Vector2i.ONE).clamp(Vector2i.ZERO, Vector2i(g.w, g.h))
 	for y in range(first.y, last.y):
@@ -1158,23 +1161,29 @@ static func catacomb_wall_frame(mask: int) -> Rect2:
 	return Rect2((mask % 16) * 16, (mask >> 4) * 16, 16, 16)
 
 
-## Walls from the pack: each rock cell picks its piece from the floor around it (3/4 view).
+static func biome_void(set_name: String) -> Color:
+	if set_name == "obsidian":
+		return CATACOMB_VOID
+	var index := BIOME_WALL_SETS.find(set_name)
+	return Color(BIOME_VOIDS[index]) if index >= 0 else ABYSS.darkened(0.35)
+
+
+static func themed_wall_frame(set_name: String, mask: int) -> Rect2:
+	var frame := catacomb_wall_frame(mask)
+	frame.position.y += BIOME_WALL_SETS.find(set_name) * 256
+	return frame
+
+
+## Preserve the themed faces while sharing the same eight-way topology.
 func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void:
-	var s := _solid(g, c + Vector2i(0, 1)) == false
-	var nn := _solid(g, c + Vector2i(0, -1)) == false
-	var e := _solid(g, c + Vector2i(1, 0)) == false
-	var w := _solid(g, c + Vector2i(-1, 0)) == false
-	if set_name in ["roots", "fungal", "mines", "labs", "ash", "crystal", "nerve", "dawn_drill", "primordial"]:
-		var piece := 12
-		if s:
-			piece = 5 + (3 if n % 5 == 0 else n % 3)
-		elif nn:
-			piece = 9
-		elif e:
-			piece = 10
-		elif w:
-			piece = 11
-		_biome_tile(_biome_atlas(set_name), piece, r)
+	var s: bool = g.is_floor(c + Vector2i.DOWN)
+	var nn: bool = g.is_floor(c + Vector2i.UP)
+	var e: bool = g.is_floor(c + Vector2i.RIGHT)
+	var w: bool = g.is_floor(c + Vector2i.LEFT)
+	if set_name in BIOME_WALL_SETS:
+		var mask := catacomb_wall_mask(g, c)
+		if mask != 0:
+			draw_texture_rect_region(BIOME_WALLS, r, themed_wall_frame(set_name, mask))
 		return
 	if set_name == "obsidian":
 		var mask := catacomb_wall_mask(g, c)

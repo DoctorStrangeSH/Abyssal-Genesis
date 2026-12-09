@@ -38,6 +38,7 @@ func exercise() -> void:
 		return
 	_check(Defs.BIOMES.size() == PALETTE.size(), "every campaign biome is in the matrix")
 	_check_catacomb_reliefs()
+	_check_themed_joinery()
 	_check_cartography()
 	var campaign := Campaign.new()
 	campaign.rooted = Defs.BIOMES.keys()
@@ -102,6 +103,19 @@ func _check_catacomb_reliefs() -> void:
 	g.floor[g.idx(left)] = Grid.ROCK
 	g.room_kind[0] = "plain"
 	_check(View.catacomb_relief_cell(g, left) == -1, "ordinary room keeps plain stone")
+
+
+func _check_themed_joinery() -> void:
+	var atlas: Image = View.BIOME_WALLS.get_image()
+	_check(atlas.get_size() == Vector2i(256, 256 * (PALETTE.size() - 1)), "each themed biome has an eight-way atlas row")
+	for set_name in View.BIOME_WALL_SETS:
+		var bare := Vector2i(View.themed_wall_frame(set_name, 0).position)
+		var north_corner := Vector2i(View.themed_wall_frame(set_name, 1 << 5).position)
+		var side := Vector2i(View.themed_wall_frame(set_name, (1 << 1) | (1 << 5)).position)
+		_check(atlas.get_pixelv(bare + Vector2i(7, 7)).is_equal_approx(View.biome_void(set_name)), "deep rocks match the background: " + set_name)
+		_check(atlas.get_pixelv(north_corner + Vector2i(10, 15)).is_equal_approx(
+			atlas.get_pixelv(side + Vector2i(10, 0))), "outer corner joins the vertical rim: " + set_name)
+		_check(not atlas.get_pixelv(north_corner + Vector2i(10, 15)).is_equal_approx(View.biome_void(set_name)), "turn has real masonry: " + set_name)
 
 
 func _check_cartography() -> void:

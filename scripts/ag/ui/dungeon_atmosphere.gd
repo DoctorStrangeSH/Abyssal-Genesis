@@ -38,7 +38,7 @@ static func paint(canvas: Node2D, grid: GRID, biome: String, world_bounds: Rect2
 			continue
 		var core: bool = ri == int(grid.heart_room)
 		var kind := str(grid.room_kind[ri]) if ri < grid.room_kind.size() else "plain"
-		var lamp: Color = GOLD if core else HALL_LIGHTS.get(kind, diffuse)
+		var lamp: Color = GOLD.lerp(diffuse, 0.54) if core else HALL_LIGHTS.get(kind, diffuse)
 		var inlaid_core := core and biome == "biome.catacombs"
 		var light_breath := 0.91 + 0.09 * sin(time * 0.91 + ri * 2.41)
 		if quiet:
@@ -48,7 +48,7 @@ static func paint(canvas: Node2D, grid: GRID, biome: String, world_bounds: Rect2
 		canvas.draw_texture_rect(GLOW, glow_box, false, Color(lamp, (0.16 if inlaid_core else (0.31 if core else (0.25 if HALL_LIGHTS.has(kind) else 0.12))) * light_breath))
 		if core and not inlaid_core:
 			var halo := Rect2(world.get_center() - Vector2(34.0, 28.0), Vector2(68.0, 56.0))
-			canvas.draw_texture_rect(GLOW, halo, false, Color(lamp, (0.15 if quiet else 0.23) * light_breath))
+			canvas.draw_texture_rect(GLOW, halo, false, Color(lamp, (0.12 if quiet else 0.18) * light_breath))
 			_core_inlay(canvas, world, lamp, cell_size, time, quiet)
 		if not quiet and zoom >= 0.7:
 			_motes(canvas, grid, world, ri, lamp, time, 5 if core else 2, cell_size)
@@ -65,7 +65,7 @@ static func _core_inlay(canvas: Node2D, world: Rect2, color: Color, cell_size: f
 	if radius < 14.0:
 		return
 	# Carved into the floor, never drawn over the Core sprite nor its selected-unit outline.
-	var line := Color(color, 0.13 if quiet else 0.26)
+	var line := Color(color, 0.11 if quiet else 0.19)
 	for i in 4:
 		var angle := PI / 4.0 + float(i) * PI / 2.0
 		canvas.draw_arc(center, radius, angle - 0.37, angle + 0.37, 12, line, 1.0)
