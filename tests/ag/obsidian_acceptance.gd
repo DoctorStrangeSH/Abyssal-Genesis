@@ -54,7 +54,7 @@ func exercise() -> void:
 
 
 func _check_catacomb_reliefs() -> void:
-	_check(View.CATACOMB_BASALT.get_size() == Vector2(64, 16), "quiet basalt backdrop uses four original tiles")
+	_check(View.CATACOMB_WALLS.get_size() == Vector2(256, 256), "masonry atlas covers all eight-neighbor combinations")
 	_check(View.CATACOMB_RELIEFS.get_size() == Vector2(128, 16), "four complete two-tile room reliefs")
 	var g := Grid.new(12, 10)
 	var r := Rect2i(2, 3, 8, 5)
@@ -65,6 +65,23 @@ func _check_catacomb_reliefs() -> void:
 			var p := Vector2i(x, y)
 			g.floor[g.idx(p)] = Grid.FLOOR
 			g.room[g.idx(p)] = 0
+	_check(View.CATACOMB_SIGNS.get_size() == Vector2(80, 16) and View.CATACOMB_SHRINE.get_size() == Vector2(40, 40),
+		"five original floor plaques and the inset shrine")
+	_check(View.catacomb_wall_mask(g, Vector2i(1, 2)) == 1 << 5, "outer southeast corner completes the joint")
+	_check(View.catacomb_wall_mask(g, Vector2i(1, 3)) == (1 << 1) | (1 << 5),
+		"side aligns with the diagonal corner")
+	_check(View.catacomb_wall_mask(g, Vector2i(5, 4)) == 0 and View.catacomb_wall_mask(g, Vector2i(0, 0)) == 0,
+		"neither floor nor deep shadow draws masonry")
+	_check(View.catacomb_inlay_spot(g, Vector2i(5, 5), 0, 1)
+		and not View.catacomb_inlay_spot(g, Vector2i(2, 3), 0, 1), "shrine inset cannot straddle the wall")
+	var wall := View.CATACOMB_WALLS.get_image()
+	var dark := wall.get_pixel(4, 4)
+	_check(dark.is_equal_approx(View.CATACOMB_VOID), "unadorned rock matches the world background")
+	var corner := View.catacomb_wall_frame(1 << 5).position
+	var side := View.catacomb_wall_frame((1 << 1) | (1 << 5)).position
+	_check(wall.get_pixelv(Vector2i(corner) + Vector2i(10, 15)).is_equal_approx(wall.get_pixelv(Vector2i(side) + Vector2i(10, 0))),
+		"corner and vertical face meet on the same cut edge")
+
 	var left := Vector2i(5, 2)
 	for kind in View.RELIEF_ROOM:
 		g.room_kind[0] = kind
@@ -204,6 +221,14 @@ func _biome(id: String, seed_value: int) -> void:
 	run.minimap.set_detail(false)
 	if id == "biome.catacombs":
 		await _shot("catacombs-compact")
+		if capture != "":
+			for ri in sp.state.grid.room_kind.size():
+				if sp.halls.kind(ri) == "shrine":
+					run.cam.position = run.view.cell_center(sp.state.grid.room_center(ri))
+					run.cam.reset_smoothing()
+					await get_tree().process_frame
+					await _shot("catacombs-shrine")
+					break
 	_check(run.minimap.map_rect().get_area() > 0.0 and run.minimap.map_rect().end.y <= run.minimap.size.y - 6.0,
 		"compact map keeps clickable area within its frame: " + id)
 	run.queue_free()
