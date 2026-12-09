@@ -39,13 +39,14 @@ static func paint(canvas: Node2D, grid: GRID, biome: String, world_bounds: Rect2
 		var core: bool = ri == int(grid.heart_room)
 		var kind := str(grid.room_kind[ri]) if ri < grid.room_kind.size() else "plain"
 		var lamp: Color = GOLD if core else HALL_LIGHTS.get(kind, diffuse)
+		var inlaid_core := core and biome == "biome.catacombs"
 		var light_breath := 0.91 + 0.09 * sin(time * 0.91 + ri * 2.41)
 		if quiet:
 			light_breath = 0.85
 		var glow_box := world.grow(-2.0)
 		canvas.draw_texture_rect(EDGE, world, false, Color(0.018, 0.013, 0.035, 0.36 if quiet else 0.54))
-		canvas.draw_texture_rect(GLOW, glow_box, false, Color(lamp, (0.31 if core else (0.25 if HALL_LIGHTS.has(kind) else 0.12)) * light_breath))
-		if core:
+		canvas.draw_texture_rect(GLOW, glow_box, false, Color(lamp, (0.16 if inlaid_core else (0.31 if core else (0.25 if HALL_LIGHTS.has(kind) else 0.12))) * light_breath))
+		if core and not inlaid_core:
 			var halo := Rect2(world.get_center() - Vector2(34.0, 28.0), Vector2(68.0, 56.0))
 			canvas.draw_texture_rect(GLOW, halo, false, Color(lamp, (0.15 if quiet else 0.23) * light_breath))
 			_core_inlay(canvas, world, lamp, cell_size, time, quiet)

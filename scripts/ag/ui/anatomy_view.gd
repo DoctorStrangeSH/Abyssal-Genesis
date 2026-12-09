@@ -47,7 +47,8 @@ const RitualMotion = preload("res://scripts/ag/ui/ritual_motion.gd")
 const CS := 16.0
 const ORIGIN := Vector2(0, 0)
 const ART := "res://art/ag/%s.png"
-const DECOR_CORE := "hall.core-relief"
+const DECOR_CORE := "hall.core-inlay"
+const CORE_INLAY_SIZE := Vector2(64, 48)
 const OOZE := "species.blood_tick"
 const SOUL_WISP := "species.lymphatic"
 const OOZE_CYCLE_PX := 10.0
@@ -2632,8 +2633,7 @@ func _draw_executioner_hall(room: Rect2) -> void:
 	if core < 0:
 		return
 	var ctr := organ_rect(core).get_center().floor()
-	var size := Vector2(72, 52)
-	var floor_mark := Rect2(ctr - size * 0.5, size)
+	var floor_mark := Rect2(ctr - CORE_INLAY_SIZE * 0.5, CORE_INLAY_SIZE)
 	if not room.encloses(floor_mark):
 		return
 	_tile(DECOR_CORE, floor_mark)
@@ -2643,7 +2643,7 @@ func _draw_executioner_hall(room: Rect2) -> void:
 			arriving = true
 			break
 	for i in 4:
-		var off: Vector2 = [Vector2(-23, -13), Vector2(23, -13), Vector2(-23, 13), Vector2(23, 13)][i]
+		var off: Vector2 = [Vector2(-21, -12), Vector2(21, -12), Vector2(-21, 12), Vector2(21, 12)][i]
 		var pulse := 0.58 + 0.22 * sin(t * 2.4 + float(i) * 0.6)
 		var col := FIRE if arriving else SOULS
 		var point := ctr + off

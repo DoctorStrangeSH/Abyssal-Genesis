@@ -9,6 +9,7 @@ const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Bar = preload("res://scripts/ag/ui/resource_bar.gd")
 const View = preload("res://scripts/ag/ui/anatomy_view.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
+const Mini = preload("res://scripts/ag/ui/minimap.gd")
 
 const PALETTE := {
 	"biome.catacombs": "obsidian", "biome.roots": "roots", "biome.fungal": "fungal",
@@ -37,6 +38,7 @@ func exercise() -> void:
 		return
 	_check(Defs.BIOMES.size() == PALETTE.size(), "every campaign biome is in the matrix")
 	_check_catacomb_reliefs()
+	_check_cartography()
 	var campaign := Campaign.new()
 	campaign.rooted = Defs.BIOMES.keys()
 	campaign.sprouts = 9
@@ -85,6 +87,20 @@ func _check_catacomb_reliefs() -> void:
 	_check(View.catacomb_relief_cell(g, left) == -1, "ordinary room keeps plain stone")
 
 
+func _check_cartography() -> void:
+	_check(Mini.ROOM_STAMPS.get_size() == Vector2(45, 9), "all five map stamps fit their source frame")
+	var g := Grid.new(3, 3)
+	g.floor[g.idx(Vector2i(0, 1))] = Grid.FLOOR
+	g.floor[g.idx(Vector2i(1, 1))] = Grid.FLOOR
+	var map := Mini.new()
+	map._bake(g, 0)
+	_check(map._coast.size() == 12, "two connected floor cells have six perimeter edges, no wall across their connection")
+	g.floor[g.idx(Vector2i(1, 1))] = Grid.ROCK
+	map._bake(g, 1)
+	_check(map._coast.size() == 8, "terrain version invalidates the minimap outline")
+	map.free()
+
+
 func _biome(id: String, seed_value: int) -> void:
 	var run = Run.instantiate()
 	run.biome_arg = id
@@ -100,6 +116,7 @@ func _biome(id: String, seed_value: int) -> void:
 	sp.invasions.choose(-1)
 	_check(str(sp.state.biome_id) == id and run.view._pack_set() == PALETTE[id], "original palette selected: " + id)
 	if id == "biome.catacombs":
+		_check(run.view.tex(View.DECOR_CORE) != null and run.view.tex(View.DECOR_CORE).get_size() == View.CORE_INLAY_SIZE, "the Core inlay uses one centered, native-size sprite")
 		var placed := 0
 		for ri in sp.state.grid.rooms.size():
 			var room: Rect2i = sp.state.grid.rooms[ri]
@@ -164,6 +181,11 @@ func _biome(id: String, seed_value: int) -> void:
 	_check(get_viewport().get_visible_rect().encloses(run.minimap.get_global_rect())
 		and not run.minimap.get_global_rect().intersects(run.rule_chip.get_global_rect()), "tactical map fits below the rule chip: " + id)
 	var map: Rect2 = run.minimap.map_rect()
+	var scale: float = map.size.x / sp.state.grid.w
+	var core_center: Vector2i = sp.state.grid.room_center(sp.state.grid.heart_room)
+	var core_cursor: Vector2 = run.minimap._point(Vector2(core_center), map, scale)
+	_check(run.minimap.point_to_cell(core_cursor) == core_center
+		and run.minimap._get_tooltip(core_cursor) == Loc.t("Core"), "Core tooltip and map click agree: " + id)
 	var has_legend: bool = run.minimap._legend_kind() != ""
 	var required_end: float = run.minimap.size.y - (45.0 if has_legend else 28.0)
 	_check(map.end.y <= required_end and map.has_area(), "map clears subtitle and legend rows: " + id)

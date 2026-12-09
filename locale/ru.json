@@ -2855,5 +2855,10 @@
  "No summons queued.": "Очередь призыва пуста.",
  "Summoning paused: the gate or nest is not working.": "Призыв на паузе: Врата или гнездо не работают.",
  "%s is ready but has no free tile to appear.": "%s готов к выходу, но рядом нет свободной клетки.",
- "Next: %s · ~%d s · queued: %d": "Следующий: %s · ~%d с · в очереди: %d"
+ "Next: %s · ~%d s · queued: %d": "Следующий: %s · ~%d с · в очереди: %d",
+ "Ordinary hall": "Обычный зал",
+ "Shrine hall": "Святилище",
+ "Vault hall": "Сокровищница",
+ "Vein hall": "Зал жил",
+ "Trap hall": "Зал ловушек"
 }

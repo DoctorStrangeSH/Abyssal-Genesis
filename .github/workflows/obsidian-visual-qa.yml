@@ -10,6 +10,7 @@ on:
       - 'tests/ag/obsidian_acceptance.gd'
       - 'tools/ag_command_hud_art.py'
       - 'tools/ag_catacomb_stonework.py'
+      - 'tools/ag_cartography_art.py'
 
 permissions:
   contents: read
