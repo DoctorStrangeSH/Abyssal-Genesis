@@ -16,6 +16,7 @@ var evolution_shots := false
 var golem_shots := false
 var skeleton_shots := false
 var mimic_shots := false
+var wisp_shots := false
 var native_scale := false
 var painted_skill := ""
 
@@ -29,6 +30,7 @@ func _ready() -> void:
 		evolution_shots = evolution_shots or arg == "--evolution-shots"
 		golem_shots = golem_shots or arg == "--golem-shots"
 		skeleton_shots = skeleton_shots or arg == "--skeleton-shots"
+		wisp_shots = wisp_shots or arg == "--wisp-shots"
 		mimic_shots = mimic_shots or arg == "--mimic-shots"
 		native_scale = native_scale or arg == "--native-scale"
 		if arg == "--ember-shots":
@@ -42,6 +44,9 @@ func _ready() -> void:
 			return
 	if not painted_skill.is_empty():
 		await _duel("species.blood_tick", 0, "form.frost_ooze" if painted_skill == "frost_lock" else "form.ember_ooze")
+	elif wisp_shots:
+		await _duel("species.lymphatic", 0, "form.vigil_wisp")
+		await _duel("species.lymphatic", 1, "form.wayfinder_wisp")
 	elif mimic_shots:
 		await _duel("species.nerve_stalker", 0, "form.gilt_decoy")
 		await _duel("species.nerve_stalker", 1, "form.iron_snapper")
@@ -86,7 +91,7 @@ func _duel(species: String, index: int, form := "") -> void:
 		camera.position = view.cell_center(lane + Vector2i(2, 0))
 		var uid: int = sp.creatures.spawn_creature(species, lane)
 		if not form.is_empty():
-			for j in 2:
+			for j in (1 if wisp_shots else 2):
 				var victim := sp.creatures.spawn_enemy("enemy.offshoot", lane)
 				sp.creatures.hurt(uid, victim, 1000.0, "earned experience")
 			_check(sp.creatures.choose_evolution(uid, form), "the form was unlocked by real kills")
@@ -161,6 +166,18 @@ func _duel(species: String, index: int, form := "") -> void:
 							sp.creatures.hurt(ally, foe, 1.0, "Sparring distraction")
 							invader["target_kind"] = "unit"
 							invader["target"] = ally
+			if wisp_shots and foe >= 0 and frame > 105 and attacked and not beneficiary_spawned:
+				var wisp: Dictionary = sp.state.units.get(uid, {})
+				if not wisp.is_empty() and float(wisp["skill_cd"]) <= 0.08:
+					var here: Vector2i = sp.creatures.cell_of(wisp)
+					var ally: int = sp.creatures.spawn_creature("species.blood_tick", here)
+					beneficiary_spawned = ally >= 0
+					if beneficiary_spawned:
+						sp.creatures.assign(ally, sp.state.grid.heart_room)
+						if form == "form.vigil_wisp":
+							sp.state.units[ally]["hp"] = 2.0
+						else:
+							sp.state.units[ally]["slow_t"] = 2.0
 			if form == "form.gilt_decoy" and foe >= 0 and not beneficiary_spawned:
 				var chest: Dictionary = sp.state.units.get(uid, {})
 				var rival: Dictionary = sp.state.units.get(foe, {})
@@ -193,6 +210,12 @@ func _duel(species: String, index: int, form := "") -> void:
 				ooze_frames[view.call("_ooze_frame", uid)] = true
 			if not form.is_empty() and view._role_beats.has(uid) and first_cast < 0:
 				first_cast = frame
+				if wisp_shots:
+					var beat: Dictionary = view._role_beats[uid]
+					var kind := str(beat["kind"])
+					_check(kind == ("wisp_vigil" if index == 0 else "wisp_clear"), "cast uses the intended painted skill")
+					if index == 1:
+						_check(beat["arc_points"].size() == 1, "effect marks only the ally whose slow was removed")
 			if form == "form.crypt_duelist" and first_counter < 0 and str(view._role_beats.get(uid, {}).get("kind", "")) == "crypt_counter":
 				first_counter = frame
 				if form == "form.storm_ooze":

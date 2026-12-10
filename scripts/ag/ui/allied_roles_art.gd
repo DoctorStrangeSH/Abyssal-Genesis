@@ -11,6 +11,10 @@ const FROST_CEL := Vector2(48, 32)
 const FROST_CEL_ENDS := [0.11, 0.23, 0.39, 0.48, 0.61, 0.75, 0.89, 1.0]
 const MIMIC_LURE_ATLAS := preload("res://art/ag/obsidian/fx.mimic_lure.png")
 const MIMIC_SNAP_ATLAS := preload("res://art/ag/obsidian/fx.mimic_snap.png")
+const WISP_VIGIL_ATLAS := preload("res://art/ag/obsidian/fx.wisp_vigil.png")
+const WISP_CLEAR_ATLAS := preload("res://art/ag/obsidian/fx.wisp_clear.png")
+const WISP_VIGIL_ENDS := [0.09, 0.21, 0.37, 0.51, 0.61, 0.73, 0.89, 1.0]
+const WISP_CLEAR_ENDS := [0.12, 0.28, 0.39, 0.49, 0.60, 0.74, 0.88, 1.0]
 const POSE := 0.38
 const SPIN := Color("f0c399")
 const SHOCK := Color("9ce5df")
@@ -18,6 +22,18 @@ const FLASH := Color("ffeabe")
 
 
 static func draw_impact(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float, arc := PackedVector2Array()) -> void:
+	if kind == "wisp_vigil" or kind == "wisp_clear":
+		var mend := kind == "wisp_vigil"
+		var ends := WISP_VIGIL_ENDS if mend else WISP_CLEAR_ENDS
+		var frame := 0
+		while frame < 7 and k >= float(ends[frame]):
+			frame += 1
+		var atlas := WISP_VIGIL_ATLAS if mend else WISP_CLEAR_ATLAS
+		var points := PackedVector2Array([source.lerp(at, clampf(k * 3.2, 0.0, 1.0))]) if mend else arc
+		var region := Rect2(Vector2(frame * 32, 0), Vector2(32, 32))
+		for p in points:
+			canvas.draw_texture_rect_region(atlas, Rect2((p + Vector2(-16, -25)).round(), region.size), region)
+		return
 	if kind == "mimic_lure" or kind == "mimic_snap":
 		_draw_mimic_cast(canvas, at, source, kind, k)
 		return

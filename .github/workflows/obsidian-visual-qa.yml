@@ -236,6 +236,22 @@ jobs:
               test -s "$dir/$form-$pose.png"
             done
           done
+      - name: Record both Soul Wisp evolutions
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1
+          dir="$RUNNER_TEMP/painted-effects/wisp"
+          xvfb-run -a -s '-screen 0 1600x900x24' Godot_v4.7.2-stable_linux.x86_64 \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/animation_test.tscn \
+            -- --wisp-shots --native-scale --keyframes --capture="$dir" 2>&1 | tee "$RUNNER_TEMP/wisp-motion.log"
+          grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/wisp-motion.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/wisp-motion.log"
+          for form in vigil wayfinder; do
+            for pose in idle move attack cast; do
+              test -s "$dir/$form-$pose.png"
+            done
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: obsidian-painted-effects

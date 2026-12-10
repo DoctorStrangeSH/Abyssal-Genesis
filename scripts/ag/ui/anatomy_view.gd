@@ -537,7 +537,7 @@ func add_fx(kind: String, target, amount: float) -> void:
 					var col: Color = SKILL_COL.get(str(sk["kind"]), TREASURE)
 					if sk["kind"] in ["frost_lock", "ember_splash"]:
 						col = Color("a6e8f4") if sk["kind"] == "frost_lock" else Color("f6ae66")
-					if sk["kind"] not in ["ember_splash", "frost_lock", "mimic_lure", "mimic_snap"]:  # Painted clips carry their own debris.
+					if sk["kind"] not in ["ember_splash", "frost_lock", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear"]:  # Painted clips carry their own debris.
 						_burst(p, col, 14)
 					var label_y := -34.0 if _role_beats.has(target) else -18.0
 					floaters.append({"p": p + Vector2(0, label_y), "text": Loc.t(str(sk["name"])), "col": col, "age": 0.0})
@@ -2671,7 +2671,7 @@ func _draw_catacomb_shrine(g: Grid, center: Vector2i, ri: int) -> void:
 const RARITY_COL := {"common": Color("ddd5c5"), "rare": Color("6fb7ff"), "legendary": Color("ffb347")}
 const SKILL_COL := {"slam": Color("e7b85f"), "acid": Color("9fd46a"), "lunge": Color("ff8a5c"), "double": Color("ff8a5c"),
 	"mend": Color("7fe0c8"), "chain": Color("8fc7ff"), "spin": Color("ff8a5c"), "shock": Color("c9f6fb"), "spore": Color("9fd46a"),
-	"flash": Color("fff4c8"), "breath": Color("ff7a3a"), "ward": Color("a8d8ff"), "fade": Color("c79be8"), "rampart": Color("b0d7b4"), "faultline": Color("ecc082"), "corrosive_bite": Color("a9d788"), "storm_arc": Color("e6ce91"), "jelly_guard": Color("a9b5b4"), "bloom_bite": Color("e6ad99"), "prism_focus": Color("a9d9cf"), "shade_bite": Color("b3a5db"), "grave_rally": Color("dbb685"), "crypt_parry": Color("b7d4da"), "mimic_lure": Color("dbb478"), "mimic_snap": Color("9dd2c6")}
+	"flash": Color("fff4c8"), "breath": Color("ff7a3a"), "ward": Color("a8d8ff"), "fade": Color("c79be8"), "rampart": Color("b0d7b4"), "faultline": Color("ecc082"), "corrosive_bite": Color("a9d788"), "storm_arc": Color("e6ce91"), "jelly_guard": Color("a9b5b4"), "bloom_bite": Color("e6ad99"), "prism_focus": Color("a9d9cf"), "shade_bite": Color("b3a5db"), "grave_rally": Color("dbb685"), "crypt_parry": Color("b7d4da"), "mimic_lure": Color("dbb478"), "mimic_snap": Color("9dd2c6"), "wisp_vigil": Color("ffe2a0"), "wisp_clear": Color("a6e2d9")}
 var carry_uid := -1          # a creature selected for reassignment
 var carry_room := -1
 var carry_preview := {}

@@ -2140,6 +2140,7 @@ func use_skill(u: Dictionary) -> bool:
 					lowest = fraction
 			if chosen < 0:
 				return false
+			impact_at = pos_of(s.units[chosen])
 			_heal_unit(s.units[chosen], float(sk["amount"]))
 		"wisp_clear":
 			var cleared := false
@@ -2148,6 +2149,7 @@ func use_skill(u: Dictionary) -> bool:
 				if int(f) == uid or pos_of(ally).distance_to(me) > float(sk["radius"]) or float(ally.get("slow_t", 0.0)) <= 0.0:
 					continue
 				ally["slow_t"] = 0.0
+				arc_points.append(pos_of(ally))
 				_heal_unit(ally, float(sk["amount"]))
 				cleared = true
 			if not cleared:
@@ -2421,7 +2423,7 @@ func use_skill(u: Dictionary) -> bool:
 		return true
 	u["skill_cd"] = float(sk["cd"]) * skill_cd_mult(u)
 	s.count("skills_used")
-	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry", "mimic_lure", "mimic_snap"]:
+	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear"]:
 		s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": me, "at": impact_at,
 			"radius": float(sk["radius"]), "arc_points": arc_points}, 0.0)
 	s.fx.emit("skill", uid, 0.0)

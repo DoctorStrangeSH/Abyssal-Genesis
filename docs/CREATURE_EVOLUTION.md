@@ -80,5 +80,8 @@ passive or shared experience. Its passive healing is unchanged. The Vigil
 directs an emergency heal to the nearby ally with the lowest health fraction
 once it reaches 35% or less. The Wayfinder instead clears a timed slow and
 restores a small amount of health to each nearby affected ally. It cannot
-clear stuns or help itself. This pass does not close the family: both original
-PNG silhouettes, skills in motion, and the 1× visual acceptance remain open.
+clear stuns or help itself. Vigil carries a bronze lamp with a warm shutter
+flare that travels to the healed ally; Wayfinder has asymmetric porcelain
+fins and a rime fracture drawn only over each cleansed ally. Their six-row
+atlases and eight separately timed effect cels stay compact at 1×. The
+art direction remains in the evolution draft pending visual acceptance.
