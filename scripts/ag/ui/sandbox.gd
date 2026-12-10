@@ -3188,6 +3188,7 @@ func _cross_rift() -> void:
 		if screen != null and not screen.is_empty():
 			cut.old_board = ImageTexture.create_from_image(screen)
 			var screen_center: Vector2 = view.get_global_transform_with_canvas() * view.to_local(world_center)
+			cut.departure_at = screen_center
 			var viewport_scale := Vector2(screen.get_size()) / get_viewport().get_visible_rect().size
 			var pixel_size := (Vector2(rect.size) * float(View.CS) * cam.zoom * viewport_scale).round()
 			var visible_region := Rect2i(Vector2i(screen_center * viewport_scale - pixel_size * 0.5), Vector2i(pixel_size))
@@ -3224,8 +3225,11 @@ func _cross_rift() -> void:
 			white.color.a = 0.0
 			white.hide()
 		_after_start()
-		cam.position = view.cell_center(sp.state.grid.room_center(int(sp.state.expedition["landing"])))
+		var landed_at := view.cell_center(sp.state.grid.room_center(int(sp.state.expedition["landing"])))
+		cam.position = landed_at
 		_clamp_cam()
+		cam.force_update_scroll()
+		cut.landing_at = view.get_global_transform_with_canvas() * view.to_local(landed_at)
 		# The new view is live, but the first night waits until the reveal ends.
 		sp.state.paused = true
 		music_track = ""

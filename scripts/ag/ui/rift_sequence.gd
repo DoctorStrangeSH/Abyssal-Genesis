@@ -1,16 +1,20 @@
 extends Control
-## Screen-space cinematic. Two smooth color phases, no full-screen flash or camera shake.
+## Three-shot cinematic: unmooring, crossing and touchdown. No full-screen flash or shake.
 signal crossing
 signal finished
 
 const DARK := Color("080b14")
 const GOLD := Color("dda45e")
 const BLUE := Color("6dc9c6")
-const LENGTH := 3.5
-const CUT := 1.83
+const LENGTH := 5.12
+const CUT := 3.05
+const LEAP := 1.52
+const IMPACT := 3.85
 var clock := 0.0
 var old_board: Texture2D
 var fragment: Texture2D
+var departure_at := Vector2.ZERO
+var landing_at := Vector2.ZERO
 var from_name := ""
 var to_name := ""
 var caption := ""
@@ -64,48 +68,109 @@ func _advance(t: float) -> void:
 
 
 func _draw() -> void:
-	var m := size * Vector2(0.5, 0.47)
+	var center := size * Vector2(0.5, 0.47)
 	var cover := Rect2(Vector2.ZERO, size)
-	var pull := smoothstep(0.35, 1.62, clock)
-	var seal := 1.0 - smoothstep(1.48, CUT, clock)
-	var arrive := smoothstep(CUT, 3.32, clock)
-	var closing := 1.0 - smoothstep(2.13, 3.44, clock)
-	var energy := lerpf(smoothstep(0.05, 0.95, clock) * seal, closing, float(crossed))
-	if not crossed and old_board != null:
-		draw_texture_rect(old_board, cover, false, Color.WHITE)
-	draw_rect(cover, Color(DARK, lerpf(0.12 + pull * 0.88, 1.0 - arrive, float(crossed))))
-	if energy > 0.002:
-		_draw_rift(m, energy, pull)
-	if not crossed and fragment != null:
-		var factor := lerpf(1.0, 0.06, pull)
-		var sz := fragment.get_size() * factor
-		sz *= minf(1.0, 390.0 / maxf(sz.x, 1.0))
-		var rect := Rect2((m - sz * 0.5 + Vector2(0, -pull * 55.0)).floor(), sz)
-		var fade := smoothstep(0.02, 0.36, clock) * (1.0 - smoothstep(1.23, 1.74, clock))
-		draw_rect(rect.grow(8), Color(DARK, fade * 0.91))
-		var src_size := fragment.get_size()
-		var lift := smoothstep(0.44, 1.28, clock)
-		# Uneven masonry strips peel at different speeds, then converge into the seam.
-		for i in 9:
-			var width := src_size.x / 9.0
-			var src := Rect2(Vector2(float(i) * width, 0), Vector2(width, src_size.y))
-			var px := sz.x / 9.0
-			var signed := 4.0 - float(i)
-			var slip := Vector2(signed * lift * 4.0, -lift * (8.0 + cos(float(i) * 2.8) * 17.0))
-			var slab := Rect2((rect.position + Vector2(float(i) * px, 0) + slip).floor(), Vector2(ceilf(px), sz.y))
-			draw_texture_rect_region(fragment, slab, src, Color(1.0, 0.96, 0.9, fade))
-			draw_line(Vector2(slab.position.x, slab.end.y), Vector2(slab.end.x, slab.end.y),
-				Color(GOLD, fade * (0.25 + 0.5 * lift)), 2.0)
-		for y in [-1, 1]:
-			for x in [-1, 1]:
-				var c := rect.get_center() + rect.size * 0.5 * Vector2(x, y)
-				draw_line(c, c + Vector2(-x * 19, 0), Color(GOLD, fade * (1.0 - lift)), 2)
-				draw_line(c, c + Vector2(0, -y * 19), Color(GOLD, fade * (1.0 - lift)), 2)
+	var focus := departure_at if departure_at != Vector2.ZERO else center
+	var dock := landing_at if landing_at != Vector2.ZERO else center
+	var lift := smoothstep(0.18, LEAP, clock)
+	var drift := smoothstep(LEAP, CUT, clock)
+	var touchdown := smoothstep(CUT, IMPACT, clock)
+	var settle := smoothstep(IMPACT, LENGTH, clock)
 
-	var title_alpha := smoothstep(0.15, 0.55, clock) * (1.0 - smoothstep(3.0, LENGTH, clock))
-	_line(caption, size.y * 0.76, 15, Color(GOLD.lerp(BLUE, float(crossed)), title_alpha))
-	_line(to_name if crossed else from_name, size.y * 0.76 + 38.0, 31, Color(Color("eee8d8"), title_alpha))
-	_line(skip_label, size.y * 0.93, 13, Color(Color("bac7cc"), title_alpha * 0.85))
+	if not crossed:
+		if old_board != null:
+			# Pull back from the hall, then let the Catacombs fall away into darkness.
+			var wide := 1.0 - lift * 0.11
+			var shift := focus * (1.0 - wide)
+			draw_texture_rect(old_board, Rect2(shift, size * wide), false, Color.WHITE)
+			focus = focus * wide + shift
+		draw_rect(cover, Color(DARK, 0.10 + lift * 0.22 + drift * 0.68))
+		if clock < LEAP:
+			_draw_unmooring(focus, lift)
+		else:
+			var entry := smoothstep(LEAP, LEAP + 0.44, clock)
+			_draw_rift(center, entry * (1.0 - smoothstep(CUT - 0.27, CUT, clock)), drift)
+		if fragment != null:
+			_draw_masonry(focus.lerp(center, drift), lift, drift, 1.0 - smoothstep(CUT - 0.16, CUT, clock))
+	else:
+		# Reveal the real new board at the landing point, rather than dissolving to a still.
+		draw_rect(cover, Color(DARK, 1.0 - smoothstep(CUT, IMPACT + 0.42, clock)))
+		if clock < IMPACT:
+			_draw_rift(dock, 1.0 - touchdown, 1.0 - touchdown)
+			if fragment != null:
+				_draw_masonry(center.lerp(dock, touchdown), 1.0 - touchdown,
+					1.0 - touchdown, sin(PI * touchdown) * 0.87)
+		else:
+			_draw_touchdown(dock, settle)
+
+	var from_alpha := smoothstep(0.14, 0.55, clock) * (1.0 - smoothstep(LEAP - 0.32, LEAP + 0.12, clock))
+	var dest_alpha := smoothstep(IMPACT - 0.15, IMPACT + 0.26, clock) * (1.0 - smoothstep(LENGTH - 0.38, LENGTH, clock))
+	var mid_alpha := smoothstep(LEAP, LEAP + 0.33, clock) * (1.0 - smoothstep(CUT - 0.32, CUT, clock))
+	var title := from_name if not crossed else to_name
+	var title_alpha := from_alpha if not crossed else dest_alpha
+	var hint_alpha := smoothstep(0.4, 0.66, clock) * (1.0 - smoothstep(LENGTH - 0.45, LENGTH, clock))
+	var y := size.y * 0.79
+	_line(caption, y, 14, Color(GOLD.lerp(BLUE, float(crossed)), maxf(title_alpha, mid_alpha)))
+	if title_alpha > 0.01:
+		_line(title, y + 34.0, 29, Color(Color("eee8d8"), title_alpha))
+	_line(skip_label, size.y * 0.94, 13, Color("bac7cc", hint_alpha * 0.85))
+
+
+func _draw_unmooring(center: Vector2, gain: float) -> void:
+	var glow := sin(gain * PI * 0.94)
+	var bounds := fragment.get_size() * 0.5 if fragment != null else Vector2(132, 90)
+	bounds = bounds.limit_length(176.0) * (0.87 + gain * 0.27)
+	for j in 4:
+		var angle := TAU * float(j) / 4.0 + PI * 0.25
+		var n := Vector2(signf(cos(angle)), signf(sin(angle)))
+		var edge := center + bounds * n
+		var outer := edge + n * (42.0 + 29.0 * gain)
+		draw_line(edge, outer, Color(GOLD, glow * 0.52), 1.5)
+		draw_rect(Rect2(outer - Vector2.ONE * 2.0, Vector2.ONE * 4.0), Color(GOLD, glow * 0.8))
+	for p in sparks:
+		var d := Vector2(p.x, p.y) * lerpf(1.0, 0.61, gain)
+		draw_rect(Rect2((center + d).floor(), Vector2(2.0, 2.0)), Color(GOLD, glow * p.w * 0.66))
+
+
+func _draw_masonry(center: Vector2, rise: float, drift: float, opacity: float) -> void:
+	if opacity <= 0.01:
+		return
+	var src_size := fragment.get_size()
+	var dimensions := src_size * minf(1.0, size.x * 0.36 / src_size.x)
+	dimensions *= lerpf(1.0, 0.16, drift)
+	var unit := dimensions / Vector2(5, 4)
+	var sample := src_size / Vector2(5, 4)
+	for row in 4:
+		for col in 5:
+			var coord := Vector2(col, row)
+			var radial := coord - Vector2(2, 1.5)
+			var i := row * 5 + col
+			var slip := radial * (rise * (7.5 + cos(i * 2.8) * 2.4)) * (1.0 - drift)
+			slip.y -= rise * (29.0 + cos(i * 3.9) * 9.0)
+			var at := (center + coord * unit - dimensions * 0.5 + slip).floor()
+			var slab := Rect2(at, unit.ceil())
+			draw_rect(Rect2(at + Vector2(3.0, 6.0), slab.size), Color("171421", opacity * rise * 0.8))
+			draw_texture_rect_region(fragment, slab, Rect2(coord * sample, sample), Color(1.0, 0.96, 0.91, opacity))
+			draw_line(Vector2(at.x, slab.end.y), slab.end,
+				Color(GOLD.lerp(BLUE, float(crossed)), opacity * rise * 0.55), 1.5)
+
+
+func _draw_touchdown(center: Vector2, gain: float) -> void:
+	var remaining := 1.0 - gain
+	for i in 3:
+		var ripple := maxf(0.0, gain - float(i) * 0.14)
+		if ripple <= 0.0:
+			continue
+		var radius := 44.0 + 328.0 * ripple
+		var ring := PackedVector2Array()
+		for j in 33:
+			var angle := TAU * float(j) / 32.0
+			ring.append((center + Vector2(cos(angle), sin(angle) * 0.60) * radius).floor())
+		draw_polyline(ring, Color(BLUE, remaining * remaining * (0.65 - float(i) * 0.15)), 2.0)
+	for p in sparks:
+		var d := Vector2(p.x, p.y * 0.58) * (0.3 + gain * 1.35)
+		d.y -= sin(PI * gain) * p.z * 36.0
+		draw_rect(Rect2((center + d).floor(), Vector2(2, 2)), Color(BLUE, remaining * p.w * 0.82))
 
 
 func _line(value: String, y: float, px: int, ink: Color) -> void:

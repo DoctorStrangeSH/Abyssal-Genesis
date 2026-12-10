@@ -133,7 +133,7 @@ func exercise() -> void:
 		get_viewport().push_input(e, true)
 	elif not capture.is_empty():
 		_check(cut.fragment != null and cut.old_board != null, "cinematic uses actual departing dungeon textures")
-		var poses := [[0.7, "02-hall-lifts"], [1.32, "03-rift-seam"], [2.77, "04-mines-reveal"]]
+		var poses := [[0.76, "02-hall-lifts"], [2.18, "03-rift-seam"], [4.06, "04-mines-reveal"]]
 		var frame := 0
 		while is_instance_valid(cut) and cut.running:
 			await RenderingServer.frame_post_draw
