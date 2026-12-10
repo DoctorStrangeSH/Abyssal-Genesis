@@ -1,6 +1,11 @@
 # Russian translation source. Run `python3 tools/build_locale.py` to write locale/ru.json.
 # Keys are the exact English strings used in the game.
 RU = {
+"Vigil Wisp": "Огонёк бдения",
+"Heals the most critically wounded nearby ally for 26 once its health reaches 35% or less. Does not target the caster.": "Лечит на 26 здоровья одного ближайшего союзника с 35% здоровья или меньше. Выбирает самого раненого по доле здоровья; на себя не действует.",
+"Wayfinder Wisp": "Огонёк-проводник",
+"Clear Passage": "Чистый проход",
+"Removes slowing effects from nearby allies other than the caster and restores 8 health to each affected ally. Does not remove stuns.": "Снимает замедление с ближайших союзников и лечит каждого из них на 8 здоровья. Не снимает оглушение и не действует на себя.",
 "Shortcut planned · check the Order's route on the map": "Ход намечен · проверь маршрут Ордена на карте",
 "after %d won runs": "после побед в забегах: %d",
 "Win a run": "Победи в забеге",

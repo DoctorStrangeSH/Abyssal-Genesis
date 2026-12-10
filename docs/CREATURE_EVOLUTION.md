@@ -72,3 +72,13 @@ not silently skipped. Each family needs distinct abilities and original PNG
 silhouettes; target eight forms for Ooze, at least two directions for each
 other family. Zero retains his own progression cadence. A roster entry alone
 is not a completed form.
+
+### Soul Wisp / Огонёк души: mechanics pass
+
+The 2-attack support needs one confirmed personal finishing blow (3 XP), not
+passive or shared experience. Its passive healing is unchanged. The Vigil
+directs an emergency heal to the nearby ally with the lowest health fraction
+once it reaches 35% or less. The Wayfinder instead clears a timed slow and
+restores a small amount of health to each nearby affected ally. It cannot
+clear stuns or help itself. This pass does not close the family: both original
+PNG silhouettes, skills in motion, and the 1× visual acceptance remain open.

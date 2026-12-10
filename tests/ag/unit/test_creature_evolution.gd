@@ -509,3 +509,78 @@ func test_iron_snapper_only_spends_an_ambush_on_an_isolated_foe() -> void:
 	check(run.creatures.use_skill(u) and not run.state.units.has(e), "the skill can finish a foe")
 	eq(int(u["xp"]), xp + int(Defs.GROWTH["xp_per_kill"]), "the Mimic owns the skill's finishing blow")
 	run.free()
+
+
+func test_wisp_earns_either_form_with_one_personal_finishing_hit() -> void:
+	var run = Run.new()
+	run.start(451)
+	var at: Vector2i = run.creatures.spawn_cell_near(run.organs.heart_uid())
+	var a: int = run.creatures.spawn_creature("species.lymphatic", at)
+	var b: int = run.creatures.spawn_creature("species.lymphatic", at)
+	var e: int = run.creatures.spawn_enemy("enemy.offshoot", at)
+	check(not run.creatures.choose_evolution(a, "form.vigil_wisp"), "summoning never grants the form")
+	run.state.units[e]["hp"] = 1.0
+	run.creatures._strike_unit(a, e)
+	check(not run.state.units.has(e), "the base low-damage Wisp can finish a wounded enemy")
+	check(run.creatures.choose_evolution(a, "form.vigil_wisp"), "one finishing strike unlocks the Wisp")
+	check(not run.creatures.choose_evolution(a, "form.wayfinder_wisp"), "the forms are exclusive")
+	check(not run.creatures.choose_evolution(b, "form.wayfinder_wisp"), "another Wisp gets no passive XP")
+	var e2: int = run.creatures.spawn_enemy("enemy.offshoot", at)
+	run.state.units[e2]["hp"] = 1.0
+	run.creatures._strike_unit(b, e2)
+	check(run.creatures.choose_evolution(b, "form.wayfinder_wisp"), "other Wisp can choose the second form")
+	var saved = State.unpack(run.state.pack())
+	eq(str(saved.units[a]["evolution"]), "form.vigil_wisp", "first form persists")
+	eq(str(saved.units[b]["evolution"]), "form.wayfinder_wisp", "second form persists")
+	eq(int(saved.units[b]["xp"]), int(Defs.GROWTH["xp_per_kill"]), "only one personal kill counted")
+	run.free()
+
+
+func test_wisp_emergency_heal_and_cleanse_target_different_needs() -> void:
+	var run = Run.new()
+	run.start(451)
+	var at: Vector2i = run.creatures.spawn_cell_near(run.organs.heart_uid())
+	var a: int = run.creatures.spawn_creature("species.lymphatic", at)
+	var b: int = run.creatures.spawn_creature("species.lymphatic", at)
+	var near: int = run.creatures.spawn_creature("species.bone_crawler", at)
+	var other: int = run.creatures.spawn_creature("species.bone_crawler", at)
+	var far: int = run.creatures.spawn_creature("species.bone_crawler", at)
+	for uid in [a, b]:
+		run.state.units[uid]["xp"] = Defs.GROWTH["xp_per_kill"]
+		run.state.units[uid]["skill_cd"] = 0.0
+		run.state.units[uid]["pos"] = [float(at.x), float(at.y)]
+	for uid in [near, other]:
+		run.state.units[uid]["pos"] = [float(at.x), float(at.y) + 1.0]
+	run.state.units[far]["pos"] = [float(at.x) + 5.0, float(at.y)]
+	check(run.creatures.choose_evolution(a, "form.vigil_wisp"), "choose emergency healing")
+	check(run.creatures.choose_evolution(b, "form.wayfinder_wisp"), "choose slow cleanse")
+	var vigil: Dictionary = run.state.units[a]
+	var clear: Dictionary = run.state.units[b]
+	var n: Dictionary = run.state.units[near]
+	var o: Dictionary = run.state.units[other]
+	var f: Dictionary = run.state.units[far]
+	vigil["hp"] = 1.0
+	f["hp"] = 1.0
+	n["hp"] = float(n["max_hp"]) * 0.36
+	o["hp"] = float(o["max_hp"]) * 0.40
+	check(not run.creatures.use_skill(vigil), "does not spend heal on self, a far ally, or above threshold")
+	n["hp"] = float(n["max_hp"]) * 0.19
+	o["hp"] = float(o["max_hp"]) * 0.35
+	var n0 := float(n["hp"])
+	var o0 := float(o["hp"])
+	check(run.creatures.use_skill(vigil), "fires without an attack target when a nearby ally is critical")
+	eq(float(n["hp"]), n0 + 26.0, "heal goes to the lowest percentage ally")
+	eq(float(o["hp"]), o0, "not a group heal")
+	check(not run.creatures.use_skill(vigil), "cooldown prevents a second rescue")
+	check(not run.creatures.use_skill(clear), "ordinary injuries do not trigger the cleanse")
+	for u in [n, o, f, clear]:
+		u["slow_t"] = 2.0
+	o["stun_t"] = 2.0
+	check(run.creatures.use_skill(clear), "cleanses slow from nearby allies")
+	eq(float(n["slow_t"]), 0.0, "first nearby slow removed")
+	eq(float(o["slow_t"]), 0.0, "second nearby slow removed")
+	eq(float(o["hp"]), o0 + 8.0, "cleanse includes small heal")
+	eq(float(o["stun_t"]), 2.0, "stuns remain")
+	eq(float(f["slow_t"]), 2.0, "far ally slow remains")
+	eq(float(clear["slow_t"]), 2.0, "caster slow remains")
+	run.free()

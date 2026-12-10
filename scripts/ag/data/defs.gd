@@ -1190,6 +1190,16 @@ const BRANCHES := {
 
 ## Personal forms are chosen with individual XP, independent of lineage bonuses.
 const EVOLUTIONS := {
+	"species.lymphatic": {
+		# A low-damage support only needs one confirmed personal kill.
+		"xp": 3,
+		"forms": {
+			"form.vigil_wisp": {"name": "Vigil Wisp", "color": "ffe2a0",
+				"skill": {"name": "Last Light", "desc": "Heals the most critically wounded nearby ally for 26 once its health reaches 35% or less. Does not target the caster.", "kind": "wisp_vigil", "cd": 10.0, "radius": 2.4, "amount": 26.0, "critical": 0.35}},
+			"form.wayfinder_wisp": {"name": "Wayfinder Wisp", "color": "a6e2d9",
+				"skill": {"name": "Clear Passage", "desc": "Removes slowing effects from nearby allies other than the caster and restores 8 health to each affected ally. Does not remove stuns.", "kind": "wisp_clear", "cd": 8.0, "radius": 2.8, "amount": 8.0}},
+		},
+	},
 	"species.nerve_stalker": {
 		"xp": 6,
 		"forms": {

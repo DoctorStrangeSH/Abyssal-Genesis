@@ -2127,6 +2127,31 @@ func use_skill(u: Dictionary) -> bool:
 	var impact_at := me
 	var arc_points := PackedVector2Array()
 	match kind:
+		"wisp_vigil":
+			var chosen := -1
+			var lowest := float(sk["critical"])
+			for f in friends:
+				var ally: Dictionary = s.units[f]
+				if int(f) == uid or pos_of(ally).distance_to(me) > float(sk["radius"]):
+					continue
+				var fraction := float(ally["hp"]) / float(ally["max_hp"])
+				if fraction <= float(sk["critical"]) and (chosen < 0 or fraction < lowest or (fraction == lowest and int(f) < chosen)):
+					chosen = int(f)
+					lowest = fraction
+			if chosen < 0:
+				return false
+			_heal_unit(s.units[chosen], float(sk["amount"]))
+		"wisp_clear":
+			var cleared := false
+			for f in friends:
+				var ally: Dictionary = s.units[f]
+				if int(f) == uid or pos_of(ally).distance_to(me) > float(sk["radius"]) or float(ally.get("slow_t", 0.0)) <= 0.0:
+					continue
+				ally["slow_t"] = 0.0
+				_heal_unit(ally, float(sk["amount"]))
+				cleared = true
+			if not cleared:
+				return false
 		"mend", "ward", "spore":
 			var hurt := false
 			for f in friends:
