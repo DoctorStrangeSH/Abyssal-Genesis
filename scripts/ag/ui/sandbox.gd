@@ -3165,36 +3165,42 @@ func _cross_rift() -> void:
 		if child is CanvasLayer and child.visible:
 			hidden_layers.append(child)
 			child.hide()
-	var chosen: int = rift_hall if rift_hall >= 0 else sp.state.grid.heart_room
-	var rect: Rect2i = sp.state.grid.rooms[chosen]
-	cam.offset = Vector2.ZERO
-	var world_center := Vector2(rect.get_center()) * View.CS
-	world_center += (Vector2(rect.size % Vector2i(2, 2)) * View.CS * 0.5)
-	if DisplayServer.get_name() != "headless":
-		var slide := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-		slide.tween_property(cam, "position", world_center, 0.38)
-		await slide.finished
-	cam.position = world_center
-	_clamp_cam()
-	cam.force_update_scroll()
+	# Establish the actual Core first, regardless of how far out the chosen hall is.
+	var heart_pos: Vector2 = view.organ_rect(sp.organs.heart_uid()).get_center() - Vector2(0, 7)
 	var cut := RiftSequence.new()
+	cut.core_sprite = view.tex("organ.heart")
 	cut.from_name = Loc.t("Act I · Forgotten Catacombs")
 	cut.to_name = Loc.t("Act II · Flooded Mines")
 	cut.caption = Loc.t("THE WANDERING CORE")
 	cut.skip_label = Loc.t("Space / Esc · Skip animation")
+	cam.offset = Vector2.ZERO
+	var heart_frame := heart_pos + Vector2(0, 22) / cam.zoom
 	if DisplayServer.get_name() != "headless":
+		var slide := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		slide.tween_property(cam, "position", heart_frame, 0.30)
+		await slide.finished
+	cam.position = heart_frame
+	cam.force_update_scroll()
+	if DisplayServer.get_name() != "headless":
+		# Render the room itself without moving the on-screen camera to a far corner.
+		var snapshot: SubViewport
+		if rift_hall >= 0:
+			var room: Rect2i = sp.state.grid.rooms[rift_hall]
+			snapshot = _rift_room_snapshot(room)
+		view.rift_room_capture = true
+		view.queue_redraw()
 		await RenderingServer.frame_post_draw
 		var screen: Image = get_viewport().get_texture().get_image()
+		view.rift_room_capture = false
+		view.queue_redraw()
 		if screen != null and not screen.is_empty():
 			cut.old_board = ImageTexture.create_from_image(screen)
-			var screen_center: Vector2 = view.get_global_transform_with_canvas() * view.to_local(world_center)
-			cut.departure_at = screen_center
-			var viewport_scale := Vector2(screen.get_size()) / get_viewport().get_visible_rect().size
-			var pixel_size := (Vector2(rect.size) * float(View.CS) * cam.zoom * viewport_scale).round()
-			var visible_region := Rect2i(Vector2i(screen_center * viewport_scale - pixel_size * 0.5), Vector2i(pixel_size))
-			visible_region = visible_region.intersection(Rect2i(Vector2i.ZERO, screen.get_size()))
-			if visible_region.has_area():
-				cut.fragment = ImageTexture.create_from_image(screen.get_region(visible_region))
+			cut.departure_at = view.get_global_transform_with_canvas() * view.to_local(heart_pos)
+		if snapshot != null:
+			var crop: Image = snapshot.get_texture().get_image()
+			if crop != null and not crop.is_empty():
+				cut.fragment = ImageTexture.create_from_image(crop)
+			snapshot.queue_free()
 	var layer := CanvasLayer.new()
 	layer.layer = 40
 	add_child(layer)
@@ -3225,11 +3231,14 @@ func _cross_rift() -> void:
 			white.color.a = 0.0
 			white.hide()
 		_after_start()
-		var landed_at := view.cell_center(sp.state.grid.room_center(int(sp.state.expedition["landing"])))
-		cam.position = landed_at
-		_clamp_cam()
+		var room: Rect2i = sp.state.grid.rooms[int(sp.state.expedition["landing"])]
+		var landed_at := (Vector2(room.position) + Vector2(room.size) * 0.5) * View.CS
+		cam.position = landed_at + Vector2(0, 42) / cam.zoom
 		cam.force_update_scroll()
-		cut.landing_at = view.get_global_transform_with_canvas() * view.to_local(landed_at)
+		var transform := view.get_global_transform_with_canvas()
+		cut.landing_at = transform * view.to_local(landed_at)
+		cut.home_at = transform * view.to_local(view.organ_rect(sp.organs.heart_uid()).get_center() - Vector2(0, 7))
+		cut.dock_size = Vector2(room.size) * View.CS * cam.zoom
 		# The new view is live, but the first night waits until the reveal ends.
 		sp.state.paused = true
 		music_track = ""
@@ -3242,6 +3251,26 @@ func _cross_rift() -> void:
 		_refresh_run()
 		layer.queue_free())
 	Sfx.play("ability", 0.0)
+
+
+func _rift_room_snapshot(room: Rect2i) -> SubViewport:
+	var shot := SubViewport.new()
+	shot.world_2d = World2D.new()
+	shot.size = Vector2i(Vector2(room.size) * View.CS * 2.0)
+	shot.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(shot)
+	var draw_view := View.new()
+	draw_view.sp = sp
+	draw_view.rift_room_capture = true
+	draw_view.t = view.t
+	shot.add_child(draw_view)
+	var lens := Camera2D.new()
+	lens.zoom = Vector2(2, 2)
+	lens.position = (Vector2(room.position) + Vector2(room.size) * 0.5) * View.CS
+	shot.add_child(lens)
+	lens.make_current()
+	lens.force_update_scroll()
+	return shot
 
 
 const CATEGORY_NAMES := {"element": "Element", "boost": "Boost", "summon": "Summoning", "event": "Event", "transform": "Transformation"}

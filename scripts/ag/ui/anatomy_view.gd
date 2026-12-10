@@ -80,6 +80,7 @@ const NATURE := Color("73b98a")
 const FIRE := Color("e47b51")
 const ANCIENT := Color("ddd5c5")
 
+var rift_room_capture := false  # cinematic plate only: the crystal is animated separately
 var sp   # sprout root (scripts/ag/run/sprout.gd)
 var t := 0.0
 var ghost_def := ""          # structure id being placed, "channel" or "seal"
@@ -1727,8 +1728,11 @@ func _draw_organ(uid: int) -> void:
 			foot + Vector2(-6, -4), foot + Vector2(6, -4), foot + Vector2(13, 1),
 			foot + Vector2(8, 6), foot + Vector2(-8, 6)]), reflection)
 		var bob := roundf(sin(t * 1.6) * 1.5)
-		draw_texture_rect_region(tx, Rect2(r.position + Vector2(0, bob - 4), Vector2(32, 23)), Rect2(0, 0, 32, 23), mod)
+		if not rift_room_capture:
+			draw_texture_rect_region(tx, Rect2(r.position + Vector2(0, bob - 4), Vector2(32, 23)), Rect2(0, 0, 32, 23), mod)
 		draw_texture_rect_region(tx, Rect2(r.position + Vector2(0, 19), Vector2(32, 9)), Rect2(0, 23, 32, 9), mod)
+		if rift_room_capture:
+			return
 		# orbiting motes
 		for k in 3:
 			var a := t * 1.2 + TAU * k / 3.0

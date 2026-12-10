@@ -132,8 +132,11 @@ func exercise() -> void:
 		e.pressed = true
 		get_viewport().push_input(e, true)
 	elif not capture.is_empty():
-		_check(cut.fragment != null and cut.old_board != null, "cinematic uses actual departing dungeon textures")
-		var poses := [[0.76, "02-hall-lifts"], [2.18, "03-rift-seam"], [4.06, "04-mines-reveal"]]
+		_check(cut.fragment != null and cut.old_board != null and cut.core_sprite != null, "cinematic uses real Core and full hall textures")
+		var hall: Rect2i = s.grid.rooms[slot]
+		_check(cut.fragment != null and cut.fragment.get_size() == Vector2(hall.size) * 32.0, "chosen far hall is captured whole, not cut by the viewport")
+		_check(absf(cut.departure_at.x - game.get_viewport().get_visible_rect().size.x * 0.5) <= 8.0, "Core starts at centre, not in the corner")
+		var poses := [[0.60, "02-core-lifts"], [2.28, "03-rift-seam"], [4.88, "04-mines-reveal"]]
 		var frame := 0
 		while is_instance_valid(cut) and cut.running:
 			await RenderingServer.frame_post_draw
