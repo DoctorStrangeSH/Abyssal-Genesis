@@ -38,6 +38,18 @@ func _ready() -> void:
 	_check(run.sp.story.active() and str(run.sp.state.story["current"]["id"]) == "scene.prologue", "prologue at the first sprout")
 	run.sp.story.skip()
 	run._refresh_run()
+	var benchmark := ""
+	var baseline := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--art-benchmark="):
+			benchmark = arg.trim_prefix("--art-benchmark=")
+		if arg.begins_with("--art-baseline="):
+			baseline = arg.trim_prefix("--art-baseline=")
+	if benchmark != "":
+		await _catacombs_art_benchmark(run, benchmark, baseline)
+		print("CATACOMBS ART BENCHMARK: %d failed" % fails)
+		get_tree().quit(1 if fails > 0 else 0)
+		return
 	await _starter_guide(run)
 	await _hud_layout(run)
 	await _command_shot("planning")
@@ -887,3 +899,87 @@ func _obsidian_title_shot() -> void:
 			await RenderingServer.frame_post_draw
 			var screen := get_viewport().get_texture().get_image() as Image
 			_check(screen != null and screen.save_png(arg.trim_prefix("--title-screenshot=")) == OK, "rendered original title art")
+
+
+func _catacombs_art_benchmark(run, dir: String, baseline: String) -> void:
+	var sp = run.sp
+	var g = sp.state.grid
+	var heart: Vector2i = g.room_center(g.heart_room)
+	var lane := Vector2i(-1, -1)
+	for y in [-3, 3, -2, 2, -4, 4]:
+		var start := heart + Vector2i(-3, y)
+		var clear := true
+		for i in 7:
+			var spot := start + Vector2i(i, 0)
+			if not g.walkable(spot) or int(g.room[g.idx(spot)]) != g.heart_room:
+				clear = false
+				break
+		if clear:
+			lane = start
+			break
+	_check(lane.x >= 0, "a real Catacombs floor fits all test actors")
+	if lane.x < 0:
+		return
+	sp.state.phase = "sandbox"
+	var mimic: int = sp.creatures.spawn_creature("species.nerve_stalker", lane + Vector2i(1, 0))
+	var lamp: int = sp.creatures.spawn_creature("species.lantern", lane + Vector2i(4, 0))
+	var front: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(2, 0))
+	var rear: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(5, 0))
+	if mini(mini(mimic, lamp), mini(front, rear)) < 0:
+		_check(false, "real combat units spawned")
+		return
+	# QA-only setup of two already-earned forms. The redrawn atlases, not the
+	# combat state, are the variable across each pair of screenshots.
+	sp.state.units[mimic]["xp"] = 6
+	sp.state.units[lamp]["xp"] = 6
+	_check(sp.creatures.choose_evolution(mimic, "form.iron_snapper"), "Mimic chose physical chest form")
+	_check(sp.creatures.choose_evolution(lamp, "form.shutter_lamp"), "Lantern chose the brass form")
+	sp.state.phase = "wave"
+	sp.state.wave = 1
+	sp.state.paused = true
+	sp.set_process(false)
+	run.cam.zoom = Vector2(2, 2)   # normal gameplay zoom, do not zoom in for the full frame
+	run.cam.position = run.view.cell_center(lane + Vector2i(3, 0))
+	run.cam.offset = Vector2.ZERO
+	run._clamp_cam()
+	run.roster_panel.hide()
+	run._refresh_run()
+	await _frames(3)
+	var before := {}
+	var after := {}
+	for form in ["form.iron_snapper", "form.shutter_lamp"]:
+		var id: String = form + ".atlas"
+		after[id] = run.view.tex(id)
+		if baseline != "":
+			var old := Image.load_from_file(baseline.path_join(id + ".png"))
+			_check(not old.is_empty(), "found earlier reference " + id)
+			if not old.is_empty():
+				before[id] = ImageTexture.create_from_image(old)
+	_check(run.view.catacomb_pose(sp.state.units[mimic]) == "disguise", "compare the closed strongbox before attacking")
+	sp.creatures._set_target(sp.state.units[rear], lamp, "unit", "engage")
+	get_viewport().warp_mouse(Vector2(15, 20))
+	for pose in ["idle", "impact"]:
+		if pose == "impact":
+			sp.creatures._strike_unit(mimic, front)
+			sp.state.units[lamp]["skill_cd"] = 0.0
+			_check(sp.creatures.use_skill(sp.state.units[lamp]), "the Lantern really shutters against its attacker")
+			_check(not bool(sp.state.units[mimic]["hidden"]), "a real strike opens the Mimic chest")
+			await _frames(8)
+		var stamp: int = sp.state.state_hash()
+		var t: float = run.view.t
+		for state in ["after", "before"]:
+			if state == "before" and before.size() != after.size():
+				continue
+			for id in after:
+				run.view._tex[id] = after[id] if state == "after" else before[id]
+			run.view.t = t
+			run.view.set_process(false)
+			run.view.queue_redraw()
+			if DisplayServer.get_name() != "headless":
+				await RenderingServer.frame_post_draw
+				var img := get_viewport().get_texture().get_image() as Image
+				_check(img != null and img.save_png(dir.path_join("%s-%s.png" % [state, pose])) == OK, "saved full %s %s combat frame" % [state, pose])
+			_check(sp.state.state_hash() == stamp, "art comparison leaves combat state identical")
+		for id in after:
+			run.view._tex[id] = after[id]
+		run.view.set_process(true)
