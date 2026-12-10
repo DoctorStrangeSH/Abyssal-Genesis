@@ -557,7 +557,16 @@ func _draw_deposits(r: Rect2, cell: float) -> void:
 		var col := Color("73a9ca") if d.z in [Grid.T_BONE, Grid.T_BATTERY] else Color("8fc099")
 		if d.z == Grid.T_ORE:
 			col = Color("bd8c65") if float(sp.state.ore_left.get("%d,%d" % [d.x, d.y], 1.0)) > 0.0 else Color("615a58")
-		draw_rect(Rect2(_point(Vector2(d.x, d.y), r, cell) - Vector2.ONE, Vector2(2, 2)), col)
+		var at := _point(Vector2(d.x, d.y), r, cell)
+		var tile := Vector2i(d.x, d.y)
+		if d.z == Grid.T_ORE and view.ghost_def == "organ.ore_drill" and view.drill_sites.has(tile):
+			_diamond(at, 3.0, Color("172027"))
+			var ready := bool(view.drill_sites[tile])
+			_diamond(at, 2.0, Color("a5e5bb") if ready else Color("ebbd74"))
+			if not ready:
+				_diamond(at, 0.9, Color("172027"))
+		else:
+			draw_rect(Rect2(at - Vector2.ONE, Vector2(2, 2)), col)
 
 
 func _triangle(p: Vector2, radius: float, color: Color) -> void:

@@ -740,6 +740,7 @@ func _ooze_evolution_card(run) -> void:
 		run.count_label.pressed.emit()
 	run.roster_selected = ooze
 	run._refresh_roster()
+	await _click_control(run.roster_tabs["evolution"])
 	await _frames(3)
 	var ember := run.roster_card.find_child("Form_ember_ooze", true, false) as Button
 	var frost := run.roster_card.find_child("Form_frost_ooze", true, false) as Button
@@ -760,11 +761,23 @@ func _ooze_evolution_card(run) -> void:
 		await _frames(3)
 		_check(not last.disabled and run.roster_card_scroll.get_global_rect().intersects(last.get_global_rect()),
 			"the final evolution remains accessible by scrolling")
+	if choices.size() == 8:
+		var scrolled: int = run.roster_card_scroll.scroll_vertical
+		run.sp.state.units[ooze]["hp"] -= 1.0
+		run._refresh_roster()
+		await _frames(3)
+		_check(scrolled > 0 and run.roster_card_scroll.scroll_vertical == scrolled,
+			"damage does not reset the evolution scroll position")
+		frost = run.roster_card.find_child("Form_frost_ooze", true, false) as Button
+	await _command_shot("roster-evolution")
 	if frost != null and not frost.disabled:
 		frost.pressed.emit()
 	await _frames(3)
 	_check(str(run.sp.state.units[ooze].get("evolution", "")) == "form.frost_ooze", "the Frost card action evolves the individual Ooze")
 	_check(run.roster_card.find_child("Form_ember_ooze", true, false) == null, "selection is replaced by the chosen form")
+	_check(run.roster_card.find_child("RosterAwaken", true, false) is TextureRect, "committing a personal choice plays a local raster confirmation")
+	await _frames(8)
+	await _command_shot("roster-awaken")
 	run.roster_panel.hide()
 
 
@@ -785,6 +798,7 @@ func _ren_evolution_card(run) -> void:
 	var u: Dictionary = sp.state.units[ren]
 	sp.creatures.feed_zero(u, 40, 0.0)
 	run._refresh_roster()
+	await _click_control(run.roster_tabs["evolution"])
 	await _frames(3)
 	var before := run.roster_card.find_child("Form_broken_vigil", true, false) as Button
 	_check(before != null and before.disabled, "Ren's roster stays locked after receiving Minds")
@@ -830,6 +844,14 @@ func _creature_card(run) -> void:
 			await RenderingServer.frame_post_draw
 			var screen := run.get_viewport().get_texture().get_image() as Image
 			_check(screen != null and screen.save_png(arg.trim_prefix("--roster-screenshot=")) == OK, "rendered roster screenshot")
+	await _click_control(run.roster_tabs["overview"])
+	_check(run.roster_sections["overview"].is_visible_in_tree() and not run.roster_sections["gear"].is_visible_in_tree(),
+		"overview shows the stats without gear controls")
+	await _command_shot("roster-overview")
+	await _click_control(run.roster_tabs["gear"])
+	_check(run.roster_sections["gear"].is_visible_in_tree() and not run.roster_sections["overview"].is_visible_in_tree(),
+		"gear has its own focused tab")
+	await _command_shot("roster-gear")
 	var chooser := _find_card_control(run.roster_card, "OptionButton") as OptionButton
 	_check(chooser != null, "loot selector appears for a creature with room")
 	if chooser != null:
@@ -842,7 +864,12 @@ func _creature_card(run) -> void:
 		_check((unit.get("items", []) as Array).has(item), "selected creature receives the gear")
 	run.sp.state.line_kills[str(unit["def"])] = int(defs.BRANCHES["kills"])
 	run._refresh_roster()
-	var branch_controls: VBoxContainer = run.roster_card.get_child(-2).get_child(0)
+	await _click_control(run.roster_tabs["evolution"])
+	var branch_panel: Node = run.roster_card.find_child("RosterLineBranch", true, false)
+	_check(branch_panel != null, "lineage choice stays available in Evolution")
+	if branch_panel == null:
+		return
+	var branch_controls := branch_panel.get_child(0) as VBoxContainer
 	var branch := branch_controls.get_child(1).get_child(0) as Button
 	branch.pressed.emit()
 	_check(run.sp.state.branches.has(str(unit["def"])), "the creature card can activate a real unlocked evolution")

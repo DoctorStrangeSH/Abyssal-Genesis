@@ -1,6 +1,16 @@
 # Russian translation source. Run `python3 tools/build_locale.py` to write locale/ru.json.
 # Keys are the exact English strings used in the game.
 RU = {
+"Deep Drill: green seams are ready; amber seams need a link. Both appear on the minimap.": "Бур: зелёные жилы готовы, янтарным нужен канал. Ищи метки и на мини-карте.",
+"Deep Drill: no available ore seams. Check the cost and occupied or depleted deposits.": "Нет доступных жил для бура. Проверь ресурсы и свободные залежи.",
+"Deep ore: %d remaining.": "Остаток руды: %d.",
+"Not enough resources to build and connect here.": "Не хватает ресурсов на бур и канал до Ядра.",
+"Roster overview": "Обзор",
+"Roster health": "Здоровье",
+"Roster attack": "Атака",
+"Roster armour": "Броня",
+"Roster speed": "Скорость",
+"Evolution ready": "Можно эволюционировать",
 "Threshold Keeper": "Хранитель порога",
 "Keep the Gate": "Удержать порог",
 "Press Q to shield one ally being targeted nearby, prioritizing the most injured. Absorbs up to 18 damage over 3 seconds. Cannot shield Ren.": "Нажми Q, чтобы прикрыть одного союзника поблизости, на которого нацелен враг. Приоритет у самого раненого. Щит поглощает до 18 урона за 3 секунды. Не защищает Рена.",

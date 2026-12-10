@@ -89,6 +89,7 @@ var ghost_ok := false
 var show_network := false   # Design 5.8: [N] the network, what each machine makes, who sleeps
 var show_reach := false     # a structure tool is in hand: show where it would join the network
 var ghost_route: Array = []
+var drill_sites := {}
 var hover_uid := -1
 var selected_uid := -1
 var lesson_gate := -1
@@ -948,6 +949,7 @@ func _draw() -> void:
 		draw_rect(target, Color("ff9b87"), false, 1.4)
 		draw_line(target.position, target.end, Color("ff9b87"), 1.0)
 	_draw_reach(g)
+	_draw_drill_sites(world_bounds)
 	_draw_ghost(g)
 	for link in lightning_links:
 		var alpha: float = 1.0 - link["age"] / 0.24
@@ -3173,6 +3175,23 @@ func _draw_reach(g) -> void:
 			var r := Rect2(ORIGIN + Vector2(n) * CS, Vector2(CS, CS)).grow(-2)
 			draw_rect(r, Color(NATURE, pulse))
 			draw_rect(r, Color(NATURE, pulse + 0.15), false, 1.0)
+
+
+## Tiny right-angle corner marks stay legible on dark ore without painting the whole floor.
+func _draw_drill_sites(world_bounds: Rect2) -> void:
+	if ghost_def != "organ.ore_drill":
+		return
+	for cell in drill_sites:
+		var r := Rect2(ORIGIN + Vector2(cell) * CS, Vector2(CS, CS)).grow(-1)
+		if not world_bounds.intersects(r):
+			continue
+		var color := Color("a5e5bb") if bool(drill_sites[cell]) else Color("ebbd74")
+		draw_rect(r, Color(color, 0.20))
+		for y in range(2):
+			for x in range(2):
+				var corner := r.position + Vector2(x, y) * (r.size - Vector2.ONE)
+				draw_rect(Rect2(corner - Vector2(x * 4, 0), Vector2(5, 1)), color)
+				draw_rect(Rect2(corner - Vector2(0, y * 4), Vector2(1, 5)), color)
 
 
 func _draw_ghost(g) -> void:
