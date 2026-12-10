@@ -178,7 +178,7 @@ const KASSIAN_CLIP := {
 }
 const FORM_ART := ["form.ember_ooze", "form.frost_ooze", "form.corrosive_ooze", "form.storm_ooze",
 	"form.rampart_golem", "form.faultline_golem", "form.bastion_ooze", "form.spore_ooze",
-	"form.prism_ooze", "form.shade_ooze"]
+	"form.prism_ooze", "form.shade_ooze", "form.grave_captain", "form.crypt_duelist"]
 
 
 static func form_art(u: Dictionary) -> String:
@@ -288,6 +288,8 @@ static var FORM_CLIPS := {
 	"form.spore_ooze": _form_clip("form.spore_ooze", 8.0),
 	"form.prism_ooze": _form_clip("form.prism_ooze", 8.0),
 	"form.shade_ooze": _form_clip("form.shade_ooze", 13.0),
+	"form.grave_captain": _form_clip("form.grave_captain", 8.0),
+	"form.crypt_duelist": _form_clip("form.crypt_duelist", 12.0),
 	"form.rampart_golem": _form_clip("form.rampart_golem", 6.0),
 	"form.faultline_golem": _form_clip("form.faultline_golem", 7.0),
 }

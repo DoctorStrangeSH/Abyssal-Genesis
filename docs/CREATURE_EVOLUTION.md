@@ -38,6 +38,15 @@ rank and misses invaders on the flank. The Rampart has a crenellated frame and a
 has a cleft crest, striking wedge and a matching ground fracture. Both use
 authored six-row PNG atlases (idle, move, attack, hurt, death and skill).
 
+## Third family: Skeleton Warrior / Воин-скелет
+
+Both unlock after two ordinary kills. The Grave Captain's standard gives
+nearby allies one stronger basic strike each. The Crypt Duelist defends only
+itself and only briefly, taking a reduced nearby hit and replying to the
+actual attacker. Two original Godot sprite sheets keep the Captain's
+banner separate from the Duelist's low blade and hood without changing
+the base Skeleton's unlock requirement.
+
 ## Coverage before closing the feature
 
 Track each family across XP → choice → distinct play → distinct animation →

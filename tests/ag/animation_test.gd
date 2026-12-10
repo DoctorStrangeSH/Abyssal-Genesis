@@ -12,6 +12,7 @@ var baseline := false
 var keyframes := false
 var evolution_shots := false
 var golem_shots := false
+var skeleton_shots := false
 var native_scale := false
 
 
@@ -23,13 +24,17 @@ func _ready() -> void:
 		keyframes = keyframes or arg == "--keyframes"
 		evolution_shots = evolution_shots or arg == "--evolution-shots"
 		golem_shots = golem_shots or arg == "--golem-shots"
+		skeleton_shots = skeleton_shots or arg == "--skeleton-shots"
 		native_scale = native_scale or arg == "--native-scale"
 	if not capture.is_empty():
 		if DisplayServer.get_name() == "headless" or DirAccess.make_dir_recursive_absolute(capture) != OK:
 			_check(false, "capture requires a graphical display and writable folder")
 			get_tree().quit(1)
 			return
-	if golem_shots:
+	if skeleton_shots:
+		await _duel("species.devourer", 0, "form.grave_captain")
+		await _duel("species.devourer", 1, "form.crypt_duelist")
+	elif golem_shots:
 		await _duel("species.bone_crawler", 0, "form.rampart_golem")
 		await _duel("species.bone_crawler", 1, "form.faultline_golem")
 	elif evolution_shots:
@@ -90,6 +95,7 @@ func _duel(species: String, index: int, form := "") -> void:
 		var attacked := false
 		var hurt := false
 		var first_cast := -1
+		var first_counter := -1
 		var beneficiary_spawned := false
 		var ooze_frames := {}
 		var attack_frame := -1
@@ -110,7 +116,7 @@ func _duel(species: String, index: int, form := "") -> void:
 						var rear: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(4, -1))
 						if rear >= 0:
 							sp.state.units[rear]["atk"] = 1.0
-			if form in ["form.rampart_golem", "form.bastion_ooze", "form.spore_ooze", "form.shade_ooze"] and foe >= 0 and not beneficiary_spawned:
+			if form in ["form.rampart_golem", "form.bastion_ooze", "form.spore_ooze", "form.shade_ooze", "form.grave_captain"] and foe >= 0 and not beneficiary_spawned:
 				var guard: Dictionary = sp.state.units.get(uid, {})
 				var invader: Dictionary = sp.state.units.get(foe, {})
 				if not guard.is_empty() and not invader.is_empty() and float(guard["skill_cd"]) <= 0.06:
@@ -153,6 +159,8 @@ func _duel(species: String, index: int, form := "") -> void:
 				ooze_frames[view.call("_ooze_frame", uid)] = true
 			if not form.is_empty() and view._role_beats.has(uid) and first_cast < 0:
 				first_cast = frame
+			if form == "form.crypt_duelist" and first_counter < 0 and str(view._role_beats.get(uid, {}).get("kind", "")) == "crypt_counter":
+				first_counter = frame
 				if form == "form.storm_ooze":
 					_check(view._role_beats[uid]["arc_points"].size() >= 3, "the rendered arc includes the first jump")
 				if form == "form.corrosive_ooze":
@@ -167,6 +175,8 @@ func _duel(species: String, index: int, form := "") -> void:
 					still = "attack"
 				if first_cast >= 0 and frame == first_cast + 9:
 					still = "cast"
+				if first_counter >= 0 and frame == first_counter + 6:
+					still = "counter"
 				if not still.is_empty():
 					poses[still] = true
 			if not capture.is_empty() and ((keyframes and not still.is_empty()) or (not keyframes and frame % 3 == 0)):
@@ -184,6 +194,8 @@ func _duel(species: String, index: int, form := "") -> void:
 		_check(attacked and hurt, species + " plays a live attack and a separate damage event")
 		if keyframes and index < 2:
 			_check(poses.has("idle") and poses.has("move") and poses.has("attack"), species + " captured idle, movement and attack from the duel")
+		if form == "form.crypt_duelist":
+			_check(first_counter >= 0 and (not keyframes or poses.has("counter")), "real incoming hit produced a rendered riposte")
 		if not form.is_empty():
 			_check(first_cast >= 0 and (not keyframes or poses.has("cast")), form + " cast its real skill during the fight")
 		if not baseline and species == "species.blood_tick":

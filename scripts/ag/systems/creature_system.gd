@@ -615,6 +615,15 @@ func _timers(u: Dictionary, dt: float) -> void:
 			u["order"] = ""
 	if float(u.get("regen", 0.0)) > 0.0 and float(u["hp"]) > 0.0:
 		_heal_unit(u, float(u["regen"]) * float(u["max_hp"]) * dt)
+	if u.has("grave_rally_t"):
+		u["grave_rally_t"] = maxf(0.0, float(u["grave_rally_t"]) - dt)
+		if float(u["grave_rally_t"]) == 0.0:
+			u.erase("grave_rally_t")
+			u.erase("grave_rally_bonus")
+	if u.has("crypt_parry_t"):
+		u["crypt_parry_t"] = maxf(0.0, float(u["crypt_parry_t"]) - dt)
+		if float(u["crypt_parry_t"]) == 0.0:
+			u.erase("crypt_parry_t")
 	if u.has("prism_t"):
 		u["prism_t"] = maxf(0.0, float(u["prism_t"]) - dt)
 		if float(u["prism_t"]) == 0.0:
@@ -1340,6 +1349,11 @@ func _strike_unit(att_uid: int, def_uid: int) -> void:
 			s.note_wave("recipes", "recipe.rift", 1.0)
 		r["amount"] = float(r["amount"]) * combo_mult
 	r["amount"] = float(r["amount"]) * synergy_mult(a, victim)
+	if float(a.get("grave_rally_t", 0.0)) > 0.0:
+		r["amount"] = float(r["amount"]) * (1.0 + float(a.get("grave_rally_bonus", 0.0)))
+		r["reason"] = "Rallied strike"
+		a.erase("grave_rally_t")
+		a.erase("grave_rally_bonus")
 	var victim_pos := pos_of(victim)
 	if reach(a) > ai("attack_range") + 0.1:
 		s.fx.emit("shot", att_uid, float(def_uid))   # a ranged creature: the view draws the bolt
@@ -1472,6 +1486,14 @@ func _hurt_unit(att_uid: int, def_uid: int, amount: float, reason: String, kind:
 		return
 	var d: Dictionary = s.units[def_uid]
 	amount *= float(d.get("vuln", 1.0)) * float(d.get("shield_mult", 1.0))
+	var counter := 0.0
+	if can_intercept and amount > 0.0 and str(d["team"]) == ABYSS and s.units.has(att_uid) \
+			and str(s.units[att_uid]["team"]) == ORDER and float(d.get("crypt_parry_t", 0.0)) > 0.0:
+		var sk := skill_of(d)
+		if str(sk.get("kind", "")) == "crypt_parry" and pos_of(d).distance_to(pos_of(s.units[att_uid])) <= float(sk["radius"]):
+			d.erase("crypt_parry_t")
+			amount *= 1.0 - float(sk["reduction"])
+			counter = float(d.get("atk", 5.0)) * float(sk["mult"])
 	var barrier := float(d.get("rampart_hp", 0.0))
 	if barrier > 0.0 and amount > 0.0:
 		var protected := minf(barrier, amount)
@@ -1517,6 +1539,10 @@ func _hurt_unit(att_uid: int, def_uid: int, amount: float, reason: String, kind:
 		return
 	if float(d["hp"]) <= 0.0:
 		_die(def_uid, att_uid)
+	elif counter > 0.0 and s.units.has(att_uid):
+		s.fx.emit("role_skill_impact", {"uid": def_uid, "kind": "crypt_counter", "from": pos_of(d),
+			"at": pos_of(s.units[att_uid]), "radius": 1.8}, 0.0)
+		_hurt_unit(def_uid, att_uid, counter, "Silent Riposte", "physical", "", false)
 
 
 func _jelly_guard_for(target: int, u: Dictionary) -> int:
@@ -2109,6 +2135,23 @@ func use_skill(u: Dictionary) -> bool:
 					if s.units.has(e) and pos_of(s.units[e]).distance_to(me) <= float(sk["radius"]):
 						s.units[e]["infect_t"] = ai("infect_time")
 						s.units[e]["infect_by"] = str(u["def"])
+		"grave_rally":
+			if not in_reach:
+				return false
+			var rallied := false
+			for f in friends:
+				var ally: Dictionary = s.units[f]
+				if int(f) == uid or pos_of(ally).distance_to(me) > float(sk["radius"]) or float(ally.get("grave_rally_t", 0.0)) > 0.0:
+					continue
+				ally["grave_rally_t"] = float(sk["time"])
+				ally["grave_rally_bonus"] = float(sk["bonus"])
+				rallied = true
+			if not rallied:
+				return false
+		"crypt_parry":
+			if not in_reach:
+				return false
+			u["crypt_parry_t"] = float(sk["time"])
 		"prism_focus":
 			var best := -1.0
 			var enemy := -1
@@ -2299,7 +2342,7 @@ func use_skill(u: Dictionary) -> bool:
 		return true
 	u["skill_cd"] = float(sk["cd"]) * skill_cd_mult(u)
 	s.count("skills_used")
-	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite"]:
+	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry"]:
 		s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": me, "at": impact_at,
 			"radius": float(sk["radius"]), "arc_points": arc_points}, 0.0)
 	s.fx.emit("skill", uid, 0.0)

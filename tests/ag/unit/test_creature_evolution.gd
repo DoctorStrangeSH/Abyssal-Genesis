@@ -365,3 +365,75 @@ func test_shade_pounces_only_when_foe_is_distracted_and_reappears() -> void:
 	run.creatures._timers(u, 0.81)
 	check(not bool(u.get("hidden", false)), "concealment wears off independently of another attack")
 	run.free()
+
+
+func test_grave_captain_empowers_only_each_nearby_ally_next_basic_attack() -> void:
+	var run = Run.new()
+	run.start(451)
+	var at: Vector2i = run.creatures.spawn_cell_near(run.organs.heart_uid())
+	var a: int = run.creatures.spawn_creature("species.devourer", at)
+	var ally: int = run.creatures.spawn_creature("species.bone_crawler", at)
+	var far: int = run.creatures.spawn_creature("species.bone_crawler", at)
+	var foe: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var u: Dictionary = run.state.units[a]
+	var friend: Dictionary = run.state.units[ally]
+	run.state.units[far]["pos"] = [float(at.x) + 3.0, float(at.y)]
+	for n in 2:
+		var food: int = run.creatures.spawn_enemy("enemy.offshoot", at)
+		run.creatures.hurt(a, food, 1000, "test kill")
+	check(run.creatures.choose_evolution(a, "form.grave_captain"), "individual XP earns captain")
+	run.creatures._timers(u, 4.1)
+	u["target_kind"] = "unit"
+	u["target"] = foe
+	check(run.creatures.use_skill(u), "captain starts rally near an enemy")
+	eq(float(friend.get("grave_rally_t", 0.0)), 3.0, "nearby ally gets a brief charge")
+	check(not u.has("grave_rally_t"), "does not grant itself a bonus")
+	check(not run.state.units[far].has("grave_rally_t"), "distant allies cannot rally")
+	var target: Dictionary = run.state.units[foe]
+	target["hp"] = 200.0
+	target["max_hp"] = 200.0
+	run.creatures._strike_unit(ally, foe)
+	var boost := 200.0 - float(target["hp"])
+	var next_hp := float(target["hp"])
+	run.creatures._strike_unit(ally, foe)
+	var normal := next_hp - float(target["hp"])
+	check(absf(boost - normal * 1.25) < 0.01, "exactly one strike is boosted")
+	check(not friend.has("grave_rally_t"), "the ally's charge is consumed")
+	u["skill_cd"] = 0.0
+	check(run.creatures.use_skill(u), "can rally again after cooldown")
+	run.creatures._timers(friend, 3.1)
+	check(not friend.has("grave_rally_t"), "unused rally expires")
+	run.free()
+
+
+func test_crypt_duelist_parries_one_nearby_hit_and_counters_with_owned_xp() -> void:
+	var run = Run.new()
+	run.start(451)
+	var at: Vector2i = run.creatures.spawn_cell_near(run.organs.heart_uid())
+	var a: int = run.creatures.spawn_creature("species.devourer", at)
+	var foe: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var far: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var u: Dictionary = run.state.units[a]
+	var rival: Dictionary = run.state.units[foe]
+	run.state.units[far]["pos"] = [float(at.x) + 3.0, float(at.y)]
+	for n in 2:
+		var food: int = run.creatures.spawn_enemy("enemy.offshoot", at)
+		run.creatures.hurt(a, food, 1000, "test kill")
+	check(run.creatures.choose_evolution(a, "form.crypt_duelist"), "individual XP earns duelist")
+	run.creatures._timers(u, 4.1)
+	u["target_kind"] = "unit"
+	u["target"] = foe
+	check(run.creatures.use_skill(u), "duelist can parry in melee")
+	run.creatures.hurt(far, a, 3.0, "remote hit")
+	check(u.has("crypt_parry_t"), "a ranged hit does not consume melee parry")
+	run.creatures.hurt(-1, a, 3.0, "ownerless hit")
+	check(u.has("crypt_parry_t"), "a hazard does not consume melee parry")
+	rival["hp"] = 1.0
+	var hp := float(u["hp"])
+	var xp := int(u["xp"])
+	run.creatures.hurt(foe, a, 10.0, "nearby hit")
+	check(float(u["hp"]) >= hp - 7.0, "parry reduces the blow by 30 percent before kill healing")
+	check(not run.state.units.has(foe), "riposte can kill the actual attacker")
+	eq(int(u["xp"]), xp + int(Defs.GROWTH["xp_per_kill"]), "riposte XP goes to the duelist")
+	check(not u.has("crypt_parry_t"), "the successful counter uses up the stance")
+	run.free()

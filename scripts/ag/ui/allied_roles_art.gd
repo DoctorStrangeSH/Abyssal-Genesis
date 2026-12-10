@@ -8,6 +8,9 @@ const FLASH := Color("ffeabe")
 
 
 static func draw_impact(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float, arc := PackedVector2Array()) -> void:
+	if kind in ["grave_rally", "crypt_parry", "crypt_counter"]:
+		_draw_skeleton_cast(canvas, at, source, radius, kind, k)
+		return
 	if kind in ["prism_focus", "shade_bite"]:
 		_draw_odd_ooze(canvas, at, source, kind, k)
 		return
@@ -211,3 +214,30 @@ static func _draw_odd_ooze(canvas: CanvasItem, at: Vector2, source: Vector2, kin
 	var r := 4.0 + k * 5.0
 	canvas.draw_polyline(PackedVector2Array([end + Vector2(0, -r), end + Vector2(r, 0), end + Vector2(0, r),
 		end + Vector2(-r, 0), end + Vector2(0, -r)]), Color("c2eee1", alpha), 1.0)
+
+
+static func _draw_skeleton_cast(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float) -> void:
+	var alpha := 1.0 - k
+	if kind == "grave_rally":
+		# A broken bronze standard on the floor, followed by four pennants.
+		var r := radius * minf(1.0, 0.42 + k * 1.5)
+		for j in 4:
+			var a := PI * 0.25 + float(j) * PI * 0.5
+			var v := Vector2.from_angle(a)
+			var p := (at + v * r).round()
+			canvas.draw_arc(at, r, a - 0.22, a + 0.22, 8, Color("dbad77", alpha * 0.8), 1.1)
+			canvas.draw_line(p, p + Vector2(0, -8), Color("e5c493", alpha), 1.0)
+			canvas.draw_polyline(PackedVector2Array([p + Vector2(0, -8), p + Vector2(6, -7),
+				p + Vector2(4, -4), p + Vector2(0, -4)]), Color("e5c493", alpha), 1.0)
+	elif kind == "crypt_parry":
+		var guard_at := at + Vector2(0, -5)
+		canvas.draw_arc(guard_at, 10.0, 3.2, 6.05, 18, Color("b9dfdc", alpha * 0.88), 1.0)
+		canvas.draw_arc(guard_at, 8.0, 4.25, 5.60, 10, Color("e4f2dc", alpha * 0.9), 1.0)
+	else:
+		var mid := source.lerp(at, 0.48) + Vector2(0, -6.0)
+		var aim := (at - source).normalized()
+		var t := aim.orthogonal()
+		var pts := PackedVector2Array([mid - t * 9.0, mid + aim * 5.0 - t * 4.0,
+			mid + aim * 8.0, mid + aim * 2.0 + t * 7.0])
+		canvas.draw_polyline(pts, Color("689fae", alpha * 0.74), 3.0)
+		canvas.draw_polyline(pts, Color("d7eee4", alpha * 0.97), 1.0)

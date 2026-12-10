@@ -1190,6 +1190,15 @@ const BRANCHES := {
 
 ## Personal forms are chosen with individual XP, independent of lineage bonuses.
 const EVOLUTIONS := {
+	"species.devourer": {
+		"xp": 6,
+		"forms": {
+			"form.grave_captain": {"name": "Grave Captain", "color": "dbb685",
+				"skill": {"name": "Rally the Line", "desc": "Rallies nearby allies for 3 seconds. Each ally's next basic strike against an invader deals 25% more damage.", "kind": "grave_rally", "cd": 8.0, "radius": 2.4, "time": 3.0, "bonus": 0.25}},
+			"form.crypt_duelist": {"name": "Crypt Duelist", "color": "b7d4da",
+				"skill": {"name": "Silent Riposte", "desc": "Readies a parry for 2 seconds. Reduces the next nearby enemy hit by 30% and counters its attacker.", "kind": "crypt_parry", "cd": 8.5, "radius": 1.8, "time": 2.0, "reduction": 0.30, "mult": 0.9}},
+		},
+	},
 	"species.bone_crawler": {
 		"xp": 6,
 		"forms": {
