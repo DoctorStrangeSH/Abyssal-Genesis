@@ -1488,8 +1488,9 @@ func _die(uid: int, killer: int) -> void:
 		if spores != null and spores.active():
 			spores.plant(cell_of(u), 1)
 		s.fx.emit("spore_burst", cell_of(u), 0.0)
-	if team == ORDER and s.units.has(killer) and str(s.units[killer]["team"]) == ABYSS:
-		_count_line_kill(str(s.units[killer]["def"]))
+	# A final blow only advances an allied creature still in the run. Damage
+	# tagged with a definition but no UID (e.g. fire on the floor) has no owner.
+	var credited: bool = team == ORDER and s.units.has(killer) and str(s.units[killer]["team"]) == ABYSS
 	if team == ABYSS:
 		for it in u.get("items", []):   # Design 6.5: the gear goes back to the bag
 			s.items.append(str(it))
@@ -1517,8 +1518,9 @@ func _die(uid: int, killer: int) -> void:
 			_bus("mind_released", [uid, def_id])
 			if minds != null:
 				minds.release(def_id, cell_of(u))
-		if s.units.has(killer):
+		if credited and s.units.has(killer):
 			var k: Dictionary = s.units[killer]
+			_count_line_kill(str(k["def"]))
 			k["kills"] = int(k["kills"]) + 1
 			if Rules.has_trait(k, "trait.grow_on_kill"):
 				k["bonus_hp"] = float(k["bonus_hp"]) + ai("gorge_hp")
