@@ -24,7 +24,11 @@ static func unit_vs_unit(att: Dictionary, def: Dictionary) -> Dictionary:
 	if float(att.get("predator", 0.0)) > 0.0 and ratio < 0.5:
 		base *= 1.0 + float(att["predator"])
 		reasons.append("predator")
-	var amount := maxf(1.0, base - float(def.get("armor", 0.0)) - float(def.get("rune_armor", 0.0)))
+	var armor := float(def.get("armor", 0.0)) + float(def.get("rune_armor", 0.0))
+	if float(def.get("corrosion_t", 0.0)) > 0.0 and armor > 0.0:
+		armor = maxf(0.0, armor - float(def.get("corrosion_strip", 0.0)))
+		reasons.append("corroded armour")
+	var amount := maxf(1.0, base - armor)
 	var kind := str(att.get("damage", "physical"))
 	var mult := 1.0 - float((def.get("resist", {}) as Dictionary).get(kind, 0.0)) + float((def.get("weak", {}) as Dictionary).get(kind, 0.0))
 	if mult != 1.0:

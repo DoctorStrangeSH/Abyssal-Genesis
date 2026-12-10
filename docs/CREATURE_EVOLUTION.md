@@ -18,7 +18,12 @@ unit, or credit a hazard to everyone of the same species.
 | Prism | Redirect pressure onto a dangerous priority target | Translucent facets with a shifting focal eye |
 | Shade | Surprise flankers rather than hold the front | Thin low shadow that opens on a lunge |
 
-First ship the Ember/Frost loop end to end; the other names are working designs.
+Ember and Frost are distinct area reactions. Corrosive is the focused
+anti-armour form: an attack can strip up to three armour for three seconds
+without stacking, increasing damage from subsequent ordinary strikes. Storm
+uses a nearest-neighbour arc (stable ties by UID), at most three targets and
+30% less damage per jump. All four have separate six-state PNG atlases.
+Bastion, Spore, Prism and Shade remain planned.
 Don't make any effect a permanent stun or a universal best choice.
 
 ## Second family: Stone Golem / Каменный голем

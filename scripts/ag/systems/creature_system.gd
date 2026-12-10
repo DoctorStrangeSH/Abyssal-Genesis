@@ -615,6 +615,11 @@ func _timers(u: Dictionary, dt: float) -> void:
 			u["order"] = ""
 	if float(u.get("regen", 0.0)) > 0.0 and float(u["hp"]) > 0.0:
 		_heal_unit(u, float(u["regen"]) * float(u["max_hp"]) * dt)
+	if u.has("corrosion_t"):
+		u["corrosion_t"] = maxf(0.0, float(u["corrosion_t"]) - dt)
+		if float(u["corrosion_t"]) == 0.0:
+			u.erase("corrosion_t")
+			u.erase("corrosion_strip")
 	if u.has("rampart_t"):
 		u["rampart_t"] = maxf(0.0, float(u["rampart_t"]) - dt)
 		if float(u["rampart_t"]) == 0.0:
@@ -2024,6 +2029,7 @@ func use_skill(u: Dictionary) -> bool:
 	var dkind := str(Reg.get_def(str(u["def"])).get("damage", "physical"))
 	var label := str(sk["name"])
 	var impact_at := me
+	var arc_points := PackedVector2Array()
 	match kind:
 		"mend", "ward", "spore":
 			var hurt := false
@@ -2091,7 +2097,7 @@ func use_skill(u: Dictionary) -> bool:
 						if not s.units.has(e) or pos_of(s.units[e]).distance_to(tp) > float(sk["radius"]):
 							continue
 						var elemental := kind == "ember_splash"
-						_hurt_unit(uid, e, atk * float(sk["mult"]), label, "fire" if elemental else "ice")
+						_hurt_unit(uid, e, atk * float(sk["mult"]), label, "fire" if elemental else "frost")
 						if not s.units.has(e):
 							continue
 						var victim: Dictionary = s.units[e]
@@ -2104,6 +2110,40 @@ func use_skill(u: Dictionary) -> bool:
 							victim["ember_damage"] = atk * 0.18
 						else:
 							victim["slow_t"] = maxf(float(victim.get("slow_t", 0.0)), float(sk["time"]))
+				"corrosive_bite":
+					impact_at = tp
+					var chosen: Dictionary = s.units[tgt]
+					if float(chosen.get("armor", 0.0)) + float(chosen.get("rune_armor", 0.0)) <= 0.0:
+						return false
+					chosen["corrosion_t"] = maxf(float(chosen.get("corrosion_t", 0.0)), float(sk["time"]))
+					chosen["corrosion_strip"] = maxf(float(chosen.get("corrosion_strip", 0.0)), float(sk["strip"]))
+					_hurt_unit(uid, tgt, atk * float(sk["mult"]), label, "acid")
+				"storm_arc":
+					impact_at = tp
+					arc_points.append(me)
+					var hit := tgt
+					var visited := {}
+					var damage := atk * float(sk["mult"])
+					var jump_dist := float(sk["radius"]) * float(sk["radius"])
+					for n in int(sk["jumps"]) + 1:
+						if hit < 0:
+							break
+						visited[hit] = true
+						var hit_at := pos_of(s.units[hit])
+						arc_points.append(hit_at)
+						_hurt_unit(uid, hit, damage, label, "lightning")
+						if not s.units.has(uid):
+							return true
+						hit = -1
+						var nearest := jump_dist
+						for e in foes:
+							if visited.has(e) or not s.units.has(e):
+								continue
+							var dist := hit_at.distance_squared_to(pos_of(s.units[e]))
+							if dist <= jump_dist and (hit < 0 or dist < nearest or (is_equal_approx(dist, nearest) and int(e) < hit)):
+								hit = int(e)
+								nearest = dist
+						damage *= float(sk["falloff"])
 				"faultline":
 					var direction := (tp - me).normalized()
 					if direction.is_zero_approx():
@@ -2146,8 +2186,9 @@ func use_skill(u: Dictionary) -> bool:
 		return true
 	u["skill_cd"] = float(sk["cd"]) * skill_cd_mult(u)
 	s.count("skills_used")
-	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline"]:
-		s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": me, "at": impact_at, "radius": float(sk["radius"])}, 0.0)
+	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc"]:
+		s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": me, "at": impact_at,
+			"radius": float(sk["radius"]), "arc_points": arc_points}, 0.0)
 	s.fx.emit("skill", uid, 0.0)
 	return true
 

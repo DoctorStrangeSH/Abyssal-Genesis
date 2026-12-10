@@ -17,6 +17,9 @@ on:
       - 'tests/ag/obsidian_machines.gd'
       - 'tools/ag_obsidian_art.py'
       - 'tools/ag_ooze_evolution_art.py'
+      - 'tools/ag_golem_evolution_art.py'
+      - 'tools/ag_mineral_ooze_art.py'
+      - 'scripts/ag/systems/combat_rules.gd'
       - 'tools/ag_command_hud_art.py'
       - 'tools/ag_catacomb_stonework.py'
       - 'tools/ag_cartography_art.py'
@@ -98,7 +101,7 @@ jobs:
             -- --golem-shots --keyframes --capture="$RUNNER_TEMP/obsidian-hud" 2>&1 | tee "$RUNNER_TEMP/golem-forms-art.log"
           grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/golem-forms-art.log"
           ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/golem-forms-art.log"
-          for form in ember frost rampart faultline; do
+          for form in ember frost corrosive storm rampart faultline; do
             for pose in idle move attack cast; do
               test -s "$RUNNER_TEMP/obsidian-hud/$form-$pose.png"
             done

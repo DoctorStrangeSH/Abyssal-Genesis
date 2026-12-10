@@ -256,7 +256,10 @@ func _draw_role_impacts() -> void:
 		var at := ORIGIN + (Vector2(beat["at"]) + Vector2(0.5, 0.5)) * CS
 		var source := ORIGIN + (Vector2(beat["from"]) + Vector2(0.5, 0.5)) * CS
 		var k := clampf((t - float(beat["t0"])) / AlliedArt.LENGTH, 0.0, 1.0)
-		AlliedArt.draw_impact(self, at, source, float(beat["radius"]) * CS, str(beat["kind"]), k)
+		var arc := PackedVector2Array()
+		for p in beat.get("arc_points", PackedVector2Array()):
+			arc.append(ORIGIN + (Vector2(p) + Vector2(0.5, 0.5)) * CS)
+		AlliedArt.draw_impact(self, at, source, float(beat["radius"]) * CS, str(beat["kind"]), k, arc)
 
 
 func _draw_brann_bows() -> void:
@@ -1957,6 +1960,11 @@ func _draw_unit(u: Dictionary) -> void:
 			_feet_glow(p, RUNE_COL[best], 0.22)
 	if float(u.get("shield", 0.0)) > 0.0:
 		draw_arc(p + Vector2(0, -3), 9.0, PI * 1.1, PI * 1.9, 8, Color("ffd2f2", 0.8), 1.0)
+	if float(u.get("corrosion_t", 0.0)) > 0.0:
+		# A broken green chevron marks a vulnerable armoured target.
+		var mark := (p + Vector2(-7, -6)).floor()
+		draw_line(mark, mark + Vector2(2, 3), Color("bee391", 0.90), 1.0)
+		draw_line(mark + Vector2(3, 3), mark + Vector2(5, 0), Color("bee391", 0.90), 1.0)
 	if float(u.get("rampart_hp", 0.0)) > 0.0:
 		var ward_center := p + Vector2(0, -4)
 		var shield_rim := PackedVector2Array([ward_center + Vector2(-9, 3), ward_center + Vector2(-8, -3),
@@ -2650,7 +2658,7 @@ func _draw_catacomb_shrine(g: Grid, center: Vector2i, ri: int) -> void:
 const RARITY_COL := {"common": Color("ddd5c5"), "rare": Color("6fb7ff"), "legendary": Color("ffb347")}
 const SKILL_COL := {"slam": Color("e7b85f"), "acid": Color("9fd46a"), "lunge": Color("ff8a5c"), "double": Color("ff8a5c"),
 	"mend": Color("7fe0c8"), "chain": Color("8fc7ff"), "spin": Color("ff8a5c"), "shock": Color("c9f6fb"), "spore": Color("9fd46a"),
-	"flash": Color("fff4c8"), "breath": Color("ff7a3a"), "ward": Color("a8d8ff"), "fade": Color("c79be8"), "rampart": Color("b0d7b4"), "faultline": Color("ecc082")}
+	"flash": Color("fff4c8"), "breath": Color("ff7a3a"), "ward": Color("a8d8ff"), "fade": Color("c79be8"), "rampart": Color("b0d7b4"), "faultline": Color("ecc082"), "corrosive_bite": Color("a9d788"), "storm_arc": Color("e6ce91")}
 var carry_uid := -1          # a creature selected for reassignment
 var carry_room := -1
 var carry_preview := {}

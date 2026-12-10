@@ -1206,6 +1206,10 @@ const EVOLUTIONS := {
 				"skill": {"name": "Cinder Splash", "desc": "Splashes fire across clustered enemies and burns survivors for 2 seconds.", "kind": "ember_splash", "cd": 8.0, "radius": 1.65, "mult": 0.8, "burn": 2.0}},
 			"form.frost_ooze": {"name": "Frost Ooze", "color": "9be0f2",
 				"skill": {"name": "Frost Lock", "desc": "Slows enemies near the target for 2 seconds. It does not stun them.", "kind": "frost_lock", "cd": 8.0, "radius": 1.4, "mult": 0.45, "time": 2.0}},
+			"form.corrosive_ooze": {"name": "Corrosive Ooze", "color": "a9d788",
+				"skill": {"name": "Etching Bite", "desc": "Strips up to 3 armour from one foe for 3 seconds. Repeated bites refresh, not stack.", "kind": "corrosive_bite", "cd": 7.0, "radius": 0.7, "time": 3.0, "strip": 3.0, "mult": 0.4}},
+			"form.storm_ooze": {"name": "Storm Ooze", "color": "e6ce91",
+				"skill": {"name": "Living Arc", "desc": "Lightning jumps to up to 2 more nearby foes, growing weaker with each jump.", "kind": "storm_arc", "cd": 7.5, "radius": 2.8, "jumps": 2, "mult": 0.95, "falloff": 0.7}},
 		},
 	},
 }

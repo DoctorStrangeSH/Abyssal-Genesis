@@ -7,7 +7,10 @@ const SHOCK := Color("9ce5df")
 const FLASH := Color("ffeabe")
 
 
-static func draw_impact(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float) -> void:
+static func draw_impact(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float, arc := PackedVector2Array()) -> void:
+	if kind == "storm_arc" or kind == "corrosive_bite":
+		_draw_advanced_ooze_cast(canvas, at, radius, kind, k, arc)
+		return
 	if kind == "ember_splash" or kind == "frost_lock":
 		_draw_ooze_cast(canvas, at, source, radius, kind, k)
 		return
@@ -132,3 +135,27 @@ static func _draw_golem_cast(canvas: CanvasItem, at: Vector2, source: Vector2, r
 				(p + tangent * w * 0.76).round(), (p + tangent * w - face * 4.0).round()])
 			canvas.draw_colored_polygon(crest, Color("597467", fade * 0.50))
 			canvas.draw_polyline(crest, Color("c6e1bb", fade * 0.86), 1.3)
+
+
+static func _draw_advanced_ooze_cast(canvas: CanvasItem, at: Vector2, radius: float, kind: String, k: float, arc: PackedVector2Array) -> void:
+	if kind == "storm_arc":
+		for i in range(1, arc.size()):
+			var linger := clampf(1.0 - (k - float(i - 1) * 0.09) * 1.20, 0.0, 1.0)
+			if k < float(i - 1) * 0.09:
+				continue
+			var a := arc[i - 1] + Vector2(0, -6)
+			var b := arc[i] + Vector2(0, -6)
+			var side := (b - a).normalized().orthogonal()
+			var points := PackedVector2Array([a.round(), (a.lerp(b, 0.28) + side * 4.0).round(),
+				(a.lerp(b, 0.52) - side * 5.0).round(), (a.lerp(b, 0.72) + side * 2.0).round(), b.round()])
+			canvas.draw_polyline(points, Color("9b78cf", linger * 0.58), 3.0)
+			canvas.draw_polyline(points, Color("fff0bc", linger * 0.9), 1.0)
+			canvas.draw_rect(Rect2(b.round() - Vector2.ONE, Vector2(3, 3)), Color("fff7d1", linger))
+		return
+	var alpha := 1.0 - k
+	for i in 6:
+		var angle := float(i) * TAU / 6.0
+		var point := (at + Vector2.from_angle(angle) * radius * (0.32 + 0.61 * k)).round()
+		var color := Color("ceec98", alpha) if i % 2 == 0 else Color("84b978", alpha)
+		canvas.draw_rect(Rect2(point, Vector2(2, 2)), color)
+		canvas.draw_line(point, point + Vector2(0, 3.0 + 2.0 * k), Color("8ba66a", alpha * 0.8), 1.0)

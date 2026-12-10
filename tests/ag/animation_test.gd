@@ -33,6 +33,8 @@ func _ready() -> void:
 	elif evolution_shots:
 		await _duel("species.blood_tick", 0, "form.ember_ooze")
 		await _duel("species.blood_tick", 1, "form.frost_ooze")
+		await _duel("species.blood_tick", 0, "form.corrosive_ooze")
+		await _duel("species.blood_tick", 1, "form.storm_ooze")
 	else:
 		for index in SUBJECTS.size():
 			await _duel(SUBJECTS[index], index)
@@ -94,6 +96,10 @@ func _duel(species: String, index: int, form := "") -> void:
 					sp.state.units[foe]["atk"] = 1.0
 					sp.state.units[foe]["hp"] = 200.0
 					sp.state.units[foe]["max_hp"] = 200.0
+					if form == "form.storm_ooze":
+						var rear: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(4, -1))
+						if rear >= 0:
+							sp.state.units[rear]["atk"] = 1.0
 			if form == "form.rampart_golem" and foe >= 0 and not beneficiary_spawned:
 				var guard: Dictionary = sp.state.units.get(uid, {})
 				var invader: Dictionary = sp.state.units.get(foe, {})
@@ -127,6 +133,10 @@ func _duel(species: String, index: int, form := "") -> void:
 				ooze_frames[view.call("_ooze_frame", uid)] = true
 			if not form.is_empty() and view._role_beats.has(uid) and first_cast < 0:
 				first_cast = frame
+				if form == "form.storm_ooze":
+					_check(view._role_beats[uid]["arc_points"].size() >= 3, "the rendered arc includes the first jump")
+				if form == "form.corrosive_ooze":
+					_check(float(sp.state.units.get(foe, {}).get("corrosion_t", 0.0)) > 0.0, "the rendered target is corroded")
 			var still := ""
 			if keyframes and index < 2:
 				if frame == 37 and action.is_empty() and not walking:

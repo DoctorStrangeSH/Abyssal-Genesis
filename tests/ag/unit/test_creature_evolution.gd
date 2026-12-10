@@ -147,3 +147,88 @@ func test_golem_faultline_hits_aligned_enemies_and_misses_the_flank() -> void:
 		eq(float(run.state.units[enemy]["hp"]), before[enemy], "only units in front and along the line are hit")
 	check(not run.creatures.use_skill(u), "cannot repeat the line before cooldown")
 	run.free()
+
+
+func test_corrosive_ooze_softens_armour_until_expiry_and_never_stacks() -> void:
+	var run = Run.new()
+	run.start(451)
+	var at: Vector2i = run.creatures.spawn_cell_near(run.organs.heart_uid())
+	var a: int = run.creatures.spawn_creature("species.blood_tick", at)
+	var ally: int = run.creatures.spawn_creature("species.devourer", at)
+	var armored: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var bare: int = run.creatures.spawn_enemy("enemy.offshoot", at)
+	var u: Dictionary = run.state.units[a]
+	var target: Dictionary = run.state.units[armored]
+	target["armor"] = 4.0
+	target["rune_armor"] = 1.0
+	run.state.units[bare]["armor"] = 0.0
+	for n in 2:
+		var food: int = run.creatures.spawn_enemy("enemy.offshoot", at)
+		run.creatures.hurt(a, food, 1000, "test kill")
+	check(run.creatures.choose_evolution(a, "form.corrosive_ooze"), "Corrosive unlocks using the same actual kills")
+	run.creatures._timers(u, 4.1)
+	u["target_kind"] = "unit"
+	u["target"] = bare
+	check(not run.creatures.use_skill(u), "no wasted armour strip against unarmoured foes")
+	var rules := preload("res://scripts/ag/systems/combat_rules.gd")
+	var friend: Dictionary = run.state.units[ally]
+	var normal := float(rules.unit_vs_unit(friend, target)["amount"])
+	u["target"] = armored
+	check(run.creatures.use_skill(u), "armoured foe gets a mark")
+	var log: Dictionary = rules.unit_vs_unit(friend, target)
+	eq(float(log["amount"]), normal + 3.0, "allied strikes take advantage of corroded armour")
+	eq(float(target["armor"]), 4.0, "base armour is unchanged")
+	u["skill_cd"] = 0.0
+	run.creatures._timers(target, 1.0)
+	check(run.creatures.use_skill(u), "second strike can refresh")
+	eq(float(target["corrosion_t"]), 3.0, "expiry is reset")
+	eq(float(rules.unit_vs_unit(friend, target)["amount"]), normal + 3.0, "armour cannot be stripped twice")
+	var saved = State.unpack(run.state.pack())
+	eq(str(saved.units[a]["evolution"]), "form.corrosive_ooze", "the chosen form survives saving")
+	eq(float(saved.units[armored]["corrosion_t"]), 3.0, "status timing survives saving")
+	run.creatures._timers(target, 3.1)
+	eq(float(rules.unit_vs_unit(friend, target)["amount"]), normal, "ordinary armour returns")
+	run.free()
+
+
+func test_storm_ooze_jumps_to_nearest_foe_once_with_falloff_and_a_cap() -> void:
+	var run = Run.new()
+	run.start(451)
+	var at: Vector2i = run.creatures.spawn_cell_near(run.organs.heart_uid())
+	var a: int = run.creatures.spawn_creature("species.blood_tick", at)
+	var first: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var third: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var second: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var fourth: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var distant: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var u: Dictionary = run.state.units[a]
+	u["pos"] = [float(at.x), float(at.y)]
+	var before := {}
+	var idx := 0
+	for foe in [first, second, third, fourth, distant]:
+		var f: Dictionary = run.state.units[foe]
+		f["pos"] = [float(at.x) + [0.8, 1.8, 3.9, 5.5, 15.0][idx], float(at.y)]
+		before[foe] = float(f["hp"])
+		idx += 1
+	for n in 2:
+		var food: int = run.creatures.spawn_enemy("enemy.offshoot", at)
+		run.creatures.hurt(a, food, 1000, "test kill")
+	check(run.creatures.choose_evolution(a, "form.storm_ooze"), "Storm unlocks after individual kills")
+	run.creatures._timers(u, 4.1)
+	u["target_kind"] = "unit"
+	u["target"] = first
+	check(run.creatures.use_skill(u), "Storm starts on selected target")
+	var first_hit: float = before[first] - float(run.state.units[first]["hp"])
+	var second_hit: float = before[second] - float(run.state.units[second]["hp"])
+	var third_hit: float = before[third] - float(run.state.units[third]["hp"])
+	check(absf(second_hit / first_hit - 0.7) < 0.01, "nearest foe is hit second with expected falloff")
+	check(absf(third_hit / second_hit - 0.7) < 0.01, "the jump can reach beyond the original target's radius")
+	eq(float(run.state.units[fourth]["hp"]), before[fourth], "a fourth enemy is never hit")
+	eq(float(run.state.units[distant]["hp"]), before[distant], "no distant jumps")
+	var before_xp := int(u["xp"])
+	u["skill_cd"] = 0.0
+	run.state.units[second]["hp"] = 0.1
+	check(run.creatures.use_skill(u), "second trigger can be exercised independently")
+	check(not run.state.units.has(second), "a chain jump can deliver a final blow")
+	eq(int(u["xp"]), before_xp + int(Defs.GROWTH["xp_per_kill"]), "XP belongs to the Storm Ooze")
+	run.free()
