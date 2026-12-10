@@ -1960,6 +1960,10 @@ func _draw_unit(u: Dictionary) -> void:
 			_feet_glow(p, RUNE_COL[best], 0.22)
 	if float(u.get("shield", 0.0)) > 0.0:
 		draw_arc(p + Vector2(0, -3), 9.0, PI * 1.1, PI * 1.9, 8, Color("ffd2f2", 0.8), 1.0)
+	if float(u.get("prism_t", 0.0)) > 0.0:
+		var glint := (p + Vector2(8, -8)).floor()
+		draw_polyline(PackedVector2Array([glint + Vector2(0, -3), glint + Vector2(3, 0), glint + Vector2(0, 3),
+			glint + Vector2(-3, 0), glint + Vector2(0, -3)]), Color("bde9dc", 0.87), 1.0)
 	if float(u.get("jelly_guard_t", 0.0)) > 0.0:
 		draw_arc(p + Vector2(0, -4), 10.0, PI * 1.11, PI * 1.89, 8, Color("a6c1ba", 0.80), 1.0)
 	if float(u.get("corrosion_t", 0.0)) > 0.0:
@@ -2660,7 +2664,7 @@ func _draw_catacomb_shrine(g: Grid, center: Vector2i, ri: int) -> void:
 const RARITY_COL := {"common": Color("ddd5c5"), "rare": Color("6fb7ff"), "legendary": Color("ffb347")}
 const SKILL_COL := {"slam": Color("e7b85f"), "acid": Color("9fd46a"), "lunge": Color("ff8a5c"), "double": Color("ff8a5c"),
 	"mend": Color("7fe0c8"), "chain": Color("8fc7ff"), "spin": Color("ff8a5c"), "shock": Color("c9f6fb"), "spore": Color("9fd46a"),
-	"flash": Color("fff4c8"), "breath": Color("ff7a3a"), "ward": Color("a8d8ff"), "fade": Color("c79be8"), "rampart": Color("b0d7b4"), "faultline": Color("ecc082"), "corrosive_bite": Color("a9d788"), "storm_arc": Color("e6ce91"), "jelly_guard": Color("a9b5b4"), "bloom_bite": Color("e6ad99")}
+	"flash": Color("fff4c8"), "breath": Color("ff7a3a"), "ward": Color("a8d8ff"), "fade": Color("c79be8"), "rampart": Color("b0d7b4"), "faultline": Color("ecc082"), "corrosive_bite": Color("a9d788"), "storm_arc": Color("e6ce91"), "jelly_guard": Color("a9b5b4"), "bloom_bite": Color("e6ad99"), "prism_focus": Color("a9d9cf"), "shade_bite": Color("b3a5db")}
 var carry_uid := -1          # a creature selected for reassignment
 var carry_room := -1
 var carry_preview := {}

@@ -15,7 +15,7 @@ unit, or credit a hazard to everyone of the same species.
 | Bastion | Intercept damage to nearby allies | Thick cushion with an outer shield rim |
 | Storm | Burst damage that jumps across spaced enemies | Split silhouette with arcs between lobes |
 | Spore | Short healing pulse after an offensive action | Cap-like lobes and a spore veil |
-| Prism | Redirect pressure onto a dangerous priority target | Translucent facets with a shifting focal eye |
+| Prism | Reduce the strongest visible foe’s next ordinary attack | Translucent facets with a shifting focal eye |
 | Shade | Surprise flankers rather than hold the front | Thin low shadow that opens on a lunge |
 
 Ember and Frost are distinct area reactions. Corrosive is the focused
@@ -23,8 +23,9 @@ anti-armour form: an attack can strip up to three armour for three seconds
 without stacking, increasing damage from subsequent ordinary strikes. Storm
 uses a nearest-neighbour arc (stable ties by UID), at most three targets and
 30% less damage per jump. Bastion takes half of one hit on a nearby ally (up to 10 damage) and Spore
-heals the most hurt nearby ally on a bite. All six have separate six-state
-PNG atlases. Prism and Shade remain planned.
+heals the most hurt nearby ally on a bite. Prism weakens the strongest nearby
+foe’s next basic attack; Shade only pounces on an occupied foe, then briefly
+hides. All eight have original six-state PNG atlases.
 Don't make any effect a permanent stun or a universal best choice.
 
 ## Second family: Stone Golem / Каменный голем

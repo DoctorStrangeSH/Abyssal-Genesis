@@ -37,6 +37,8 @@ func _ready() -> void:
 		await _duel("species.blood_tick", 1, "form.storm_ooze")
 		await _duel("species.blood_tick", 0, "form.bastion_ooze")
 		await _duel("species.blood_tick", 1, "form.spore_ooze")
+		await _duel("species.blood_tick", 0, "form.prism_ooze")
+		await _duel("species.blood_tick", 1, "form.shade_ooze")
 	else:
 		for index in SUBJECTS.size():
 			await _duel(SUBJECTS[index], index)
@@ -102,18 +104,26 @@ func _duel(species: String, index: int, form := "") -> void:
 						var rear: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(4, -1))
 						if rear >= 0:
 							sp.state.units[rear]["atk"] = 1.0
-			if form in ["form.rampart_golem", "form.bastion_ooze", "form.spore_ooze"] and foe >= 0 and not beneficiary_spawned:
+			if form in ["form.rampart_golem", "form.bastion_ooze", "form.spore_ooze", "form.shade_ooze"] and foe >= 0 and not beneficiary_spawned:
 				var guard: Dictionary = sp.state.units.get(uid, {})
 				var invader: Dictionary = sp.state.units.get(foe, {})
 				if not guard.is_empty() and not invader.is_empty() and float(guard["skill_cd"]) <= 0.06:
 					var gx := roundi(float(guard["pos"][0]))
 					var gy := roundi(float(guard["pos"][1]))
-					var ally: int = sp.creatures.spawn_creature("species.blood_tick", Vector2i(gx, gy))
+					var side := Vector2i(gx, gy - 1)
+					if not sp.state.grid.walkable(side):
+						side = Vector2i(gx, gy)
+					var ally: int = sp.creatures.spawn_creature("species.bone_crawler" if form == "form.shade_ooze" else "species.blood_tick", side)
 					beneficiary_spawned = ally >= 0
 					if beneficiary_spawned:
 						sp.creatures.assign(ally, sp.state.grid.heart_room)
 						if form == "form.spore_ooze":
 							sp.state.units[ally]["hp"] = 16.0
+						elif form == "form.shade_ooze":
+							# The tank takes the enemy's attention; Shade still casts on its own.
+							sp.creatures.hurt(ally, foe, 1.0, "Sparring distraction")
+							invader["target_kind"] = "unit"
+							invader["target"] = ally
 			await get_tree().process_frame
 			var u: Dictionary = sp.state.units.get(uid, {})
 			var action := str(view.acts.get(uid, {}).get("k", ""))

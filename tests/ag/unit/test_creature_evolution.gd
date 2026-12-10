@@ -294,3 +294,74 @@ func test_spore_ooze_bites_and_heals_the_lowest_health_ratio_nearby() -> void:
 	eq(float(run.state.units[bruised]["hp"]), 50.0, "does not heal everyone in range")
 	check(not run.creatures.use_skill(u), "heal does not repeat without cooldown")
 	run.free()
+
+
+func test_prism_marks_only_the_strongest_visible_nearby_attack_and_only_once() -> void:
+	var run = Run.new()
+	run.start(451)
+	var at: Vector2i = run.creatures.spawn_cell_near(run.organs.heart_uid())
+	var a: int = run.creatures.spawn_creature("species.blood_tick", at)
+	var ally: int = run.creatures.spawn_creature("species.bone_crawler", at)
+	var weak: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var strong: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var hidden: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var u: Dictionary = run.state.units[a]
+	var target: Dictionary = run.state.units[strong]
+	run.state.units[weak]["atk"] = 10.0
+	target["atk"] = 20.0
+	run.state.units[hidden]["atk"] = 50.0
+	run.state.units[hidden]["hidden"] = true
+	for n in 2:
+		var food: int = run.creatures.spawn_enemy("enemy.offshoot", at)
+		run.creatures.hurt(a, food, 1000, "test kill")
+	check(run.creatures.choose_evolution(a, "form.prism_ooze"), "Prism is available after two kills")
+	run.creatures._timers(u, 4.1)
+	check(run.creatures.use_skill(u), "find a strong visible enough target")
+	check(not run.state.units[weak].has("prism_t") and not run.state.units[hidden].has("prism_t"), "ignore the weaker and concealed rivals")
+	eq(float(target.get("prism_t", 0.0)), 3.0, "one timed mark goes on the stronger visible foe")
+	var friend: Dictionary = run.state.units[ally]
+	var hp := float(friend["hp"])
+	run.creatures._strike_unit(strong, ally)
+	var reduced := hp - float(friend["hp"])
+	hp = float(friend["hp"])
+	run.creatures._strike_unit(strong, ally)
+	var normal := hp - float(friend["hp"])
+	check(absf(reduced - normal * 0.65) < 0.01, "next standard attack loses 35 percent")
+	check(not target.has("prism_t"), "mark is consumed on the first attempt")
+	u["skill_cd"] = 0.0
+	check(run.creatures.use_skill(u), "refraction is available again later")
+	run.creatures._timers(target, 3.1)
+	check(not target.has("prism_t"), "unused mark expires instead of persisting")
+	run.free()
+
+
+func test_shade_pounces_only_when_foe_is_distracted_and_reappears() -> void:
+	var run = Run.new()
+	run.start(451)
+	var at: Vector2i = run.creatures.spawn_cell_near(run.organs.heart_uid())
+	var a: int = run.creatures.spawn_creature("species.blood_tick", at)
+	var ally: int = run.creatures.spawn_creature("species.bone_crawler", at)
+	var foe: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var u: Dictionary = run.state.units[a]
+	var rival: Dictionary = run.state.units[foe]
+	for n in 2:
+		var food: int = run.creatures.spawn_enemy("enemy.offshoot", at)
+		run.creatures.hurt(a, food, 1000, "test kill")
+	check(run.creatures.choose_evolution(a, "form.shade_ooze"), "Shade is an individual choice")
+	run.creatures._timers(u, 4.1)
+	u["target_kind"] = "unit"
+	u["target"] = foe
+	rival["target_kind"] = "unit"
+	rival["target"] = a
+	check(not run.creatures.use_skill(u), "a foe watching the Shade is not distracted")
+	rival["target"] = ally
+	var hp := float(rival["hp"])
+	check(run.creatures.use_skill(u), "different ally creates an opening")
+	check(float(rival["hp"]) < hp, "the pounce deals its own damage")
+	check(bool(u.get("hidden", false)), "Shade can break contact briefly")
+	check(float(u["cd"]) >= 0.8, "ordinary attacks do not immediately reveal the Shade")
+	var saved = State.unpack(run.state.pack())
+	eq(str(saved.units[a]["evolution"]), "form.shade_ooze", "the chosen form survives saving")
+	run.creatures._timers(u, 0.81)
+	check(not bool(u.get("hidden", false)), "concealment wears off independently of another attack")
+	run.free()

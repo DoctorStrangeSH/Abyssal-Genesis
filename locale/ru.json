@@ -1,4 +1,11 @@
 {
+  "Prism Ooze": "Призматический слайм",
+  "Split the Blow": "Преломление удара",
+  "Refracts the strongest nearby foe's next basic attack, reducing its damage by 35% for up to 3 seconds.": "На 3 секунды помечает самого сильного врага поблизости. Его следующая обычная атака наносит на 35% меньше урона.",
+  "Prism refraction": "преломление призмы",
+  "Shade Ooze": "Теневой слайм",
+  "Flanking Bite": "Укус с фланга",
+  "Strikes a foe already attacking something else, then disappears for a short moment.": "Бьёт по врагу, который занят другой целью, и ненадолго скрывается.",
   "Bastion Ooze": "Панцирный слайм",
   "Take the Hit": "Принять удар",
   "For 3 seconds, intercepts half of the next hostile hit on a nearby ally, up to 10 damage.": "В течение 3 секунд принимает на себя половину следующего удара по соседнему союзнику, но не больше 10 урона.",

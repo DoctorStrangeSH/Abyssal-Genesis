@@ -20,6 +20,7 @@ on:
       - 'tools/ag_golem_evolution_art.py'
       - 'tools/ag_mineral_ooze_art.py'
       - 'tools/ag_support_ooze_art.py'
+      - 'tools/ag_veiled_ooze_art.py'
       - 'scripts/ag/systems/combat_rules.gd'
       - 'tools/ag_command_hud_art.py'
       - 'tools/ag_catacomb_stonework.py'
@@ -102,7 +103,7 @@ jobs:
             -- --golem-shots --keyframes --capture="$RUNNER_TEMP/obsidian-hud" 2>&1 | tee "$RUNNER_TEMP/golem-forms-art.log"
           grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/golem-forms-art.log"
           ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/golem-forms-art.log"
-          for form in ember frost corrosive storm rampart faultline bastion spore; do
+          for form in ember frost corrosive storm rampart faultline bastion spore prism shade; do
             for pose in idle move attack cast; do
               test -s "$RUNNER_TEMP/obsidian-hud/$form-$pose.png"
             done

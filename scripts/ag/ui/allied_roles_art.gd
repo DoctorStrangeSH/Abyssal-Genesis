@@ -8,6 +8,9 @@ const FLASH := Color("ffeabe")
 
 
 static func draw_impact(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float, arc := PackedVector2Array()) -> void:
+	if kind in ["prism_focus", "shade_bite"]:
+		_draw_odd_ooze(canvas, at, source, kind, k)
+		return
 	if kind in ["jelly_guard", "jelly_intercept", "bloom_bite"]:
 		_draw_support_ooze(canvas, at, source, radius, kind, k)
 		return
@@ -185,3 +188,26 @@ static func _draw_support_ooze(canvas: CanvasItem, at: Vector2, source: Vector2,
 		var edge := (at + dir * (radius * (0.25 + 0.67 * k))).round()
 		var t := dir.orthogonal()
 		canvas.draw_polyline(PackedVector2Array([edge - t * 5.0, edge + dir * 2.0, edge + t * 5.0]), Color("a6c1ba", alpha), 1.4)
+
+
+static func _draw_odd_ooze(canvas: CanvasItem, at: Vector2, source: Vector2, kind: String, k: float) -> void:
+	var alpha := 1.0 - k
+	if kind == "shade_bite":
+		var forward := (at - source).normalized()
+		var side := forward.orthogonal()
+		for i in 3:
+			var blade := source.lerp(at, 0.40 + 0.15 * i) + side * float(i - 1) * 4.0
+			var path := PackedVector2Array([blade - forward * 5.0 + side * 3.0, blade + forward * float(5 + i),
+				blade - forward * 2.0 - side * 2.0])
+			canvas.draw_colored_polygon(path, Color("795caa", alpha * 0.64))
+			canvas.draw_polyline(path, Color("d6b7ed", alpha * 0.86), 1.0)
+		return
+	var end := at + Vector2(0, -6)
+	var tip := source.lerp(end, 0.68) + Vector2(0, -8)
+	for i in 3:
+		var col: Color = [Color("92d6d3"), Color("d7b7ef"), Color("ecce96")][i]
+		var offset := Vector2(0, float(i - 1) * 3.0)
+		canvas.draw_polyline(PackedVector2Array([source + Vector2(0, -6), tip + offset, end + offset * 1.6]), Color(col, alpha * 0.85), 1.15)
+	var r := 4.0 + k * 5.0
+	canvas.draw_polyline(PackedVector2Array([end + Vector2(0, -r), end + Vector2(r, 0), end + Vector2(0, r),
+		end + Vector2(-r, 0), end + Vector2(0, -r)]), Color("c2eee1", alpha), 1.0)

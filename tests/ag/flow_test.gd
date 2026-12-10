@@ -739,6 +739,14 @@ func _ooze_evolution_card(run) -> void:
 	ember = run.roster_card.find_child("Form_ember_ooze", true, false) as Button
 	frost = run.roster_card.find_child("Form_frost_ooze", true, false) as Button
 	_check(ember != null and frost != null and not ember.disabled and not frost.disabled, "kill XP enables two distinct actions in the actual card")
+	var choices := run.roster_card.find_children("Form_*", "Button", true, false) as Array[Node]
+	_check(choices.size() == 8, "all eight Ooze choices render in the actual roster")
+	if choices.size() == 8:
+		var last := choices.back() as Button
+		run.roster_card_scroll.ensure_control_visible(last)
+		await _frames(3)
+		_check(not last.disabled and run.roster_card_scroll.get_global_rect().intersects(last.get_global_rect()),
+			"the final evolution remains accessible by scrolling")
 	if frost != null and not frost.disabled:
 		frost.pressed.emit()
 	await _frames(3)

@@ -615,6 +615,16 @@ func _timers(u: Dictionary, dt: float) -> void:
 			u["order"] = ""
 	if float(u.get("regen", 0.0)) > 0.0 and float(u["hp"]) > 0.0:
 		_heal_unit(u, float(u["regen"]) * float(u["max_hp"]) * dt)
+	if u.has("prism_t"):
+		u["prism_t"] = maxf(0.0, float(u["prism_t"]) - dt)
+		if float(u["prism_t"]) == 0.0:
+			u.erase("prism_t")
+			u.erase("prism_reduction")
+	if u.has("shade_t"):
+		u["shade_t"] = maxf(0.0, float(u["shade_t"]) - dt)
+		if float(u["shade_t"]) == 0.0:
+			u.erase("shade_t")
+			u["hidden"] = false
 	if u.has("jelly_guard_t"):
 		u["jelly_guard_t"] = maxf(0.0, float(u["jelly_guard_t"]) - dt)
 		if float(u["jelly_guard_t"]) == 0.0:
@@ -1317,6 +1327,10 @@ func _in_place(u: Dictionary) -> bool:
 func _strike_unit(att_uid: int, def_uid: int) -> void:
 	var a: Dictionary = s.units[att_uid]
 	var r: Dictionary = Rules.unit_vs_unit(a, s.units[def_uid])
+	var refraction := _consume_prism(a)
+	if refraction < 1.0:
+		r["amount"] = float(r["amount"]) * refraction
+		r["reason"] = "Prism refraction"
 	a["cd"] = ai("attack_period") / float(a.get("rune_speed", 1.0))
 	_reveal(a)
 	var victim: Dictionary = s.units[def_uid]
@@ -1417,6 +1431,7 @@ func _strike_organ(u: Dictionary, organ_uid: int) -> void:
 			s.fx.emit("loot_stolen", organ_uid, take)
 			return
 	var r: Dictionary = Rules.unit_vs_organ(u)
+	r["amount"] = float(r["amount"]) * _consume_prism(u)
 	u["cd"] = ai("attack_period") / float(u.get("rune_speed", 1.0))
 	_reveal(u)
 	var thorn_share := float(Reg.get_def(str(s.organs[organ_uid]["def"])).get("thorn_share", 0.0))
@@ -1429,6 +1444,15 @@ func _strike_organ(u: Dictionary, organ_uid: int) -> void:
 		var heal := float(r["amount"]) * float(u["devour"])
 		u["hp"] = minf(float(u["max_hp"]), float(u["hp"]) + heal)
 		s.fx.emit("devour", int(u["uid"]), heal)
+
+
+func _consume_prism(u: Dictionary) -> float:
+	if float(u.get("prism_t", 0.0)) <= 0.0:
+		return 1.0
+	var factor := 1.0 - clampf(float(u.get("prism_reduction", 0.0)), 0.0, 0.85)
+	u.erase("prism_t")
+	u.erase("prism_reduction")
+	return factor
 
 
 func _reveal(u: Dictionary) -> void:
@@ -2085,6 +2109,20 @@ func use_skill(u: Dictionary) -> bool:
 					if s.units.has(e) and pos_of(s.units[e]).distance_to(me) <= float(sk["radius"]):
 						s.units[e]["infect_t"] = ai("infect_time")
 						s.units[e]["infect_by"] = str(u["def"])
+		"prism_focus":
+			var best := -1.0
+			var enemy := -1
+			for e in _visible_enemies(u, me, float(sk["radius"])):
+				var rival: Dictionary = s.units[e]
+				var power := float(rival["atk"]) * float(rival.get("rune_atk", 1.0))
+				if power > best:
+					best = power
+					enemy = int(e)
+			if enemy < 0 or best <= 0.0 or float(s.units[enemy].get("prism_t", 0.0)) > 0.0:
+				return false
+			impact_at = pos_of(s.units[enemy])
+			s.units[enemy]["prism_t"] = float(sk["time"])
+			s.units[enemy]["prism_reduction"] = float(sk["reduction"])
 		"jelly_guard":
 			if not in_reach:
 				return false
@@ -2154,6 +2192,19 @@ func use_skill(u: Dictionary) -> bool:
 							victim["ember_damage"] = atk * 0.18
 						else:
 							victim["slow_t"] = maxf(float(victim.get("slow_t", 0.0)), float(sk["time"]))
+				"shade_bite":
+					var rival: Dictionary = s.units[tgt]
+					var focused_on := int(rival.get("target", -1))
+					var focus_kind := str(rival.get("target_kind", ""))
+					var distracted: bool = (focus_kind == "unit" and focused_on != uid and friends.has(focused_on)) or (focus_kind == "organ" and s.organs.has(focused_on))
+					if not distracted:
+						return false
+					impact_at = tp
+					_hurt_unit(uid, tgt, atk * float(sk["mult"]), label, dkind)
+					if s.units.has(uid):
+						u["hidden"] = true
+						u["shade_t"] = float(sk["pause"])
+						u["cd"] = maxf(float(u["cd"]), float(sk["pause"]))
 				"bloom_bite":
 					var low := 1.0
 					var chosen := -1
@@ -2248,7 +2299,7 @@ func use_skill(u: Dictionary) -> bool:
 		return true
 	u["skill_cd"] = float(sk["cd"]) * skill_cd_mult(u)
 	s.count("skills_used")
-	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite"]:
+	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite"]:
 		s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": me, "at": impact_at,
 			"radius": float(sk["radius"]), "arc_points": arc_points}, 0.0)
 	s.fx.emit("skill", uid, 0.0)
