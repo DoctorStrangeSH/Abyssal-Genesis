@@ -594,6 +594,11 @@ func tick(dt: float, prep_dt: float = -1.0) -> void:
 
 
 func _timers(u: Dictionary, dt: float) -> void:
+	if u.has("mimic_lure_t"):
+		u["mimic_lure_t"] = maxf(0.0, float(u["mimic_lure_t"]) - dt)
+		if float(u["mimic_lure_t"]) == 0.0:
+			u.erase("mimic_lure_t")
+			u.erase("mimic_lure_uid")
 	u["cd"] = maxf(0.0, float(u["cd"]) - dt * (root_song.mult(u) if root_song != null else 1.0))
 	u["storm_cd"] = maxf(0.0, float(u["storm_cd"]) - dt)
 	u["aggro_t"] = maxf(0.0, float(u["aggro_t"]) - dt)
@@ -879,6 +884,14 @@ func _think_invader(u: Dictionary) -> void:
 	if float(u.get("loot", 0.0)) > 0.0 or (not (u.get("stolen", []) as Array).is_empty() and not bool(u.get("boss", false))):
 		u["state"] = "flee"   # a Seeker with essence (an Archivist with a rune) only runs for the exit
 		return
+	var lure := int(u.get("mimic_lure_uid", -1))
+	if float(u.get("mimic_lure_t", 0.0)) > 0.0 and s.units.has(lure):
+		var decoy: Dictionary = s.units[lure]
+		if not bool(decoy.get("hidden", false)) and pos_of(decoy).distance_to(me) <= 2.0:
+			_set_target(u, lure, "unit", "engage")
+			return
+		u.erase("mimic_lure_t")
+		u.erase("mimic_lure_uid")
 	var attacker := int(u["aggro"])
 	if float(u["aggro_t"]) > 0.0 and s.units.has(attacker) and not bool(s.units[attacker].get("hidden", false)) \
 			and pos_of(s.units[attacker]).distance_to(me) <= 2.0:
@@ -2135,6 +2148,47 @@ func use_skill(u: Dictionary) -> bool:
 					if s.units.has(e) and pos_of(s.units[e]).distance_to(me) <= float(sk["radius"]):
 						s.units[e]["infect_t"] = ai("infect_time")
 						s.units[e]["infect_by"] = str(u["def"])
+		"mimic_lure":
+			var lure_target := -1
+			var distance := INF
+			for e in _visible_enemies(u, me, float(sk["radius"])):
+				var rival: Dictionary = s.units[e]
+				if not in_my_hall(u, rival):
+					continue
+				if bool(rival.get("boss", false)) or str(rival.get("state", "")) == "flee" or float(rival.get("loot", 0.0)) > 0.0 \
+						or not (rival.get("stolen", []) as Array).is_empty() or float(rival.get("mimic_lure_t", 0.0)) > 0.0:
+					continue
+				var target_kind := str(rival.get("target_kind", ""))
+				var target_uid := int(rival.get("target", -1))
+				var distracted: bool = (target_kind == "unit" and target_uid != uid and s.units.has(target_uid)) \
+					or (target_kind == "organ" and s.organs.has(target_uid))
+				var d := me.distance_to(pos_of(rival))
+				if distracted and (d < distance or (is_equal_approx(d, distance) and int(e) < lure_target)):
+					lure_target = int(e)
+					distance = d
+			if lure_target < 0:
+				return false
+			var marked: Dictionary = s.units[lure_target]
+			# The chest opens, but the next ordinary bite still gets its earned opener.
+			u["hidden"] = false
+			u["hide_t"] = 0.0
+			marked["mimic_lure_uid"] = uid
+			marked["mimic_lure_t"] = float(sk["time"])
+			_set_target(marked, uid, "unit", "engage")
+			impact_at = pos_of(marked)
+		"mimic_snap":
+			if not in_reach:
+				return false
+			var victim: Dictionary = s.units[tgt]
+			if not in_my_hall(u, victim):
+				return false
+			impact_at = pos_of(victim)
+			for e in foes:
+				if int(e) != tgt and pos_of(s.units[e]).distance_to(impact_at) <= float(sk["radius"]):
+					return false
+			var charged := bool(u.get("hidden", false)) and bool(u.get("first_strike_ready", false))
+			_reveal(u)
+			_hurt_unit(uid, tgt, atk * float(sk["ambush_mult"] if charged else sk["mult"]), label, dkind)
 		"grave_rally":
 			if not in_reach:
 				return false
@@ -2342,7 +2396,7 @@ func use_skill(u: Dictionary) -> bool:
 		return true
 	u["skill_cd"] = float(sk["cd"]) * skill_cd_mult(u)
 	s.count("skills_used")
-	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry"]:
+	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry", "mimic_lure", "mimic_snap"]:
 		s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": me, "at": impact_at,
 			"radius": float(sk["radius"]), "arc_points": arc_points}, 0.0)
 	s.fx.emit("skill", uid, 0.0)

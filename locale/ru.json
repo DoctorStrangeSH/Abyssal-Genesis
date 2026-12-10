@@ -1,4 +1,10 @@
 {
+  "Gilt Decoy": "Позолоченный манок",
+  "False Treasure": "Ложный клад",
+  "Lures one nearby invader away from its target for up to 1.2 seconds. It cannot lure bosses or fleeing enemies.": "Переманивает одного ближайшего захватчика с другой цели на срок до 1,2 секунды. Не действует на боссов и бегущих врагов.",
+  "Iron Snapper": "Железный капкан",
+  "Spring Jaw": "Пружинный захлоп",
+  "Bites an isolated enemy in close range. The bite deals more damage from disguise. Other enemies near the target prevent the cast.": "Кусает одиночного врага вблизи. Из маскировки урон выше. Если рядом с целью есть другие враги, сохраняет способность.",
   "Grave Captain": "Капитан склепа",
   "Rally the Line": "Сомкнуть ряды",
   "Rallies nearby allies for 3 seconds. Each ally's next basic strike against an invader deals 25% more damage.": "На 3 секунды подбадривает союзников рядом. Следующий обычный удар каждого по захватчику наносит на 25% больше урона.",

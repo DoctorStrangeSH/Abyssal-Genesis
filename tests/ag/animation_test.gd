@@ -14,6 +14,7 @@ var keyframes := false
 var evolution_shots := false
 var golem_shots := false
 var skeleton_shots := false
+var mimic_shots := false
 var native_scale := false
 var painted_skill := ""
 
@@ -27,6 +28,7 @@ func _ready() -> void:
 		evolution_shots = evolution_shots or arg == "--evolution-shots"
 		golem_shots = golem_shots or arg == "--golem-shots"
 		skeleton_shots = skeleton_shots or arg == "--skeleton-shots"
+		mimic_shots = mimic_shots or arg == "--mimic-shots"
 		native_scale = native_scale or arg == "--native-scale"
 		if arg == "--ember-shots":
 			painted_skill = "ember_splash"
@@ -39,6 +41,9 @@ func _ready() -> void:
 			return
 	if not painted_skill.is_empty():
 		await _duel("species.blood_tick", 0, "form.frost_ooze" if painted_skill == "frost_lock" else "form.ember_ooze")
+	elif mimic_shots:
+		await _duel("species.nerve_stalker", 0, "form.gilt_decoy")
+		await _duel("species.nerve_stalker", 1, "form.iron_snapper")
 	elif skeleton_shots:
 		await _duel("species.devourer", 0, "form.grave_captain")
 		await _duel("species.devourer", 1, "form.crypt_duelist")
@@ -90,7 +95,7 @@ func _duel(species: String, index: int, form := "") -> void:
 			view.sparks.clear()
 			var info := view.anim_info(form)
 			var atlas := view.tex(form + ".atlas")
-			_check(info["states"].size() == 6 and atlas.get_size() == Vector2(256, 192), "all six pixel motion rows load")
+			_check(info["states"].size() == (7 if mimic_shots else 6) and atlas.get_size() == Vector2(256, 224 if mimic_shots else 192), "all authored pixel motion rows load")
 			if form.ends_with("_ooze") and not baseline:
 				var idle: Rect2i = atlas.get_image().get_region(Rect2i(0, 0, 32, 32)).get_used_rect()
 				_check(idle.size.x <= 22 and idle.size.y <= 16 and idle.end.y == 26,
@@ -99,6 +104,7 @@ func _duel(species: String, index: int, form := "") -> void:
 		var went_idle := false
 		var went_moving := false
 		var first_step := -1
+		var used_disguise := false
 		var poses := {}
 		var attacked := false
 		var hurt := false
@@ -145,8 +151,17 @@ func _duel(species: String, index: int, form := "") -> void:
 							sp.creatures.hurt(ally, foe, 1.0, "Sparring distraction")
 							invader["target_kind"] = "unit"
 							invader["target"] = ally
+			if form == "form.gilt_decoy" and foe >= 0 and not beneficiary_spawned:
+				var chest: Dictionary = sp.state.units.get(uid, {})
+				var rival: Dictionary = sp.state.units.get(foe, {})
+				if not chest.is_empty() and not rival.is_empty() and float(chest["skill_cd"]) <= 0.11 \
+						and sp.creatures.pos_of(chest).distance_to(sp.creatures.pos_of(rival)) <= 2.0:
+					sp.creatures._set_target(rival, sp.organs.heart_uid(), "organ", "engage")
+					beneficiary_spawned = true  # the invader commits to the Core instead of the chest
 			await get_tree().process_frame
 			var u: Dictionary = sp.state.units.get(uid, {})
+			if mimic_shots and frame < 39 and not u.is_empty():
+				used_disguise = used_disguise or view.catacomb_pose(u) == "disguise"
 			var action := str(view.acts.get(uid, {}).get("k", ""))
 			# Check recoil separately from the intentional rule that an active swing wins.
 			if attacked and action.is_empty() and not checked_recoil and not u.is_empty():
@@ -188,7 +203,7 @@ func _duel(species: String, index: int, form := "") -> void:
 					still = "move"
 				elif frame == attack_frame + 8 and action == "attack":
 					still = "attack"
-				if first_cast >= 0 and frame == first_cast + 9:
+				if first_cast >= 0 and frame == first_cast + (5 if mimic_shots else 9):
 					still = "cast"
 				if first_counter >= 0 and frame == first_counter + 6:
 					still = "counter"
@@ -209,6 +224,8 @@ func _duel(species: String, index: int, form := "") -> void:
 					break
 		if not painted_skill.is_empty():
 			_check(splash_cels.size() == 8, "the live cast plays all eight painted cels")
+		if mimic_shots:
+			_check(used_disguise, "the real hidden state activates the closed chest row")
 		_check(uid >= 0 and foe >= 0 and went_idle and went_moving, species + " idles and moves")
 		_check(attacked and hurt, species + " plays a live attack and a separate damage event")
 		if keyframes and index < 2:

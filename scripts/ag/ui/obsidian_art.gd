@@ -178,7 +178,7 @@ const KASSIAN_CLIP := {
 }
 const FORM_ART := ["form.ember_ooze", "form.frost_ooze", "form.corrosive_ooze", "form.storm_ooze",
 	"form.rampart_golem", "form.faultline_golem", "form.bastion_ooze", "form.spore_ooze",
-	"form.prism_ooze", "form.shade_ooze", "form.grave_captain", "form.crypt_duelist"]
+	"form.prism_ooze", "form.shade_ooze", "form.grave_captain", "form.crypt_duelist", "form.gilt_decoy", "form.iron_snapper"]
 
 
 static func form_art(u: Dictionary) -> String:
@@ -280,6 +280,8 @@ static func clip(id: String) -> Dictionary:
 
 
 static var FORM_CLIPS := {
+	"form.gilt_decoy": _mimic_form_clip("form.gilt_decoy", 8.0),
+	"form.iron_snapper": _mimic_form_clip("form.iron_snapper", 11.0),
 	"form.ember_ooze": _form_clip("form.ember_ooze", 10.0),
 	"form.frost_ooze": _form_clip("form.frost_ooze", 8.0),
 	"form.corrosive_ooze": _form_clip("form.corrosive_ooze", 8.0),
@@ -293,6 +295,12 @@ static var FORM_CLIPS := {
 	"form.rampart_golem": _form_clip("form.rampart_golem", 6.0),
 	"form.faultline_golem": _form_clip("form.faultline_golem", 7.0),
 }
+
+
+static func _mimic_form_clip(id: String, speed: float) -> Dictionary:
+	var info := _form_clip(id, speed)
+	info["states"]["disguise"] = {"frames": 1, "fps": 6.0}
+	return info
 
 
 static func _form_clip(id: String, speed: float) -> Dictionary:

@@ -1190,6 +1190,15 @@ const BRANCHES := {
 
 ## Personal forms are chosen with individual XP, independent of lineage bonuses.
 const EVOLUTIONS := {
+	"species.nerve_stalker": {
+		"xp": 6,
+		"forms": {
+			"form.gilt_decoy": {"name": "Gilt Decoy", "color": "dbb478",
+				"skill": {"name": "False Treasure", "desc": "Lures one nearby invader away from its target for up to 1.2 seconds. It cannot lure bosses or fleeing enemies.", "kind": "mimic_lure", "cd": 9.0, "radius": 2.0, "time": 1.2}},
+			"form.iron_snapper": {"name": "Iron Snapper", "color": "9dd2c6",
+				"skill": {"name": "Spring Jaw", "desc": "Bites an isolated enemy in close range. The bite deals more damage from disguise. Other enemies near the target prevent the cast.", "kind": "mimic_snap", "cd": 8.0, "radius": 1.2, "mult": 1.25, "ambush_mult": 1.55}},
+		},
+	},
 	"species.devourer": {
 		"xp": 6,
 		"forms": {

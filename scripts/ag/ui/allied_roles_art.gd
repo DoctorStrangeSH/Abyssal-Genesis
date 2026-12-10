@@ -9,6 +9,8 @@ const FROST_ATLAS := preload("res://art/ag/obsidian/fx.frost_lock.png")
 const FROST_CEL := Vector2(48, 32)
 # A mounting seam, a readable ice crest, then a short crack and scattered fragments.
 const FROST_CEL_ENDS := [0.11, 0.23, 0.39, 0.48, 0.61, 0.75, 0.89, 1.0]
+const MIMIC_LURE_ATLAS := preload("res://art/ag/obsidian/fx.mimic_lure.png")
+const MIMIC_SNAP_ATLAS := preload("res://art/ag/obsidian/fx.mimic_snap.png")
 const POSE := 0.38
 const SPIN := Color("f0c399")
 const SHOCK := Color("9ce5df")
@@ -16,6 +18,9 @@ const FLASH := Color("ffeabe")
 
 
 static func draw_impact(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float, arc := PackedVector2Array()) -> void:
+	if kind == "mimic_lure" or kind == "mimic_snap":
+		_draw_mimic_cast(canvas, at, source, kind, k)
+		return
 	if kind in ["grave_rally", "crypt_parry", "crypt_counter"]:
 		_draw_skeleton_cast(canvas, at, source, radius, kind, k)
 		return
@@ -67,6 +72,19 @@ static func draw_impact(canvas: CanvasItem, at: Vector2, source: Vector2, radius
 		var q := p + v * (4.0 if kind == "shock" else 6.0) * alpha
 		var knee := p.lerp(q, 0.5) + (v.orthogonal() * 2.0 if kind == "shock" else Vector2.ZERO)
 		canvas.draw_polyline(PackedVector2Array([p, knee, q]), Color(col, alpha), 1.2)
+
+
+static func _draw_mimic_cast(canvas: CanvasItem, at: Vector2, source: Vector2, kind: String, k: float) -> void:
+	if k >= 0.82:
+		return
+	var frame := mini(4, int(k * 6.1))
+	var lure := kind == "mimic_lure"
+	var fx := MIMIC_LURE_ATLAS if lure else MIMIC_SNAP_ATLAS
+	var focus := source.lerp(at, clampf(k * 2.8, 0.0, 1.0)) if lure else at
+	var anchor := (focus + Vector2(0, -8.0 if lure else -6.0)).round()
+	var row := 24 if at.x < source.x else 0
+	canvas.draw_texture_rect_region(fx, Rect2(anchor - Vector2(12, 12), Vector2(24, 24)),
+		Rect2(Vector2(frame * 24, row), Vector2(24, 24)))
 
 
 static func _draw_last_cast(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float) -> void:

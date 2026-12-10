@@ -47,6 +47,16 @@ actual attacker. Two original Godot sprite sheets keep the Captain's
 banner separate from the Duelist's low blade and hood without changing
 the base Skeleton's unlock requirement.
 
+## Fourth family: Mimic / Мимик
+
+Both forms retain real chest disguise, stealth recovery, and a first strike.
+Gilt Decoy can briefly draw one nearby committed invader off an ally or
+structure, but never a boss or a fleeing enemy; it reveals its own body
+without spending the first normal bite. Iron Snapper saves its spring bite
+for a lone nearby target and hits harder from disguise, consuming that opener.
+Both unlock at 6 personal XP, with separate closed-chest silhouettes,
+seven animation rows and bespoke pixel effects.
+
 ## Coverage before closing the feature
 
 Track each family across XP → choice → distinct play → distinct animation →

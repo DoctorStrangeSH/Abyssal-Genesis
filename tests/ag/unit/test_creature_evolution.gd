@@ -437,3 +437,75 @@ func test_crypt_duelist_parries_one_nearby_hit_and_counters_with_owned_xp() -> v
 	eq(int(u["xp"]), xp + int(Defs.GROWTH["xp_per_kill"]), "riposte XP goes to the duelist")
 	check(not u.has("crypt_parry_t"), "the successful counter uses up the stance")
 	run.free()
+
+
+func test_gilt_decoy_redirects_one_committed_invader_without_spending_first_bite() -> void:
+	var run = Run.new()
+	run.start(451)
+	var at: Vector2i = run.creatures.spawn_cell_near(run.organs.heart_uid())
+	var a: int = run.creatures.spawn_creature("species.nerve_stalker", at)
+	var ally: int = run.creatures.spawn_creature("species.bone_crawler", at)
+	var e: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var boss: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var wanderer: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var u: Dictionary = run.state.units[a]
+	var enemy: Dictionary = run.state.units[e]
+	run.state.units[boss]["boss"] = true
+	run.state.units[wanderer]["loot"] = 1.0
+	for f in [e, boss, wanderer]:
+		run.creatures._set_target(run.state.units[f], ally, "unit", "engage")
+	check(not run.creatures.choose_evolution(a, "form.gilt_decoy"), "mimic needs its own experience")
+	for n in 2:
+		var food: int = run.creatures.spawn_enemy("enemy.offshoot", at)
+		run.creatures.hurt(a, food, 1000, "test kill")
+	check(run.creatures.choose_evolution(a, "form.gilt_decoy"), "unlock after two kills")
+	check(not run.creatures.choose_evolution(a, "form.iron_snapper"), "choice remains exclusive")
+	run.creatures._timers(u, 5.0)
+	check(run.creatures.use_skill(u), "a nearby engaged non-boss makes the lure eligible")
+	eq(int(enemy["target"]), a, "lured foe changes its target immediately")
+	eq(int(run.state.units[boss]["target"]), ally, "boss keeps its target")
+	eq(int(run.state.units[wanderer]["target"]), ally, "fleeing loot carrier is immune")
+	check(not bool(u["hidden"]) and bool(u["first_strike_ready"]), "reveal does not consume the next basic opener")
+	run.creatures._set_target(enemy, ally, "unit", "engage")
+	run.creatures._think_invader(enemy)
+	eq(int(enemy["target"]), a, "redirect survives subsequent regular target selection")
+	var saved = State.unpack(run.state.pack())
+	eq(int(saved.units[e]["mimic_lure_uid"]), a, "active lure survives save and load")
+	run.creatures._timers(enemy, 1.25)
+	check(not enemy.has("mimic_lure_uid"), "lure expires and clears its reference")
+	run.free()
+
+
+func test_iron_snapper_only_spends_an_ambush_on_an_isolated_foe() -> void:
+	var run = Run.new()
+	run.start(451)
+	var at: Vector2i = run.creatures.spawn_cell_near(run.organs.heart_uid())
+	var a: int = run.creatures.spawn_creature("species.nerve_stalker", at)
+	var e: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var peer: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var u: Dictionary = run.state.units[a]
+	var enemy: Dictionary = run.state.units[e]
+	for n in 2:
+		var food: int = run.creatures.spawn_enemy("enemy.offshoot", at)
+		run.creatures.hurt(a, food, 1000, "test kill")
+	check(run.creatures.choose_evolution(a, "form.iron_snapper"), "unlocks independent second form")
+	run.creatures._set_target(u, e, "unit", "engage")
+	run.creatures._timers(u, 5.0)
+	check(not run.creatures.use_skill(u) and bool(u["first_strike_ready"]), "a grouped enemy does not spend the ambush")
+	eq(float(u["skill_cd"]), 0.0, "invalid target does not spend the cooldown")
+	run.state.units[peer]["pos"] = [float(at.x) + 2.0, float(at.y)]
+	var before := float(enemy["hp"])
+	check(run.creatures.use_skill(u), "isolated target permits the bite")
+	check(not bool(u["hidden"]) and not bool(u["first_strike_ready"]), "success consumes the opener exactly once")
+	var ambush := before - float(enemy["hp"])
+	check(ambush > 0.0, "bite inflicts damage")
+	u["skill_cd"] = 0.0
+	before = float(enemy["hp"])
+	check(run.creatures.use_skill(u), "revealed Snapper can still bite")
+	check(ambush > before - float(enemy["hp"]), "disguised bite deals more")
+	u["skill_cd"] = 0.0
+	var xp := int(u["xp"])
+	enemy["hp"] = 1.0
+	check(run.creatures.use_skill(u) and not run.state.units.has(e), "the skill can finish a foe")
+	eq(int(u["xp"]), xp + int(Defs.GROWTH["xp_per_kill"]), "the Mimic owns the skill's finishing blow")
+	run.free()
