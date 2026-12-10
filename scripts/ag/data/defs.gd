@@ -1190,6 +1190,15 @@ const BRANCHES := {
 
 ## Personal forms are chosen with individual XP, independent of lineage bonuses.
 const EVOLUTIONS := {
+	"species.echo_kin": {
+		"xp": 6,
+		"forms": {
+			"form.veil_courier": {"name": "Veil Courier", "color": "a9b8ad",
+				"skill": {"name": "Silk Passage", "desc": "Reveals itself to speed up one nearby retreating ally by 40% for 2.5 seconds. Does not move the ally or change its target.", "kind": "echo_courier", "cd": 7.0, "radius": 2.2, "time": 2.5}},
+			"form.mirror_lancer": {"name": "Mirror Lancer", "color": "b9a2c6",
+				"skill": {"name": "Split the Rank", "desc": "After revealing itself, strikes through its current melee target to hit one enemy directly behind it. Does not stun.", "kind": "echo_rank", "cd": 7.0, "radius": 3.2, "mult": 1.65}},
+		},
+	},
 	"species.crystal_guard": {
 		"xp": 6,
 		"forms": {

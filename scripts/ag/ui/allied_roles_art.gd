@@ -43,6 +43,10 @@ const CRYSTAL_STITCH_ATLAS := preload("res://art/ag/obsidian/fx.crystal_stitch.p
 const CRYSTAL_SHATTER_ATLAS := preload("res://art/ag/obsidian/fx.crystal_shatter.png")
 const CRYSTAL_STITCH_ENDS := [0.12, 0.23, 0.35, 0.46, 0.59, 0.72, 0.88, 1.0]
 const CRYSTAL_SHATTER_ENDS := [0.07, 0.16, 0.29, 0.40, 0.57, 0.71, 0.88, 1.0]
+const ECHO_COURIER := preload("res://art/ag/obsidian/fx.echo_courier.png")
+const ECHO_RANK := preload("res://art/ag/obsidian/fx.echo_rank.png")
+const ECHO_COURIER_ENDS := [0.07, 0.18, 0.30, 0.42, 0.58, 0.74, 0.90, 1.0]
+const ECHO_RANK_ENDS := [0.06, 0.14, 0.24, 0.36, 0.52, 0.70, 0.87, 1.0]
 const POSE := 0.38
 const SPIN := Color("f0c399")
 const SHOCK := Color("9ce5df")
@@ -50,6 +54,23 @@ const FLASH := Color("ffeabe")
 
 
 static func draw_impact(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float, arc := PackedVector2Array()) -> void:
+	if kind == "echo_courier" or kind == "echo_rank":
+		var lance := kind == "echo_rank"
+		var ends := ECHO_RANK_ENDS if lance else ECHO_COURIER_ENDS
+		var frame := 0
+		while frame < 7 and k >= float(ends[frame]):
+			frame += 1
+		var atlas := ECHO_RANK if lance else ECHO_COURIER
+		var region := Rect2(Vector2(frame * 32, 0), Vector2(32, 32))
+		var p := source.lerp(at, clampf(k * (3.8 if lance else 2.8), 0.0, 1.0))
+		var anchor := (p + Vector2(-16, -24)).round()
+		if lance and at.x < source.x:
+			canvas.draw_set_transform(anchor + Vector2(32, 0), 0.0, Vector2(-1, 1))
+			canvas.draw_texture_rect_region(atlas, Rect2(Vector2.ZERO, region.size), region)
+			canvas.draw_set_transform(Vector2.ZERO)
+		else:
+			canvas.draw_texture_rect_region(atlas, Rect2(anchor, region.size), region)
+		return
 	if kind == "crystal_stitch" or kind == "crystal_shatter":
 		var stitch := kind == "crystal_stitch"
 		var ends := CRYSTAL_STITCH_ENDS if stitch else CRYSTAL_SHATTER_ENDS

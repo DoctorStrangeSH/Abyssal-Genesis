@@ -155,3 +155,13 @@ provided an invader targets it; the Core is never repaired. The lowest
 remaining health ratio wins among reachable structures. Fracture Prism
 trades an existing movement slow on one enemy for a strong frost strike,
 prioritizing the longest remaining slow. It does not stun or add a new slow.
+
+### Kindred Echo / Родное эхо
+
+Both forms require 6 personal XP. Basic attacks, starting concealment and the
+first-strike trait remain. Veil Courier trades its own concealment and opening
+strike to give the nearest retreating ally in clear reach +40% movement for
+2.5 seconds, only while that ally is retreating; neither redirects nor moves
+that ally. Mirror Lancer fights visibly: when a foe is aligned behind its
+current melee target, it lands a double thrust with no new crowd control.
+Both use compact, separate PNG pose sets and raster ability cels.

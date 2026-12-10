@@ -1209,3 +1209,69 @@ func test_crystal_prism_trades_one_slow_for_damage_without_stun() -> void:
 	eq(float(older["stun_t"]), 0.0, "no stun was applied")
 	eq(str(older["last_hit"]["kind"]), "frost", "frost hit is attributed normally")
 	run.free()
+
+
+func test_echo_courier_trades_concealment_for_one_retreating_ally() -> void:
+	var run = Run.new()
+	run.start(41839)
+	run.state.phase = "sandbox"
+	var at := _skull_lane(run)
+	if at.x < 0:
+		check(false, "expected open corridor")
+		run.free()
+		return
+	var echo: int = run.creatures.spawn_creature("species.echo_kin", at)
+	var u: Dictionary = run.state.units[echo]
+	u["xp"] = 6
+	check(run.creatures.choose_evolution(echo, "form.veil_courier"), "choose the courier")
+	u["skill_cd"] = 0.0
+	var friend: int = run.creatures.spawn_creature("species.blood_tick", at + Vector2i.RIGHT)
+	var ally: Dictionary = run.state.units[friend]
+	check(not run.creatures.use_skill(u), "no benefit for an ally not retreating")
+	ally["state"] = "retreat"
+	var speed: float = run.creatures._move_speed(ally)
+	var spot := at + Vector2i.RIGHT
+	run.state.grid.bulkhead[run.state.grid.idx(spot)] = 1
+	check(not run.creatures.use_skill(u), "sealed path prevents the cast")
+	run.state.grid.bulkhead[run.state.grid.idx(spot)] = 0
+	check(run.creatures.use_skill(u), "hidden courier helps a retreat")
+	check(not bool(u["hidden"]) and not bool(u["first_strike_ready"]), "caster spent concealment and opening strike")
+	eq(float(ally["echo_passage_t"]), 2.5, "retreat window lasts 2.5 seconds")
+	check(is_equal_approx(run.creatures._move_speed(ally), speed * 1.4), "real move speed increases by 40 percent")
+	eq(str(ally["state"]), "retreat", "the ally keeps its own destination")
+	ally["state"] = "engage"
+	check(is_equal_approx(run.creatures._move_speed(ally), speed), "no offensive speed")
+	run.free()
+
+
+func test_echo_lance_punishes_alignment_without_disabling_enemies() -> void:
+	var run = Run.new()
+	run.start(41839)
+	run.state.phase = "sandbox"
+	var at := _skull_lane(run)
+	if at.x < 0:
+		check(false, "expected open corridor")
+		run.free()
+		return
+	var echo: int = run.creatures.spawn_creature("species.echo_kin", at)
+	var u: Dictionary = run.state.units[echo]
+	u["xp"] = 6
+	check(run.creatures.choose_evolution(echo, "form.mirror_lancer"), "choose the lancer")
+	u["skill_cd"] = 0.0
+	var front: int = run.creatures.spawn_enemy("enemy.knight", at + Vector2i.RIGHT)
+	var rear: int = run.creatures.spawn_enemy("enemy.knight", at + Vector2i(2, 0))
+	var v: Dictionary = run.state.units[front]
+	var w: Dictionary = run.state.units[rear]
+	run.creatures._set_target(u, front, "unit", "engage")
+	check(not run.creatures.use_skill(u), "must reveal itself first")
+	run.creatures._strike_unit(echo, front)
+	w["pos"][1] += 0.8
+	check(not run.creatures.use_skill(u), "an off-axis foe does not trigger a thrust")
+	w["pos"][1] -= 0.8
+	w["hp"] = 0.1
+	var before := float(v["hp"])
+	check(run.creatures.use_skill(u), "two aligned foes trigger a real hit")
+	check(float(v["hp"]) < before and not run.state.units.has(rear), "both foes took damage")
+	eq(float(v["stun_t"]), 0.0, "no stun")
+	eq(int(u["xp"]), 9, "rear foe kill credits the correct Echo")
+	run.free()

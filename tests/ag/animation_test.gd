@@ -24,6 +24,7 @@ var puffcap_shots := false
 var lantern_shots := false
 var salamander_shots := false
 var crystal_shots := false
+var echo_shots := false
 var native_scale := false
 var painted_skill := ""
 
@@ -42,6 +43,7 @@ func _ready() -> void:
 		reaper_shots = reaper_shots or arg == "--reaper-shots"
 		thrall_shots = thrall_shots or arg == "--thrall-shots"
 		crystal_shots = crystal_shots or arg == "--crystal-shots"
+		echo_shots = echo_shots or arg == "--echo-shots"
 		salamander_shots = salamander_shots or arg == "--salamander-shots"
 		lantern_shots = lantern_shots or arg == "--lantern-shots"
 		puffcap_shots = puffcap_shots or arg == "--puffcap-shots"
@@ -58,6 +60,9 @@ func _ready() -> void:
 			return
 	if not painted_skill.is_empty():
 		await _duel("species.blood_tick", 0, "form.frost_ooze" if painted_skill == "frost_lock" else "form.ember_ooze")
+	elif echo_shots:
+		await _duel("species.echo_kin", 0, "form.veil_courier")
+		await _duel("species.echo_kin", 1, "form.mirror_lancer")
 	elif crystal_shots:
 		await _duel("species.crystal_guard", 0, "form.vault_buttress")
 		await _duel("species.crystal_guard", 1, "form.fracture_prism")
@@ -187,7 +192,8 @@ func _duel(species: String, index: int, form := "") -> void:
 		var hurt_frame := -1
 		var checked_recoil := false
 		var stitch_site := -1
-		for frame in (650 if crystal_shots else (510 if lantern_shots or salamander_shots else 396)):
+		var echo_beneficiary := -1
+		for frame in (650 if crystal_shots or echo_shots else (510 if lantern_shots or salamander_shots else 396)):
 			if frame == 39:
 				foe = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(4, 0))
 				if not form.is_empty() and foe >= 0:
@@ -274,6 +280,44 @@ func _duel(species: String, index: int, form := "") -> void:
 				var skull: Dictionary = sp.state.units.get(uid, {})
 				if not skull.is_empty() and float(skull["skill_cd"]) <= 0.19:
 					beneficiary_spawned = _stage_skull_attackers(sp, skull, form == "form.ivory_lookout")
+			if echo_shots and foe >= 0 and attacked and not beneficiary_spawned:
+				var echo: Dictionary = sp.state.units.get(uid, {})
+				var front: Dictionary = sp.state.units.get(foe, {})
+				if not echo.is_empty() and not front.is_empty() and float(echo["skill_cd"]) <= 0.045:
+					var here: Vector2i = sp.creatures.cell_of(echo)
+					var origin: Vector2 = sp.creatures.pos_of(echo)
+					for offset in [Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT]:
+						var near_cell: Vector2i = here + offset
+						var far_cell: Vector2i = here + offset * 2
+						if not sp.creatures._clear_skill_line(origin, Vector2(near_cell if index == 0 else far_cell), true):
+							continue
+						if not sp.creatures.in_my_hall(echo, {"pos": [far_cell.x, far_cell.y]}):
+							continue
+						if index == 0:
+							echo_beneficiary = sp.creatures.spawn_creature("species.bone_crawler", near_cell)
+							if echo_beneficiary < 0:
+								continue
+							var ally: Dictionary = sp.state.units[echo_beneficiary]
+							ally["hp"] = 4.0
+							ally["speed"] = 0.0
+							sp.creatures.assign(echo_beneficiary, int(echo["hall"]))
+							sp.creatures._set_target(ally, -1, "", "retreat")
+							# Simulate a lull before the threatened ally passes its cover.
+							echo["hide_t"] = sp.creatures.ai("rehide_time")
+						else:
+							echo_beneficiary = sp.creatures.spawn_enemy("enemy.knight", far_cell)
+							if echo_beneficiary < 0:
+								continue
+							var rear_at := origin.lerp(Vector2(far_cell), 0.98)
+							var near_at := origin.lerp(rear_at, 0.5)
+							sp.state.units[echo_beneficiary]["pos"] = [rear_at.x, rear_at.y]
+							sp.state.units[echo_beneficiary]["speed"] = 0.0
+							front["pos"] = [near_at.x, near_at.y]
+							front["speed"] = 0.0
+							echo["cd"] = 0.4
+							sp.creatures._set_target(echo, foe, "unit", "engage")
+						beneficiary_spawned = true
+						break
 			if crystal_shots and foe >= 0 and attacked and not beneficiary_spawned:
 				var guard: Dictionary = sp.state.units.get(uid, {})
 				var knight: Dictionary = sp.state.units.get(foe, {})
@@ -395,6 +439,15 @@ func _duel(species: String, index: int, form := "") -> void:
 				ooze_frames[view.call("_ooze_frame", uid)] = true
 			if not form.is_empty() and view._role_beats.has(uid) and first_cast < 0:
 				first_cast = frame
+				if echo_shots:
+					var beat: Dictionary = view._role_beats[uid]
+					var expected := "echo_courier" if index == 0 else "echo_rank"
+					_check(str(beat["kind"]) == expected, "activated the correct Echo skill")
+					var other: Dictionary = sp.state.units.get(echo_beneficiary, {})
+					if index == 0:
+						_check(float(other.get("echo_passage_t", 0.0)) > 0.0 and not bool(u["hidden"]), "the real cast helped a retreat and spent concealment")
+					else:
+						_check(beat["arc_points"].size() == 1 and float(other["hp"]) < float(other["max_hp"]), "the real cast hit through the front Knight")
 				if crystal_shots:
 					var beat: Dictionary = view._role_beats[uid]
 					var expected := "crystal_stitch" if index == 0 else "crystal_shatter"

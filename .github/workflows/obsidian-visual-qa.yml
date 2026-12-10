@@ -294,6 +294,8 @@ jobs:
             forms: kiln ash
           - family: crystal
             forms: vault fracture
+          - family: echo
+            forms: veil mirror
     steps:
       - uses: actions/checkout@v4
         with:

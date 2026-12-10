@@ -625,6 +625,10 @@ func _timers(u: Dictionary, dt: float) -> void:
 		if float(u["grave_rally_t"]) == 0.0:
 			u.erase("grave_rally_t")
 			u.erase("grave_rally_bonus")
+	if u.has("echo_passage_t"):
+		u["echo_passage_t"] = maxf(0.0, float(u["echo_passage_t"]) - dt)
+		if float(u["echo_passage_t"]) == 0.0:
+			u.erase("echo_passage_t")
 	if u.has("lamp_shutter_t"):
 		u["lamp_shutter_t"] = maxf(0.0, float(u["lamp_shutter_t"]) - dt)
 		if float(u["lamp_shutter_t"]) == 0.0:
@@ -1294,7 +1298,8 @@ func _move_speed(u: Dictionary) -> float:
 		return 0.0
 	return float(u["speed"]) * float(u.get("rune_speed", 1.0)) * ai("move_speed") * (0.5 if float(u.get("slow_t", 0.0)) > 0.0 else 1.0) \
 		* (water.speed_mult(u) if water != null else 1.0) * (chorus.speed_mult(u) if chorus != null else 1.0) \
-		* (root_song.mult(u) if root_song != null else 1.0)
+		* (root_song.mult(u) if root_song != null else 1.0) \
+		* (1.4 if float(u.get("echo_passage_t", 0.0)) > 0.0 and str(u["state"]) == "retreat" else 1.0)
 
 
 ## Moves toward `to`; true when arrived.
@@ -2164,6 +2169,55 @@ func use_skill(u: Dictionary) -> bool:
 	var impact_at := me
 	var arc_points := PackedVector2Array()
 	match kind:
+		"echo_courier":
+			if not bool(u.get("hidden", false)) or str(u["state"]) in ["retreat", "recover"]:
+				return false
+			var chosen := -1
+			var closest := INF
+			for ally in friends:
+				var runner: Dictionary = s.units[ally]
+				if int(ally) == uid or str(runner["state"]) != "retreat" or bool(runner.get("rooted", false)) \
+						or float(runner.get("echo_passage_t", 0.0)) > 0.0 or not in_my_hall(u, runner):
+					continue
+				var spot := pos_of(runner)
+				var gap := me.distance_to(spot)
+				if gap > float(sk["radius"]) or gap > closest or (gap == closest and int(ally) >= chosen) \
+						or not _clear_skill_line(me, spot, true):
+					continue
+				closest = gap
+				chosen = int(ally)
+			if chosen < 0:
+				return false
+			_reveal(u)
+			impact_at = pos_of(s.units[chosen])
+			s.units[chosen]["echo_passage_t"] = float(sk["time"])
+		"echo_rank":
+			if not in_reach or bool(u.get("hidden", false)) or str(u["state"]) != "engage" or tgt not in foes:
+				return false
+			var front: Dictionary = s.units[tgt]
+			var delta := pos_of(front) - me
+			var span := delta.length()
+			if span < 0.15 or bool(front.get("hidden", false)) or not in_my_hall(u, front) or not _clear_skill_line(me, pos_of(front), true):
+				return false
+			var axis := delta / span
+			var target := -1
+			var depth := INF
+			for rival in _visible_enemies(u, me, float(sk["radius"])):
+				var behind: Dictionary = s.units[rival]
+				var offset := pos_of(behind) - me
+				var along := axis.dot(offset)
+				if int(rival) == tgt or along < span + 0.35 or along > depth or (along == depth and int(rival) >= target) \
+						or absf(axis.cross(offset)) > 0.42 or not in_my_hall(u, behind) \
+						or not _clear_skill_line(me, pos_of(behind), true):
+					continue
+				target = int(rival)
+				depth = along
+			if target < 0:
+				return false
+			impact_at = pos_of(s.units[target])
+			arc_points.append(pos_of(front))
+			_hurt_unit(uid, tgt, atk * float(sk["mult"]) * 0.7, label, dkind)
+			_hurt_unit(uid, target, atk * float(sk["mult"]), label, dkind)
 		"crystal_stitch":
 			var chosen := -1
 			var least := float(sk["threshold"])
@@ -2769,7 +2823,7 @@ func use_skill(u: Dictionary) -> bool:
 		return true
 	u["skill_cd"] = float(sk["cd"]) * skill_cd_mult(u)
 	s.count("skills_used")
-	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press", "reaper_gather", "reaper_hook", "thrall_anchor", "thrall_flood", "puff_clear", "puff_bloom", "lamp_shutter", "lamp_crossfire", "sal_quench", "sal_dart", "crystal_stitch", "crystal_shatter"]:
+	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press", "reaper_gather", "reaper_hook", "thrall_anchor", "thrall_flood", "puff_clear", "puff_bloom", "lamp_shutter", "lamp_crossfire", "sal_quench", "sal_dart", "crystal_stitch", "crystal_shatter", "echo_courier", "echo_rank"]:
 		s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": me, "at": impact_at,
 			"radius": float(sk["radius"]), "arc_points": arc_points}, 0.0)
 	s.fx.emit("skill", uid, 0.0)

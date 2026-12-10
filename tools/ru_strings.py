@@ -1,6 +1,12 @@
 # Russian translation source. Run `python3 tools/build_locale.py` to write locale/ru.json.
 # Keys are the exact English strings used in the game.
 RU = {
+"Veil Courier": "Проводник вуали",
+"Silk Passage": "Шёлковый путь",
+"Reveals itself to speed up one nearby retreating ally by 40% for 2.5 seconds. Does not move the ally or change its target.": "Выходит из укрытия, чтобы на 2,5 секунды ускорить на 40% одного отступающего союзника поблизости. Не меняет его маршрут и цель.",
+"Mirror Lancer": "Зеркальный копейщик",
+"Split the Rank": "Раскол строя",
+"After revealing itself, strikes through its current melee target to hit one enemy directly behind it. Does not stun.": "Выйдя из укрытия, пронзает врага в ближнем бою и задевает ещё одного точно за ним. Не оглушает.",
 "Vault Buttress": "Сводовый страж",
 "Crystal Stitch": "Кристальная заплата",
 "Restores 18 health to one nearby structure below 45% health if an invader targets it. Cannot repair the Core.": "Восстанавливает 18 прочности одной постройке поблизости, если у неё осталось меньше 45% прочности и на неё нацелен враг. Не чинит Ядро.",
