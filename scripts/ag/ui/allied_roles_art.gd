@@ -19,6 +19,10 @@ const SKULL_TOLL_ATLAS := preload("res://art/ag/obsidian/fx.skull_far_toll.png")
 const SKULL_PRESS_ATLAS := preload("res://art/ag/obsidian/fx.skull_break_press.png")
 const SKULL_TOLL_ENDS := [0.07, 0.14, 0.25, 0.39, 0.57, 0.69, 0.84, 1.0]
 const SKULL_PRESS_ENDS := [0.12, 0.26, 0.39, 0.53, 0.64, 0.74, 0.90, 1.0]
+const REAPER_GATHER_ATLAS := preload("res://art/ag/obsidian/fx.reaper_gather.png")
+const REAPER_HOOK_ATLAS := preload("res://art/ag/obsidian/fx.reaper_hook.png")
+const REAPER_GATHER_ENDS := [0.09, 0.18, 0.31, 0.45, 0.61, 0.74, 0.88, 1.0]
+const REAPER_HOOK_ENDS := [0.07, 0.17, 0.29, 0.46, 0.60, 0.76, 0.91, 1.0]
 const POSE := 0.38
 const SPIN := Color("f0c399")
 const SHOCK := Color("9ce5df")
@@ -26,6 +30,24 @@ const FLASH := Color("ffeabe")
 
 
 static func draw_impact(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float, arc := PackedVector2Array()) -> void:
+	if kind == "reaper_gather" or kind == "reaper_hook":
+		var hook := kind == "reaper_hook"
+		var ends := REAPER_HOOK_ENDS if hook else REAPER_GATHER_ENDS
+		var frame := 0
+		while frame < 7 and k >= float(ends[frame]):
+			frame += 1
+		var atlas := REAPER_HOOK_ATLAS if hook else REAPER_GATHER_ATLAS
+		var anchor := at
+		var direction := (at - source).angle()
+		if hook and not arc.is_empty():
+			var latch := Vector2(arc[0]).lerp(at, clampf(k * 1.9, 0.0, 1.0))
+			anchor = source.lerp(latch, 0.63)
+			direction = (latch - source).angle()
+		var region := Rect2(Vector2(frame * 32, 0), Vector2(32, 32))
+		canvas.draw_set_transform((anchor + Vector2(0, -8)).round(), direction)
+		canvas.draw_texture_rect_region(atlas, Rect2(Vector2(-16, -16), region.size), region)
+		canvas.draw_set_transform(Vector2.ZERO)
+		return
 	if kind == "skull_far_toll" or kind == "skull_break_press":
 		var far := kind == "skull_far_toll"
 		var ends := SKULL_TOLL_ENDS if far else SKULL_PRESS_ENDS

@@ -95,3 +95,13 @@ it hits at most three of that ally's closest attackers instead of bouncing to
 unrelated targets. Both abilities respect the garrison and closed walls, and
 neither stuns. Basic ranged attacks are unchanged. The draft includes two
 six-row PNG atlases and eight bespoke cels for each impact.
+
+### Bone Reaper / Костяной жнец
+
+At 6 personal XP, Cairn Harvester replaces the circular skill with a finishing
+strike on one non-boss below 30% health. Only an actual kill by that strike
+restores 12 HP; absorbed damage or a nonlethal hit does not heal. Chain Scythe
+replaces that skill with a hook for its existing target just beyond melee reach:
+up to 0.9 tile, no stun, and no movement through walls, organs, or blocking
+tiles, or of bosses, rooted, hidden, or fleeing targets. Both retain ordinary
+cleave and have distinct six-row silhouettes and timed raster effects.

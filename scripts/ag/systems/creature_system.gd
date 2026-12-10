@@ -2108,14 +2108,17 @@ func skill_of(u: Dictionary) -> Dictionary:
 	var form := evolution_of(u)
 	return form["skill"] if not form.is_empty() else Defs.SKILLS.get(str(u["def"]), {})
 
-func _skull_open_shot(from: Vector2, to: Vector2) -> bool:
+func _clear_skill_line(from: Vector2, to: Vector2, floor_only := false) -> bool:
 	# Test crossed cells at quarter-tile steps, including closed partitions.
 	# Unit positions are expressed relative to their cell centers.
 	var samples := maxi(1, ceili(from.distance_to(to) * 4.0))
-	for i in range(1, samples):
+	for i in range(0 if floor_only else 1, samples + (1 if floor_only else 0)):
 		var p := from.lerp(to, float(i) / float(samples))
 		var cell := Vector2i(p.round())
-		if not s.grid.is_floor(cell) or s.grid.is_sealed(cell) or s.grid.bulkhead[s.grid.idx(cell)] != 0:
+		if floor_only:
+			if not s.grid.walkable(cell):
+				return false
+		elif not s.grid.is_floor(cell) or s.grid.is_sealed(cell) or s.grid.bulkhead[s.grid.idx(cell)] != 0:
 			return false
 	return true
 
@@ -2139,13 +2142,53 @@ func use_skill(u: Dictionary) -> bool:
 	var impact_at := me
 	var arc_points := PackedVector2Array()
 	match kind:
+		"reaper_gather":
+			var chosen := -1
+			var least_hp := INF
+			for e in _visible_enemies(u, me, float(sk["radius"])):
+				var rival: Dictionary = s.units[e]
+				var hp := float(rival["hp"])
+				if bool(rival.get("boss", false)) or not in_my_hall(u, rival) or not _clear_skill_line(me, pos_of(rival)):
+					continue
+				if hp >= float(rival["max_hp"]) * float(sk["critical"]):
+					continue
+				if hp < least_hp or (hp == least_hp and int(e) < chosen):
+					chosen = int(e)
+					least_hp = hp
+			if chosen < 0:
+				return false
+			impact_at = pos_of(s.units[chosen])
+			_hurt_unit(uid, chosen, atk * float(sk["mult"]), label, dkind)
+			if not s.units.has(chosen) and s.units.has(uid):
+				_heal_unit(u, minf(float(sk["heal"]), float(u["max_hp"]) - float(u["hp"])))
+		"reaper_hook":
+			if tgt < 0 or not foes.has(tgt):
+				return false
+			var victim: Dictionary = s.units[tgt]
+			var from := pos_of(victim)
+			var gap := me.distance_to(from)
+			if gap <= reach(u) + 0.15 or gap > float(sk["radius"]) or not in_my_hall(u, victim):
+				return false
+			if bool(victim.get("boss", false)) or bool(victim.get("rooted", false)) or bool(victim.get("hidden", false)) or str(victim["state"]) == "flee":
+				return false
+			# Check the entire line, not just the destination, to prevent dragging
+			# across a building or a barricade. It never pulls into the caster.
+			if not _clear_skill_line(me, from, true):
+				return false
+			var landed := from.move_toward(me, minf(float(sk["pull"]), maxf(0.0, gap - 0.95)))
+			victim["pos"] = [landed.x, landed.y]
+			victim["path"] = []
+			victim["resets"] = 0
+			impact_at = landed
+			arc_points.append(from)
+			_hurt_unit(uid, tgt, atk * float(sk["mult"]), label, dkind)
 		"skull_far_toll":
 			var chosen := -1
 			var least_hp := INF
 			for e in _visible_enemies(u, me, float(sk["radius"])):
 				var rival: Dictionary = s.units[e]
 				var pos := pos_of(rival)
-				if me.distance_to(pos) < float(sk["minimum"]) or not in_my_hall(u, rival) or not _skull_open_shot(me, pos):
+				if me.distance_to(pos) < float(sk["minimum"]) or not in_my_hall(u, rival) or not _clear_skill_line(me, pos):
 					continue
 				var hp := float(rival["hp"])
 				if hp < least_hp or (hp == least_hp and int(e) < chosen):
@@ -2168,7 +2211,7 @@ func use_skill(u: Dictionary) -> bool:
 				var enemy_at := pos_of(rival)
 				if me.distance_to(center) > float(sk["ally_range"]) or center.distance_to(enemy_at) > float(sk["radius"]):
 					continue
-				if not in_my_hall(u, rival) or not _skull_open_shot(me, enemy_at):
+				if not in_my_hall(u, rival) or not _clear_skill_line(me, enemy_at):
 					continue
 				if not counts.has(ally_id):
 					counts[ally_id] = []
@@ -2492,7 +2535,7 @@ func use_skill(u: Dictionary) -> bool:
 		return true
 	u["skill_cd"] = float(sk["cd"]) * skill_cd_mult(u)
 	s.count("skills_used")
-	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press"]:
+	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press", "reaper_gather", "reaper_hook"]:
 		s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": me, "at": impact_at,
 			"radius": float(sk["radius"]), "arc_points": arc_points}, 0.0)
 	s.fx.emit("skill", uid, 0.0)

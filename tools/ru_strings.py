@@ -1,6 +1,12 @@
 # Russian translation source. Run `python3 tools/build_locale.py` to write locale/ru.json.
 # Keys are the exact English strings used in the game.
 RU = {
+"Cairn Harvester": "Жнец кургана",
+"Gather the Last": "Последняя жатва",
+"Finishes one nearby enemy below 30% health with a heavy blow. Restores 12 health only if that blow kills. Does not target bosses.": "Бьёт одного врага в ближнем бою, если у того меньше 30% здоровья. Восстанавливает 12 здоровья только при добивании. Не выбирает боссов.",
+"Chain Scythe": "Жнец на цепи",
+"Grave Hook": "Могильный крюк",
+"Hooks one enemy just beyond reach and pulls it up to 0.9 cells closer. Does not pass walls, organs or sealed tiles. Cannot move bosses or rooted enemies.": "Подтягивает одного врага за пределами ближнего боя на расстояние до 0,9 клетки. Не тянет сквозь стены, постройки и заслоны. Не сдвигает боссов и неподвижных врагов.",
 "Ivory Lookout": "Костяной дозорный",
 "Far Toll": "Дальний звон",
 "Fires a heavy frost bolt at the weakest visible invader between 4 and 5.5 cells away. Never spends the shot on a nearby target.": "Мощный ледяной выстрел по видимому захватчику с наименьшим запасом здоровья на расстоянии от 4 до 5,5 клеток. Не тратится на ближнюю цель.",

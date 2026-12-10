@@ -1190,6 +1190,15 @@ const BRANCHES := {
 
 ## Personal forms are chosen with individual XP, independent of lineage bonuses.
 const EVOLUTIONS := {
+	"species.reaper": {
+		"xp": 6,
+		"forms": {
+			"form.cairn_harvester": {"name": "Cairn Harvester", "color": "d9a782",
+				"skill": {"name": "Gather the Last", "desc": "Finishes one nearby enemy below 30% health with a heavy blow. Restores 12 health only if that blow kills. Does not target bosses.", "kind": "reaper_gather", "cd": 9.0, "radius": 1.5, "mult": 2.0, "critical": 0.3, "heal": 12.0}},
+			"form.chain_scythe": {"name": "Chain Scythe", "color": "9cb6b2",
+				"skill": {"name": "Grave Hook", "desc": "Hooks one enemy just beyond reach and pulls it up to 0.9 cells closer. Does not pass walls, organs or sealed tiles. Cannot move bosses or rooted enemies.", "kind": "reaper_hook", "cd": 10.0, "radius": 2.75, "mult": 0.7, "pull": 0.9}},
+		},
+	},
 	"species.skull": {
 		"xp": 6,
 		"forms": {

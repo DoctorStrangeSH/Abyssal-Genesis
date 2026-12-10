@@ -681,3 +681,86 @@ func test_skull_bell_targets_only_attackers_crowding_the_same_ally() -> void:
 	eq(float(run.state.units[ally]["hp"]), ally_hp, "ally takes no damage")
 	check(not run.creatures.use_skill(stats), "the bell does not fire repeatedly on the same tick")
 	run.free()
+
+
+func test_reaper_gather_only_heals_after_its_own_finishing_blow() -> void:
+	var run = Run.new()
+	run.start(41839)
+	run.state.phase = "sandbox"
+	var at := _skull_lane(run)
+	check(at != Vector2i(-1, -1), "find a floor lane")
+	if at.x < 0:
+		run.free()
+		return
+	var reaper: int = run.creatures.spawn_creature("species.reaper", at)
+	var body: Dictionary = run.state.units[reaper]
+	check(not run.creatures.choose_evolution(reaper, "form.cairn_harvester"), "no automatic evolution")
+	for i in 2:
+		var candidate: int = run.creatures.spawn_enemy("enemy.pilgrim", at)
+		run.creatures.hurt(reaper, candidate, 1000, "test kill")
+	check(run.creatures.choose_evolution(reaper, "form.cairn_harvester"), "two personal kills unlock Harvester")
+	check(not run.creatures.choose_evolution(reaper, "form.chain_scythe"), "the form cannot be changed")
+	body["skill_cd"] = 0.0
+	body["hp"] = 30.0
+	var other: int = run.creatures.spawn_enemy("enemy.knight", at + Vector2i(1, 0))
+	var foe: Dictionary = run.state.units[other]
+	foe["hp"] = float(foe["max_hp"]) * 0.30
+	check(not run.creatures.use_skill(body), "exactly 30 percent does not count")
+	foe["hp"] = 2.0
+	foe["shield"] = 100.0
+	var xp := int(body["xp"])
+	check(run.creatures.use_skill(body), "attempt the finishing strike")
+	check(run.state.units.has(other), "a shield can prevent the kill")
+	eq(float(body["hp"]), 30.0, "no healing after a nonlethal cast")
+	eq(int(body["xp"]), xp, "no XP without a confirmed kill")
+	body["skill_cd"] = 0.0
+	foe["shield"] = 0.0
+	check(run.creatures.use_skill(body), "cast again only after cooldown reset in fixture")
+	check(not run.state.units.has(other), "the target falls to the actual skill")
+	eq(float(body["hp"]), 42.0, "confirmed kill restores twelve health")
+	eq(int(body["xp"]), xp + int(Defs.GROWTH["xp_per_kill"]), "only the cause owns the XP")
+	var copy = State.unpack(run.state.pack())
+	eq(str(copy.units[reaper]["evolution"]), "form.cairn_harvester", "form survives save")
+	run.free()
+
+
+func test_reaper_hook_respects_fixed_enemies_and_blocked_terrain() -> void:
+	var run = Run.new()
+	run.start(41839)
+	run.state.phase = "sandbox"
+	var at := _skull_lane(run)
+	check(at != Vector2i(-1, -1), "find a floor lane")
+	if at.x < 0:
+		run.free()
+		return
+	var reaper: int = run.creatures.spawn_creature("species.reaper", at)
+	var rival: int = run.creatures.spawn_enemy("enemy.knight", at + Vector2i(2, 0))
+	var u: Dictionary = run.state.units[reaper]
+	var e: Dictionary = run.state.units[rival]
+	u["xp"] = Defs.GROWTH["xp_per_kill"] * 2
+	u["skill_cd"] = 0.0
+	u["target_kind"] = "unit"
+	u["target"] = rival
+	e["boss"] = true
+	check(run.creatures.choose_evolution(reaper, "form.chain_scythe"), "choose hook form independently")
+	check(not run.creatures.use_skill(u), "no boss displacements")
+	e["boss"] = false
+	e["rooted"] = true
+	check(not run.creatures.use_skill(u), "no rooted displacements")
+	e["rooted"] = false
+	e["state"] = "flee"
+	check(not run.creatures.use_skill(u), "no tugging fleeing enemies")
+	e["state"] = "engage"
+	var g = run.state.grid
+	var wall: int = g.idx(at + Vector2i(1, 0))
+	g.bulkhead[wall] = 1
+	check(not run.creatures.use_skill(u), "no pull through a bulkhead")
+	g.bulkhead[wall] = 0
+	var before: Vector2 = run.creatures.pos_of(e)
+	var hp := float(e["hp"])
+	check(run.creatures.use_skill(u), "grabs one expected enemy just beyond melee reach")
+	check(is_equal_approx(run.creatures.pos_of(e).distance_to(before), 0.9), "pull distance capped")
+	check(float(e["hp"]) < hp, "the caught foe takes one light hit")
+	eq(float(e["stun_t"]), 0.0, "the victim can still act")
+	check(not run.creatures.use_skill(u), "cannot pull repeatedly")
+	run.free()

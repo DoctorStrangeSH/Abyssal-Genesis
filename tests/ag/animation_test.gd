@@ -18,6 +18,7 @@ var skeleton_shots := false
 var mimic_shots := false
 var wisp_shots := false
 var skull_shots := false
+var reaper_shots := false
 var native_scale := false
 var painted_skill := ""
 
@@ -33,6 +34,7 @@ func _ready() -> void:
 		skeleton_shots = skeleton_shots or arg == "--skeleton-shots"
 		wisp_shots = wisp_shots or arg == "--wisp-shots"
 		skull_shots = skull_shots or arg == "--skull-shots"
+		reaper_shots = reaper_shots or arg == "--reaper-shots"
 		mimic_shots = mimic_shots or arg == "--mimic-shots"
 		native_scale = native_scale or arg == "--native-scale"
 		if arg == "--ember-shots":
@@ -46,6 +48,9 @@ func _ready() -> void:
 			return
 	if not painted_skill.is_empty():
 		await _duel("species.blood_tick", 0, "form.frost_ooze" if painted_skill == "frost_lock" else "form.ember_ooze")
+	elif reaper_shots:
+		await _duel("species.reaper", 0, "form.cairn_harvester")
+		await _duel("species.reaper", 1, "form.chain_scythe")
 	elif skull_shots:
 		await _duel("species.skull", 0, "form.ivory_lookout")
 		await _duel("species.skull", 1, "form.ossuary_bell")
@@ -171,6 +176,34 @@ func _duel(species: String, index: int, form := "") -> void:
 							sp.creatures.hurt(ally, foe, 1.0, "Sparring distraction")
 							invader["target_kind"] = "unit"
 							invader["target"] = ally
+			if reaper_shots and foe >= 0 and attacked and not beneficiary_spawned:
+				var reaper: Dictionary = sp.state.units.get(uid, {})
+				var rival: Dictionary = sp.state.units.get(foe, {})
+				if not reaper.is_empty() and not rival.is_empty() and float(reaper["skill_cd"]) <= 0.06:
+					if form == "form.cairn_harvester":
+						reaper["hp"] = minf(float(reaper["hp"]), 54.0)
+						reaper["cd"] = 0.3  # stage a wounded enemy between ordinary swings
+						var caster_at: Vector2 = sp.creatures.pos_of(reaper)
+						var enemy_at: Vector2 = sp.creatures.pos_of(rival)
+						var near := enemy_at.move_toward(caster_at, maxf(0.0, enemy_at.distance_to(caster_at) - 1.1))
+						rival["pos"] = [near.x, near.y]
+						rival["path"] = []
+						rival["hp"] = minf(float(rival["hp"]), 15.0)
+						beneficiary_spawned = true
+					else:
+						var cell: Vector2i = sp.creatures.cell_of(reaper)
+						for offset in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)]:
+							var spot: Vector2i = cell + offset
+							if not sp.creatures._clear_skill_line(sp.creatures.pos_of(reaper), Vector2(spot), true):
+								continue
+							if not sp.creatures.in_my_hall(reaper, {"pos": [spot.x, spot.y]}):
+								continue
+							var extra: int = sp.creatures.spawn_enemy("enemy.knight", spot)
+							if extra >= 0:
+								sp.state.units[extra]["speed"] = 0.0
+								sp.creatures._set_target(reaper, extra, "unit", "engage")
+								beneficiary_spawned = true
+								break
 			if skull_shots and foe >= 0 and frame > 105 and attacked and not beneficiary_spawned:
 				var skull: Dictionary = sp.state.units.get(uid, {})
 				if not skull.is_empty() and float(skull["skill_cd"]) <= 0.19:
@@ -219,6 +252,16 @@ func _duel(species: String, index: int, form := "") -> void:
 				ooze_frames[view.call("_ooze_frame", uid)] = true
 			if not form.is_empty() and view._role_beats.has(uid) and first_cast < 0:
 				first_cast = frame
+				if reaper_shots:
+					var beat: Dictionary = view._role_beats[uid]
+					var kind := str(beat["kind"])
+					_check(kind == ("reaper_gather" if index == 0 else "reaper_hook"), "automatic cast selected its own technique")
+					if index == 0:
+						_check(not sp.state.units.has(foe) and float(u["hp"]) >= 60.0, "the finishing blow restored the Reaper")
+					else:
+						var pulled: PackedVector2Array = beat["arc_points"]
+						var shift := pulled[0].distance_to(beat["at"]) if pulled.size() == 1 else 0.0
+						_check(shift > 0.0 and shift <= 0.901, "hook records both ends of a real pull within its limit")
 				if skull_shots:
 					var beat: Dictionary = view._role_beats[uid]
 					var kind := str(beat["kind"])
@@ -300,7 +343,7 @@ func _stage_skull_attackers(sp, skull: Dictionary, far: bool) -> bool:
 			var spot: Vector2i = start + offset
 			var from: Vector2 = sp.creatures.pos_of(skull)
 			var dist := from.distance_to(Vector2(spot))
-			if not g.walkable(spot) or dist < 4.0 or dist > 5.5 or not sp.creatures._skull_open_shot(from, Vector2(spot)):
+			if not g.walkable(spot) or dist < 4.0 or dist > 5.5 or not sp.creatures._clear_skill_line(from, Vector2(spot)):
 				continue
 			if not sp.creatures.in_my_hall(skull, {"pos": [spot.x, spot.y]}):
 				continue
