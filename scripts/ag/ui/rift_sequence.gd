@@ -79,6 +79,7 @@ func _draw() -> void:
 
 	if not crossed:
 		if old_board != null:
+			draw_rect(cover, DARK)
 			# Pull back from the hall, then let the Catacombs fall away into darkness.
 			var wide := 1.0 - lift * 0.11
 			var shift := focus * (1.0 - wide)
@@ -91,6 +92,8 @@ func _draw() -> void:
 			var entry := smoothstep(LEAP, LEAP + 0.44, clock)
 			_draw_rift(center, entry * (1.0 - smoothstep(CUT - 0.27, CUT, clock)), drift)
 		if fragment != null:
+			var framing := Vector2(size.x * 0.21, size.y * 0.25)
+			focus = focus.lerp(focus.clamp(framing, size - framing), smoothstep(0.0, 0.30, clock))
 			_draw_masonry(focus.lerp(center, drift), lift, drift, 1.0 - smoothstep(CUT - 0.16, CUT, clock))
 	else:
 		# Reveal the real new board at the landing point, rather than dissolving to a still.
