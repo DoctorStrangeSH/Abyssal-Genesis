@@ -932,6 +932,8 @@ func _catacombs_art_benchmark(run, dir: String, baseline: String) -> void:
 	# combat state, are the variable across each pair of screenshots.
 	sp.state.units[mimic]["xp"] = 6
 	sp.state.units[lamp]["xp"] = 6
+	# Ignore the fixture birth flare; these creatures were summoned before combat.
+	run.view.ritual_motion.beats.clear()
 	_check(sp.creatures.choose_evolution(mimic, "form.iron_snapper"), "Mimic chose physical chest form")
 	_check(sp.creatures.choose_evolution(lamp, "form.shutter_lamp"), "Lantern chose the brass form")
 	sp.state.phase = "wave"
