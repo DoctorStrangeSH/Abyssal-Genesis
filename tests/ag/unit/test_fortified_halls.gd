@@ -185,7 +185,20 @@ func test_salvage_hint_is_local_and_names_the_wave_limit() -> void:
 	sp.economy.apply("resource.ore", 20.0, "test budget")
 	var post := _place(sp, hall)
 	check(post >= 0 and sp.organs.upgrade(post), "connected level II post in a real HUD")
-	var hint := Loc.t("Outpost salvage: +%d ore per local garrison kill, up to %d per wave total. Assign defenders manually.") % [2, 6]
-	check(game.view.hall_route_brief(hall).contains(hint), "preview shows the paid-forward incentive and manual order")
-	check(not game.view.hall_route_brief(s.grid.heart_room).contains(hint), "the Core does not advertise an outpost bonus")
+	var manual := Loc.t("Outpost salvage: assign a fighter manually to earn ore here.")
+	check(game.view.hall_route_brief(hall).contains(manual), "empty hall names the missing manual order")
+	check(not game.view.hall_route_brief(s.grid.heart_room).contains(manual), "the Core does not advertise an outpost bonus")
+	var outside: Vector2i = sp.creatures.spawn_cell_near(sp.organs.heart_uid())
+	var uid: int = sp.creatures.spawn_creature("species.bone_crawler", outside)
+	check(sp.creatures.assign(uid, hall, false)["ok"], "automatic assignment succeeds")
+	check(game.view.hall_route_brief(hall).contains(manual), "automatic fighter is not mislabelled as ready")
+	check(sp.creatures.assign(uid, hall)["ok"], "manual assignment to the same hall is permitted")
+	var walking := Loc.t("Outpost salvage: fighters on their way (%d assigned).") % 1
+	check(game.view.hall_route_brief(hall).contains(walking), "assignment is distinct from arriving")
+	var site: Vector2i = s.grid.room_center(hall)
+	s.units[uid]["pos"] = [float(site.x), float(site.y)]
+	var ready := Loc.t("Outpost: %d/%d fighters in place · +%d ore per local finish (max %d per wave).") % [1, 1, 2, 6]
+	check(game.view.hall_route_brief(hall).contains(ready), "ready forecast shows actual deployment and limit")
+	s.organs[post]["connected"] = false
+	check(game.view.hall_route_brief(hall).contains(Loc.t("Outpost idle: reconnect or power the upgraded Guard Post.")), "disconnection invalidates ready immediately")
 	game.free()

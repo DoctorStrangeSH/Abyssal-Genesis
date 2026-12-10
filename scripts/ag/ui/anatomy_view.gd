@@ -3459,8 +3459,8 @@ func hall_route_brief(ri: int) -> String:
 				lines.append(Loc.t("Some approaches cannot be traced."))
 	if sp.invasions.keeper_flank_hall() == ri:
 		lines.append(Loc.t("Assign a defender here: hold both lines for up to 8 extra seconds."))
-	if sp.halls.salvage_enabled() and sp.halls.fortification_level(ri) >= 2:
-		lines.append(Loc.t("Outpost salvage: +%d ore per local garrison kill, up to %d per wave total. Assign defenders manually.") % [sp.halls.SALVAGE_PER_INVADER, sp.halls.SALVAGE_PER_WAVE])
+	if sp.halls.salvage_enabled() and sp.halls.fortification_level(ri, false) >= 2:
+		lines.append(_outpost_route_status(ri))
 	if sp.fire.active():
 		var vents := {}
 		for vent in sp.fire.vents():
@@ -3477,6 +3477,29 @@ func hall_route_brief(ri: int) -> String:
 		if flooded > 0:
 			lines.append(Loc.t("Flooding at dawn: %d tiles in this hall") % flooded)
 	return "\n".join(lines)
+
+
+## Tell the player what's missing now instead of repeating the same rule after an order.
+func _outpost_route_status(ri: int) -> String:
+	if sp.halls.fortification_level(ri) < 2:
+		return Loc.t("Outpost idle: reconnect or power the upgraded Guard Post.")
+	var assigned := 0
+	var present := 0
+	for uid in sp.creatures.team_units("abyss"):
+		var u: Dictionary = sp.state.units[uid]
+		if not bool(u.get("hall_manual", false)) or int(u.get("hall", -1)) != ri or float(u["hp"]) <= 0.0:
+			continue
+		if str(u.get("orig_team", u["team"])) != "abyss":
+			continue
+		assigned += 1
+		if sp.creatures._at_home(u):
+			present += 1
+	if assigned == 0:
+		return Loc.t("Outpost salvage: assign a fighter manually to earn ore here.")
+	if present == 0:
+		return Loc.t("Outpost salvage: fighters on their way (%d assigned).") % assigned
+	return Loc.t("Outpost: %d/%d fighters in place · +%d ore per local finish (max %d per wave).") % [
+		present, assigned, sp.halls.SALVAGE_PER_INVADER, sp.halls.SALVAGE_PER_WAVE]
 
 
 func _clear_route_cache() -> void:

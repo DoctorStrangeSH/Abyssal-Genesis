@@ -68,14 +68,17 @@ func claimed_of(kind_id: String) -> Array:
 	return out
 
 
-## Highest active post level in a hall. No benefit off-network, seized, or short of mana.
-func fortification_level(ri: int) -> int:
+## Highest active post level in a hall. The planner can also inspect idle posts
+## without treating them as combat cover.
+func fortification_level(ri: int, working_only := true) -> int:
 	if ri < 0 or ri >= s.grid.rooms.size() or ri == s.grid.heart_room or s.phase == "sandbox":
 		return 1
 	var level := 1
 	for uid in s.organs:
 		var o: Dictionary = s.organs[uid]
-		if str(o["def"]) != "organ.guard_post" or not bool(o["connected"]) or not organs.economy.is_working(int(uid)):
+		if str(o["def"]) != "organ.guard_post":
+			continue
+		if working_only and (not bool(o["connected"]) or not organs.economy.is_working(int(uid))):
 			continue
 		var cell: Vector2i = organs.cells_of(int(uid))[0]
 		if int(s.grid.room[s.grid.idx(cell)]) == ri:

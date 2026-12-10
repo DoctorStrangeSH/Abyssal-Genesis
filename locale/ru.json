@@ -1,4 +1,8 @@
 {
+  "Outpost idle: reconnect or power the upgraded Guard Post.": "Аванпост не работает: проверь связь с Ядром и ману.",
+  "Outpost salvage: assign a fighter manually to earn ore here.": "Трофеи аванпоста: назначь бойца вручную, чтобы получать здесь руду.",
+  "Outpost salvage: fighters on their way (%d assigned).": "Трофеи аванпоста: бойцы ещё в пути (назначено %d).",
+  "Outpost: %d/%d fighters in place · +%d ore per local finish (max %d per wave).": "Аванпост: на месте %d из %d · +%d руды за добивание в зале (до %d за волну).",
   "Finishes wounded enemies and heals on kills. Early trophies toughen it, but it does not replace a defender.": "Добивает раненых и лечится после убийства. Первые трофеи укрепляют его, но защитника он не заменяет.",
   "A kill heals 5 HP. The first six kills also grant +5 maximum HP each.": "Убийство восстанавливает 5 здоровья. Первые шесть также повышают максимум на 5.",
   "Heals wounded allies. Restoring 24 HP during a wave earns 3 XP once per wave.": "Лечит раненых союзников. За 24 восстановленных здоровья получает 3 опыта, один раз за волну.",

@@ -13,10 +13,12 @@ const SEEDS := [1271, 5000, 41839]
 const BIOMES := ["biome.mines", "biome.ash"]
 var failures := 0
 var test_salvage := false
+var test_investment := false
 
 
 func _ready() -> void:
 	test_salvage = "--salvage" in OS.get_cmdline_user_args()
+	test_investment = "--investment" in OS.get_cmdline_user_args()
 	var biomes := ["biome.mines"] if test_salvage else BIOMES
 	var cohort: Array = []
 	for biome in biomes:
@@ -29,7 +31,7 @@ func _ready() -> void:
 						_fail("%s/%d setup or simulation failed: %s" % [biome, seed_value, result])
 					elif first.is_empty():
 						first = result
-					elif result["queue"] != first["queue"] or result["starting_hp"] != first["starting_hp"] or result["stock"] != first["stock"]:
+					elif result["queue"] != first["queue"] or result["starting_hp"] != first["starting_hp"] or result["stock"] != first["stock"] or result["ore_spent_strengthening"] != first["ore_spent_strengthening"] or result["essence_spent_strengthening"] != first["essence_spent_strengthening"]:
 						_fail("%s/%d: expected the identical wave, structure budget and base health" % [biome, seed_value])
 					cohort.append(result)
 					var compact := result.duplicate()
@@ -38,7 +40,7 @@ func _ready() -> void:
 					await get_tree().process_frame
 	if cohort.size() != biomes.size() * SEEDS.size() * SQUADS.size() * 2:
 		_fail("incomplete paired cohort")
-	if test_salvage:
+	if test_salvage or test_investment:
 		var collected := false
 		for row in cohort:
 			var ore := int(row.get("salvage_ore", 0))
@@ -56,7 +58,8 @@ func _ready() -> void:
 func _run(biome: String, seed_value: int, style: String, forward: bool) -> Dictionary:
 	var sp := Run.new()
 	add_child(sp)
-	sp.start(seed_value, biome, null, {"version": 1, "act": 1} if test_salvage else {})
+	var act := 1 if biome == "biome.mines" else 2
+	sp.start(seed_value, biome, null, {"version": 1, "act": act} if test_salvage or test_investment else {})
 	var s = sp.state
 	s.phase = "prep"
 	var g = s.grid
@@ -73,12 +76,24 @@ func _run(biome: String, seed_value: int, style: String, forward: bool) -> Dicti
 		if post >= 0:
 			front = int(ri)
 			break
-	if post < 0 or not sp.organs.upgrade(post) or not sp.organs.upgrade(heart):
-		return _abort(sp, "connected upgraded post and Core unavailable")
+	if post < 0 or not sp.organs.upgrade(heart):
+		return _abort(sp, "connected post and upgraded Core unavailable")
+	var rear_turrets: Array[int] = []
 	for n in 2:
 		var turret := _place(sp, "organ.bone_turret", rear)
-		if turret < 0 or not sp.organs.upgrade(turret):
-			return _abort(sp, "two upgraded rear turrets unavailable")
+		if turret < 0:
+			return _abort(sp, "two rear turrets unavailable")
+		rear_turrets.append(turret)
+	if test_investment:
+		var upgrade := post if forward else rear_turrets[1]
+		if not sp.organs.upgrade(rear_turrets[0]) or not sp.organs.upgrade(upgrade):
+			return _abort(sp, "identical tier-II purchase failed")
+	else:
+		if not sp.organs.upgrade(post):
+			return _abort(sp, "post upgrade unavailable")
+		for turret in rear_turrets:
+			if not sp.organs.upgrade(turret):
+				return _abort(sp, "rear turret upgrade unavailable")
 	for site in [heart, post]:
 		var fire: int = sp.runes.add_rune("rune.fire", 1)
 		if not sp.runes.socket(fire, site):
@@ -131,6 +146,8 @@ func _run(biome: String, seed_value: int, style: String, forward: bool) -> Dicti
 		"extra_arcs": int(s.wave_report.get("build_combos", {}).get("storm_fire", 0)),
 		"starting_hp": hp, "stock": stock, "queue": queue, "moved_by_automation": deserters,
 		"salvage_ore": int(s.wave_report.get("spoils", {}).get("outpost_ore", 0)),
+		"ore_spent_strengthening": -int(s.ledger.get("resource.ore", {}).get("Strengthening", 0.0)),
+		"essence_spent_strengthening": -int(s.ledger.get("resource.biomass", {}).get("Strengthening", 0.0)),
 	}
 	sp.queue_free()
 	return result
