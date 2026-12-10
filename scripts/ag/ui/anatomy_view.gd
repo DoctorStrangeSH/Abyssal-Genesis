@@ -98,6 +98,8 @@ var lesson_ally := -1
 var lesson_preview_hall := -1
 var ritual_motion := RitualMotion.new()
 var floaters: Array = []     # {"p", "text", "col", "age"}
+const DAMAGE_MERGE_TIME := 0.17
+const DAMAGE_FLOATER_TIME := 0.72
 var sparks: Array = []       # {"p", "col", "age", "v"}
 var flash := {}              # uid -> seconds of white hit flash
 var shake := 0.0             # Design 6.8: screen shake strength in screen pixels; the run scene shakes the camera by it
@@ -456,6 +458,8 @@ func add_fx(kind: String, target, amount: float) -> void:
 		return
 	match kind:
 		"unit_hit", "organ_hit":
+			if amount <= 0.0:
+				return  # A fully absorbed hit must not look like a wound.
 			if target is int:
 				flash[target] = 0.12
 				if kind == "unit_hit" and not (acts.has(target) and str(acts[target]["k"]) == "attack"):
@@ -478,8 +482,7 @@ func add_fx(kind: String, target, amount: float) -> void:
 				big = amount >= 10.0
 			var cut := str(sp.state.biome_id) == "biome.catacombs"
 			if amount >= 1.0:
-				floaters.append({"p": p + Vector2(0, -8), "text": str(int(round(amount))), "col": hcol,
-					"age": 0.0, "big": big, "damage_tag": cut})
+				_damage_tag(target, p, amount, hcol, big)
 			_burst(p, hcol, 4 if big and cut else (6 if big else 3))
 			if big:
 				if not cut:
@@ -798,7 +801,7 @@ func _process(delta: float) -> void:
 		_golem_dust = _golem_dust.filter(func(d): return t - float(d["t0"]) < GOLEM_DUST_TIME)
 	for f in floaters:
 		f["age"] = float(f["age"]) + delta
-	floaters = floaters.filter(func(f): return float(f["age"]) < 1.0)
+	floaters = floaters.filter(func(f): return float(f["age"]) < (DAMAGE_FLOATER_TIME if f.has("damage_uid") else 1.0))
 	for pl in pillars:
 		pl["age"] = float(pl["age"]) + delta
 	pillars = pillars.filter(func(pl): return float(pl["age"]) < float(pl["len"]))
@@ -1061,8 +1064,9 @@ func _draw() -> void:
 	for f in floaters:
 		var col: Color = f["col"]
 		col.a = 1.0 - float(f["age"])
-		if bool(f.get("damage_tag", false)):
-			_draw_catacomb_damage_tag(font, f, col)
+		if f.has("damage_uid"):
+			col.a = 1.0 - smoothstep(0.35, DAMAGE_FLOATER_TIME, float(f["age"]))
+			_draw_damage_tag(font, f, col)
 			continue
 		var big := bool(f.get("big", false))
 		var fsz := 8
@@ -1074,19 +1078,66 @@ func _draw() -> void:
 		draw_string(font, fp, str(f["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, col)
 
 
-## One small outlined label beside the target, rather than a big numeral
-## over the head or the boss's marker. Its visual scale never alters damage.
-func _draw_catacomb_damage_tag(font: Font, f: Dictionary, color: Color) -> void:
-	var age: float = f["age"]
+## Fold nearby ordinary hits against the same target into one short total.
+## Keep a heavy hit prominent and claim an open lane if a neighbour already has a plaque.
+func _damage_tag(uid: int, point: Vector2, amount: float, color: Color, big: bool) -> void:
+	var font := Kit.pixel_font()
+	var tag := {"damage_uid": uid, "p": point + Vector2(0, -8), "text": str(roundi(amount)),
+		"amount": amount, "col": color, "age": 0.0, "big": big, "lane": Vector2.ZERO}
+	var claims: Array[Rect2] = []
+	for i in range(floaters.size() - 1, -1, -1):
+		var other: Dictionary = floaters[i]
+		if not other.has("damage_uid"):
+			continue
+		if int(other["damage_uid"]) == uid:
+			if not bool(other["big"]) and not big and float(other["age"]) <= DAMAGE_MERGE_TIME:
+				other["amount"] = float(other["amount"]) + amount
+				other["text"] = str(roundi(float(other["amount"])))
+				_place_damage_tag(font, other, i)
+				return
+			elif bool(other["big"]) and not big and float(other["age"]) < 0.30:
+				return
+			floaters.remove_at(i)
+		else:
+			claims.append(_damage_rect(font, other).grow(1.0))
+	_claim_damage_lane(font, tag, claims)
+	floaters.append(tag)
+
+
+func _place_damage_tag(font: Font, tag: Dictionary, index: int) -> void:
+	var claims: Array[Rect2] = []
+	for i in floaters.size():
+		if i != index and floaters[i].has("damage_uid"):
+			claims.append(_damage_rect(font, floaters[i]).grow(1.0))
+	_claim_damage_lane(font, tag, claims)
+
+
+func _claim_damage_lane(font: Font, tag: Dictionary, claims: Array[Rect2]) -> void:
+	var prior: Vector2 = tag["lane"]
+	for offset in [prior, Vector2.ZERO, Vector2(0, -13), Vector2(0, 13), Vector2(-24, 0), Vector2(21, 0),
+			Vector2(-24, -13), Vector2(21, -13), Vector2(0, -26), Vector2(0, 26)]:
+		tag["lane"] = offset
+		var candidate := _damage_rect(font, tag)
+		if not claims.any(func(rect): return rect.intersects(candidate)):
+			return
+	tag["lane"] = prior
+
+
+func _damage_rect(font: Font, f: Dictionary) -> Rect2:
 	var point: Vector2 = f["p"]
-	var label: String = f["text"]
-	var sz := 10 if bool(f.get("big", false)) else 8
-	var w := ceilf(font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x)
-	var at := (point + Vector2(11.0, 3.0 - age * 11.0)).floor()
-	var plaque := Rect2(at - Vector2(3.0, sz - 1.0), Vector2(w + 6.0, sz + 2.0))
+	var lane: Vector2 = f["lane"]
+	var sz := 10 if bool(f["big"]) else 8
+	var width := ceilf(font.get_string_size(f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x)
+	var at := (point + lane + Vector2(11.0, 3.0 - float(f["age"]) * 11.0)).floor()
+	return Rect2(at - Vector2(3.0, sz - 1.0), Vector2(width + 6.0, sz + 2.0))
+
+
+func _draw_damage_tag(font: Font, f: Dictionary, color: Color) -> void:
+	var sz := 10 if bool(f["big"]) else 8
+	var plaque := _damage_rect(font, f)
 	draw_rect(plaque, Color("161821", color.a * 0.93))
 	draw_rect(Rect2(plaque.position, Vector2(1.0, plaque.size.y)), Color(color, color.a * 0.8))
-	draw_string(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, sz, color)
+	draw_string(font, plaque.position + Vector2(3.0, sz - 1.0), f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1.0, sz, color)
 
 
 func _impact_color(uid: int, mod: Color) -> Color:

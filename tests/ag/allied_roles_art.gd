@@ -28,6 +28,12 @@ func _test() -> void:
 	await _support_marks()
 	run.queue_free()
 	await get_tree().process_frame
+	for biome in ["biome.catacombs", "biome.mines"]:
+		await _open(biome, 41839)
+		sp.set_process(false)
+		await _clustered_damage_tags(biome.get_slice(".", 1))
+		run.queue_free()
+		await get_tree().process_frame
 	print("ALLIED ROLES ART: %d failed" % failures)
 	get_tree().quit(1 if failures else 0)
 
@@ -192,3 +198,44 @@ func _support_marks() -> void:
 	_check(run.cam.zoom == Vector2.ONE and sp.state.state_hash() == before, "the native-scale render does not change combat")
 	view._process(tempo + 0.01)
 	_check(view._support_beats.is_empty(), "marks expire; they do not clutter the battle")
+
+
+func _clustered_damage_tags(biome: String) -> void:
+	var stand: Vector2i = sp.creatures.spawn_cell_near(sp.organs.heart_uid())
+	var a: int = sp.creatures.spawn_creature("species.bone_crawler", stand)
+	var b: int = sp.creatures.spawn_creature("species.bone_crawler", stand)
+	var foe: int = sp.creatures.spawn_enemy("enemy.knight", stand)
+	var heart: int = sp.organs.heart_uid()
+	sp.state.units[b]["pos"] = [stand.x + 0.35, stand.y + 0.15]
+	sp.state.units[foe]["pos"] = [stand.x + 1.15, stand.y + 0.60]
+	run.cam.zoom = Vector2.ONE
+	run.cam.position = run.view.cell_center(stand)
+	var v = run.view
+	var unit: Dictionary = sp.state.units[a]
+	var hp0 := float(unit["hp"])
+	unit["shield"] = 5.0
+	sp.creatures.hurt(foe, a, 5.0, "test shield")
+	_check(float(unit["hp"]) == hp0 and not v.flash.has(a) and v.floaters.is_empty(),
+		"fully absorbed impact has no damage label or false hurt flash")
+	for hit in [2.4, 3.2, 4.4]:
+		sp.creatures.hurt(foe, a, hit, "test ordinary strike")
+	_check(is_equal_approx(hp0 - float(unit["hp"]), 10.0) and v.floaters.size() == 1
+		and v.floaters[0].get("text") == "10", "three real hits sum before rounding with one tag")
+	sp.creatures.hurt(foe, b, 7.0, "test nearby strike")
+	sp.organs.damage(heart, 24.0, "physical", "enemy.knight")
+	var font := Kit.pixel_font()
+	var tags: Array = v.floaters.filter(func(f): return f.has("damage_uid"))
+	_check(tags.size() == 3 and tags.any(func(f): return f["damage_uid"] == heart and f["big"]),
+		"neighbor and heavy Core hit remain distinct")
+	var overlap := false
+	for i in tags.size():
+		var rect: Rect2 = v._damage_rect(font, tags[i])
+		for j in range(i):
+			overlap = overlap or rect.intersects(v._damage_rect(font, tags[j]))
+	_check(not overlap, "actual compact damage plaques do not overlap at native scale (%s)" % biome)
+	await _shot("damage-1x-" + biome)
+	sp.creatures.hurt(foe, a, 22.0, "test heavy strike")
+	_check(v.floaters.any(func(f): return f.get("damage_uid") == a and f["big"] and f["text"] == "22"),
+		"an individual heavy hit replaces the ordinary total instead of being hidden")
+	v._process(v.DAMAGE_FLOATER_TIME + 0.01)
+	_check(not v.floaters.any(func(f): return f.has("damage_uid")), "short-lived damage notices clear")
