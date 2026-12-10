@@ -6,51 +6,103 @@ from ag_ooze_evolution_art import FRAMES
 INK, IRON = "#22212b", "#43454e"
 COPPER, BRASS, RIM = "#8b6150", "#b88964", "#dbb588"
 SHADE, BLUE, PALE = "#465467", "#8caabf", "#c1d9e3"
-COAL, FLAME = "#7e5756", "#e7b46b"
+
+
+# Pixel masks share the same ground anchor but deliberately not the same outline.
+# The copper lantern has a roof/front/right panel in three values. On the arc
+# lamp the dark gap between two isolated ceramic poles is part of the silhouette.
+LANTERN = (
+    "......iii",
+    ".....iBBbi",
+    ".....iB..i",
+    "..iiiaAaiii",
+    ".iAABBAabbaai",
+    "iaBaBaBBbcbcci",
+    ".iiBBBbbbcciIi",
+    "..iAbiiiocciiI",
+    "..iAifFfiIciI",
+    "..iAiofFiIciI",
+    "..iAioFfiIciI",
+    "..iAifhfoIciI",
+    "..iAifhfiIcIi",
+    "..iAiFFfiIcIi",
+    "..ibiiiibIcIi",
+    "..icBbbaacIIi",
+    ".iCBAABbbccIi",
+    ".iiibbbccIii",
+    "...iiiiii",
+)
+CORE = (
+    "...........ii",
+    "..........iPbi",
+    ".......ii.iBi",
+    "......iPbiBbi",
+    "....iiPB.bi",
+    "...iPBBii",
+    "..iBPbi...iii",
+    "..iBPbi..iFfbi",
+    ".iPBBi..ifHFfi",
+    ".ibBBi..ifFHfi",
+    ".icbPi..ifFfi",
+    "..icbbi..ifi..ii",
+    "..icbBi......iBbi",
+    "...iiBbi...iBBBi",
+    "....iBbbi.iPBBi",
+    ".....icIciBBbi",
+    "......iIIccci",
+    ".......iIcbi",
+    "........iii",
+)
+
+BRASS_PIX = {"i":"#211b25","I":"#302b36","a":"#765044","b":"#9d7054","c":"#59424a",
+             "A":"#cb965a","B":"#edc48b","C":"#bd8260",
+             "o":"#503035","f":"#b95d3f","F":"#ec9b4e","h":"#ffe1a0"}
+ARC_PIX = {"i":"#1d202c","I":"#303343","c":"#4d4750","b":"#707c8b","B":"#a1aabc",
+           "P":"#d3d5cf","F":"#6ca8b7","f":"#3f697d","H":"#e7e7c7"}
 
 
 def lamp(c, f, state, arc):
     cast = state == "role_skill"
     if arc:
-        # Broad tilted ceramic base, off-centre arm and two suspended poles.
-        c.poly([(8,17),(13,14),(22,15),(24,17),(22,20),(13,22),(8,20)],IRON,INK)
-        c.poly([(10,17),(14,15),(21,16),(22,18),(14,19),(10,19)],SHADE)
-        c.line([(13,20),(19,19),(22,18)],BRASS)
-        c.line([(12,17),(9,14),(9,10),(12,7),(15,7)],INK,3)
-        c.line([(12,16),(10,13),(10,10),(13,8),(15,8)],COPPER)
-        c.line([(19,16),(22,14),(23,11),(22,8),(20,7)],INK,3)
-        c.line([(19,16),(21,14),(22,11),(21,8),(19,8)],BLUE)
-        c.poly([(14,11),(16,9),(20,10),(21,13),(18,16),(14,14)],SHADE,INK)
-        c.poly([(15,12),(17,10),(20,11),(19,14),(17,14)],BLUE)
-        c.dot(18,12,PALE)
-        if cast or state == "attack":
-            extent = [0,1,3,2,1,0][f]
-            c.line([(15,9),(16,7-extent),(18,8),(19,6-extent)],BLUE)
-            c.dot(18,8,PALE)
-        elif f in (2,3):
-            c.dot(13,10,BLUE)
+        for dy,line in enumerate(CORE):
+            # The upper crown bends when charged; the ceramic heel hangs beneath.
+            dx=1 if (cast and 1 <= f <= 3 and dy <= 6) else 0
+            for x,ch in enumerate(line):
+                if ch != ".":
+                    c.dot(7+x+dx,4+dy,ARC_PIX[ch])
+        eye_x, eye_y = 17, 13
+        if state=="idle" and f==5:
+            c.dot(eye_x,eye_y,ARC_PIX["F"])
+        if cast or state=="attack":
+            electric=[
+                [(16,12),(18,9)], [(16,12),(18,9),(20,9)], [(16,11),(18,8),(20,9),(22,7)],
+                [(15,11),(17,9),(20,10),(24,8)], [(17,11),(20,10),(22,11)], [(17,12),(19,10)]
+            ][f]
+            c.line(electric,ARC_PIX["F"])
+            x,y=electric[len(electric)//2]
+            c.dot(x,y,ARC_PIX["H"])
+        # Copper bindings contrast the cool enamel without outlining the whole thing.
+        c.line([(10,15),(12,17)],"#956959")
+        c.dot(19,19,"#a48264")
     else:
-        # Angled brass weather case: narrow side panel under the beveled roof.
-        shut = state == "closed_lamp" or (cast and f >= 2)
-        c.poly([(10,11),(14,8),(19,8),(23,11),(23,18),(20,21),(11,20),(9,17)],COPPER,INK)
-        c.poly([(10,12),(13,10),(19,10),(20,18),(17,20),(11,19)],BRASS,INK)
-        c.poly([(20,11),(23,11),(22,18),(20,20),(19,16)],"#6b4d48",INK)
-        c.poly([(10,11),(14,8),(19,8),(22,10),(19,12),(13,12)],BRASS,INK)
-        c.line([(13,10),(15,9),(18,9)],RIM)
-        c.poly([(13,13),(18,12),(19,16),(17,18),(13,17)],IRON)
+        shut = state=="closed_lamp" or (cast and f>=2)
+        for dy,line in enumerate(LANTERN):
+            for x,ch in enumerate(line):
+                if ch==".":
+                    continue
+                if shut and ch in "ofFh":
+                    ch=("a","b","a","A","c","b","a")[max(0,min(6,dy-8))]
+                elif not shut and ch=="h" and f in (2,3) and state=="idle":
+                    ch="F"
+                c.dot(9+x,4+dy,BRASS_PIX[ch])
         if shut:
-            c.poly([(12,13),(18,13),(19,16),(16,18),(12,17)],COPPER,INK)
-            c.line([(13,14),(17,14)],RIM)
-            c.line([(13,16),(16,16)],BRASS)
-            c.dot(18,16,"#edcc92")
-        else:
-            c.poly([(14,13),(17,13),(18,16),(16,17),(13,16)],COAL)
-            c.poly([(14,15),(16,13),(17,15),(16,16)],FLAME)
-            c.dot(16,15,"#f0d7a2")
-        c.line([(12,20),(18,21),(20,20)],RIM)
-        c.line([(14,8),(15,5),(18,5),(19,8)],INK,3)
-        c.line([(15,7),(16,5),(18,6)],BRASS)
-
+            c.line([(14,15),(17,14)],BRASS_PIX["C"])
+            c.dot(17,16,BRASS_PIX["B"])
+        elif state in ("idle","move"):
+            c.dot(15+(f%2),14,BRASS_PIX["h"])
+        # A visible little chain link, slightly off-centre, is part of its silhouette.
+        c.dot(15,3,BRASS_PIX["i"])
+        c.dot(16,3,BRASS_PIX["A"])
 
 def sheet(arc, file):
     states = dict(FRAMES)
