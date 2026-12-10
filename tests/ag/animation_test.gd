@@ -35,6 +35,8 @@ func _ready() -> void:
 		await _duel("species.blood_tick", 1, "form.frost_ooze")
 		await _duel("species.blood_tick", 0, "form.corrosive_ooze")
 		await _duel("species.blood_tick", 1, "form.storm_ooze")
+		await _duel("species.blood_tick", 0, "form.bastion_ooze")
+		await _duel("species.blood_tick", 1, "form.spore_ooze")
 	else:
 		for index in SUBJECTS.size():
 			await _duel(SUBJECTS[index], index)
@@ -100,7 +102,7 @@ func _duel(species: String, index: int, form := "") -> void:
 						var rear: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(4, -1))
 						if rear >= 0:
 							sp.state.units[rear]["atk"] = 1.0
-			if form == "form.rampart_golem" and foe >= 0 and not beneficiary_spawned:
+			if form in ["form.rampart_golem", "form.bastion_ooze", "form.spore_ooze"] and foe >= 0 and not beneficiary_spawned:
 				var guard: Dictionary = sp.state.units.get(uid, {})
 				var invader: Dictionary = sp.state.units.get(foe, {})
 				if not guard.is_empty() and not invader.is_empty() and float(guard["skill_cd"]) <= 0.06:
@@ -110,6 +112,8 @@ func _duel(species: String, index: int, form := "") -> void:
 					beneficiary_spawned = ally >= 0
 					if beneficiary_spawned:
 						sp.creatures.assign(ally, sp.state.grid.heart_room)
+						if form == "form.spore_ooze":
+							sp.state.units[ally]["hp"] = 16.0
 			await get_tree().process_frame
 			var u: Dictionary = sp.state.units.get(uid, {})
 			var action := str(view.acts.get(uid, {}).get("k", ""))

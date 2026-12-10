@@ -1,4 +1,11 @@
 {
+  "Bastion Ooze": "Панцирный слайм",
+  "Take the Hit": "Принять удар",
+  "For 3 seconds, intercepts half of the next hostile hit on a nearby ally, up to 10 damage.": "В течение 3 секунд принимает на себя половину следующего удара по соседнему союзнику, но не больше 10 урона.",
+  "Intercepted hit": "перехваченный удар",
+  "Spore Ooze": "Споровый слайм",
+  "Bloom Bite": "Цветущий укус",
+  "Bites an enemy and heals the most injured nearby ally for up to 8 health.": "Кусает врага и восстанавливает до 8 здоровья самому раненому союзнику поблизости.",
   "Corrosive Ooze": "Кислотный слайм",
   "Etching Bite": "Разъедающий укус",
   "Strips up to 3 armour from one foe for 3 seconds. Repeated bites refresh, not stack.": "Снимает до 3 брони с одной цели на 3 секунды. Повторный укус продлевает эффект, но не усиливает его.",

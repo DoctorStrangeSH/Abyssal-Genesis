@@ -22,8 +22,9 @@ Ember and Frost are distinct area reactions. Corrosive is the focused
 anti-armour form: an attack can strip up to three armour for three seconds
 without stacking, increasing damage from subsequent ordinary strikes. Storm
 uses a nearest-neighbour arc (stable ties by UID), at most three targets and
-30% less damage per jump. All four have separate six-state PNG atlases.
-Bastion, Spore, Prism and Shade remain planned.
+30% less damage per jump. Bastion takes half of one hit on a nearby ally (up to 10 damage) and Spore
+heals the most hurt nearby ally on a bite. All six have separate six-state
+PNG atlases. Prism and Shade remain planned.
 Don't make any effect a permanent stun or a universal best choice.
 
 ## Second family: Stone Golem / Каменный голем

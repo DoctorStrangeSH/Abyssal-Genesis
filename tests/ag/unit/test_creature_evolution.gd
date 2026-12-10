@@ -232,3 +232,65 @@ func test_storm_ooze_jumps_to_nearest_foe_once_with_falloff_and_a_cap() -> void:
 	check(not run.state.units.has(second), "a chain jump can deliver a final blow")
 	eq(int(u["xp"]), before_xp + int(Defs.GROWTH["xp_per_kill"]), "XP belongs to the Storm Ooze")
 	run.free()
+
+
+func test_bastion_ooze_intercepts_once_with_a_cap_instead_of_granting_shields() -> void:
+	var run = Run.new()
+	run.start(451)
+	var at: Vector2i = run.creatures.spawn_cell_near(run.organs.heart_uid())
+	var a: int = run.creatures.spawn_creature("species.blood_tick", at)
+	var ally: int = run.creatures.spawn_creature("species.bone_crawler", at)
+	var foe: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var far: int = run.creatures.spawn_creature("species.bone_crawler", at)
+	var u: Dictionary = run.state.units[a]
+	run.state.units[far]["pos"] = [float(at.x) + 3.0, float(at.y)]
+	for n in 2:
+		var food: int = run.creatures.spawn_enemy("enemy.offshoot", at)
+		run.creatures.hurt(a, food, 1000, "test kill")
+	check(run.creatures.choose_evolution(a, "form.bastion_ooze"), "Bastion is earned by kills")
+	run.creatures._timers(u, 4.1)
+	u["target_kind"] = "unit"
+	u["target"] = foe
+	check(run.creatures.use_skill(u), "Bastion braces for the next hit in combat")
+	var guard_hp := float(u["hp"])
+	var ally_hp := float(run.state.units[ally]["hp"])
+	run.creatures.hurt(foe, far, 24.0, "far hit")
+	eq(float(u["hp"]), guard_hp, "never protects outside its radius")
+	run.creatures.hurt(-1, ally, 1.0, "ownerless damage")
+	check(float(u.get("jelly_guard_t", 0.0)) > 0.0, "environment damage does not consume guard")
+	run.creatures.hurt(foe, ally, 24.0, "near hit")
+	eq(float(u["hp"]), guard_hp - 10.0, "takes at most ten damage")
+	eq(float(run.state.units[ally]["hp"]), ally_hp - 15.0, "ally takes residual damage")
+	check(not u.has("jelly_guard_t"), "guard is consumed by a valid hit")
+	run.creatures.hurt(foe, ally, 5.0, "second hit")
+	eq(float(u["hp"]), guard_hp - 10.0, "cannot intercept another hit before recast")
+	eq(float(run.state.units[ally]["hp"]), ally_hp - 20.0, "the second hit reaches the ally")
+	run.free()
+
+
+func test_spore_ooze_bites_and_heals_the_lowest_health_ratio_nearby() -> void:
+	var run = Run.new()
+	run.start(451)
+	var at: Vector2i = run.creatures.spawn_cell_near(run.organs.heart_uid())
+	var a: int = run.creatures.spawn_creature("species.blood_tick", at)
+	var wounded: int = run.creatures.spawn_creature("species.blood_tick", at)
+	var bruised: int = run.creatures.spawn_creature("species.bone_crawler", at)
+	var foe: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var u: Dictionary = run.state.units[a]
+	for n in 2:
+		var food: int = run.creatures.spawn_enemy("enemy.offshoot", at)
+		run.creatures.hurt(a, food, 1000, "test kill")
+	check(run.creatures.choose_evolution(a, "form.spore_ooze"), "Spore is earned by kills")
+	run.creatures._timers(u, 4.1)
+	u["target_kind"] = "unit"
+	u["target"] = foe
+	check(not run.creatures.use_skill(u), "does not waste the bite if nobody needs healing")
+	run.state.units[wounded]["hp"] = 9.0
+	run.state.units[bruised]["hp"] = 50.0
+	var foe_hp := float(run.state.units[foe]["hp"])
+	check(run.creatures.use_skill(u), "bite triggers a targeted heal")
+	check(float(run.state.units[foe]["hp"]) < foe_hp, "the bite damages the enemy")
+	eq(float(run.state.units[wounded]["hp"]), 17.0, "weakest ally by ratio receives up to eight")
+	eq(float(run.state.units[bruised]["hp"]), 50.0, "does not heal everyone in range")
+	check(not run.creatures.use_skill(u), "heal does not repeat without cooldown")
+	run.free()

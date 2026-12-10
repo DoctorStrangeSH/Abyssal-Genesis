@@ -615,6 +615,10 @@ func _timers(u: Dictionary, dt: float) -> void:
 			u["order"] = ""
 	if float(u.get("regen", 0.0)) > 0.0 and float(u["hp"]) > 0.0:
 		_heal_unit(u, float(u["regen"]) * float(u["max_hp"]) * dt)
+	if u.has("jelly_guard_t"):
+		u["jelly_guard_t"] = maxf(0.0, float(u["jelly_guard_t"]) - dt)
+		if float(u["jelly_guard_t"]) == 0.0:
+			u.erase("jelly_guard_t")
 	if u.has("corrosion_t"):
 		u["corrosion_t"] = maxf(0.0, float(u["corrosion_t"]) - dt)
 		if float(u["corrosion_t"]) == 0.0:
@@ -1438,7 +1442,8 @@ func _note_defence(target: Dictionary, source: String, amount: float) -> void:
 		s.note_wave("defence", source, minf(amount, float(target["hp"])))
 
 
-func _hurt_unit(att_uid: int, def_uid: int, amount: float, reason: String, kind: String = "physical", by: String = "") -> void:
+func _hurt_unit(att_uid: int, def_uid: int, amount: float, reason: String, kind: String = "physical",
+		by: String = "", can_intercept: bool = true) -> void:
 	if not s.units.has(def_uid):
 		return
 	var d: Dictionary = s.units[def_uid]
@@ -1453,6 +1458,19 @@ func _hurt_unit(att_uid: int, def_uid: int, amount: float, reason: String, kind:
 		var absorbed := minf(sh, amount)
 		d["shield"] = sh - absorbed
 		amount -= absorbed
+	if can_intercept and amount > 0.0 and str(d["team"]) == ABYSS and s.units.has(att_uid) and str(s.units[att_uid]["team"]) == ORDER:
+		var guard_uid := _jelly_guard_for(def_uid, d)
+		if guard_uid >= 0:
+			var guard: Dictionary = s.units[guard_uid]
+			var sk := skill_of(guard)
+			guard.erase("jelly_guard_t")
+			var share := minf(amount * 0.5, float(sk["amount"]))
+			amount -= share
+			s.fx.emit("role_skill_impact", {"uid": guard_uid, "kind": "jelly_intercept", "from": pos_of(d),
+				"at": pos_of(guard), "radius": float(sk["radius"])}, 0.0)
+			_hurt_unit(att_uid, guard_uid, share, "Intercepted hit", kind, by, false)
+			if not s.units.has(def_uid):
+				return
 	if by == "" and s.units.has(att_uid):
 		by = str(s.units[att_uid]["def"])
 	if not s.units.has(att_uid) or str(s.units[att_uid]["team"]) == ABYSS:
@@ -1475,6 +1493,21 @@ func _hurt_unit(att_uid: int, def_uid: int, amount: float, reason: String, kind:
 		return
 	if float(d["hp"]) <= 0.0:
 		_die(def_uid, att_uid)
+
+
+func _jelly_guard_for(target: int, u: Dictionary) -> int:
+	# A charged Bastion cannot redirect an interception again.
+	var nearest := INF
+	var pick := -1
+	for uid in team_units(ABYSS):
+		var g: Dictionary = s.units[uid]
+		if uid == target or float(g.get("jelly_guard_t", 0.0)) <= 0.0 or float(g["hp"]) <= 0.0:
+			continue
+		var distance := pos_of(g).distance_to(pos_of(u))
+		if distance <= float(skill_of(g).get("radius", 0.0)) and distance < nearest:
+			nearest = distance
+			pick = int(uid)
+	return pick
 
 
 ## A beaten captain lays down his weapon and leaves the fight (no death, no remains, no ordinary mind).
@@ -2052,6 +2085,17 @@ func use_skill(u: Dictionary) -> bool:
 					if s.units.has(e) and pos_of(s.units[e]).distance_to(me) <= float(sk["radius"]):
 						s.units[e]["infect_t"] = ai("infect_time")
 						s.units[e]["infect_by"] = str(u["def"])
+		"jelly_guard":
+			if not in_reach:
+				return false
+			var has_nearby_ally := false
+			for f in friends:
+				if int(f) != uid and pos_of(s.units[f]).distance_to(me) <= float(sk["radius"]):
+					has_nearby_ally = true
+					break
+			if not has_nearby_ally:
+				return false
+			u["jelly_guard_t"] = float(sk["time"])
 		"rampart":
 			if not in_reach:
 				return false
@@ -2110,6 +2154,24 @@ func use_skill(u: Dictionary) -> bool:
 							victim["ember_damage"] = atk * 0.18
 						else:
 							victim["slow_t"] = maxf(float(victim.get("slow_t", 0.0)), float(sk["time"]))
+				"bloom_bite":
+					var low := 1.0
+					var chosen := -1
+					for f in friends:
+						if int(f) == uid or not s.units.has(f):
+							continue
+						var friend: Dictionary = s.units[f]
+						var ratio := float(friend["hp"]) / maxf(1.0, float(friend["max_hp"]))
+						if ratio < low and float(friend["hp"]) > 0.0 and pos_of(friend).distance_to(me) <= float(sk["radius"]):
+							low = ratio
+							chosen = int(f)
+					if chosen < 0:
+						return false
+					_hurt_unit(uid, tgt, atk * float(sk["mult"]), label, "poison")
+					if s.units.has(chosen):
+						var ally: Dictionary = s.units[chosen]
+						impact_at = pos_of(ally)
+						_heal_unit(ally, minf(float(sk["amount"]), (float(ally["max_hp"]) - float(ally["hp"])) / maxf(0.01, float(ally.get("heal_mult", 1.0)))))
 				"corrosive_bite":
 					impact_at = tp
 					var chosen: Dictionary = s.units[tgt]
@@ -2186,7 +2248,7 @@ func use_skill(u: Dictionary) -> bool:
 		return true
 	u["skill_cd"] = float(sk["cd"]) * skill_cd_mult(u)
 	s.count("skills_used")
-	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc"]:
+	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite"]:
 		s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": me, "at": impact_at,
 			"radius": float(sk["radius"]), "arc_points": arc_points}, 0.0)
 	s.fx.emit("skill", uid, 0.0)

@@ -8,6 +8,9 @@ const FLASH := Color("ffeabe")
 
 
 static func draw_impact(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float, arc := PackedVector2Array()) -> void:
+	if kind in ["jelly_guard", "jelly_intercept", "bloom_bite"]:
+		_draw_support_ooze(canvas, at, source, radius, kind, k)
+		return
 	if kind == "storm_arc" or kind == "corrosive_bite":
 		_draw_advanced_ooze_cast(canvas, at, radius, kind, k, arc)
 		return
@@ -159,3 +162,26 @@ static func _draw_advanced_ooze_cast(canvas: CanvasItem, at: Vector2, radius: fl
 		var color := Color("ceec98", alpha) if i % 2 == 0 else Color("84b978", alpha)
 		canvas.draw_rect(Rect2(point, Vector2(2, 2)), color)
 		canvas.draw_line(point, point + Vector2(0, 3.0 + 2.0 * k), Color("8ba66a", alpha * 0.8), 1.0)
+
+
+static func _draw_support_ooze(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float) -> void:
+	var alpha := 1.0 - k
+	if kind == "jelly_intercept":
+		var a := source.round() + Vector2(0, -6)
+		var b := at.round() + Vector2(0, -6)
+		canvas.draw_line(a, b, Color("b9e2d2", alpha * 0.66), 1.4)
+		canvas.draw_circle(a.lerp(b, k), 2.0, Color("eff6d3", alpha))
+		return
+	if kind == "bloom_bite":
+		var seed := source.lerp(at, minf(1.0, k * 3.7)) + Vector2(0, -5 - sin(k * PI) * 5.0)
+		canvas.draw_circle(seed.round(), 2.0, Color("eabf9e", alpha))
+		for i in 5:
+			var v := Vector2.from_angle(float(i) * TAU / 5.0)
+			var petal := (at + Vector2(0, -4) + v * (3.0 + 8.0 * k)).round()
+			canvas.draw_circle(petal, 1.7, Color("f6c4ac", alpha * 0.85))
+		return
+	for i in 4:
+		var dir := Vector2.from_angle(float(i) * TAU / 4.0 + PI * 0.25)
+		var edge := (at + dir * (radius * (0.25 + 0.67 * k))).round()
+		var t := dir.orthogonal()
+		canvas.draw_polyline(PackedVector2Array([edge - t * 5.0, edge + dir * 2.0, edge + t * 5.0]), Color("a6c1ba", alpha), 1.4)
