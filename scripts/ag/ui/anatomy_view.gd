@@ -537,7 +537,8 @@ func add_fx(kind: String, target, amount: float) -> void:
 					var col: Color = SKILL_COL.get(str(sk["kind"]), TREASURE)
 					if sk["kind"] in ["frost_lock", "ember_splash"]:
 						col = Color("a6e8f4") if sk["kind"] == "frost_lock" else Color("f6ae66")
-					_burst(p, col, 14)
+					if sk["kind"] != "ember_splash":  # The painted splash already supplies its own slag.
+						_burst(p, col, 14)
 					var label_y := -34.0 if _role_beats.has(target) else -18.0
 					floaters.append({"p": p + Vector2(0, label_y), "text": Loc.t(str(sk["name"])), "col": col, "age": 0.0})
 		"fusion":

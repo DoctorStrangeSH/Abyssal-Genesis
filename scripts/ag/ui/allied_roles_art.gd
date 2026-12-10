@@ -1,6 +1,10 @@
 extends RefCounted
 
 const LENGTH := 0.62
+const EMBER_ATLAS := preload("res://art/ag/obsidian/fx.ember_splash.png")
+const EMBER_CEL := Vector2(64, 40)
+# Impact reads in two quick beats; cooling residue deliberately has longer holds.
+const EMBER_CEL_ENDS := [0.09, 0.18, 0.29, 0.43, 0.57, 0.72, 0.87, 1.0]
 const POSE := 0.38
 const SPIN := Color("f0c399")
 const SHOCK := Color("9ce5df")
@@ -20,8 +24,11 @@ static func draw_impact(canvas: CanvasItem, at: Vector2, source: Vector2, radius
 	if kind == "storm_arc" or kind == "corrosive_bite":
 		_draw_advanced_ooze_cast(canvas, at, radius, kind, k, arc)
 		return
-	if kind == "ember_splash" or kind == "frost_lock":
-		_draw_ooze_cast(canvas, at, source, radius, kind, k)
+	if kind == "ember_splash":
+		_draw_ember_splash(canvas, at, source, k)
+		return
+	if kind == "frost_lock":
+		_draw_frost_lock(canvas, at, radius, k)
 		return
 	if kind == "rampart" or kind == "faultline":
 		_draw_golem_cast(canvas, at, source, radius, kind, k)
@@ -90,33 +97,36 @@ static func _draw_last_cast(canvas: CanvasItem, at: Vector2, source: Vector2, ra
 				p + v.orthogonal() * 3.0, p - v * 2.0, p - v.orthogonal() * 3.0]), Color(edge, alpha), 1.1)
 
 
-static func _draw_ooze_cast(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float) -> void:
+static func ember_cel(k: float) -> int:
+	for frame in EMBER_CEL_ENDS.size():
+		if k < EMBER_CEL_ENDS[frame]:
+			return frame
+	return -1
+
+
+static func _draw_ember_splash(canvas: CanvasItem, at: Vector2, source: Vector2, k: float) -> void:
+	var frame := ember_cel(k)
+	if frame < 0:
+		return
+	var leftward := at.x < source.x
+	# Mirror the hand-drawn spill with the hit direction, without rotating the pixel grid.
+	var dest := Rect2(at.round() - Vector2(32, 29), EMBER_CEL)
+	canvas.draw_texture_rect_region(EMBER_ATLAS, dest, Rect2(Vector2(float(frame) * EMBER_CEL.x, EMBER_CEL.y if leftward else 0.0), EMBER_CEL))
+
+
+static func _draw_frost_lock(canvas: CanvasItem, at: Vector2, radius: float, k: float) -> void:
 	var fade := 1.0 - k
-	if kind == "ember_splash":
-		# Broken ember rim and flying slag, at the same radius as the actual hit.
-		for i in 7:
-			var a := float(i) * TAU / 7.0 + k * 0.3
-			var dir := Vector2.from_angle(a)
-			var pos := (at + dir * radius * (0.32 + k * 0.66)).round()
-			canvas.draw_line(pos, pos - dir * (2.0 + 5.0 * fade), Color("df7547", 0.78 * fade), 1.0)
-			canvas.draw_rect(Rect2(pos, Vector2(2, 1)), Color("ffd288", fade))
-			canvas.draw_arc(at, radius, a, a + 0.35, 7, Color("d38a54", fade * 0.56), 1.0)
-		if k < 0.48:
-			var spark := source.lerp(at, clampf(k * 3.2, 0.0, 1.0)).round()
-			canvas.draw_line(source.round(), spark, Color("e78e54", fade * 0.7), 1.3)
-			canvas.draw_rect(Rect2(spark - Vector2.ONE, Vector2(3, 2)), Color("ffecb3", fade))
-	else:
-		# Faceted frost shards grow inward; no orange particle reuse.
-		for i in 6:
-			var a := float(i) * TAU / 6.0
-			var dir := Vector2.from_angle(a)
-			var side := dir.orthogonal()
-			var base := (at + dir * radius * 0.88).round()
-			var tip := (base - dir * (3.0 + 6.0 * fade)).round()
-			canvas.draw_colored_polygon(PackedVector2Array([base - side * 2.0, tip, base + side * 2.0]), Color("80cbeb", 0.61 * fade))
-			canvas.draw_line(base, tip, Color("d0f9ff", 0.88 * fade), 1.0)
-		var pulse := radius * minf(1.0, 0.5 + 2.0 * k)
-		canvas.draw_arc(at, pulse, 0.0, TAU, 6, Color("9cd7e7", fade * 0.72), 1.0)
+	# Faceted frost shards grow inward; no orange particle reuse.
+	for i in 6:
+		var a := float(i) * TAU / 6.0
+		var dir := Vector2.from_angle(a)
+		var side := dir.orthogonal()
+		var base := (at + dir * radius * 0.88).round()
+		var tip := (base - dir * (3.0 + 6.0 * fade)).round()
+		canvas.draw_colored_polygon(PackedVector2Array([base - side * 2.0, tip, base + side * 2.0]), Color("80cbeb", 0.61 * fade))
+		canvas.draw_line(base, tip, Color("d0f9ff", 0.88 * fade), 1.0)
+	var pulse := radius * minf(1.0, 0.5 + 2.0 * k)
+	canvas.draw_arc(at, pulse, 0.0, TAU, 6, Color("9cd7e7", fade * 0.72), 1.0)
 
 
 static func _draw_golem_cast(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float) -> void:
