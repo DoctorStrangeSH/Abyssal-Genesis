@@ -100,7 +100,7 @@ const ORGANS := {
 		"parasite": 0.6,
 	},
 	"organ.guard_post": {
-		"name": "Guard Post", "desc": "Calls three of your creatures to stand guard in its hall. Far machines keep their own defenders.",
+		"name": "Guard Post", "desc": "Calls up to three creatures into free posts in this hall. Never overrides your manual assignments.",
 		"category": "defense", "footprint": [Vector2i(0, 0)],
 		"cost": {"resource.biomass": 25}, "hp": 120, "upkeep": {"resource.energy": 0.3}, "produces": {},
 		"guards": 3,

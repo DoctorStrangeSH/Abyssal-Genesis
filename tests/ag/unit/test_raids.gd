@@ -100,3 +100,38 @@ func test_a_guard_post_keeps_three_creatures() -> void:
 			guards += 1
 	eq(guards, 3, "three creatures stand guard")
 	sp.free()
+
+
+func test_guard_posts_do_not_steal_manual_garrisons_even_after_reload() -> void:
+	var sp = _run()
+	var out := _outpost(sp)
+	var g = sp.state.grid
+	var rc: Vector2i = sp.organs.cells_of(out)[0]
+	var post := -1
+	for d in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.UP, Vector2i.DOWN]:
+		post = sp.organs.place_joined("organ.guard_post", rc + d)
+		if post >= 0:
+			break
+	check(post >= 0, "joined post")
+	if post < 0:
+		sp.free()
+		return
+	var at: Vector2i = sp.creatures.spawn_cell_near(sp.organs.heart_uid())
+	var veteran: int = sp.creatures.spawn_creature("species.bone_crawler", at)
+	var reserve: int = sp.creatures.spawn_creature("species.blood_tick", at)
+	eq(bool(sp.creatures.assign(veteran, g.heart_room)["ok"]), true, "player assigns the veteran")
+	sp.state.tick = 10
+	sp.creatures._posts()
+	eq(int(sp.state.units[veteran]["hall"]), int(g.heart_room), "the post cannot override a manual assignment")
+	eq(int(sp.state.units[reserve].get("post", -1)), post, "a free reserve can still be recruited")
+	var ri: int = sp.state.units[reserve]["hall"]
+	check(sp.creatures.assign(reserve, ri)["ok"], "confirming the current hall gives it a manual order")
+	check(bool(sp.state.units[reserve].get("hall_manual", false)) and not sp.state.units[reserve].has("post"), "confirmed order no longer depends on the recruiting building")
+	var State = preload("res://scripts/ag/run/sprout_state.gd")
+	var loaded = State.unpack(sp.state.pack())
+	sp.resume(loaded)
+	sp.state.tick = 20
+	sp.creatures._posts()
+	eq(int(sp.state.units[veteran]["hall"]), int(g.heart_room), "manual assignment persists across ordinary save/load")
+	eq(int(sp.state.units[reserve]["hall"]), ri, "same-hall confirmation persists")
+	sp.free()

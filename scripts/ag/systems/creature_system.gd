@@ -1094,7 +1094,7 @@ func _sapper_target(u: Dictionary) -> Vector2i:
 
 ## Design 5.7: Guard Posts keep a few creatures at home in their hall (checked once a second).
 func _posts() -> void:
-	if int(s.tick) % 10 != 0:
+	if int(s.tick) % 10 != 0 or rallied():
 		return
 	var ks: Array = s.organs.keys()
 	ks.sort()
@@ -1113,13 +1113,17 @@ func _posts() -> void:
 		var stand: Array = paths.stand_cells(organs.cells_of(int(o)))
 		if stand.is_empty():
 			continue
-		var at: Vector2 = Vector2(organs.cells_of(int(o))[0])
-		while int(held.get(int(o), 0)) < want:
+		var cell: Vector2i = organs.cells_of(int(o))[0]
+		var at := Vector2(cell)
+		var hall := hall_at(cell)
+		if hall < 0:
+			continue
+		while int(held.get(int(o), 0)) < want and garrison(hall).size() < capacity(hall):
 			var pick := -1
 			var pd := INF
 			for cu in team_units(ABYSS):
 				var cd: Dictionary = s.units[cu]
-				if cd.has("post") or str(cd["def"]) == "species.zero" or str(cd["state"]) == "engage":
+				if cd.has("post") or bool(cd.get("hall_manual", false)) or str(cd["def"]) == "species.zero" or str(cd["state"]) == "engage":
 					continue
 				var dd: float = pos_of(cd).distance_to(at)
 				if dd < pd:
@@ -1131,7 +1135,7 @@ func _posts() -> void:
 			var k: int = int(held.get(int(o), 0))
 			var hc: Vector2i = stand[k % stand.size()]
 			gu["post"] = int(o)
-			gu["hall"] = hall_at(organs.cells_of(int(o))[0])
+			gu["hall"] = hall
 			gu["home"] = [hc.x, hc.y]
 			gu["path"] = []
 			if str(gu["state"]) == "idle":
@@ -2062,11 +2066,16 @@ func assignment_preview(uid: int, ri: int) -> Dictionary:
 
 
 ## Station a creature in a hall. Refused when the hall is full or not a hall.
-func assign(uid: int, ri: int) -> Dictionary:
+func assign(uid: int, ri: int, manual := true) -> Dictionary:
 	var slot := _assignment_slot(uid, ri)
-	if not bool(slot["ok"]) or bool(slot["same"]):
+	if not bool(slot["ok"]):
 		return slot
 	var u: Dictionary = s.units[uid]
+	if manual:
+		u["hall_manual"] = true
+		u.erase("post")
+	if bool(slot["same"]):
+		return slot
 	var hc: Vector2i = slot["cell"]
 	u["hall"] = ri
 	u["home"] = [hc.x, hc.y]
@@ -2080,6 +2089,7 @@ func assign(uid: int, ri: int) -> Dictionary:
 func unassign(uid: int) -> void:
 	if s.units.has(uid):
 		s.units[uid]["hall"] = -1
+		s.units[uid].erase("hall_manual")
 
 
 var _route_halls: Array = []
@@ -2120,12 +2130,12 @@ func route_halls() -> Array:
 ## The player moves them by dragging; this only makes a sensible first guess.
 func auto_assign(uid: int, prefer: int) -> void:
 	var road: Array = route_halls()
-	if prefer >= 0 and road.has(prefer) and bool(assign(uid, prefer)["ok"]):
+	if prefer >= 0 and road.has(prefer) and bool(assign(uid, prefer, false)["ok"]):
 		return
 	for ri in road:   # chokepoints first
-		if bool(assign(uid, ri)["ok"]):
+		if bool(assign(uid, ri, false)["ok"]):
 			return
-	if bool(assign(uid, s.grid.heart_room)["ok"]):
+	if bool(assign(uid, s.grid.heart_room, false)["ok"]):
 		return
 	var at := pos_of(s.units[uid])
 	var best := -1
@@ -2137,7 +2147,7 @@ func auto_assign(uid: int, prefer: int) -> void:
 		if d < bd:
 			bd = d
 			best = ri
-	if best >= 0 and bool(assign(uid, best)["ok"]):
+	if best >= 0 and bool(assign(uid, best, false)["ok"]):
 		return
 	s.units[uid]["hall"] = -1
 

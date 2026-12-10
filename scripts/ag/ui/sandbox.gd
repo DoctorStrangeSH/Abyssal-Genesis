@@ -582,7 +582,7 @@ func _refresh_creature_card() -> void:
 	if not u.is_empty():
 		var line := str(u["def"])
 		sig = str([uid, ceili(float(u["hp"])), u["max_hp"], u["atk"], u["armor"], u["speed"],
-			u.get("hall"), u.get("level"), u.get("xp"), sp.creatures.evolution_xp(u), u.get("evolution"), u.get("items"), u.get("recipes"), u.get("quirks"),
+			u.get("hall"), u.get("hall_manual"), u.get("level"), u.get("xp"), sp.creatures.evolution_xp(u), u.get("evolution"), u.get("items"), u.get("recipes"), u.get("quirks"),
 			u.get("rune_atk"), u.get("rune_armor"), u.get("rune_speed"), u.get("runes"),
 			int(ceilf(float(u.get("skill_cd", 0.0)))), sp.state.items,
 			sp.state.line_kills.get(line, 0), sp.state.branches.get(line, "")])
@@ -620,7 +620,10 @@ func _refresh_creature_card() -> void:
 	if not active_form.is_empty():
 		headline.add_child(_roster_label(Loc.t(str(active_form["name"])), 13, Color(str(active_form["color"]))))
 	var hall := int(u.get("hall", -1))
-	headline.add_child(_roster_label(Loc.t("Ren") if hero else (_hall_title(hall) if hall >= 0 else Loc.t("Reserve")), 12, Kit.CYAN))
+	var station := Loc.t("Ren") if hero else (_hall_title(hall) if hall >= 0 else Loc.t("Reserve"))
+	if hall >= 0 and bool(u.get("hall_manual", false)):
+		station = Loc.t("%s · manually assigned") % station
+	headline.add_child(_roster_label(station, 12, Kit.CYAN))
 	var role := _role_text(str(defn.get("role", "")))
 	if role != "":
 		headline.add_child(_roster_label(role, 12, UI.MUTED))
