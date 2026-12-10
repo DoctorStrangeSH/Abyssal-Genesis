@@ -552,11 +552,14 @@ func _garrison_controls(run) -> void:
 	run.sp.state.paused = false
 	var touched_floor := false
 	var walked := false
-	var deadline := Time.get_ticks_msec() + 4800
-	while Time.get_ticks_msec() < deadline and not touched_floor:
+	# At fixed FPS the render backend can be slower than real time. Wait
+	# for simulation progress, not the runner's wall clock.
+	for frame in 420:
 		await get_tree().process_frame
 		walked = walked or run.view._golem_stride.has(uid)
 		touched_floor = not run.view._golem_dust.is_empty()
+		if touched_floor:
+			break
 	_check(walked and touched_floor, "a live golem order advances the gait and makes a foot contact")
 	run.sp.state.paused = true
 	var held: float = run.view._golem_stride.get(uid, -1.0)
