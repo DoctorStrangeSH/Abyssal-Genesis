@@ -67,17 +67,56 @@ def motion(form, state, f):
 EDGE = "#181821"
 
 
-def ember(c,y,w,f,flash):
-    c.poly([(2,17),(5,15),(8,14+y),(10,9+y),(14,7+y),(16,8+y),(17,11+y),
-            (20,13+y),(20+w,16),(22,17),(19,18),(6,18)],"#422c2a",EDGE)
-    c.poly([(5,16),(9,14+y),(11,10+y),(14,8+y),(16,10+y),(16,13+y),(13,14+y),(10,16)],"#77534a")
-    c.poly([(12,10+y),(14,8+y),(15,9+y),(13,11+y)],"#ad7b5c")
-    c.poly([(16,11+y),(20,13+y),(20,15),(17,16),(15,14+y)],"#533b3a")
-    c.line([(6,16),(9,16),(12,14+y),(13,15+y),(15,13+y),(17,13+y)],"#d37449" if flash else "#ac6746")
-    c.line([(11,17),(14,16),(17,17),(19,16)],"#765041")
+def ember(c,y,w,f,flash,state):
+    # The gel travels through the body while the foot drags on the floor.
+    # Rear and front crests peak a beat apart; the trapped ember follows.
+    if state == "move":
+        rear, front = [(0,1),(-1,1),(-1,0),(0,-1),(1,-1),(1,0),(0,1),(0,0)][f]
+    elif state == "attack":
+        rear, front = [(0,0),(-1,1),(-1,0),(1,-1),(1,0),(0,0)][f]
+    elif state == "idle":
+        rear, front = [(0,0),(-1,0),(-1,1),(0,1),(1,0),(0,0)][f]
+    else:
+        rear, front = (0,0)
+    rear += y
+    front += y
+    left = 2 if w > 0 else 3
+    right = 21 if w > 0 else 20
+    # Muted deep-red shell and a directional reflected rim. The brown-red
+    # return edge is translucent; the dark border keeps it on light tiles.
+    c.poly([(left,17),(left+1,15),(7,14+rear),(8,11+rear),(10,9+rear),
+            (13,8+rear),(16,9+front),(18,10+front),(19,13+front),
+            (right,15),(right+1,17),(right-1,18),(6,18)],"#682b39","#221723")
+    c.poly([(left+2,17),(7,15+rear),(9,12+rear),(10,10+rear),(13,9+rear),
+            (15,10+front),(16,12+front),(18,12+front),(20,15),(19,17),
+            (16,18),(8,18)],"#a34a44")
+    c.poly([(5,16),(8,14+rear),(9,11+rear),(12,9+rear),(15,10+front),
+            (14,12+front),(11,12+rear),(9,14+rear),(8,16)],"#cb6d54")
+    c.line([(8,13+rear),(9,11+rear),(11,10+rear),(13,10+rear)],"#e5a181")
+    c.dot(10,12+rear,"#eeb48d")
+    # Glowing seed lags behind the surface and rises when the skill charges.
+    seed_x = [10,10,11,12,12,11,10,10][f]
+    seed_y = min(16, 15 + y // 2) - int(flash)
+    c.poly([(seed_x-3,16),(seed_x-2,seed_y),(seed_x,seed_y-2),
+            (seed_x+2,seed_y),(seed_x+2,16),(seed_x,17)],"#c75c3d")
+    c.line([(seed_x-1,seed_y+1),(seed_x,seed_y),(seed_x+1,seed_y+1)],"#f0ae6a")
+    c.dot(seed_x,seed_y-1,"#f2c186" if not flash else "#ffe1a0")
+    c.line([(7,17),(9,17),(12,18),(16,17),(18,17)], (211,105,73,170))
+    # A two-pixel glint rather than white saucer eyes; the farther eye sits
+    # one pixel higher. Eyelids stay readable at the game's native zoom.
+    hinge = min(15, 13 + front)
+    if state == "idle" and f == 5 or state == "hurt" and f < 2:
+        c.line([(14,hinge),(15,hinge)],"#492333")
+        c.line([(18,hinge-1),(19,hinge-1)],"#492333")
+    else:
+        c.rect((14,hinge),(15,hinge+1),"#3c2230")
+        c.rect((18,hinge-1),(19,hinge),"#3c2230")
+        c.dot(15,hinge,"#f4cb9c")
+        c.dot(19,hinge-1,"#f4cb9c")
     if flash:
-        c.line([(12,14+y),(13,14+y),(15,12+y),(16,12+y)],"#f1ad6b")
-        c.dot(13,5+y,"#d48c59"); c.dot(18,7+y,"#ba694a")
+        c.dot(11,7+rear,"#e39b69")
+        c.dot(14,6+rear,"#efa971")
+        c.dot(21,9+front,"#c97857")
 
 
 def frost(c,y,w,f,flash):
@@ -210,7 +249,11 @@ def render_atlases(forms=DRAW):
                 else:
                     dx, y, w = motion(form, state, f)
                     c.x += dx
-                    DRAW[form](c, y, w, f, state == "role_skill" and f in (2,3,4))
+                    flash = state == "role_skill" and f in (2,3,4)
+                    if form == "ember":
+                        ember(c, y, w, f, flash, state)
+                    else:
+                        DRAW[form](c, y, w, f, flash)
                 # Reject clipped art rather than allowing it to bleed into the next tile.
                 x0, y0, x1, y1 = c.img.getbbox()
                 if min(x0, y0) < 1 or max(x1, y1) > 31 or x1 - x0 > 23:
