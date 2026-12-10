@@ -380,7 +380,7 @@ func _triggers() -> void:
 
 
 func _end_sprout(won: bool) -> void:
-	if won and not s.expedition.is_empty() and int(s.expedition.get("act", -1)) == 0:
+	if won and not preload("res://scripts/ag/run/expedition.gd").destinations(s).is_empty():
 		# A boss clears this leg, not the expedition. Save the choice point without campaign rewards.
 		s.story["ended"] = "rift"
 		campaign_changed.emit()

@@ -73,6 +73,12 @@ jobs:
           "$game" --headless res://tests/ag/unit_runner.tscn -- --only=interception 2>&1 | tee "$RUNNER_TEMP/expedition/route-brief.log"
           grep -E '^UNIT: [1-9][0-9]* tests, [1-9][0-9]* checks, 0 failed' "$RUNNER_TEMP/expedition/route-brief.log"
           ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/route-brief.log"
+          route=labs
+          if [[ "$SIZE" == 1920x1080 ]]; then route=ash; fi
+          "$game" --headless res://tests/ag/expedition_progression.tscn -- --seed=1271 --act-three="$route" --require-win \
+            2>&1 | tee "$RUNNER_TEMP/expedition/fork-$route.log"
+          grep -Fx 'EXPEDITION PROGRESSION: victory' "$RUNNER_TEMP/expedition/fork-$route.log"
+          ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/fork-$route.log"
           if [[ "$SIZE" == 1920x1080 ]]; then
             "$game" --headless res://tests/ag/frontline_balance.tscn 2>&1 | tee "$RUNNER_TEMP/expedition/frontline.log"
             grep -Fx 'FRONTLINE BALANCE: 24 completed, 0 failed' "$RUNNER_TEMP/expedition/frontline.log"

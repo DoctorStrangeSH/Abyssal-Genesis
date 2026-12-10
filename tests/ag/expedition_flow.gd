@@ -203,7 +203,61 @@ func exercise() -> void:
 		sp.step()
 		_check(sp.state.tick == loaded.tick and sp.state.phase == "prep", "loaded leg can simulate again")
 	await _check_outpost_card(game, sp)
+	await _check_act_iii(game, sp)
 	_finish()
+
+func _check_act_iii(game, sp) -> void:
+	var mines = sp.state
+	mines.story["queue"] = []
+	mines.story["active"] = ""
+	mines.wave = 7
+	mines.stats["bosses_slain"] = 1
+	var before: int = sp.campaign.sprouts
+	sp.invasions._wave_cleared()
+	sp.story._end_sprout(true)
+	_check(sp.campaign.sprouts == before and mines.story["ended"] == "rift", "Mines victory is a checkpoint, not a second run")
+	_check(Rift.prepare_leg(sp, -1, "resource.biomass") == null and Rift.prepare_leg(sp, -1, "resource.biomass", "biome.mines") == null,
+		"the fork requires an explicit valid destination")
+	for id in Rift.ACT_III:
+		var candidate = Rift.prepare_leg(sp, -1, "resource.biomass", id)
+		if not _check(candidate != null and candidate.biome_id == id and int(candidate.expedition["act"]) == 2, "staged Act III: " + id):
+			continue
+		_check(not candidate.expedition.has("annex_footprint") and not candidate.expedition.has("rift_destination"),
+			"Core-only crossing drops the last leg's annex and destination")
+		var reloaded = State.unpack(candidate.pack())
+		_check(reloaded != null and reloaded.biome_id == id and reloaded.state_hash() == candidate.state_hash(), "Act III checkpoint roundtrip")
+		_check(candidate.units.size() == mines.units.size() and candidate.units.has(mines.units.keys()[0]), "travellers retain identities on both branches")
+	game.modal_sig = ""
+	game._refresh_run()
+	await get_tree().process_frame
+	var ash: Button = game.modal.find_child("RiftAsh", true, false)
+	var labs: Button = game.modal.find_child("RiftLabs", true, false)
+	var cross: Button = game.modal.find_child("OpenRift", true, false)
+	if not _check(ash != null and labs != null and cross != null and cross.disabled, "both branches are visible; no accidental default"):
+		return
+	labs.pressed.emit()
+	_check(not cross.disabled and mines.expedition.get("rift_destination") == "biome.labs", "Labs can be chosen")
+	ash.button_pressed = true
+	ash.pressed.emit()
+	_check(not cross.disabled and not labs.button_pressed and mines.expedition.get("rift_destination") == "biome.ash", "switching to Ash updates the target")
+	_check(Saves.save_sprout(mines) and Saves.load_sprout().expedition.get("rift_destination") == "biome.ash",
+		"pending branch survives saving and reloading")
+	if not capture.is_empty():
+		await _shot("07-act-three-fork")
+	# Skip only this already retested cinematic, not the actual transition.
+	cross.pressed.emit()
+	for i in 180:
+		await get_tree().process_frame
+		if game.rift_playing:
+			var ev := InputEventKey.new()
+			ev.keycode = KEY_ESCAPE
+			ev.pressed = true
+			get_viewport().push_input(ev, true)
+		elif sp.state.biome_id == "biome.ash":
+			break
+	if _check(sp.state.biome_id == "biome.ash", "actual Open Rift UI enters the selected Ash map"):
+		_check(sp.invasions.total_waves() == 7 and sp.invasions.w("boss") == "boss.colossus", "Act III retains seven days and the new boss")
+
 
 func _check_outpost_card(game, sp) -> void:
 	AutoPlayer.new().story(sp)

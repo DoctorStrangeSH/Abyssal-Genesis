@@ -314,7 +314,7 @@ func _show_main() -> void:
 	nb.pressed.connect(_start.bind("new"))
 	v.add_child(nb)
 	if not Saves.has_sprout() and not OS.has_feature("ag_demo"):
-		var expedition := Kit.menu_button(Loc.t("Wandering Core · two-act expedition"), "new", false)
+		var expedition := Kit.menu_button(Loc.t("Wandering Core · three-act expedition"), "new", false)
 		expedition.name = "Expedition"
 		expedition.pressed.connect(_show_expedition_legacy)
 		v.add_child(expedition)

@@ -1,5 +1,5 @@
 extends Node
-## Plays both acts from a fresh expedition using only normal actions.
+## Plays a fresh expedition using only normal actions.
 const Run = preload("res://scripts/ag/run/sprout.gd")
 const Expedition = preload("res://scripts/ag/run/expedition.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
@@ -19,6 +19,7 @@ var economy_first := false
 var roster_limit := 8
 var carry_gate := false
 var require_win := false
+var route_iii := ""
 
 
 func _ready() -> void:
@@ -34,6 +35,8 @@ func _ready() -> void:
 			carry_gate = true
 		if arg == "--require-win":
 			require_win = true
+		if arg.begins_with("--act-three="):
+			route_iii = "biome." + arg.trim_prefix("--act-three=")
 		if arg == "--outpost":
 			economy_first = true
 	var sp := Run.new()
@@ -76,6 +79,20 @@ func _ready() -> void:
 	print("EXPEDITION ARRIVAL " + JSON.stringify(_measure(sp)))
 	_play_act(sp, Bot.new())
 	print("EXPEDITION ACT 2 " + JSON.stringify(_measure(sp)))
+	if sp.state.phase == "won" and not route_iii.is_empty():
+		hall = _travel_hall(sp)
+		cargo = ORE if sp.economy.amount(ORE) >= 20.0 else ESS
+		var candidate = Expedition.prepare_leg(sp, hall, cargo, route_iii)
+		if candidate == null:
+			_end("third-act crossing failed")
+			return
+		sp.resume(candidate)
+		if not (sp.fire.active() if route_iii == "biome.ash" else sp.quarantine.active()):
+			_end("selected biome rule inactive")
+			return
+		print("EXPEDITION ACT 3 ARRIVAL " + JSON.stringify(_measure(sp)))
+		_play_act(sp, Bot.new())
+		print("EXPEDITION ACT 3 " + JSON.stringify(_measure(sp)))
 	_end("victory" if sp.state.phase == "won" else ("defeat" if sp.invasions.is_over() else "timeout"))
 
 

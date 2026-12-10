@@ -196,8 +196,11 @@ func start_run(seed_value: int, biome_id: String = "biome.catacombs", campaign_i
 func start_rift_arrival(seed_value: int, manifest: Dictionary) -> void:
 	var rift = load("res://scripts/ag/run/expedition.gd")
 	var exp: Dictionary = manifest["expedition"].duplicate(true)
-	exp["act"] = 1
-	start(seed_value, rift.ROUTE[1], manifest["campaign"], exp, manifest["size"])
+	exp["act"] = int(exp["act"]) + 1
+	# These describe the leg just left; even a Core-only landing needs fresh markers.
+	for key in ["ready", "landing", "annex_room", "annex_footprint", "rift_destination"]:
+		exp.erase(key)
+	start(seed_value, str(manifest["destination"]), manifest["campaign"], exp, manifest["size"])
 	_apply_gifts()
 	_open_expedition_outposts()
 	# Gifts may create a starter rune or Ren in an ordinary run, but not a second copy here.
@@ -223,7 +226,7 @@ func start_rift_arrival(seed_value: int, manifest: Dictionary) -> void:
 	exp["ready"] = true
 
 
-## The second act always offers a counterweight to the weaker Core cannon.
+## On arrival the expedition always offers a counterweight to the weaker Core cannon.
 ## This does not unlock a blueprint in the ordinary campaign or consume a loadout slot.
 func _open_expedition_outposts() -> void:
 	if int(state.expedition.get("version", 0)) != 1 or int(state.expedition.get("act", 0)) < 1:

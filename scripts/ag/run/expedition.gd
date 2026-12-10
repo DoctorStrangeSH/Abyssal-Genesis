@@ -1,5 +1,5 @@
 extends RefCounted
-## Versioned two-act expedition. Only explicit permanent data may cross the Rift.
+## Versioned expedition. Only explicit permanent data may cross the Rift.
 const Defs = preload("res://scripts/ag/data/defs.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
 const MapGen = preload("res://scripts/ag/systems/map_gen.gd")
@@ -7,6 +7,7 @@ const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
 const Reg = preload("res://scripts/ag/core/registry.gd")
 
 const ROUTE := ["biome.catacombs", "biome.mines"]
+const ACT_III := ["biome.labs", "biome.ash"]
 const UNIT_FIELDS := ["level", "xp", "kills", "evolution", "quirks", "items", "traits", "mutations", "defects",
 	"bonus_hp", "bonus_atk", "gorge", "damage", "hybrid", "hybrid_of", "wades", "fireproof", "shock_stun", "cleave", "reach"]
 const CARGO := {"resource.biomass": 55.0, "resource.ore": 25.0, "resource.genome": 25.0}
@@ -14,8 +15,20 @@ const CARGO := {"resource.biomass": 55.0, "resource.ore": 25.0, "resource.genome
 static func new_state(seed_value: int) -> Dictionary:
 	return {"version": 1, "seed": seed_value, "act": 0, "landing": -1}
 
+static func destinations(s) -> Array:
+	if int(s.expedition.get("version", 0)) != 1 or s.phase != "won" or s.lost:
+		return []
+	var act := int(s.expedition.get("act", -1))
+	if act == 0 and s.biome_id == ROUTE[0]:
+		return [ROUTE[1]]
+	if act == 1 and s.biome_id == ROUTE[1]:
+		return ACT_III.duplicate()
+	return []
+
+
 static func can_cross(s) -> bool:
-	return int(s.expedition.get("version", 0)) == 1 and int(s.expedition.get("act", -1)) == 0 		and s.biome_id == ROUTE[0] and s.phase == "won" and not s.lost
+	return not destinations(s).is_empty()
+
 
 static func room_options(sp) -> Dictionary:
 	var counts := {}
@@ -88,7 +101,7 @@ static func manifest(sp, hall: int, cargo: String) -> Dictionary:
 		"zero_dead": bool(s.zero_dead), "previous_stats": s.stats.duplicate(true)}
 
 ## Generate a true new map, reserving overflow space for the transplanted structure layout.
-## All original Mines rooms, encounters, ore, water and entrances remain intact.
+## All original biome rooms, resource tiles, hazards and entrances remain intact.
 static func attach_annex(grid, extent: Vector2i) -> Dictionary:
 	if extent.x < 1:
 		return {}
@@ -234,12 +247,19 @@ static func restore(sp, draft: Dictionary, annex: Dictionary) -> bool:
 	s.stats["organs_built"] = 0
 	return true
 
-static func prepare_leg(sp, hall: int, cargo: String):
+static func prepare_leg(sp, hall: int, cargo: String, destination: String = ""):
 	var draft := manifest(sp, hall, cargo)
 	if draft.is_empty():
 		return null
+	var options := destinations(sp.state)
+	if options.size() == 1 and destination.is_empty():
+		destination = str(options[0])
+	if not options.has(destination):
+		return null
+	draft["destination"] = destination
 	var next = load("res://scripts/ag/run/sprout.gd").new()
-	var seed_value := int(draft["expedition"]["seed"]) ^ 0x4ab79d
+	var salt: int = {"biome.mines": 0x4ab79d, "biome.labs": 0x37a11b, "biome.ash": 0x73c2ef}[destination]
+	var seed_value := int(draft["expedition"]["seed"]) ^ salt
 	next.start_rift_arrival(seed_value, draft)
 	if next.state == null or not bool(next.state.expedition.get("ready", false)):
 		next.free()

@@ -3162,8 +3162,12 @@ func _build_modal() -> void:
 
 func _build_rift_choice(box: VBoxContainer) -> void:
 	box.custom_minimum_size.x = 530
-	box.add_child(UI.label(Loc.t("Act I cleared · The Core can travel"), 22, Kit.GOLD))
-	box.add_child(UI.label(Loc.t("Next: Act II · Flooded Mines"), 16, Kit.CYAN))
+	box.add_child(UI.label(Loc.t("Act II cleared · The Rift splits" if int(sp.state.expedition["act"]) == 1 else "Act I cleared · The Core can travel"), 22, Kit.GOLD))
+	var destinations := Expedition.destinations(sp.state)
+	if destinations.size() == 1:
+		box.add_child(UI.label(Loc.t("Next: Act II · Flooded Mines"), 16, Kit.CYAN))
+	else:
+		_build_rift_destinations(box, destinations)
 	var note := UI.label(Loc.t("Survivors keep experience, forms and gear. The Core and one hall travel with their runes. Take the Gate to keep its runes on its creatures."), 14, Kit.PAPER)
 	note.custom_minimum_size.x = 530
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -3206,12 +3210,14 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 	var cross := UI.primary(Loc.t("Open the Rift"), Vector2(220, 44))
 	cross.name = "OpenRift"
 	cross.focus_mode = Control.FOCUS_ALL
+	cross.disabled = destinations.size() > 1 and not destinations.has(str(sp.state.expedition.get("rift_destination", "")))
 	cross.pressed.connect(_cross_rift)
 	buttons.add_child(cross)
 	var later := Kit.small_button(Loc.t("Save and continue later"), 240, 44)
 	later.pressed.connect(_save_and_exit)
 	buttons.add_child(later)
-	cross.grab_focus()
+	if not cross.disabled:
+		cross.grab_focus()
 	if not rift_error.is_empty():
 		var problem := UI.label(rift_error, 14, Kit.HUD_AMBER)
 		problem.custom_minimum_size.x = 530
@@ -3219,10 +3225,40 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 		box.add_child(problem)
 
 
+func _build_rift_destinations(box: VBoxContainer, destinations: Array) -> void:
+	var lore := {
+		"biome.labs": "Bulkheads seal halls. Seize a terminal to redirect the lockdown; split your army so the Collector cannot trap it all.",
+		"biome.ash": "Fire spreads and burns both armies. Frost slows the Colossus; fewer heavy hits give it fewer chances to shed Brood.",
+	}
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	box.add_child(row)
+	var group := ButtonGroup.new()
+	for id in destinations:
+		var col := VBoxContainer.new()
+		col.custom_minimum_size.x = 258
+		row.add_child(col)
+		var b := Kit.small_button(Loc.t(str(Defs.BIOMES[id]["name"])), 258, 38)
+		b.name = "RiftLabs" if id == "biome.labs" else "RiftAsh"
+		b.toggle_mode = true
+		b.button_group = group
+		b.set_pressed_no_signal(str(sp.state.expedition.get("rift_destination", "")) == id)
+		col.add_child(b)
+		var detail := UI.label(Loc.t(lore[id]), 13, Kit.PAPER)
+		detail.custom_minimum_size = Vector2(258, 0)
+		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(detail)
+		b.pressed.connect(func():
+			sp.state.expedition["rift_destination"] = id
+			var start: Button = box.find_child("OpenRift", true, false)
+			if start != null:
+				start.disabled = false)
+
+
 func _cross_rift() -> void:
 	if rift_playing:
 		return
-	var candidate = Expedition.prepare_leg(sp, rift_hall, rift_cargo)
+	var candidate = Expedition.prepare_leg(sp, rift_hall, rift_cargo, str(sp.state.expedition.get("rift_destination", "")))
 	if candidate == null:
 		rift_error = Loc.t("The Rift could not anchor this hall. Choose another hall or take only the Core.")
 		modal_sig = ""
@@ -3243,8 +3279,10 @@ func _cross_rift() -> void:
 	var heart_pos: Vector2 = view.organ_rect(sp.organs.heart_uid()).get_center() - Vector2(0, 7)
 	var cut := RiftSequence.new()
 	cut.core_sprite = view.tex("organ.heart")
-	cut.from_name = Loc.t("Act I · Forgotten Catacombs")
+	cut.from_name = Loc.t("Act II · Flooded Mines" if int(candidate.expedition["act"]) == 2 else "Act I · Forgotten Catacombs")
 	cut.to_name = Loc.t("Act II · Flooded Mines")
+	if int(candidate.expedition["act"]) == 2:
+		cut.to_name = Loc.t("Act III · %s") % Loc.t(str(Defs.BIOMES[candidate.biome_id]["name"]))
 	cut.caption = Loc.t("THE WANDERING CORE")
 	if rift_hall >= 0:
 		var hall_name := _hall_title(rift_hall).get_slice(" · ", 0)
