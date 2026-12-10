@@ -15,6 +15,10 @@ const WISP_VIGIL_ATLAS := preload("res://art/ag/obsidian/fx.wisp_vigil.png")
 const WISP_CLEAR_ATLAS := preload("res://art/ag/obsidian/fx.wisp_clear.png")
 const WISP_VIGIL_ENDS := [0.09, 0.21, 0.37, 0.51, 0.61, 0.73, 0.89, 1.0]
 const WISP_CLEAR_ENDS := [0.12, 0.28, 0.39, 0.49, 0.60, 0.74, 0.88, 1.0]
+const SKULL_TOLL_ATLAS := preload("res://art/ag/obsidian/fx.skull_far_toll.png")
+const SKULL_PRESS_ATLAS := preload("res://art/ag/obsidian/fx.skull_break_press.png")
+const SKULL_TOLL_ENDS := [0.07, 0.14, 0.25, 0.39, 0.57, 0.69, 0.84, 1.0]
+const SKULL_PRESS_ENDS := [0.12, 0.26, 0.39, 0.53, 0.64, 0.74, 0.90, 1.0]
 const POSE := 0.38
 const SPIN := Color("f0c399")
 const SHOCK := Color("9ce5df")
@@ -22,6 +26,24 @@ const FLASH := Color("ffeabe")
 
 
 static func draw_impact(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float, arc := PackedVector2Array()) -> void:
+	if kind == "skull_far_toll" or kind == "skull_break_press":
+		var far := kind == "skull_far_toll"
+		var ends := SKULL_TOLL_ENDS if far else SKULL_PRESS_ENDS
+		var frame := 0
+		while frame < 7 and k >= float(ends[frame]):
+			frame += 1
+		var atlas := SKULL_TOLL_ATLAS if far else SKULL_PRESS_ATLAS
+		var points := PackedVector2Array([source.lerp(at, clampf(k * 3.75, 0.0, 1.0))]) if far else arc
+		var region := Rect2(Vector2(frame * 32, 0), Vector2(32, 32))
+		for p in points:
+			var anchor := (p + Vector2(-16, -24)).round()
+			if far and at.x < source.x:
+				canvas.draw_set_transform(anchor + Vector2(32, 0), 0.0, Vector2(-1, 1))
+				canvas.draw_texture_rect_region(atlas, Rect2(Vector2.ZERO, region.size), region)
+				canvas.draw_set_transform(Vector2.ZERO)
+			else:
+				canvas.draw_texture_rect_region(atlas, Rect2(anchor, region.size), region)
+		return
 	if kind == "wisp_vigil" or kind == "wisp_clear":
 		var mend := kind == "wisp_vigil"
 		var ends := WISP_VIGIL_ENDS if mend else WISP_CLEAR_ENDS

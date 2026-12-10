@@ -2108,6 +2108,18 @@ func skill_of(u: Dictionary) -> Dictionary:
 	var form := evolution_of(u)
 	return form["skill"] if not form.is_empty() else Defs.SKILLS.get(str(u["def"]), {})
 
+func _skull_open_shot(from: Vector2, to: Vector2) -> bool:
+	# Test crossed cells at quarter-tile steps, including closed partitions.
+	# Unit positions are expressed relative to their cell centers.
+	var samples := maxi(1, ceili(from.distance_to(to) * 4.0))
+	for i in range(1, samples):
+		var p := from.lerp(to, float(i) / float(samples))
+		var cell := Vector2i(p.round())
+		if not s.grid.is_floor(cell) or s.grid.is_sealed(cell) or s.grid.bulkhead[s.grid.idx(cell)] != 0:
+			return false
+	return true
+
+
 ## Fires the line's ability when it is ready and there is a reason to: an enemy in reach, or (healers and
 ## shields) a hurt ally near. Returns true when it fired.
 func use_skill(u: Dictionary) -> bool:
@@ -2127,6 +2139,63 @@ func use_skill(u: Dictionary) -> bool:
 	var impact_at := me
 	var arc_points := PackedVector2Array()
 	match kind:
+		"skull_far_toll":
+			var chosen := -1
+			var least_hp := INF
+			for e in _visible_enemies(u, me, float(sk["radius"])):
+				var rival: Dictionary = s.units[e]
+				var pos := pos_of(rival)
+				if me.distance_to(pos) < float(sk["minimum"]) or not in_my_hall(u, rival) or not _skull_open_shot(me, pos):
+					continue
+				var hp := float(rival["hp"])
+				if hp < least_hp or (hp == least_hp and int(e) < chosen):
+					chosen = int(e)
+					least_hp = hp
+			if chosen < 0:
+				return false
+			impact_at = pos_of(s.units[chosen])
+			_hurt_unit(uid, chosen, atk * float(sk["mult"]), label, "frost")
+		"skull_break_press":
+			var counts: Dictionary = {}
+			# Group only attackers as they approach the very same ally.
+			for e in _visible_enemies(u, me, float(sk["ally_range"]) + float(sk["radius"])):
+				var rival: Dictionary = s.units[e]
+				var ally_id := int(rival["target"])
+				if ally_id == uid or not friends.has(ally_id) or str(rival["target_kind"]) != "unit":
+					continue
+				var ally: Dictionary = s.units[ally_id]
+				var center := pos_of(ally)
+				var enemy_at := pos_of(rival)
+				if me.distance_to(center) > float(sk["ally_range"]) or center.distance_to(enemy_at) > float(sk["radius"]):
+					continue
+				if not in_my_hall(u, rival) or not _skull_open_shot(me, enemy_at):
+					continue
+				if not counts.has(ally_id):
+					counts[ally_id] = []
+				counts[ally_id].append(e)
+			var focus := -1
+			var most := 1
+			for a in counts:
+				var count: int = counts[a].size()
+				if count > most or (count == most and focus >= 0 and int(a) < focus):
+					focus = int(a)
+					most = count
+			if focus < 0:
+				return false
+			impact_at = pos_of(s.units[focus])
+			var targets: Array = counts[focus]
+			targets.sort_custom(func(a, b):
+				var da := impact_at.distance_squared_to(pos_of(s.units[a]))
+				var db := impact_at.distance_squared_to(pos_of(s.units[b]))
+				return da < db or (da == db and int(a) < int(b)))
+			for i in mini(int(sk["count"]), targets.size()):
+				var victim := int(targets[i])
+				if not s.units.has(victim):
+					continue
+				arc_points.append(pos_of(s.units[victim]))
+				_hurt_unit(uid, victim, atk * float(sk["mult"]), label, "frost")
+				if not s.units.has(uid):
+					return true
 		"wisp_vigil":
 			var chosen := -1
 			var lowest := float(sk["critical"])
@@ -2423,7 +2492,7 @@ func use_skill(u: Dictionary) -> bool:
 		return true
 	u["skill_cd"] = float(sk["cd"]) * skill_cd_mult(u)
 	s.count("skills_used")
-	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear"]:
+	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press"]:
 		s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": me, "at": impact_at,
 			"radius": float(sk["radius"]), "arc_points": arc_points}, 0.0)
 	s.fx.emit("skill", uid, 0.0)

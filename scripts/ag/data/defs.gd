@@ -1190,6 +1190,15 @@ const BRANCHES := {
 
 ## Personal forms are chosen with individual XP, independent of lineage bonuses.
 const EVOLUTIONS := {
+	"species.skull": {
+		"xp": 6,
+		"forms": {
+			"form.ivory_lookout": {"name": "Ivory Lookout", "color": "e6cd91",
+				"skill": {"name": "Far Toll", "desc": "Fires a heavy frost bolt at the weakest visible invader between 4 and 5.5 cells away. Never spends the shot on a nearby target.", "kind": "skull_far_toll", "cd": 8.0, "radius": 5.5, "mult": 1.9, "minimum": 4.0}},
+			"form.ossuary_bell": {"name": "Ossuary Bell", "color": "95bbc9",
+				"skill": {"name": "Break the Press", "desc": "When two or more invaders crowd one nearby ally, strikes up to three of those attackers with frost. Never hits the ally.", "kind": "skull_break_press", "cd": 9.0, "radius": 1.35, "mult": 1.0, "ally_range": 3.5, "count": 3}},
+		},
+	},
 	"species.lymphatic": {
 		# A low-damage support only needs one confirmed personal kill.
 		"xp": 3,

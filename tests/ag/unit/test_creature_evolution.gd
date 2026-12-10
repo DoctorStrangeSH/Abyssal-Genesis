@@ -584,3 +584,100 @@ func test_wisp_emergency_heal_and_cleanse_target_different_needs() -> void:
 	eq(float(f["slow_t"]), 2.0, "far ally slow remains")
 	eq(float(clear["slow_t"]), 2.0, "caster slow remains")
 	run.free()
+
+
+func _skull_lane(run) -> Vector2i:
+	var g = run.state.grid
+	var heart: Vector2i = g.room_center(g.heart_room)
+	for y in range(-4, 5):
+		var candidate := heart + Vector2i(-2, y)
+		var clear := true
+		for x in 5:
+			if not g.walkable(candidate + Vector2i(x, 0)):
+				clear = false
+				break
+		if clear:
+			return candidate
+	return Vector2i(-1, -1)
+
+
+func test_skull_far_toll_saves_the_shot_and_credits_the_correct_kill() -> void:
+	var run = Run.new()
+	run.start(41839)
+	run.state.phase = "sandbox"
+	var at := _skull_lane(run)
+	check(at != Vector2i(-1, -1), "find a floor lane")
+	if at.x < 0:
+		run.free()
+		return
+	var scout: int = run.creatures.spawn_creature("species.skull", at)
+	var front: int = run.creatures.spawn_enemy("enemy.knight", at + Vector2i(1, 0))
+	var rear: int = run.creatures.spawn_enemy("enemy.knight", at + Vector2i(4, 0))
+	var scout_state: Dictionary = run.state.units[scout]
+	check(not run.creatures.choose_evolution(scout, "form.ivory_lookout"), "no automatic unlock")
+	for i in 2:
+		var enemy: int = run.creatures.spawn_enemy("enemy.pilgrim", at)
+		run.creatures.hurt(scout, enemy, 1000, "test kill")
+	check(run.creatures.choose_evolution(scout, "form.ivory_lookout"), "two personal kills unlock the form")
+	check(not run.creatures.choose_evolution(scout, "form.ossuary_bell"), "permanent choice")
+	scout_state["target_kind"] = "unit"
+	scout_state["target"] = front
+	scout_state["skill_cd"] = 0.0
+	run.state.units[rear]["hp"] = 2.0
+	run.state.units[rear]["hidden"] = true
+	check(not run.creatures.use_skill(scout_state), "ignores hidden rear target and saves the bolt")
+	run.state.units[rear]["hidden"] = false
+	var g = run.state.grid
+	var shutter: int = g.idx(at + Vector2i(2, 0))
+	g.bulkhead[shutter] = 1
+	check(not run.creatures.use_skill(scout_state), "closed bulkhead blocks the bolt without spending cooldown")
+	g.bulkhead[shutter] = 0
+	var front_hp := float(run.state.units[front]["hp"])
+	var xp := int(scout_state["xp"])
+	check(run.creatures.use_skill(scout_state), "far shot hits the rear target even while the basic attack faces front")
+	eq(float(run.state.units[front]["hp"]), front_hp, "front target is not hit by the special bolt")
+	check(not run.state.units.has(rear), "rear target actually falls")
+	eq(int(scout_state["xp"]), xp + int(Defs.GROWTH["xp_per_kill"]), "only the Wailing Skull earns the finishing XP")
+	var copy = State.unpack(run.state.pack())
+	eq(str(copy.units[scout]["evolution"]), "form.ivory_lookout", "selected subclass survives reloading")
+	run.free()
+
+
+func test_skull_bell_targets_only_attackers_crowding_the_same_ally() -> void:
+	var run = Run.new()
+	run.start(41839)
+	run.state.phase = "sandbox"
+	var at := _skull_lane(run)
+	check(at != Vector2i(-1, -1), "find a floor lane")
+	if at.x < 0:
+		run.free()
+		return
+	var bell: int = run.creatures.spawn_creature("species.skull", at)
+	var ally: int = run.creatures.spawn_creature("species.bone_crawler", at + Vector2i(2, 0))
+	var decoy: int = run.creatures.spawn_creature("species.bone_crawler", at + Vector2i(2, 0))
+	var attackers: Array[int] = []
+	for i in 5:
+		var x := 2 if i < 3 else 3
+		attackers.append(run.creatures.spawn_enemy("enemy.knight", at + Vector2i(x, 0)))
+		run.state.units[attackers[i]]["target_kind"] = "unit"
+		run.state.units[attackers[i]]["target"] = ally if i == 0 else bell
+	var stats: Dictionary = run.state.units[bell]
+	stats["xp"] = Defs.GROWTH["xp_per_kill"] * 2
+	stats["skill_cd"] = 0.0
+	check(run.creatures.choose_evolution(bell, "form.ossuary_bell"), "bell can be chosen instead")
+	check(not run.creatures.use_skill(stats), "one attacker on a nearby ally does not trigger")
+	for i in range(1, 4):
+		run.state.units[attackers[i]]["target"] = ally
+	run.state.units[attackers[4]]["target"] = decoy
+	var hp: Array[float] = []
+	for e in attackers:
+		hp.append(float(run.state.units[e]["hp"]))
+	var ally_hp := float(run.state.units[ally]["hp"])
+	check(run.creatures.use_skill(stats), "reacts to attackers grouped around ally even without own attack target")
+	for i in 3:
+		check(float(run.state.units[attackers[i]]["hp"]) < hp[i], "hits one of three closest attackers")
+	for i in range(3, 5):
+		eq(float(run.state.units[attackers[i]]["hp"]), hp[i], "spares overflow or different target")
+	eq(float(run.state.units[ally]["hp"]), ally_hp, "ally takes no damage")
+	check(not run.creatures.use_skill(stats), "the bell does not fire repeatedly on the same tick")
+	run.free()

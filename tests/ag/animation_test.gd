@@ -17,6 +17,7 @@ var golem_shots := false
 var skeleton_shots := false
 var mimic_shots := false
 var wisp_shots := false
+var skull_shots := false
 var native_scale := false
 var painted_skill := ""
 
@@ -31,6 +32,7 @@ func _ready() -> void:
 		golem_shots = golem_shots or arg == "--golem-shots"
 		skeleton_shots = skeleton_shots or arg == "--skeleton-shots"
 		wisp_shots = wisp_shots or arg == "--wisp-shots"
+		skull_shots = skull_shots or arg == "--skull-shots"
 		mimic_shots = mimic_shots or arg == "--mimic-shots"
 		native_scale = native_scale or arg == "--native-scale"
 		if arg == "--ember-shots":
@@ -44,6 +46,9 @@ func _ready() -> void:
 			return
 	if not painted_skill.is_empty():
 		await _duel("species.blood_tick", 0, "form.frost_ooze" if painted_skill == "frost_lock" else "form.ember_ooze")
+	elif skull_shots:
+		await _duel("species.skull", 0, "form.ivory_lookout")
+		await _duel("species.skull", 1, "form.ossuary_bell")
 	elif wisp_shots:
 		await _duel("species.lymphatic", 0, "form.vigil_wisp")
 		await _duel("species.lymphatic", 1, "form.wayfinder_wisp")
@@ -166,6 +171,10 @@ func _duel(species: String, index: int, form := "") -> void:
 							sp.creatures.hurt(ally, foe, 1.0, "Sparring distraction")
 							invader["target_kind"] = "unit"
 							invader["target"] = ally
+			if skull_shots and foe >= 0 and frame > 105 and attacked and not beneficiary_spawned:
+				var skull: Dictionary = sp.state.units.get(uid, {})
+				if not skull.is_empty() and float(skull["skill_cd"]) <= 0.19:
+					beneficiary_spawned = _stage_skull_attackers(sp, skull, form == "form.ivory_lookout")
 			if wisp_shots and foe >= 0 and frame > 105 and attacked and not beneficiary_spawned:
 				var wisp: Dictionary = sp.state.units.get(uid, {})
 				if not wisp.is_empty() and float(wisp["skill_cd"]) <= 0.08:
@@ -210,6 +219,12 @@ func _duel(species: String, index: int, form := "") -> void:
 				ooze_frames[view.call("_ooze_frame", uid)] = true
 			if not form.is_empty() and view._role_beats.has(uid) and first_cast < 0:
 				first_cast = frame
+				if skull_shots:
+					var beat: Dictionary = view._role_beats[uid]
+					var kind := str(beat["kind"])
+					_check(kind == ("skull_far_toll" if index == 0 else "skull_break_press"), "automatic cast selected its own technique")
+					if index == 1:
+						_check(beat["arc_points"].size() >= 2, "bell drew only around the actual attackers")
 				if wisp_shots:
 					var beat: Dictionary = view._role_beats[uid]
 					var kind := str(beat["kind"])
@@ -273,6 +288,43 @@ func _duel(species: String, index: int, form := "") -> void:
 	for node in [camera, view, sp]:
 		remove_child(node)
 		node.queue_free()
+
+
+func _stage_skull_attackers(sp, skull: Dictionary, far: bool) -> bool:
+	var start: Vector2i = sp.creatures.cell_of(skull)
+	var g = sp.state.grid
+	if far:
+		for offset in [Vector2i(4, 0), Vector2i(-4, 0), Vector2i(5, 0), Vector2i(-5, 0),
+				Vector2i(4, 1), Vector2i(-4, 1), Vector2i(0, 4), Vector2i(0, -4),
+				Vector2i(3, 3), Vector2i(-3, 3), Vector2i(3, -3), Vector2i(-3, -3)]:
+			var spot: Vector2i = start + offset
+			var from: Vector2 = sp.creatures.pos_of(skull)
+			var dist := from.distance_to(Vector2(spot))
+			if not g.walkable(spot) or dist < 4.0 or dist > 5.5 or not sp.creatures._skull_open_shot(from, Vector2(spot)):
+				continue
+			if not sp.creatures.in_my_hall(skull, {"pos": [spot.x, spot.y]}):
+				continue
+			var rear: int = sp.creatures.spawn_enemy("enemy.knight", spot)
+			if rear >= 0:
+				sp.state.units[rear]["speed"] = 0.0
+				return true
+		return false
+	for offset in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		var here: Vector2i = start + offset
+		if not g.walkable(here) or not sp.creatures.in_my_hall(skull, {"pos": [here.x, here.y]}):
+			continue
+		var ally: int = sp.creatures.spawn_creature("species.bone_crawler", here)
+		if ally < 0:
+			continue
+		sp.creatures.assign(ally, g.heart_room)
+		for j in 2:
+			var e: int = sp.creatures.spawn_enemy("enemy.knight", here)
+			sp.state.units[e]["atk"] = 1.0
+			sp.state.units[e]["aggro"] = ally
+			sp.state.units[e]["aggro_t"] = 2.0
+			sp.creatures._set_target(sp.state.units[e], ally, "unit", "engage")
+		return true
+	return false
 
 
 func _lane(sp) -> Vector2i:

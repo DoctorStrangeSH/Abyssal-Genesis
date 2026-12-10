@@ -85,3 +85,13 @@ flare that travels to the healed ally; Wayfinder has asymmetric porcelain
 fins and a rime fracture drawn only over each cleansed ally. Their six-row
 atlases and eight separately timed effect cels stay compact at 1×. The
 art direction remains in the evolution draft pending visual acceptance.
+
+### Wailing Skull / Воющий череп
+
+Both forms unlock at 6 personal XP. The Ivory Lookout keeps a separate frost
+shot for a target between 4 and 5.5 cells (lowest remaining health first).
+The Ossuary Bell needs two or more invaders converging on one nearby ally;
+it hits at most three of that ally's closest attackers instead of bouncing to
+unrelated targets. Both abilities respect the garrison and closed walls, and
+neither stuns. Basic ranged attacks are unchanged. The draft includes two
+six-row PNG atlases and eight bespoke cels for each impact.

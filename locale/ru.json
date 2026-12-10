@@ -1,4 +1,10 @@
 {
+  "Ivory Lookout": "Костяной дозорный",
+  "Far Toll": "Дальний звон",
+  "Fires a heavy frost bolt at the weakest visible invader between 4 and 5.5 cells away. Never spends the shot on a nearby target.": "Мощный ледяной выстрел по видимому захватчику с наименьшим запасом здоровья на расстоянии от 4 до 5,5 клеток. Не тратится на ближнюю цель.",
+  "Ossuary Bell": "Колокол костницы",
+  "Break the Press": "Разбить натиск",
+  "When two or more invaders crowd one nearby ally, strikes up to three of those attackers with frost. Never hits the ally.": "Если хотя бы два захватчика теснят одного союзника поблизости, поражает морозом до трёх из них. Союзника не задевает.",
   "Vigil Wisp": "Огонёк бдения",
   "Heals the most critically wounded nearby ally for 26 once its health reaches 35% or less. Does not target the caster.": "Лечит на 26 здоровья одного ближайшего союзника с 35% здоровья или меньше. Выбирает самого раненого по доле здоровья; на себя не действует.",
   "Wayfinder Wisp": "Огонёк-проводник",
