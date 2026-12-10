@@ -309,6 +309,11 @@ func _show_main() -> void:
 	var nb := Kit.menu_button(Loc.t("Grow a new sprout"), "new", not Saves.has_sprout())
 	nb.pressed.connect(_start.bind("new"))
 	v.add_child(nb)
+	if not Saves.has_sprout() and not OS.has_feature("ag_demo"):
+		var expedition := Kit.menu_button(Loc.t("Wandering Core · two-act expedition"), "new", false)
+		expedition.name = "Expedition"
+		expedition.pressed.connect(_go.bind("expedition", "biome.catacombs"))
+		v.add_child(expedition)
 	if Saves.has_sprout():
 		v.add_child(UI.label(Loc.t("A new sprout abandons the one in progress."), 12, UI.MUTED))
 	if campaign.flags.has("ending"):   # Echoes of Genesis opens after any ending

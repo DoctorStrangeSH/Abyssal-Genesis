@@ -865,6 +865,26 @@ static func _shade(c: Vector2i) -> int:
 
 # ------------------------------------------------------------------ drawing
 
+## Brass dowels and dark seams are part of the relocated hall, not UI marks.
+func _draw_rift_annex(g) -> void:
+	var ri := int(sp.state.expedition.get("annex_room", -1))
+	if ri < 0 or ri >= g.rooms.size():
+		return
+	var room: Rect2i = g.rooms[ri]
+	for edge in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		var horizontal: bool = edge.y != 0
+		for i in range(room.size.x if horizontal else room.size.y):
+			var c := room.position
+			c += Vector2i(i, 0 if edge.y < 0 else room.size.y - 1) if horizontal else Vector2i(0 if edge.x < 0 else room.size.x - 1, i)
+			if not g.is_floor(c) or g.is_floor(c + edge):
+				continue
+			var mid := cell_center(c) + Vector2(edge) * 5.0
+			var along := Vector2(1, 0) if horizontal else Vector2(0, 1)
+			draw_line(mid - along * 7.0, mid + along * 7.0, Color("211921"), 3)
+			draw_line(mid - along * 6.0, mid + along * 6.0, Color("96704a"), 1)
+			draw_rect(Rect2(mid - Vector2.ONE, Vector2(2, 2)), Color("d2ac70"))
+
+
 func _draw() -> void:
 	if sp == null or sp.state == null or sp.state.grid == null:
 		return
@@ -886,6 +906,7 @@ func _draw() -> void:
 	Atmosphere.paint(self, g, str(sp.state.biome_id), world_bounds, CS, t, draw_zoom, show_network or show_reach)
 	_draw_decor(g, first, last)
 	_draw_halls(g)
+	_draw_rift_annex(g)
 	_draw_channels(g)
 	for e in g.entrances:
 		_draw_entrance(e)

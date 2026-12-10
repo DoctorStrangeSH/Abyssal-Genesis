@@ -1,0 +1,196 @@
+extends Node
+## Plays the production UI across the boss handoff. Combat fixture shortens the seven-day wait.
+const Rift = preload("res://scripts/ag/run/expedition.gd")
+const Defs = preload("res://scripts/ag/data/defs.gd")
+const Grid = preload("res://scripts/ag/run/grid_state.gd")
+const MapGen = preload("res://scripts/ag/systems/map_gen.gd")
+const State = preload("res://scripts/ag/run/sprout_state.gd")
+var failures := 0
+var capture := ""
+
+func _ready() -> void:
+	exercise.call_deferred()
+
+func exercise() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--capture="):
+			capture = arg.trim_prefix("--capture=")
+	if not capture.is_empty():
+		DirAccess.make_dir_recursive_absolute(capture)
+		Loc.set_language("ru", false)
+	Meta.no_save = true
+	Achievements.disabled = true
+	Saves.dir = "user://rift-test-%s/" % str(Time.get_ticks_usec())
+	_check(not Saves.has_sprout(), "isolated save slot")
+	var menu := preload("res://scenes/ag/menu.tscn").instantiate()
+	add_child(menu)
+	await get_tree().process_frame
+	var start: Button = menu.find_child("Expedition", true, false)
+	_check(start != null, "normal game menu contains expedition entry")
+	menu.queue_free()
+	Saves.next_run = "expedition"
+	var game := preload("res://scenes/ag/run.tscn").instantiate()
+	add_child(game)
+	await get_tree().process_frame
+	game.sp.set_process(false)
+	var sp = game.sp
+	var s = sp.state
+	_check(sp.invasions.total_waves() == 7 and sp.invasions.is_boss_wave(7), "Catacombs boss is on day 7")
+	_check(Saves.has_sprout() and not FileAccess.file_exists(Saves.campaign_path()), "expedition saves without writing the campaign")
+	var slot: int = -1
+	var d: int = -1
+	sp.invasions.choose(0)
+	s.resources["resource.biomass"] = 250.0
+	s.resources["resource.ore"] = 70.0
+	for y in range(s.grid.h):
+		for x in range(s.grid.w):
+			var c := Vector2i(x, y)
+			if s.grid.tissue_at(c) == Grid.T_ORE:
+				d = sp.organs.place_joined("organ.ore_drill", c)
+				if d >= 0:
+					slot = Rift.room_of(sp, d)
+					break
+		if d >= 0:
+			break
+	if not _check(slot >= 0 and d >= 0, "source hall has a real drill"):
+		_finish()
+		return
+	_check(sp.organs.upgrade(d), "source drill is upgraded through game rules")
+	var core: int = sp.organs.heart_uid()
+	var rune: int = sp.runes.add_rune("rune.ward", 2)
+	_check(sp.runes.socket(rune, core), "socket a persistent rune on the Core")
+	var uid: int = sp.creatures.spawn_creature("species.blood_tick", sp.creatures.spawn_cell_near(core))
+	if not _check(uid >= 0, "creature spawned"):
+		_finish()
+		return
+	var u: Dictionary = s.units[uid]
+	var form: String = Defs.EVOLUTIONS["species.blood_tick"]["forms"].keys()[0]
+	u["xp"] = 11
+	u["level"] = 2
+	u["kills"] = 3
+	u["items"] = ["item.rusty_blade"]
+	u["quirks"] = [Defs.QUIRKS["pool"].keys()[0]]
+	u["burn_t"] = 6.0
+	u["order"] = "protect"
+	_check(sp.creatures.choose_evolution(uid, form), "game evolution accepted")
+	var enemy: int = sp.creatures.spawn_enemy("enemy.knight", sp.creatures.spawn_cell_near(core))
+	s.units[enemy]["orig_team"] = "order"
+	s.units[enemy]["team"] = "abyss"
+	var prior_map: int = MapGen.map_hash(s.grid)
+	s.resources["resource.ore"] = 58.0
+	s.resources["resource.energy"] = 82.0
+	s.wave = 7
+	s.story["current"] = {}
+	s.story["queue"] = []
+	sp.invasions._wave_cleared()
+	sp.story._end_sprout(true)
+	_check(sp.campaign.sprouts == 0 and sp.campaign.memory == 0, "no campaign rewards are issued at the mid-expedition boss")
+	var loaded = Saves.load_sprout()
+	_check(loaded != null and Rift.can_cross(loaded) and Saves.has_sprout(), "old act can resume at the Rift choice")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var select_hall: OptionButton = game.modal.find_child("RiftHall", true, false)
+	var select_cargo: OptionButton = game.modal.find_child("RiftCargo", true, false)
+	var cross: Button = game.modal.find_child("OpenRift", true, false)
+	if not _check(select_hall != null and select_cargo != null and cross != null, "victory shows real hall/cargo choices"):
+		_finish()
+		return
+	var ix := select_hall.get_item_index(slot + 1)
+	select_hall.select(ix)
+	select_hall.item_selected.emit(ix)
+	var ore := Rift.CARGO.keys().find("resource.ore")
+	select_cargo.select(ore)
+	select_cargo.item_selected.emit(ore)
+	var baseline = Rift.prepare_leg(sp, -1, "resource.biomass")
+	_check(baseline != null and baseline.expedition["landing"] == baseline.grid.heart_room, "Core-only choice is valid")
+	_check(Rift.prepare_leg(sp, 99, "resource.ore") == null and s.phase == "won", "invalid hall leaves source untouched")
+	if not capture.is_empty():
+		await _shot("01-hall-and-cargo")
+	await _click(cross.get_global_transform_with_canvas() * (cross.size * 0.5))
+	var cut = null
+	for i in 120:
+		for layer in game.get_children():
+			for control in layer.get_children():
+				if control.get_script() == game.RiftSequence:
+					cut = control
+					break
+			if cut != null:
+				break
+		if cut != null:
+			break
+		await get_tree().process_frame
+	if not _check(cut != null, "cinematic layer starts before the map changes"):
+		_finish()
+		return
+	if "--skip-rift" in OS.get_cmdline_user_args():
+		var e := InputEventKey.new()
+		e.keycode = KEY_ESCAPE
+		e.pressed = true
+		get_viewport().push_input(e, true)
+	elif not capture.is_empty():
+		_check(cut.fragment != null and cut.old_board != null, "cinematic uses actual departing dungeon textures")
+		for pose in [[0.7, "02-hall-lifts"], [1.32, "03-rift-seam"], [2.77, "04-mines-reveal"]]:
+			while is_instance_valid(cut) and cut.clock < float(pose[0]):
+				await get_tree().process_frame
+			await _shot(str(pose[1]))
+	for attempt in 1500:
+		if sp.state.biome_id == Rift.ROUTE[1] and not game.rift_playing:
+			break
+		await get_tree().process_frame
+	if not _check(sp.state.biome_id == Rift.ROUTE[1], "the Open Rift button animates and enters Flooded Mines"):
+		_finish()
+		return
+	if not capture.is_empty():
+		await _shot("05-mines-arrival")
+	var result = sp.state
+	_check(result.phase == "prep" and not result.paused and result.wave == 0 and sp.invasions.is_boss_wave(7), "landing starts fresh day 1 and another boss on day 7")
+	_check(MapGen.map_hash(result.grid) != prior_map and result.grid.entrances != s.grid.entrances, "next act is a newly generated dungeon")
+	_check(result.units.has(uid) and not result.units.has(enemy) and result.units.size() == 1, "same ally identity, no enemy or duplicate")
+	if result.units.has(uid):
+		var a: Dictionary = result.units[uid]
+		_check(a["level"] == 2 and a["xp"] == 11 and a["evolution"] == form and a["items"] == u["items"] and a["quirks"] == u["quirks"], "XP, form, gear and birth quirks survive")
+		_check(float(a["burn_t"]) == 0 and a["order"] == "" and result.grid.walkable(sp.creatures.cell_of(a)), "combat effects and past orders cleared")
+	var drill_found := false
+	for o in result.organs.values():
+		if o["def"] == "organ.ore_drill":
+			drill_found = int(o.get("level", 0)) == 2 and bool(o["connected"]) and sp.economy.seam_left(int(o["uid"])) > 0.0
+	_check(drill_found, "installed tier-II drill is reconnected to a fresh limited seam")
+	_check(float(result.resources["resource.ore"]) == 25.0 and float(result.resources["resource.energy"]) != 82.0, "ore cargo capped and mana does not cross")
+	var sockets: Array = sp.runes.socketed(sp.organs.heart_uid())
+	_check(sockets.size() == 1 and int(result.runes[sockets[0]]["level"]) == 2, "socketed rune carried exactly once")
+	loaded = Saves.load_sprout()
+	_check(loaded != null and loaded.state_hash() == result.state_hash() and Saves.has_sprout(), "arrival survives reload exactly")
+	if loaded != null:
+		sp.resume(loaded, sp.campaign)
+		sp.step()
+		_check(sp.state.tick == loaded.tick and sp.state.phase == "prep", "loaded leg can simulate again")
+	_finish()
+
+func _shot(key: String) -> void:
+	await RenderingServer.frame_post_draw
+	var actual: Image = get_viewport().get_texture().get_image()
+	_check(actual != null and actual.save_png(capture.path_join(key + ".png")) == OK, "saved frame " + key)
+
+func _click(at: Vector2) -> void:
+	var hover := InputEventMouseMotion.new()
+	hover.position = at
+	hover.global_position = at
+	get_viewport().push_input(hover, true)
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.position = at
+	event.global_position = at
+	for pressed in [true, false]:
+		event.pressed = pressed
+		get_viewport().push_input(event, true)
+		await get_tree().process_frame
+
+func _check(ok: bool, label: String) -> bool:
+	print(("  ok   " if ok else "  FAIL ") + label)
+	if not ok:
+		failures += 1
+	return ok
+
+func _finish() -> void:
+	print("EXPEDITION: %d failed" % failures)
+	get_tree().quit(1 if failures else 0)

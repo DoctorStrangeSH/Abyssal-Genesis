@@ -9,6 +9,12 @@ extends Node
 
 const MinesArt = preload("res://scripts/ag/ui/mines_art.gd")
 const FungalArt = preload("res://scripts/ag/ui/fungal_art.gd")
+const Expedition = preload("res://scripts/ag/run/expedition.gd")
+const RiftSequence = preload("res://scripts/ag/ui/rift_sequence.gd")
+var rift_playing := false
+var rift_hall := -2   # -2 = first visit; -1 is the deliberate Core-only choice
+var rift_error := ""
+var rift_cargo := "resource.biomass"
 const SproutRoot = preload("res://scripts/ag/run/sprout.gd")
 const View = preload("res://scripts/ag/ui/anatomy_view.gd")
 const Reg = preload("res://scripts/ag/core/registry.gd")
@@ -274,13 +280,24 @@ func _ready() -> void:
 	if run_mode and save_campaign and Saves.next_run == "continue":
 		var loaded = Saves.load_sprout()
 		if loaded != null:
+			if not loaded.expedition.is_empty() and loaded.expedition.has("profile"):
+				campaign = Campaign.from_dict(loaded.expedition["profile"])
 			sp.resume(loaded, campaign)
 			sp.night_scale = float(Defs.WAVES["night_scale"])
 			_after_start()
 			resumed = true
+	var expedition_start := Saves.next_run == "expedition"
 	Saves.next_run = ""
 	if not resumed:
-		_new_map(seed_value)
+		if expedition_start and run_mode:
+			campaign = Campaign.from_dict(campaign.to_dict())
+			campaign.flags.erase("gated")
+			sp.start_run(seed_value, Expedition.ROUTE[0], campaign, 0, Expedition.new_state(seed_value))
+			sp.night_scale = float(Defs.WAVES["night_scale"])
+			_after_start()
+			_autosave()
+		else:
+			_new_map(seed_value)
 	if shot_path != "" and run_mode:
 		await _autoplay_shot()
 		return
@@ -911,7 +928,7 @@ func _on_story_click(e: InputEvent) -> void:
 
 ## Achievements (stage 14): a short banner for each new one; nothing in screenshots or autoplay.
 func _check_achievements() -> void:
-	if not run_mode or not save_campaign or Achievements.disabled:
+	if not run_mode or not save_campaign or Achievements.disabled or not sp.state.expedition.is_empty():
 		return
 	for id in Achievements.check(campaign, sp.state):
 		_show_banner("★ " + Loc.t("Achievement: %s") % Loc.t(str(Achievements.LIST[id]["name"])))
@@ -922,6 +939,9 @@ func _story_choose(option: String) -> void:
 
 
 func _on_campaign_changed() -> void:
+	if not sp.state.expedition.is_empty():
+		_autosave()
+		return
 	if save_campaign and campaign != null:
 		Saves.save_campaign(campaign)
 	_check_achievements()
@@ -1067,6 +1087,10 @@ func _open_settings() -> void:
 func _autosave() -> void:
 	if not run_mode or not save_campaign or sp.state == null:
 		return
+	if not sp.state.expedition.is_empty():
+		sp.state.expedition["profile"] = campaign.to_dict()
+		Saves.save_sprout(sp.state)
+		return
 	if sp.invasions.is_over():
 		return
 	Saves.save_sprout(sp.state)
@@ -1166,6 +1190,13 @@ func _cancel_unhandled_release(gesture: int) -> void:
 
 ## Design 6.1: start the same biome again with a new map. A run in progress counts as lost.
 func _restart() -> void:
+	if not sp.state.expedition.is_empty():
+		if save_campaign:
+			Saves.discard_sprout()
+		Saves.next_run = "expedition"
+		Saves.next_biome = Expedition.ROUTE[0]
+		get_tree().change_scene_to_file("res://scenes/ag/run.tscn")
+		return
 	sp.state.paused = false
 	if run_mode and save_campaign:
 		if not sp.invasions.is_over():
@@ -1195,7 +1226,8 @@ func _fall_asleep() -> void:
 	Saves.next_screen = "sleep"
 	if save_campaign:
 		Saves.discard_sprout()
-		Saves.save_campaign(campaign)
+		if sp.state.expedition.is_empty():
+			Saves.save_campaign(campaign)
 	get_tree().change_scene_to_file("res://scenes/ag/menu.tscn")
 
 
@@ -2756,7 +2788,7 @@ func _refresh_run() -> void:
 			phase_metric.text = Loc.t("Choose a reward")
 		"won":
 			phase_label.text = Loc.t("Day")
-			phase_metric.text = Loc.t("The sprout has taken root")
+			phase_metric.text = Loc.t("The Rift is ready") if Expedition.can_cross(sp.state) else Loc.t("The sprout has taken root")
 		"lost":
 			phase_label.text = Loc.t("Day")
 			phase_metric.text = Loc.t("The Core has shattered")
@@ -3029,8 +3061,11 @@ func _build_modal() -> void:
 			eb.pressed.connect(func(): sp.invasions.choose(-1))
 			box.add_child(eb)
 	else:
+		if Expedition.can_cross(sp.state):
+			_build_rift_choice(box)
+			return
 		var won := ph == "won"
-		box.add_child(UI.label(Loc.t("The sprout has taken root") if won else Loc.t("The Core has shattered"), 22, UI.GOLD if won else Color(1.0, 0.6, 0.5)))
+		box.add_child(UI.label(Loc.t("Expedition complete") if won and not sp.state.expedition.is_empty() else (Loc.t("The sprout has taken root") if won else Loc.t("The Core has shattered")), 22, UI.GOLD if won else Color(1.0, 0.6, 0.5)))
 		var st: Dictionary = sp.state.stats
 		var lines := [
 			Kit.run_waves(int(st.get("waves_cleared", 0)), sp.invasions.total_waves(), int(sp.state.mods.get("tutorial", 0)) > 0),
@@ -3051,6 +3086,150 @@ func _build_modal() -> void:
 		var rb := Kit.small_button(Loc.t("Play again"), 200, 44)
 		rb.pressed.connect(_restart)
 		brow.add_child(rb)
+
+
+func _build_rift_choice(box: VBoxContainer) -> void:
+	box.custom_minimum_size.x = 530
+	box.add_child(UI.label(Loc.t("Act I cleared · The Core can travel"), 22, Kit.GOLD))
+	box.add_child(UI.label(Loc.t("Next: Act II · Flooded Mines"), 16, Kit.CYAN))
+	var note := UI.label(Loc.t("Survivors keep experience, forms and gear. The Core and one hall travel with their installed runes. Mana and the old map stay behind."), 14, Kit.PAPER)
+	note.custom_minimum_size.x = 530
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(note)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	box.add_child(row)
+	var rooms := OptionButton.new()
+	rooms.name = "RiftHall"
+	rooms.custom_minimum_size.x = 283
+	row.add_child(rooms)
+	rooms.add_item(Loc.t("Core only"), 0)
+	var options := Expedition.room_options(sp)
+	var ids := options.keys()
+	ids.sort()
+	for hall in ids:
+		rooms.add_item(Loc.t("%s · structures: %d") % [_hall_title(int(hall)).get_slice(" · ", 0), int(options[hall])], int(hall) + 1)
+	if ids.has(rift_hall):
+		rooms.select(rooms.get_item_index(rift_hall + 1))
+	elif rift_hall == -2 and not ids.is_empty():
+		rooms.select(1)
+		rift_hall = rooms.get_selected_id() - 1
+	else:
+		rift_hall = -1
+	rooms.item_selected.connect(func(index: int): rift_hall = rooms.get_item_id(index) - 1)
+	var cargo := OptionButton.new()
+	cargo.name = "RiftCargo"
+	cargo.custom_minimum_size.x = 215
+	row.add_child(cargo)
+	for kind in Expedition.CARGO:
+		var count := floori(minf(float(sp.state.resources.get(kind, 0.0)), float(Expedition.CARGO[kind])))
+		cargo.add_item(Loc.t(str(Defs.RESOURCES[kind]["name"])) + " · +" + str(count))
+	cargo.select(Expedition.CARGO.keys().find(rift_cargo))
+	cargo.item_selected.connect(func(index: int): rift_cargo = Expedition.CARGO.keys()[index])
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 12)
+	box.add_child(buttons)
+	var cross := UI.primary(Loc.t("Open the Rift"), Vector2(220, 44))
+	cross.name = "OpenRift"
+	cross.focus_mode = Control.FOCUS_ALL
+	cross.pressed.connect(_cross_rift)
+	buttons.add_child(cross)
+	var later := Kit.small_button(Loc.t("Save and continue later"), 240, 44)
+	later.pressed.connect(_save_and_exit)
+	buttons.add_child(later)
+	cross.grab_focus()
+	if not rift_error.is_empty():
+		var problem := UI.label(rift_error, 14, Kit.HUD_AMBER)
+		problem.custom_minimum_size.x = 530
+		problem.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(problem)
+
+
+func _cross_rift() -> void:
+	if rift_playing:
+		return
+	var candidate = Expedition.prepare_leg(sp, rift_hall, rift_cargo)
+	if candidate == null:
+		rift_error = Loc.t("The Rift could not anchor this hall. Choose another hall or take only the Core.")
+		modal_sig = ""
+		return
+	rift_playing = true
+	rift_error = ""
+	modal.hide()
+	modal_dim.hide()
+	pause_panel.hide()
+	_clear_creature_selection()
+	_select("")
+	var chosen: int = rift_hall if rift_hall >= 0 else sp.state.grid.heart_room
+	var rect: Rect2i = sp.state.grid.rooms[chosen]
+	cam.offset = Vector2.ZERO
+	var world_center := Vector2(rect.get_center()) * View.CS
+	world_center += (Vector2(rect.size % Vector2i(2, 2)) * View.CS * 0.5)
+	if DisplayServer.get_name() != "headless":
+		var slide := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		slide.tween_property(cam, "position", world_center, 0.38)
+		await slide.finished
+	cam.position = world_center
+	_clamp_cam()
+	cam.force_update_scroll()
+	var cut := RiftSequence.new()
+	cut.from_name = Loc.t("Act I · Forgotten Catacombs")
+	cut.to_name = Loc.t("Act II · Flooded Mines")
+	cut.caption = Loc.t("THE WANDERING CORE")
+	cut.skip_label = Loc.t("Space / Esc · Skip animation")
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		var screen: Image = get_viewport().get_texture().get_image()
+		if screen != null and not screen.is_empty():
+			cut.old_board = ImageTexture.create_from_image(screen)
+			var screen_center: Vector2 = view.get_global_transform_with_canvas() * view.to_local(world_center)
+			var viewport_scale := Vector2(screen.get_size()) / get_viewport().get_visible_rect().size
+			var pixel_size := (Vector2(rect.size) * float(View.CS) * cam.zoom * viewport_scale).round()
+			var visible_region := Rect2i(Vector2i(screen_center * viewport_scale - pixel_size * 0.5), Vector2i(pixel_size))
+			visible_region = visible_region.intersection(Rect2i(Vector2i.ZERO, screen.get_size()))
+			if visible_region.has_area():
+				cut.fragment = ImageTexture.create_from_image(screen.get_region(visible_region))
+	var layer := CanvasLayer.new()
+	layer.layer = 40
+	add_child(layer)
+	layer.add_child(cut)
+	cut.crossing.connect(func():
+		if save_campaign and not Saves.save_sprout(candidate):
+			modal_sig = ""
+			rift_error = Loc.t("Could not save the next act. The old act is intact.")
+			return
+		campaign = Campaign.from_dict(candidate.expedition["profile"])
+		sp.resume(candidate, campaign)
+		# Throw away old-world transient rendering (old dead units and sparks must not cross).
+		var old_view := view
+		view = View.new()
+		view.sp = sp
+		view.show_network = old_view.show_network
+		old_view.hide()
+		add_child(view)
+		move_child(view, old_view.get_index())
+		old_view.queue_free()
+		if alert != null:
+			alert.view = view
+		if minimap != null:
+			minimap.view = view
+		slowmo_t = 0.0
+		sp.slowmo = 1.0
+		if white != null:
+			white.color.a = 0.0
+			white.hide()
+		_after_start()
+		cam.position = view.cell_center(sp.state.grid.room_center(int(sp.state.expedition["landing"])))
+		_clamp_cam()
+		# The new view is live, but the first night waits until the reveal ends.
+		sp.state.paused = true
+		music_track = ""
+		Sfx.play("level", 0.0))
+	cut.finished.connect(func():
+		rift_playing = false
+		sp.state.paused = false
+		layer.queue_free())
+	Sfx.play("ability", 0.0)
 
 
 const CATEGORY_NAMES := {"element": "Element", "boost": "Boost", "summon": "Summoning", "event": "Event", "transform": "Transformation"}
@@ -3300,6 +3479,8 @@ func _drill_can_pay_route(route: Array) -> bool:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if rift_playing:
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		var k: int = Keys.translate(e.keycode)   # stage 14: rebound keys
 		if sp.story.active():
@@ -3668,7 +3849,7 @@ func _clamp_cam(focus_padding_x := 0.0) -> void:
 
 
 func _process(delta: float) -> void:
-	if sp.state == null:
+	if sp.state == null or rift_playing:
 		return
 	if tool == "organ.ore_drill":
 		_drill_hint_refresh -= delta

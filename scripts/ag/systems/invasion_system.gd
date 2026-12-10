@@ -55,6 +55,12 @@ func begin() -> void:
 	_offer_reward()
 
 
+func begin_arrival() -> void:
+	s.wave = 0
+	_plan_next()
+	_prepare_next_day()
+
+
 ## The waves of the run plus the boss wave at the end.
 func total_waves() -> int:
 	var n := int(w("count"))
@@ -510,6 +516,11 @@ func choose(index: int) -> bool:
 	else:
 		return false
 	s.reward = {}
+	_prepare_next_day()
+	return true
+
+
+func _prepare_next_day() -> void:
 	s.phase = "prep"
 	if s.wave == 0:
 		s.phase_t = float(w("first_prep"))   # the first wave is already planned
@@ -526,7 +537,6 @@ func choose(index: int) -> bool:
 		quarantine.plan()
 	if drill != null:
 		drill.plan()
-	return true
 
 
 func is_over() -> bool:

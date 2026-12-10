@@ -93,6 +93,7 @@ var water_warn := false     # the pumps are about to pulse (telegraph)
 var spores_plan := []       # spore_system.gd: [[x, y]] cells the spores take when the next wave starts
 var roots_plan := {}        # root_system.gd: {"grow": [[x, y]], "wither": [[x, y]], "wave"} for the next wave
 var mods := {}              # gifts of the Sleep applied to this sprout: first_rune_level, reward_extra
+var expedition := {}       # versioned, absent from ordinary and older runs
 var story := {}             # story_system.gd: scene queue, current scene, whisper (decisions live in the campaign)
 
 
@@ -109,7 +110,7 @@ func time_stopped() -> bool:
 
 func to_dict() -> Dictionary:
 	return {
-		"schema": SCHEMA, "gen_version": gen_version, "seed": str(seed_value), "biome": biome_id,
+		"expedition": expedition.duplicate(true), "schema": SCHEMA, "gen_version": gen_version, "seed": str(seed_value), "biome": biome_id,
 		"tick": tick, "live_seconds": live_seconds, "rng": rng.to_dict(), "resources": resources.duplicate(),
 		"grid": grid.to_dict() if grid else {}, "organs": organs.values(), "next_uid": next_uid, "lost": lost,
 		"bodies": bodies.duplicate(true), "impulses": impulses, "ledger": ledger.duplicate(true),
@@ -133,6 +134,9 @@ static func from_dict(d: Dictionary):
 	if int(d.get("schema", 0)) != SCHEMA or int(d.get("gen_version", 0)) != GEN_VERSION:
 		return null
 	var s = load("res://scripts/ag/run/sprout_state.gd").new(int(str(d.get("seed", "0"))), str(d.get("biome", "biome.catacombs")))
+	var exp = d.get("expedition", {})
+	if exp is Dictionary and int(exp.get("version", 0)) == 1:
+		s.expedition = exp.duplicate(true)
 	s.tick = int(d.get("tick", 0))
 	s.live_seconds = float(d.get("live_seconds", -1.0))
 	var r = d.get("rng", {})

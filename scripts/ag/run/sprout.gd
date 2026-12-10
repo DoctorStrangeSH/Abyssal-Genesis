@@ -144,13 +144,17 @@ func _init() -> void:
 
 
 ## New sprout: generate the map and grow the Heart Bud in the middle of its hall.
-func start(seed_value: int, biome_id: String = "biome.catacombs", campaign_in = null) -> void:
+func start(seed_value: int, biome_id: String = "biome.catacombs", campaign_in = null, expedition_data: Dictionary = {}, annex_size := Vector2i.ZERO) -> void:
 	if campaign_in != null:
 		campaign = campaign_in
 	if campaign == null:
 		campaign = Campaign.new()
 	state = Sprout.new(seed_value, biome_id)
+	state.expedition = expedition_data
 	state.grid = MapGen.generate(state.rng, biome_id)
+	if annex_size != Vector2i.ZERO:
+		var rift = load("res://scripts/ag/run/expedition.gd")
+		state.expedition["annex"] = rift.attach_annex(state.grid, annex_size)
 	_wire()
 	var c: Vector2i = state.grid.room_center(state.grid.heart_room) - Vector2i(1, 1)
 	var uid := organs.place("organ.heart", c)
@@ -174,8 +178,8 @@ func resume(loaded, campaign_in = null) -> void:
 
 
 ## A real run: waves of the Order with rewards between them (the sandbox stays without waves).
-func start_run(seed_value: int, biome_id: String = "biome.catacombs", campaign_in = null, echo: int = 0) -> void:
-	start(seed_value, biome_id, campaign_in)
+func start_run(seed_value: int, biome_id: String = "biome.catacombs", campaign_in = null, echo: int = 0, expedition_data: Dictionary = {}) -> void:
+	start(seed_value, biome_id, campaign_in, expedition_data)
 	_apply_gifts()
 	if echo > 0:
 		_apply_echo(echo)
@@ -184,6 +188,36 @@ func start_run(seed_value: int, biome_id: String = "biome.catacombs", campaign_i
 	invasions.begin()
 	_first_gate()
 	story.begin()
+
+
+## Stage the next act off-screen so an invalid placement cannot destroy the old act.
+func start_rift_arrival(seed_value: int, manifest: Dictionary) -> void:
+	var rift = load("res://scripts/ag/run/expedition.gd")
+	var exp: Dictionary = manifest["expedition"].duplicate(true)
+	exp["act"] = 1
+	start(seed_value, rift.ROUTE[1], manifest["campaign"], exp, manifest["size"])
+	_apply_gifts()
+	# Gifts may create a starter rune or Ren in an ordinary run, but not a second copy here.
+	state.units.clear()
+	state.runes.clear()
+	state.organs[organs.heart_uid()]["runes"] = []
+	state.stats.clear()
+	var annex: Dictionary = exp.get("annex", {})
+	exp.erase("annex")
+	state.phase = "prep"
+	if not rift.restore(self, manifest, annex):
+		return
+	var has_gate := false
+	for o in state.organs.values():
+		if str(o["def"]) == "organ.incubator":
+			has_gate = true
+	if not has_gate:
+		_first_gate()
+	relics.roll_omen(int(campaign.sprouts))
+	invasions.begin_arrival()
+	story.begin()
+	exp["profile"] = campaign.to_dict()
+	exp["ready"] = true
 
 
 ## Design 6.3: Gates may not stand in the Core's hall, so every run opens with one Summoning Gate already built,

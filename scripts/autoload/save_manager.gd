@@ -188,7 +188,8 @@ func load_sprout():
 		return null
 	var d: Dictionary = r["data"]
 	var s = Sprout.unpack(str(d.get("data", ""))) if str(d.get("format", "")) == "variant64" else Sprout.from_dict(d)
-	if not disabled:
+	# Keep the act checkpoint until its replacement has been safely committed.
+	if not disabled and (s == null or s.expedition.is_empty()):
 		discard_sprout()
 	return s
 

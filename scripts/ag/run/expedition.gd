@@ -1,0 +1,238 @@
+extends RefCounted
+## Versioned two-act expedition. Only explicit permanent data may cross the Rift.
+const Defs = preload("res://scripts/ag/data/defs.gd")
+const Grid = preload("res://scripts/ag/run/grid_state.gd")
+const MapGen = preload("res://scripts/ag/systems/map_gen.gd")
+const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
+const Reg = preload("res://scripts/ag/core/registry.gd")
+
+const ROUTE := ["biome.catacombs", "biome.mines"]
+const UNIT_FIELDS := ["level", "xp", "kills", "evolution", "quirks", "items", "traits", "mutations", "defects",
+	"bonus_hp", "bonus_atk", "gorge", "damage", "hybrid", "hybrid_of", "wades", "fireproof", "shock_stun", "cleave", "reach"]
+const CARGO := {"resource.biomass": 55.0, "resource.ore": 25.0, "resource.genome": 25.0}
+
+static func new_state(seed_value: int) -> Dictionary:
+	return {"version": 1, "seed": seed_value, "act": 0, "landing": -1}
+
+static func can_cross(s) -> bool:
+	return int(s.expedition.get("version", 0)) == 1 and int(s.expedition.get("act", -1)) == 0 		and s.biome_id == ROUTE[0] and s.phase == "won" and not s.lost
+
+static func room_options(sp) -> Dictionary:
+	var counts := {}
+	for uid in sp.state.organs:
+		if int(uid) == sp.organs.heart_uid():
+			continue
+		var ri := room_of(sp, int(uid))
+		if ri >= 0:
+			counts[ri] = int(counts.get(ri, 0)) + 1
+	return counts
+
+static func room_of(sp, uid: int) -> int:
+	var first := -1
+	for c in sp.organs.cells_of(uid):
+		var r: int = sp.state.grid.room[sp.state.grid.idx(c)]
+		if first < 0:
+			first = r
+		if r < 0 or r != first:
+			return -1
+	return first
+
+static func _copy(value):
+	return value.duplicate(true) if value is Dictionary or value is Array else value
+
+static func _structure(sp, uid: int, relative: Vector2i) -> Dictionary:
+	var o: Dictionary = sp.state.organs[uid]
+	var stones: Array = []
+	for id in o.get("runes", []):
+		if sp.state.runes.has(int(id)):
+			stones.append(sp.state.runes[int(id)].duplicate(true))
+	return {"def": o["def"], "offset": relative, "level": int(o.get("level", 1)),
+		"hp": float(o["hp"]), "max_hp": float(o["max_hp"]), "priority": int(o["priority"]),
+		"mutations": _copy(o.get("mutations", [])), "dormant": bool(o.get("dormant", false)),
+		"runes": stones}
+
+static func manifest(sp, hall: int, cargo: String) -> Dictionary:
+	if not can_cross(sp.state) or (hall != -1 and not room_options(sp).has(hall)) or not CARGO.has(cargo):
+		return {}
+	var s = sp.state
+	var buildings: Array = []
+	var room := Rect2i()
+	if hall >= 0:
+		room = s.grid.rooms[hall]
+	for uid in s.organs:
+		if int(uid) == sp.organs.heart_uid() or hall < 0 or room_of(sp, int(uid)) != hall:
+			continue
+		buildings.append(_structure(sp, int(uid), Vector2i(sp.organs.cells_of(int(uid))[0]) - room.position))
+	var people: Array = []
+	for uid in s.units:
+		var u: Dictionary = s.units[uid]
+		# Charm changes current team, never the creature's allegiance.
+		if str(u.get("orig_team", u.get("team", ""))) != "abyss" or float(u["hp"]) <= 0.0:
+			continue
+		var person := {"uid": int(uid), "def": u["def"], "health": float(u["hp"]) / maxf(float(u["max_hp"]), 1.0)}
+		for key in UNIT_FIELDS:
+			if u.has(key):
+				person[key] = _copy(u[key])
+		people.append(person)
+	var bag: Array = []
+	for id in sp.runes.free_runes():
+		bag.append(s.runes[id].duplicate(true))
+	var res := {"kind": cargo, "amount": minf(float(s.resources.get(cargo, 0.0)), float(CARGO[cargo]))}
+	return {"expedition": s.expedition.duplicate(true), "uid_floor": int(s.next_uid),
+		"campaign": Campaign.from_dict(sp.campaign.to_dict()), "hall": hall, "size": room.size,
+		"core": _structure(sp, sp.organs.heart_uid(), Vector2i.ZERO), "organs": buildings, "units": people,
+		"items": s.items.duplicate(), "runes": bag, "relics": s.relics.duplicate(), "book": s.book.duplicate(),
+		"strains": s.strains.duplicate(true), "branches": s.branches.duplicate(), "recipes": s.recipes.duplicate(),
+		"kills": s.line_kills.duplicate(), "cargo": res, "elapsed": float(s.live_seconds),
+		"zero_dead": bool(s.zero_dead), "previous_stats": s.stats.duplicate(true)}
+
+## Generate a true new map, reserving overflow space for the transplanted structure layout.
+## All original Mines rooms, encounters, ore, water and entrances remain intact.
+static func attach_annex(grid, extent: Vector2i) -> Dictionary:
+	if extent.x < 1:
+		return {}
+	var occupied := {}
+	for i in grid.rooms.size():
+		var rect: Rect2i = grid.rooms[i]
+		var slot := Vector2i(rect.position.x / MapGen.SLOT.x, rect.position.y / MapGen.SLOT.y)
+		occupied[slot] = i
+	var best: Dictionary = {}
+	var distance := 999
+	var hc: Vector2i = grid.room_center(grid.heart_room)
+	for y in range(MapGen.ROWS):
+		for x in range(MapGen.COLS):
+			var slot := Vector2i(x, y)
+			if occupied.has(slot):
+				continue
+			for dir in Grid.DIRS:
+				var entry := slot + dir
+				if not occupied.has(entry):
+					continue
+				var center := slot * MapGen.SLOT + Vector2i(5, 5)
+				var d := absi(center.x - hc.x) + absi(center.y - hc.y)
+				if d < distance:
+					distance = d
+					best = {"slot": slot, "neighbour": occupied[entry], "edge": dir}
+	if best.is_empty():
+		return {}
+	var origin: Vector2i = best["slot"] * MapGen.SLOT + Vector2i(1, 1)
+	var size := Vector2i(9, 8)
+	var id: int = grid.rooms.size()
+	var room := Rect2i(origin, size)
+	grid.rooms.append(room)
+	grid.room_kind.append("plain")
+	for y in range(room.position.y, room.end.y):
+		for x in range(room.position.x, room.end.x):
+			var c := Vector2i(x, y)
+			# Keep already generated shaft tiles unowned.
+			if not grid.is_floor(c):
+				MapGen._carve(grid, c, id)
+	var from := origin + Vector2i(4, 4)
+	var toward: Vector2i = grid.room_center(int(best["neighbour"]))
+	var dir: Vector2i = best["edge"]
+	# The procedural generator uses the slot median for its doors.
+	var lateral := Vector2i(dir.y, dir.x)
+	var steps := absi(toward.x - from.x) if dir.x != 0 else absi(toward.y - from.y)
+	for n in range(steps + 1):
+		for k in [-1, 0, 1]:
+			MapGen._carve(grid, from + dir * n + lateral * k)
+	return {"hall": id, "origin": origin + (size - extent) / 2}
+
+static func _apply_structure(sp, uid: int, src: Dictionary) -> void:
+	var o: Dictionary = sp.state.organs[uid]
+	for k in ["level", "hp", "max_hp", "priority", "mutations", "dormant"]:
+		o[k] = _copy(src[k])
+	for data in src["runes"]:
+		var id: int = sp.runes.add_rune(str(data["rune"]), int(data["level"]))
+		if id >= 0 and not sp.runes.socket(id, uid):
+			# Fail closed into the rune bag if a later definition changes slot compatibility.
+			continue
+
+static func restore(sp, draft: Dictionary, annex: Dictionary) -> bool:
+	var s = sp.state
+	var core: int = sp.organs.heart_uid()
+	s.next_uid = maxi(int(draft["uid_floor"]), int(s.next_uid))
+	s.book = draft["book"].duplicate()
+	s.recipes = draft["recipes"].duplicate()
+	s.items = draft["items"].duplicate()
+	s.relics = draft["relics"].duplicate()
+	s.strains = draft["strains"].duplicate(true)
+	s.branches = draft["branches"].duplicate()
+	s.line_kills = draft["kills"].duplicate()
+	s.zero_dead = bool(draft["zero_dead"])
+	s.live_seconds = maxf(0.0, float(draft["elapsed"]))
+	# Retain durable counters, but events/plans/hazards belong to a single act.
+	s.expedition["previous_stats"] = draft["previous_stats"].duplicate(true)
+	_apply_structure(sp, core, draft["core"])
+	for src in draft["organs"]:
+		if annex.is_empty():
+			return false
+		var at: Vector2i = annex["origin"] + src["offset"]
+		var def_id := str(src["def"])
+		if def_id == "organ.ore_drill":
+			# The machine travels; the old exhausted seam does not. This pocket is finite and small.
+			s.grid.tissue[s.grid.idx(at)] = Grid.T_ORE
+			s.ore_left["%d,%d" % [at.x, at.y]] = float(Defs.ORE["stock"]) * 0.25
+		var before: Dictionary = s.resources.duplicate()
+		for r in Reg.get_def(def_id).get("cost", {}):
+			s.resources[r] = maxf(float(s.resources.get(r, 0.0)), float(Reg.get_def(def_id)["cost"][r]))
+		var ledger: Dictionary = s.ledger.duplicate(true)
+		var uid: int = sp.organs.place(def_id, at)
+		s.resources = before
+		s.ledger = ledger
+		if uid < 0:
+			return false
+		_apply_structure(sp, uid, src)
+	# Join the laid-out machines with fresh tendrils, not the old dungeon's network.
+	for uid in s.organs:
+		if int(uid) == core:
+			continue
+		for c in sp.organs.channel_route(sp.organs.cells_of(int(uid))[0]):
+			if s.grid.organ_at(c) < 0:
+				s.grid.channel[s.grid.idx(c)] = 1
+		sp.organs.recompute(true)
+	for data in draft["runes"]:
+		sp.runes.add_rune(str(data["rune"]), int(data["level"]))
+	var landing: int = int(annex.get("hall", s.grid.heart_room))
+	var rect: Rect2i = s.grid.rooms[landing]
+	var places: Array[Vector2i] = []
+	for y in range(rect.position.y, rect.end.y):
+		for x in range(rect.position.x, rect.end.x):
+			var c := Vector2i(x, y)
+			if s.grid.walkable(c):
+				places.append(c)
+	if places.is_empty():
+		return false
+	# Keep old unit identities, rebuild transient fields and paths; no birth roll or summon event.
+	for i in draft["units"].size():
+		var p: Dictionary = draft["units"][i]
+		var uid: int = sp.creatures._new_unit(str(p["def"]), "abyss", places[i % places.size()], Reg.get_def(str(p["def"])))
+		var u: Dictionary = s.units[uid]
+		s.units.erase(uid)
+		u["uid"] = int(p["uid"])
+		for key in UNIT_FIELDS:
+			if p.has(key):
+				u[key] = _copy(p[key])
+		sp.genetics.recompute_unit(u)
+		u["hp"] = clampf(float(u["max_hp"]) * float(p["health"]), 1.0, float(u["max_hp"]))
+		s.units[u["uid"]] = u
+	var cargo: Dictionary = draft["cargo"]
+	sp.economy.apply(str(cargo["kind"]), float(cargo["amount"]), "Rift cargo")
+	s.expedition["landing"] = landing
+	s.expedition["annex_room"] = int(annex.get("hall", -1))
+	s.stats["organs_built"] = 0
+	return true
+
+static func prepare_leg(sp, hall: int, cargo: String):
+	var draft := manifest(sp, hall, cargo)
+	if draft.is_empty():
+		return null
+	var next = load("res://scripts/ag/run/sprout.gd").new()
+	var seed_value := int(draft["expedition"]["seed"]) ^ 0x4ab79d
+	next.start_rift_arrival(seed_value, draft)
+	if next.state == null or not bool(next.state.expedition.get("ready", false)):
+		next.free()
+		return null
+	var result = next.state
+	next.free()
+	return result
