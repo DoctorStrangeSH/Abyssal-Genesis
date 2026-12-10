@@ -68,8 +68,7 @@ EDGE = "#181821"
 
 
 def ember(c,y,w,f,flash,state):
-    # The gel travels through the body while the foot drags on the floor.
-    # Rear and front crests peak a beat apart; the trapped ember follows.
+    """Lantern Gel: cranberry glass, a drifting ember and one soft leading lip."""
     if state == "move":
         rear, front = [(0,1),(-1,1),(-1,0),(0,-1),(1,-1),(1,0),(0,1),(0,0)][f]
     elif state == "attack":
@@ -82,41 +81,46 @@ def ember(c,y,w,f,flash,state):
     front += y
     left = 2 if w > 0 else 3
     right = 21 if w > 0 else 20
-    # Muted deep-red shell and a directional reflected rim. The brown-red
-    # return edge is translucent; the dark border keeps it on light tiles.
-    c.poly([(left,17),(left+1,15),(7,14+rear),(8,11+rear),(10,9+rear),
-            (13,8+rear),(16,9+front),(18,10+front),(19,13+front),
-            (right,15),(right+1,17),(right-1,18),(6,18)],"#682b39","#221723")
-    c.poly([(left+2,17),(7,15+rear),(9,12+rear),(10,10+rear),(13,9+rear),
-            (15,10+front),(16,12+front),(18,12+front),(20,15),(19,17),
-            (16,18),(8,18)],"#a34a44")
-    c.poly([(5,16),(8,14+rear),(9,11+rear),(12,9+rear),(15,10+front),
-            (14,12+front),(11,12+rear),(9,14+rear),(8,16)],"#cb6d54")
-    c.line([(8,13+rear),(9,11+rear),(11,10+rear),(13,10+rear)],"#e5a181")
-    c.dot(10,12+rear,"#eeb48d")
-    # Glowing seed lags behind the surface and rises when the skill charges.
+    # Rounded asymmetric droop from the approved drawing. A mirrored wine-red
+    # edge separates the transparent feeling from actual rendering alpha.
+    c.poly([(left,17),(left+2,15),(7,14+rear),(8,11+rear),(10,9+rear),
+            (13,8+rear),(16,9+front),(18,11+front),(20,13+front),
+            (right,15),(right+1,17),(right-1,18),(14,18),(13,17),(6,18)],"#551e2f","#24151f")
+    c.poly([(left+2,17),(8,15+rear),(9,12+rear),(11,10+rear),(13,9+rear),
+            (16,10+front),(18,12+front),(19,13+front),(right,16),(right-1,17),
+            (14,17),(12,16),(8,17)],"#742b38")
+    c.poly([(7,16),(9,14+rear),(10,11+rear),(12,10+rear),(17,11+front),
+            (19,13+front),(18,16),(15,17),(10,16)],"#5b202b")
+    c.line([(left+3,17),(8,17),(11,16),(13,17),(15,17),(19,17),(right,16)],"#ad4b48")
+    c.line([(7,15+rear),(8,12+rear),(10,10+rear),(12,9+rear),(14,9+rear)],"#c8775f")
+    c.line([(13,9+rear),(15,10+front),(16,10+front),(17,11+front)],"#e5a56e")
+    c.dot(15,10+front,"#ffdda0")
+    c.dot(16,11+front,"#ffd098")
+    c.dot(19,12+front,"#a8614e")
+    # Internal ember radiates through the volume of the gel; its halo stays
+    # warm rather than whitening the whole unit. Separate movement from crest.
     seed_x = [10,10,11,12,12,11,10,10][f]
-    seed_y = min(16, 15 + y // 2) - int(flash)
-    c.poly([(seed_x-3,16),(seed_x-2,seed_y),(seed_x,seed_y-2),
-            (seed_x+2,seed_y),(seed_x+2,16),(seed_x,17)],"#c75c3d")
-    c.line([(seed_x-1,seed_y+1),(seed_x,seed_y),(seed_x+1,seed_y+1)],"#f0ae6a")
-    c.dot(seed_x,seed_y-1,"#f2c186" if not flash else "#ffe1a0")
-    c.line([(7,17),(9,17),(12,18),(16,17),(18,17)], (211,105,73,170))
-    # A two-pixel glint rather than white saucer eyes; the farther eye sits
-    # one pixel higher. Eyelids stay readable at the game's native zoom.
-    hinge = min(15, 13 + front)
+    seed_y = min(15, 14+y//2) - int(flash)
+    c.poly([(seed_x-4,seed_y+2),(seed_x-2,seed_y),(seed_x-1,seed_y-2),
+            (seed_x+2,seed_y-2),(seed_x+3,seed_y),(seed_x+4,seed_y+2),
+            (seed_x+1,17),(seed_x-2,17)],"#87352e")
+    c.line([(8,16),(seed_x-2,seed_y+1),(seed_x,seed_y),(seed_x+2,seed_y+2),(15,16)],"#af4b30")
+    c.line([(seed_x-1,seed_y+1),(seed_x-1,seed_y),(seed_x,seed_y-1),
+            (seed_x+1,seed_y),(seed_x+1,seed_y+1),(seed_x,seed_y+1)],"#e28342")
+    c.dot(seed_x,seed_y,"#ffe3a2" if flash else "#ffbd68")
+    c.dot(seed_x,seed_y-1,"#fff0b8" if flash else "#e99b4d")
+    hinge = min(15, max(13, 14+front))
+    # Two lantern eyes, small and deliberately aligned at near combat scale.
     if state == "idle" and f == 5 or state == "hurt" and f < 2:
-        c.line([(14,hinge),(15,hinge)],"#492333")
-        c.line([(18,hinge-1),(19,hinge-1)],"#492333")
+        c.line([(15,hinge),(16,hinge)],"#49232a")
+        c.line([(18,hinge),(19,hinge)],"#49232a")
     else:
-        c.rect((14,hinge),(15,hinge+1),"#3c2230")
-        c.rect((18,hinge-1),(19,hinge),"#3c2230")
-        c.dot(15,hinge,"#f4cb9c")
-        c.dot(19,hinge-1,"#f4cb9c")
-    if flash:
-        c.dot(11,7+rear,"#e39b69")
-        c.dot(14,6+rear,"#efa971")
-        c.dot(21,9+front,"#c97857")
+        for xx in (16,19):
+            c.line([(xx-1,hinge-1),(xx-1,hinge+1),(xx,hinge+1)],"#451a28")
+            c.line([(xx,hinge-1),(xx,hinge)],"#f5bf70")
+    if flash and f in (2,3):
+        c.dot(11,7+rear,"#e99d66")
+        c.dot(16,7+rear,"#f7cd8b")
 
 
 def glints(c, state, f, far, near, ink, light):
