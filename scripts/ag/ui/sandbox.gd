@@ -1199,13 +1199,14 @@ func _drop_carried(c: Vector2i) -> void:
 		return
 	var ri: int = sp.creatures.hall_at(c)
 	var old_hall := int(sp.state.units[uid].get("hall", -1))
+	var was_manual := bool(sp.state.units[uid].get("hall_manual", false))
 	var r: Dictionary = sp.creatures.assignment_preview(uid, ri)
 	if not bool(r["ok"]):
 		_show_banner(_reason(r))
 		return
 	sp.creatures.assign(uid, ri)
 	_clear_creature_selection()
-	if ri != old_hall:
+	if ri != old_hall or not was_manual:
 		sp.state.count("garrison_moves")
 		view.mark_garrison_order(r["cell"])
 		_show_banner(Loc.t("Order given: %s → %s") % [_creature_name(uid), _hall_title(ri)])
@@ -1242,7 +1243,7 @@ func _creature_order_tooltip(ri: int) -> String:
 	var text := Loc.t("%s → %s") % [name, _hall_title(ri)]
 	if not bool(r.get("ok", false)):
 		return text + "\n" + _reason(r)
-	var order := Loc.t("Already assigned to this hall.") if bool(r["same"]) else Loc.t("Assign to this post · %d / %d assigned") % [int(r["occupied"]) + 1, int(r["capacity"])]
+	var order := Loc.t("Click to keep this post.") if bool(r["same"]) else Loc.t("Assign to this post · %d / %d assigned") % [int(r["occupied"]) + 1, int(r["capacity"])]
 	var brief := view.hall_route_brief(ri)
 	return text + "\n" + order + ("\n" + brief if not brief.is_empty() else "")
 
@@ -1670,6 +1671,7 @@ func _build_hud() -> void:
 	first_steps = FirstSteps.new()
 	first_steps.sp = sp
 	first_steps.guide_requested.connect(_follow_first_step)
+	first_steps.post_preview_requested.connect(_inspect_first_post)
 	first_steps.buttons = buttons
 	first_steps.redirect["channel"] = network_button
 	for mid in family_of:
@@ -2785,6 +2787,14 @@ func _follow_first_step(step: String, uid: int) -> void:
 		cam.position = view.organ_rect(uid).get_center()
 		_clamp_cam()
 		_open_structure(uid)
+
+
+func _inspect_first_post(hall: int) -> void:
+	if not first_steps.guide_active() or first_steps.guide_step != "garrison" or not view.lesson_posts(view.carry_uid).values().has(hall):
+		return
+	view.lesson_preview_hall = hall
+	cam.position = view.cell_center(sp.state.grid.room_center(hall))
+	_clamp_cam()
 
 
 func _focus_threat_route() -> void:
@@ -4356,7 +4366,11 @@ func _process(delta: float) -> void:
 		_open_breeding(-1)
 	var lesson_blocked: bool = sp.story.active() or bag_panel.visible or gene_panel.visible or modal.visible \
 		or roster_open() or pause_panel.visible or howto.visible or settings_open != null or archive_panel.visible
-	first_steps.refresh(delta, lesson_blocked, view.selected_uid, view.carry_uid)
+	var teach_posts: bool = run_mode and not lesson_blocked and view.carry_uid >= 0 and not sp.campaign.flags.has("first_steps") and int(sp.state.stats.get("garrison_moves", 0)) == 0
+	var teach_halls: Dictionary = view.lesson_posts(view.carry_uid) if teach_posts else {}
+	first_steps.refresh(delta, lesson_blocked, view.selected_uid, view.carry_uid, teach_halls)
+	if not teach_halls.values().has(view.lesson_preview_hall):
+		view.lesson_preview_hall = -1
 	view.lesson_gate = -1
 	view.lesson_ally = -1
 	if first_steps.guide_active() and first_steps.guide_action.visible:

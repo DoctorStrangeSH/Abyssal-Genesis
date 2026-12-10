@@ -169,12 +169,27 @@ func _starter_guide(run) -> void:
 	_check(run.view.carry_uid == uid and not run.breed_panel.visible, "Find a creature selects the ally and makes the map available")
 	var u: Dictionary = run.sp.state.units[uid]
 	var g = run.sp.state.grid
-	var target := -1
-	for ri in run.sp.creatures.route_halls() + range(g.rooms.size()):
-		if ri != int(u.get("hall", -1)) and run.sp.creatures.assignment_preview(uid, ri).get("ok", false):
-			target = ri
-			break
-	_check(target >= 0, "there is a reachable different hall for the starter order")
+	var posts: Dictionary = run.view.lesson_posts(uid)
+	var front_button := guide.find_child("Preview_front", true, false) as Button
+	var core_button := guide.find_child("Preview_core", true, false) as Button
+	_check(front_button != null and front_button.is_visible_in_tree() and posts.has("front"),
+		"the first assignment offers a reachable front post on this route")
+	_check(core_button != null and core_button.is_visible_in_tree() and posts.get("core") == g.heart_room,
+		"the player can instead inspect the Core hall")
+	var hall_before := int(u.get("hall", -1))
+	if front_button != null and posts.has("front"):
+		await _click_control(front_button)
+		_check(run.view.lesson_preview_hall == posts["front"] and run.view.carry_uid == uid and int(u.get("hall", -1)) == hall_before and not bool(u.get("hall_manual", false)),
+			"previewing an intercept does not issue a movement order")
+		_check(run.get_viewport().get_visible_rect().encloses(guide.get_rect()),
+			"the two first-post choices fit the first night HUD")
+		await _command_shot("roster-first-post")
+	if core_button != null and posts.has("core"):
+		await _click_control(core_button)
+		_check(run.view.lesson_preview_hall == g.heart_room and int(u.get("hall", -1)) == hall_before,
+			"inspecting the Core highlights it without moving the fighter")
+	var target: int = hall_before if hall_before >= 0 else int(posts.get("front", -1))
+	_check(target >= 0, "the current post is a legal option")
 	if target >= 0:
 		run.cam.position = run.view.cell_center(g.room_center(target))
 		run._clamp_cam()
@@ -183,7 +198,8 @@ func _starter_guide(run) -> void:
 		_mouse(run, pos, true)
 		_mouse(run, pos, false)
 		await _frames(4)
-		_check(int(u["hall"]) == target and not guide.guide_active() and run.task_panel.visible, "a real map assignment finishes the short guide and restores objectives")
+		_check(int(u["hall"]) == target and bool(u.get("hall_manual", false)) and not guide.guide_active() and run.task_panel.visible and run.view.lesson_preview_hall < 0,
+			"confirming the current good post completes onboarding without forcing a move")
 	run.cam.position = run.view.cell_center(g.room_center(g.heart_room))
 	run._clamp_cam()
 

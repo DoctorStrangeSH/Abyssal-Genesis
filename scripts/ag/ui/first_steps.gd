@@ -4,6 +4,7 @@ extends PanelContainer
 ## A finished chapter sets its campaign flag and never shows again.
 
 signal guide_requested(step: String, uid: int)
+signal post_preview_requested(hall: int)
 
 const UI = preload("res://scripts/ui/ui_style.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
@@ -55,6 +56,8 @@ var progress: Label
 var guide_action: Button
 var guide_step := ""
 var guide_uid := -1
+var post_choices: HBoxContainer
+var post_halls := {}
 
 
 func _ready() -> void:
@@ -103,6 +106,17 @@ func _build(ch: Dictionary) -> void:
 	guide_action.hide()
 	guide_action.pressed.connect(func(): guide_requested.emit(guide_step, guide_uid))
 	box.add_child(guide_action)
+	post_choices = HBoxContainer.new()
+	post_choices.add_theme_constant_override("separation", 6)
+	post_choices.hide()
+	for role in ["front", "core"]:
+		var look := Kit.refine_hud_button(Kit.small_button(Loc.t("Front post" if role == "front" else "Core hall"), 0, 29))
+		look.name = "Preview_" + role
+		look.tooltip_text = Loc.t("Show on the map")
+		look.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		look.pressed.connect(func(): post_preview_requested.emit(int(post_halls.get(role, -1))))
+		post_choices.add_child(look)
+	box.add_child(post_choices)
 	built = str(ch["flag"])
 
 
@@ -152,7 +166,7 @@ func _prepare_turret_guide(count: int) -> void:
 
 
 ## While onboarding, replace the generic advisor with one verb and an optional map shortcut.
-func _prepare_guide(current: String, open_uid: int, carried_uid: int) -> bool:
+func _prepare_guide(current: String, open_uid: int, carried_uid: int, posts: Dictionary) -> bool:
 	if not is_instance_valid(guide_action):
 		return false
 	guide_uid = -1
@@ -204,7 +218,11 @@ func _prepare_guide(current: String, open_uid: int, carried_uid: int) -> bool:
 			var ally := _guide_creature()
 			display_uid = ally
 			if carried_uid >= 0:
-				body = Loc.t("Click another hall on the Order's route to assign a post.")
+				body = Loc.t("A front post meets the wave sooner. The Core hall is the last line. Click a hall to confirm or keep its post.") if posts.has("front") and posts.has("core") else Loc.t("Click a reachable hall to set or keep the post. Follow the marked enemy route.")
+				post_halls = posts
+				for role in ["front", "core"]:
+					(post_choices.get_node("Preview_" + role) as Button).visible = posts.has(role)
+				post_choices.visible = not posts.is_empty()
 			elif ally < 0:
 				return false
 			else:
@@ -280,7 +298,7 @@ func _has(def_id: String) -> bool:
 	return false
 
 
-func refresh(delta: float, blocked: bool, open_uid := -1, carried_uid := -1) -> void:
+func refresh(delta: float, blocked: bool, open_uid := -1, carried_uid := -1, posts := {}) -> void:
 	t += delta
 	var ch := chapter()
 	guide_step = ""
@@ -310,6 +328,7 @@ func refresh(delta: float, blocked: bool, open_uid := -1, carried_uid := -1) -> 
 	progress.text = "%s · %d/%d" % [Loc.t(str(ch["title"])), done, total]
 	if done == total:
 		guide_action.hide()
+		post_choices.hide()
 		visible = not blocked
 		if done_t < 0.0:
 			done_t = 2.5
@@ -323,9 +342,12 @@ func refresh(delta: float, blocked: bool, open_uid := -1, carried_uid := -1) -> 
 	done_t = -1.0
 	visible = not blocked
 	_clear_pulse()
-	if not blocked and _prepare_guide(current, open_uid, carried_uid):
+	if not blocked and _prepare_guide(current, open_uid, carried_uid, posts):
+		if guide_step != "garrison" or carried_uid < 0:
+			post_choices.hide()
 		return
 	guide_action.hide()
+	post_choices.hide()
 	if blocked:
 		return
 	for s in ch["steps"]:

@@ -95,6 +95,7 @@ var hover_uid := -1
 var selected_uid := -1
 var lesson_gate := -1
 var lesson_ally := -1
+var lesson_preview_hall := -1
 var ritual_motion := RitualMotion.new()
 var floaters: Array = []     # {"p", "text", "col", "age"}
 var sparks: Array = []       # {"p", "col", "age", "v"}
@@ -1893,6 +1894,9 @@ func _draw_lesson_target() -> void:
 	elif sp.state.units.has(lesson_ally):
 		var p := unit_screen_pos(sp.state.units[lesson_ally])
 		r = Rect2(p - Vector2(9, 17), Vector2(18, 23))
+	elif carry_uid >= 0 and lesson_preview_hall >= 0 and lesson_preview_hall < sp.state.grid.rooms.size():
+		var hall: Rect2i = sp.state.grid.rooms[lesson_preview_hall]
+		r = Rect2(cell_center(hall.position) - Vector2.ONE * (CS * 0.5), Vector2(hall.size) * CS).grow(1.0)
 	else:
 		return
 	var edge := Color(Color("9aeee0"), 0.72 + 0.20 * sin(t * 3.4))
@@ -3408,6 +3412,41 @@ func is_interception_post(hall: int) -> bool:
 		return false
 	_refresh_routes()
 	return _route_posts.has(hall)
+
+
+var _lesson_posts_key := []
+var _lesson_posts := {}
+
+
+## Readable first choices, using the same projected route and legal assignments as the map.
+func lesson_posts(uid: int) -> Dictionary:
+	if not _route_visible() or int(sp.state.mods.get("tutorial", 0)) <= 0 or int(sp.state.wave) != 0 or not sp.state.units.has(uid):
+		return {}
+	_refresh_routes()
+	var candidates := _route_posts.keys()
+	var core: int = sp.state.grid.heart_room
+	var load: Array = []
+	for ri in candidates + [core]:
+		load.append(sp.creatures.garrison(ri).size())
+	var unit: Dictionary = sp.state.units[uid]
+	var key := [_route_key, uid, sp.creatures.cell_of(unit), unit.get("hall"), unit.get("home"), load]
+	if _lesson_posts_key == key:
+		return _lesson_posts
+	_lesson_posts_key = key
+	_lesson_posts = {}
+	if sp.creatures.assignment_preview(uid, core).get("ok", false):
+		_lesson_posts["core"] = core
+	candidates.sort()
+	var best := -1
+	var paths := 0
+	for ri in candidates:
+		var covers: int = _route_coverage[ri].x
+		if covers > paths and sp.creatures.assignment_preview(uid, ri).get("ok", false):
+			best = int(ri)
+			paths = covers
+	if best >= 0:
+		_lesson_posts["front"] = best
+	return _lesson_posts
 
 
 ## Use the same route and intercept posts on the dungeon and the tactical map.
