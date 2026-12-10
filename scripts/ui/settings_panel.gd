@@ -5,6 +5,7 @@ extends Control
 signal closed
 
 const UI = preload("res://scripts/ui/ui_style.gd")
+const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const DisplayLayout = preload("res://scripts/ui/display_layout.gd")
 
 var allow_language := true  # changing language mid-run would leave half the screen untranslated
@@ -24,12 +25,15 @@ func _ready() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
 	var panel := UI.panel()
+	panel.name = "SettingsSurface"
 	panel.custom_minimum_size = Vector2(520, 0)
+	if _abyssal():
+		panel.add_theme_stylebox_override("panel", Kit.hud_frame(21))
 	center.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	panel.add_child(v)
-	v.add_child(UI.title(Loc.t("SETTINGS"), 28, true))
+	v.add_child(Kit.command_title(Loc.t("SETTINGS"), true) if _abyssal() else UI.title(Loc.t("SETTINGS"), 28, true))
 
 	v.add_child(_slider_row(Loc.t("Music"), Meta.music_volume, func(x: float):
 		Meta.music_volume = x
@@ -47,7 +51,9 @@ func _ready() -> void:
 		for code in Loc.LANGUAGES:
 			var b := UI.button(str(Loc.LANGUAGES[code]), Vector2(140, 38))
 			b.add_theme_font_size_override("font_size", 15)
-			if code == Loc.lang:
+			if _abyssal():
+				Kit.refine_hud_button(b, code == Loc.lang)
+			elif code == Loc.lang:
 				b.add_theme_stylebox_override("normal", UI.frame(Color(0.25, 0.14, 0.34), UI.ACCENT))
 			var c: String = code
 			b.pressed.connect(func():
@@ -82,11 +88,15 @@ func _ready() -> void:
 	v.add_child(display_hint)
 
 	var kb := UI.button(Loc.t("Keys…"), Vector2(220, 40))
+	if _abyssal():
+		Kit.refine_hud_button(kb)
 	kb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	kb.pressed.connect(_open_keys)
 	v.add_child(kb)
 
 	var done := UI.primary(Loc.t("Done"), Vector2(220, 46))
+	if _abyssal():
+		Kit.refine_hud_button(done, true)
 	done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	done.pressed.connect(_close)
 	v.add_child(done)
@@ -129,11 +139,11 @@ func _slider_row(text: String, value: float, on_change: Callable, click_preview:
 	sl.custom_minimum_size = Vector2(250, 28)
 	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sl.focus_mode = Control.FOCUS_NONE
-	var track := UI.frame(Color(0.12, 0.09, 0.16), Color(0.35, 0.26, 0.45), 1, 4, 0)
+	var track := UI.frame(Kit.HUD_INK, Kit.HUD_EDGE, 1, 2, 0) if _abyssal() else UI.frame(Color(0.12, 0.09, 0.16), Color(0.35, 0.26, 0.45), 1, 4, 0)
 	track.content_margin_top = 4
 	track.content_margin_bottom = 4
 	sl.add_theme_stylebox_override("slider", track)
-	var fill := UI.frame(Color(0.6, 0.42, 0.85), Color(0, 0, 0, 0), 0, 4, 0)
+	var fill := UI.frame(Kit.HUD_TEAL if _abyssal() else Color(0.6, 0.42, 0.85), Color.TRANSPARENT, 0, 2, 0)
 	fill.content_margin_top = 4
 	fill.content_margin_bottom = 4
 	sl.add_theme_stylebox_override("grabber_area", fill)
@@ -207,13 +217,15 @@ func _open_keys() -> void:
 		keys_panel.queue_free()
 	keys_panel = PanelContainer.new()
 	keys_panel.add_theme_stylebox_override("panel", UI.frame(Color(0.06, 0.05, 0.1, 0.98), Color(0.55, 0.45, 0.75), 2, 6, 14))
+	if _abyssal():
+		keys_panel.add_theme_stylebox_override("panel", Kit.hud_frame(14))
 	keys_panel.position = Vector2(300, 40)
 	keys_panel.custom_minimum_size = Vector2(680, 0)
 	add_child(keys_panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
 	keys_panel.add_child(v)
-	v.add_child(UI.title(Loc.t("KEYS"), 22, true))
+	v.add_child(Kit.command_title(Loc.t("KEYS"), true) if _abyssal() else UI.title(Loc.t("KEYS"), 22, true))
 	v.add_child(UI.label(Loc.t("Click a key, then press the new one. Esc cancels."), 13, UI.MUTED))
 	var grid := GridContainer.new()
 	grid.columns = 4

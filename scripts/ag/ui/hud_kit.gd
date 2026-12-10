@@ -367,3 +367,37 @@ static func hud_keycap(text: String) -> PanelContainer:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cap.add_child(label)
 	return cap
+
+
+const MENU_MARKS := preload("res://art/ag/ui/command_menu.png")
+const MENU_ACTIONS := ["continue", "new", "echoes", "sleep", "archive", "settings", "exit"]
+
+
+static func command_title(text: String, centered := false) -> VBoxContainer:
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	var label := UI.label(text, 24, Color("f1e4ce"))
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if centered else HORIZONTAL_ALIGNMENT_LEFT
+	col.add_child(label)
+	var rule := ColorRect.new()
+	rule.color = Color("7c634d")
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rule.custom_minimum_size = Vector2(192, 1)
+	col.add_child(rule)
+	return col
+
+
+static func menu_button(text: String, action: String, primary: bool) -> Button:
+	var b := refine_hud_button(UI.button(text, Vector2(346, 50 if primary else 42)), primary)
+	b.name = "Menu_" + action
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.focus_mode = Control.FOCUS_ALL
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.add_theme_font_size_override("font_size", 19 if primary else 17)
+	b.add_theme_constant_override("h_separation", 13)
+	b.add_theme_stylebox_override("focus", box(Color.TRANSPARENT, HUD_TEAL, 0, 7))
+	var mark := AtlasTexture.new()
+	mark.atlas = MENU_MARKS
+	mark.region = Rect2(MENU_ACTIONS.find(action) * 16, 0, 16, 16)
+	b.icon = mark
+	return b

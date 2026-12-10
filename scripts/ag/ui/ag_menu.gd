@@ -286,8 +286,9 @@ func _show_main() -> void:
 	_clear()
 	on_main = true
 	var v := VBoxContainer.new()
-	v.position = Vector2(86, 62)
-	v.add_theme_constant_override("separation", 8)
+	v.name = "CommandColumn"
+	v.position = Vector2(86, 56)
+	v.add_theme_constant_override("separation", 7)
 	screen.add_child(v)
 	if logo_tex != null:
 		var lg := TextureRect.new()
@@ -299,31 +300,31 @@ func _show_main() -> void:
 		v.add_child(lg)
 	else:
 		v.add_child(Kit.title("Abyssal Genesis", 46))
-	v.add_child(UI.label(Loc.t(str(Story.STAGES[Narrative.menu_stage(campaign)]["title"])), 18, CYAN))
+	v.add_child(UI.label(Loc.t(str(Story.STAGES[Narrative.menu_stage(campaign)]["title"])), 16, Kit.HUD_TEAL))
 	v.add_child(_gap(10))
 	if Saves.has_sprout():
-		var cb := _title_button(Loc.t("Continue the sprout"), true)
+		var cb := Kit.menu_button(Loc.t("Continue the sprout"), "continue", true)
 		cb.pressed.connect(_start.bind("continue"))
 		v.add_child(cb)
-	var nb := _title_button(Loc.t("Grow a new sprout"), not Saves.has_sprout())
+	var nb := Kit.menu_button(Loc.t("Grow a new sprout"), "new", not Saves.has_sprout())
 	nb.pressed.connect(_start.bind("new"))
 	v.add_child(nb)
 	if Saves.has_sprout():
 		v.add_child(UI.label(Loc.t("A new sprout abandons the one in progress."), 12, UI.MUTED))
 	if campaign.flags.has("ending"):   # Echoes of Genesis opens after any ending
-		var eb := _title_button(Loc.t("Echoes of Genesis"))
+		var eb := Kit.menu_button(Loc.t("Echoes of Genesis"), "echoes", false)
 		eb.pressed.connect(_show_echoes)
 		v.add_child(eb)
-	var sb := _title_button(Loc.t("The Sleep · memory %d") % campaign.memory)
+	var sb := Kit.menu_button(Loc.t("The Sleep · memory %d") % campaign.memory, "sleep", false)
 	sb.pressed.connect(_show_sleep.bind({}))
 	v.add_child(sb)
-	var ab := _title_button(Loc.t("Memory Archive"))
+	var ab := Kit.menu_button(Loc.t("Memory Archive"), "archive", false)
 	ab.pressed.connect(_show_archive)
 	v.add_child(ab)
-	var stb := _title_button(Loc.t("Settings"))
+	var stb := Kit.menu_button(Loc.t("Settings"), "settings", false)
 	stb.pressed.connect(_open_settings)
 	v.add_child(stb)
-	var qb := _title_button(Loc.t("Exit"))
+	var qb := Kit.menu_button(Loc.t("Exit"), "exit", false)
 	qb.pressed.connect(func(): get_tree().quit())
 	v.add_child(qb)
 	if Saves.last_notice != "":
@@ -332,20 +333,6 @@ func _show_main() -> void:
 	var ver := UI.label(Loc.t("Prototype · vertical slice") + credit, 12, UI.MUTED)
 	ver.position = Vector2(86, 678)
 	screen.add_child(ver)
-
-
-func _title_button(text: String, primary := false) -> Button:
-	var b := Kit.button(text, Vector2(346, 50 if primary else 43), primary)
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	Kit.pixel(b, 24)
-	var base := Color("183a42") if primary else Color("152031")
-	var rim := Color("74baa9") if primary else Color("4a5b6e")
-	b.add_theme_stylebox_override("normal", Kit.box(base, rim, 0, 14))
-	b.add_theme_stylebox_override("hover", Kit.box(base.lightened(0.13), Color("a6dfca"), 0, 14))
-	b.add_theme_stylebox_override("pressed", Kit.box(base.lightened(0.19), Color("e1f9ea"), 0, 14))
-	b.add_theme_stylebox_override("focus", Kit.box(Color.TRANSPARENT, Color("f6ce90"), 0, 14))
-	b.add_theme_color_override("font_color", Color("e8ffef") if primary else Color("c7d7e2"))
-	return b
 
 
 func _gap(h: float) -> Control:
@@ -577,7 +564,9 @@ var archive_tab := "story"   # Design 5.14: "story" | "machines" | "creatures"
 
 func _show_archive() -> void:
 	_clear()
-	var p := Kit.big_panel()
+	var p := PanelContainer.new()
+	p.name = "CommandArchive"
+	p.add_theme_stylebox_override("panel", Kit.hud_frame(14))
 	p.position = Vector2(60, 40)
 	p.custom_minimum_size = Vector2(1160, 640)
 	screen.add_child(p)
@@ -586,21 +575,21 @@ func _show_archive() -> void:
 	p.add_child(v)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
+	v.add_child(Kit.command_title(Loc.t("Memory Archive")))
 	v.add_child(top)
-	top.add_child(Kit.title(Loc.t("Memory Archive"), 28))
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(40, 0)
-	top.add_child(gap)
 	for tab in [["story", "Story"], ["machines", "Machines"], ["creatures", "Creatures"], ["achievements", "Achievements"]]:
-		var tb := Kit.small_button(Loc.t(str(tab[1])), 150, 32)
-		tb.disabled = archive_tab == str(tab[0])
+		var current_tab := archive_tab == str(tab[0])
+		var tb := Kit.refine_hud_button(UI.button(Loc.t(str(tab[1])), Vector2(150, 32)), current_tab)
+		tb.toggle_mode = true
+		tb.set_pressed_no_signal(current_tab)
 		var tid := str(tab[0])
 		tb.pressed.connect(func():
 			archive_tab = tid
 			_show_archive())
 		top.add_child(tb)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(1130, 520)
+	scroll.custom_minimum_size = Vector2(0, 0)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(scroll)
 	if archive_tab == "achievements":
@@ -627,6 +616,7 @@ func _show_archive() -> void:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size = Vector2(1080, 0)
 		scroll.add_child(l)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	else:
 		var grid := GridContainer.new()
 		grid.columns = 3
@@ -635,7 +625,7 @@ func _show_archive() -> void:
 		scroll.add_child(grid)
 		for card in (Catalog.machines(campaign, 366) if archive_tab == "machines" else Catalog.creatures(campaign, 366)):
 			grid.add_child(card)
-	var back := Kit.button(Loc.t("Back"), Vector2(200, 40))
+	var back := Kit.refine_hud_button(UI.button(Loc.t("Back"), Vector2(156, 36)))
 	back.pressed.connect(_show_main)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	v.add_child(back)

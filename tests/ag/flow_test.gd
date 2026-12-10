@@ -22,6 +22,7 @@ func _ready() -> void:
 	await _frames(5)
 	_check(get_tree().current_scene.name == "Menu", "menu opens")
 	await _obsidian_title_shot()
+	await _command_menu()
 	await _display_settings()
 	get_tree().current_scene._start("new")
 	await _frames(10)
@@ -317,6 +318,50 @@ func _changed_entrance_ui(run) -> void:
 			_check(screen != null and screen.save_png(arg.trim_prefix("--changed-entrance-screenshot=")) == OK, "rendered the new entrance marker")
 
 
+func _command_menu() -> void:
+	var menu := get_tree().current_scene
+	var content := menu.find_child("CommandColumn", true, false) as Control
+	var button := menu.find_child("Menu_new", true, false) as Button
+	var archive := menu.find_child("Menu_archive", true, false) as Button
+	var viewport := get_viewport().get_visible_rect()
+	_check(content != null and viewport.encloses(content.get_global_rect()), "the translated action column fits the title screen")
+	_check(button != null and button.icon != null and not button.text.is_empty()
+		and button.focus_mode == Control.FOCUS_ALL, "New Run has a raster emblem, translated text and keyboard focus")
+	if archive == null:
+		_check(false, "menu exposes Archive action")
+		return
+	await _command_shot("title")
+	archive.pressed.emit()
+	await _frames(3)
+	var panel := menu.find_child("CommandArchive", true, false) as PanelContainer
+	_check(panel != null and viewport.encloses(panel.get_global_rect()), "the Archive and its buttons fit the title screen")
+	if panel != null:
+		var frame := panel.get_theme_stylebox("panel") as StyleBoxTexture
+		_check(frame != null and frame.texture != null, "Archive uses the same cut-corner raster frame as the HUD")
+		await _command_shot("archive")
+		var back := _find_button(panel, "", null, Loc.t("Back"))
+		if back != null:
+			back.pressed.emit()
+		else:
+			_check(false, "Archive has a real Back action")
+			menu._show_main()
+	else:
+		menu._show_main()
+	await _frames(3)
+
+
+func _command_shot(label: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--command-capture="):
+			var dir := arg.trim_prefix("--command-capture=")
+			get_viewport().warp_mouse(Vector2(15, 20))
+			await RenderingServer.frame_post_draw
+			var image := get_viewport().get_texture().get_image() as Image
+			_check(image != null and image.save_png(dir.path_join("command-" + label + ".png")) == OK, "actual " + label + " frame")
+
+
 func _display_settings() -> void:
 	var layout = preload("res://scripts/ui/display_layout.gd")
 	_check(layout.window_target(Vector2i(1920, 1080), Vector2i(2560, 1440)) == Vector2i(1920, 1080), "Full HD preset fits a larger monitor unchanged")
@@ -339,6 +384,7 @@ func _display_settings() -> void:
 			picker.item_selected.emit(5)
 			await _frames(5)
 			_check(Meta.window_preset == Vector2i(1920, 1080) and DisplayServer.window_get_size() == Vector2i(1920, 1080), "changing resolution in settings resizes the real desktop window")
+	await _command_shot("settings")
 	settings._close()
 	await _frames(2)
 	_check(menu.settings_open == null, "closing settings returns to the menu")

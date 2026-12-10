@@ -78,3 +78,30 @@ def impulse(d):
 for index, draw in enumerate((essence, mana, shards, ore, impulse)):
     icon(index, draw)
 atlas.save(OUT / "command_resources.png")
+
+# Cast-bronze emblems with pale cut edges. Every button is still text-labelled.
+marks = Image.new("RGBA", (16 * 7, 16))
+d = ImageDraw.Draw(marks)
+silhouettes = (
+    [(3,3),(7,3),(13,8),(7,13),(3,13),(3,10),(6,8),(3,6)], # forward
+    [(8,1),(13,6),(13,9),(8,14),(3,9),(3,6)],              # new seed
+    [(8,1),(10,6),(14,8),(10,10),(8,14),(6,10),(1,8),(6,6)], # echo
+    [(9,2),(6,6),(6,9),(10,12),(14,10),(12,13),(8,14),(4,12),(2,8),(3,5),(6,2)], # sleep
+    [(2,3),(6,3),(8,5),(10,3),(14,3),(14,12),(10,12),(8,14),(6,12),(2,12)], # archive
+    [(6,2),(9,2),(10,4),(12,4),(13,6),(12,8),(13,10),(12,12),(10,12),(9,14),(6,14),(5,12),(3,12),(2,10),(3,8),(2,6),(3,4),(5,4)], # gear
+    [(2,2),(10,2),(10,5),(8,5),(8,4),(4,4),(4,12),(8,12),(8,11),(10,11),(10,14),(2,14)], # exit
+)
+for i, shape in enumerate(silhouettes):
+    x = i * 16
+    poly = [(x+px,py) for px,py in shape]
+    d.polygon(poly, fill="#7e624e", outline="#3d3332")
+    d.line(poly[:3], fill="#e1bd86")
+    if i == 1: d.line([(x+8,4),(x+8,10),(x+6,12)], fill="#b0decd")
+    if i == 2: d.point((x+8,8), fill="#e2edde")
+    if i == 4:
+        d.line([(x+8,6),(x+8,12)], fill="#31292a")
+        d.line([(x+4,6),(x+6,6)], fill="#e1bd86")
+        d.line([(x+10,6),(x+12,6)], fill="#e1bd86")
+    if i == 5: d.rectangle((x+6,6,x+9,9), fill="#211e27")
+    if i == 6: d.line([(x+6,8),(x+13,8),(x+11,6)], fill="#e1bd86")
+marks.save(OUT / "command_menu.png")
