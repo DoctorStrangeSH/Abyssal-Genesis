@@ -3,96 +3,133 @@ from PIL import Image, ImageOps
 from ag_obsidian_art import Canvas, INK, OUT
 from ag_ooze_evolution_art import FRAMES
 
-# The disguise is a low three-quarter prop. The tray stays grounded while
-# the lid opens along its hinge; only legs reach outside the furniture form.
-BRASS = "#bb8b52"
-GLINT = "#e3c28a"
-WARM = "#825237"
-QUIET = "#513533"
-IRON_DARK = "#2c3742"
-IRON_BODY = "#465762"
-IRON_EDGE = "#728890"
-IRON_LIT = "#a3bbb6"
+# Material ramps were chosen against the near-black catacomb floor.
+# Both lids use a distinct front plane and an offset right plane, not a dome.
+OAK_BACK = "#3c3031"
+OAK_SIDE = "#594139"
+OAK_FACE = "#77513d"
+OAK_TOP = "#9c7150"
+OAK_EDGE = "#b68a60"
+BRASS = "#ae8959"
+GLINT = "#d6b77f"
+RUST = "#7b5947"
+METAL_BACK = "#303941"
+METAL_SIDE = "#424e54"
+METAL_FACE = "#576569"
+METAL_TOP = "#6c7d7a"
+METAL_EDGE = "#889691"
+CHIP = "#c0bdb0"
+DEEP = "#161821"
+
+
+def carry(c, gait, f, gilt):
+    if not gait:
+        return
+    # Under the box, rather than arms on the outside: a pair of angular
+    # root toes or an iron skid, planted on alternating visit frames.
+    a = 1 if f in (2,3,6,7) else 0
+    b = 1 - a
+    if gilt:
+        c.line([(10,22),(10,24-a),(8,25-a),(7,25-a)],DEEP,2)
+        c.line([(20,22),(21,24-b),(23,24-b)],OAK_BACK,2)
+        c.dot(9,24-a,OAK_SIDE)
+        c.dot(21,24-b,OAK_FACE)
+    else:
+        c.line([(10,22),(10,24-a),(8,24-a)],DEEP,2)
+        c.line([(21,21),(23,23-b),(25,23-b)],METAL_BACK,2)
+        c.dot(9,24-a,METAL_EDGE)
+        c.dot(24,23-b,METAL_EDGE)
 
 
 def gilt_chest(c, gap, gait, f):
-    if gait:
-        h = f in (1, 2, 5, 6)
-        c.line([(12,23),(10,24-int(h)),(8,25-int(h))],INK,2)
-        c.line([(20,22),(21,24),(24,24)],INK,2)
-        c.dot(10,24-int(h),QUIET)
-        c.dot(22,24,WARM)
-    c.poly([(9,20),(14,18),(23,19),(23,23),(19,25),(10,24)],QUIET,INK)
-    c.poly([(10,21),(18,21),(18,24),(10,23)],WARM)
-    c.poly([(19,21),(22,20),(22,23),(19,24)],"#674a38")
-    c.line([(10,23),(14,24),(18,24)],"#8e6040")
-    c.dot(11,22,"#a16d47")
-    c.line([(11,21),(11,24)],"#9a714d")
-    c.dot(12,23,"#604739")
-    c.dot(17,23,BRASS)
+    carry(c,gait,f,True)
+    # Grain breaks along dark planks, with a much darker unlit return panel.
+    c.poly([(8,18),(14,15),(24,17),(25,19),(24,22),(20,25),(8,23)],OAK_BACK,DEEP)
+    c.poly([(9,19),(18,20),(19,24),(9,23)],OAK_FACE)
+    c.poly([(19,20),(24,17),(24,21),(20,24),(19,24)],OAK_SIDE)
+    c.line([(9,21),(14,22),(18,22)],OAK_BACK)
+    c.line([(10,21),(11,21)],RUST)
+    c.line([(20,22),(23,20)],OAK_BACK)
+    c.dot(10,22,OAK_TOP)
+    c.dot(17,23,OAK_TOP)
+    c.line([(10,19),(10,23)],BRASS)
+    c.dot(10,21,GLINT)
+    c.dot(11,24,OAK_SIDE)
+    c.dot(19,24,BRASS)
     if gap:
-        c.poly([(9,19-gap),(18,20-gap),(23,17-gap),(23,21),(19,23),(10,22)],INK)
+        c.poly([(8,18-gap),(13,15-gap),(24,17-gap),(24,20),(19,22),(8,20)],DEEP)
         if gap >= 3:
-            c.dot(14,21,"#a77649")
-            c.dot(16,21,"#e1bf80")
-            c.line([(17,20-gap),(17,22-gap)],"#d2b88a")
-            c.dot(12,21-gap,"#b5a080")
-    c.poly([(8,20-gap),(9,17-gap),(11,15-gap),(17,14-gap),(21,15-gap),
-            (24,17-gap),(23,19-gap),(19,22-gap),(9,21-gap)],WARM,INK)
-    c.poly([(9,18-gap),(11,16-gap),(17,15-gap),(20,16-gap),(17,18-gap),(10,19-gap)],"#9a6442")
-    c.poly([(18,19-gap),(22,16-gap),(23,17-gap),(22,19-gap),(19,21-gap)],"#634634")
-    c.line([(9,17-gap),(12,15-gap),(17,14-gap),(20,15-gap)],"#a27850")
-    c.line([(12,16-gap),(12,17-gap),(11,18-gap),(11,19-gap)],"#c18e57")
-    c.line([(18,15-gap),(16,17-gap),(16,18-gap)],"#a87b4c")
-    c.dot(17,18-gap,"#9f5e3b")
-    c.line([(10,20-gap),(13,20-gap),(18,21-gap),(22,18-gap)],BRASS)
-    c.dot(12,20-gap,GLINT)
-    c.rect((14,20-gap),(16,22-gap),BRASS)
-    c.dot(15,21-gap,"#2a2530")
-    c.dot(14,20-gap,GLINT)
+            c.poly([(9,17),(12,16),(15,17),(13,19),(10,20)],OAK_BACK)
+            c.line([(10,21),(15,22),(19,22)],"#bd8863")
+            c.dot(13,20,"#bea785")
+            c.dot(18,20,"#ceb181")
+            c.dot(15,18,"#e4bc73")
+            c.dot(16,18,"#a76d3e")
+    # Hinge-side shifts less than the front lip when opening.
+    hinge = (gap + 1)//2
+    c.poly([(7,18-gap),(11,14-hinge),(16,13-hinge),(24,15-hinge),(24,18-hinge),
+            (19,21-gap),(8,19-gap)],OAK_BACK,DEEP)
+    c.poly([(8,17-gap),(12,14-hinge),(16,14-hinge),(23,15-hinge),
+            (19,18-gap),(10,18-gap)],OAK_TOP)
+    c.poly([(8,17-gap),(19,18-gap),(19,20-gap),(8,19-gap)],OAK_FACE)
+    c.poly([(19,18-gap),(23,15-hinge),(23,17-hinge),(19,20-gap)],OAK_SIDE)
+    c.line([(9,17-gap),(13,18-gap),(18,18-gap)],OAK_EDGE)
+    c.line([(12,15-hinge),(15,16-hinge),(18,16-hinge)],OAK_FACE)
+    c.line([(10,18-gap),(11,16-gap),(13,14-hinge)],BRASS)
+    c.dot(11,16-gap,GLINT)
+    c.line([(18,19-gap),(19,17-gap),(21,15-hinge)],BRASS)
+    c.dot(21,15-hinge,GLINT)
+    c.line([(14,15-hinge),(15,13-hinge),(17,13-hinge),(18,15-hinge)],DEEP)
+    c.line([(15,13-hinge),(16,13-hinge),(17,14-hinge)],RUST)
+    c.rect((14,19-gap),(16,21-gap),BRASS)
+    c.dot(15,20-gap,DEEP)
+    c.dot(14,19-gap,GLINT)
 
 
 def iron_chest(c, gap, gait, f):
-    if gait:
-        h = f in (2, 3, 6, 7)
-        c.line([(13,22),(10,23),(9,25-int(h))],INK,2)
-        c.line([(21,21),(22,23-int(not h)),(25,23-int(not h))],INK,2)
-        c.dot(10,24-int(h),IRON_BODY)
-        c.dot(23,23-int(not h),IRON_EDGE)
-    c.poly([(8,20),(14,18),(23,17),(25,19),(24,22),(21,24),(12,25),(8,23)],IRON_DARK,INK)
-    c.poly([(9,21),(12,22),(21,20),(24,19),(23,22),(20,23),(12,24),(9,23)],IRON_BODY)
-    c.line([(12,23),(18,22),(22,21)],IRON_EDGE)
-    c.dot(12,22,IRON_LIT)
-    c.dot(21,21,IRON_LIT)
-    c.dot(10,22,"#8a6e57")
+    carry(c,gait,f,False)
+    c.poly([(8,19),(13,16),(24,16),(25,18),(25,21),(21,25),(10,24),(8,22)],METAL_BACK,DEEP)
+    c.poly([(9,20),(19,20),(20,24),(10,23)],METAL_FACE)
+    c.poly([(20,20),(24,17),(24,21),(21,24),(20,24)],METAL_SIDE)
+    c.line([(10,23),(15,23),(19,24)],METAL_EDGE)
+    c.line([(21,23),(23,21),(24,20)],METAL_EDGE)
+    c.dot(11,21,"#796d59")
+    c.dot(18,22,CHIP)
     if gap:
-        c.poly([(8,20-gap),(13,20-gap),(24,17-gap),(24,21),(20,23),(13,24),(9,22)],INK)
-        if gap > 2:
-            c.line([(10,20),(16,21),(21,19)],"#566a68")
-            c.dot(17,20,"#c5c6a9")
-            c.dot(19,19,"#a5be9a")
-            c.line([(14,20-gap),(15,22-gap)],IRON_LIT)
-            c.dot(19,20-gap,IRON_LIT)
-            c.line([(21,20),(23,19),(21,18),(23,17),(22,16)],"#647271")
-    c.poly([(8,19-gap),(10,16-gap),(16,14-gap),(22,14-gap),(25,16-gap),
-            (25,18-gap),(21,21-gap),(13,22-gap),(8,21-gap)],IRON_DARK,INK)
-    c.poly([(9,19-gap),(11,17-gap),(16,15-gap),(21,15-gap),(24,16-gap),
-            (21,18-gap),(13,20-gap)],IRON_BODY)
-    c.line([(10,18-gap),(14,16-gap),(18,15-gap),(22,15-gap)],IRON_EDGE)
-    c.line([(12,21-gap),(18,20-gap),(22,18-gap),(24,17-gap)],IRON_EDGE)
-    c.dot(12,20-gap,IRON_LIT)
-    c.dot(13,18-gap,"#8f7664")
-    c.dot(21,18-gap,IRON_LIT)
-    c.line([(19,16-gap),(19,18-gap)],"#293f4c")
-    c.rect((16,20-gap),(17,21-gap),"#263238")
-    c.dot(16,20-gap,"#99a794")
+        c.poly([(8,18-gap),(13,15-gap),(24,17-gap),(24,21),(20,23),(9,22)],DEEP)
+        if gap >= 3:
+            c.poly([(10,18),(14,16),(22,18),(19,20),(11,20)],METAL_BACK)
+            c.poly([(8,20),(10,19),(12,21),(11,23),(9,22)],METAL_EDGE)
+            c.poly([(16,20),(18,19),(19,21),(18,23),(16,22)],METAL_TOP)
+            c.dot(10,20,CHIP)
+            c.dot(18,20,CHIP)
+            c.line([(21,21),(23,20),(21,19),(23,18),(22,17)],"#9a8065")
+    hinge = (gap + 1)//2
+    c.poly([(8,18-gap),(12,14-hinge),(16,13-hinge),(23,14-hinge),
+            (25,16-hinge),(25,18-hinge),(20,21-gap),(8,20-gap)],METAL_BACK,DEEP)
+    c.poly([(9,17-gap),(13,14-hinge),(16,14-hinge),(23,15-hinge),
+            (21,17-gap),(18,19-gap),(10,18-gap)],METAL_TOP)
+    c.poly([(9,18-gap),(18,19-gap),(20,20-gap),(9,20-gap)],METAL_FACE)
+    c.poly([(20,19-gap),(24,15-hinge),(24,17-hinge),(20,20-gap)],METAL_SIDE)
+    c.line([(10,18-gap),(14,18-gap),(18,19-gap)],METAL_EDGE)
+    c.line([(11,19-gap),(11,17-gap),(14,14-hinge)],METAL_EDGE)
+    c.line([(18,19-gap),(18,17-gap),(21,15-hinge)],METAL_EDGE)
+    c.dot(14,14-hinge,CHIP)
+    c.dot(21,15-hinge,CHIP)
+    c.dot(16,16-hinge,"#817962")
+    if gap >= 2:
+        c.line([(10,19-gap),(10,21-gap),(12,20-gap)],METAL_EDGE)
+        c.line([(16,19-gap),(16,21-gap),(18,20-gap)],METAL_EDGE)
+    else:
+        c.rect((14,19-gap),(16,21-gap),METAL_EDGE)
+        c.dot(15,20-gap,DEEP)
 
 
 def actor(c, state, f, gilt):
     gap = 0
     if state == "death":
         if f >= 3:
-            shades = (QUIET, WARM, BRASS) if gilt else (IRON_DARK, IRON_BODY, IRON_EDGE)
+            shades = (OAK_BACK, OAK_FACE, BRASS) if gilt else (METAL_BACK, METAL_FACE, METAL_EDGE)
             for i, (x, y) in enumerate([(10,23),(15,24),(20,22),(22,24)]):
                 if f + i < 8:
                     c.poly([(x-2,y),(x,y-2),(x+2,y-1),(x+1,y+1),(x-2,y+1)],shades[1],INK)

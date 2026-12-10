@@ -56,8 +56,10 @@ without spending the first normal bite. Iron Snapper saves its spring bite
 for a lone nearby target and hits harder from disguise, consuming that opener.
 Both unlock at 6 personal XP, with separate closed-chest silhouettes,
 seven animation rows and bespoke pixel effects. At 1× the two compact chests
-are 17–18 pixels wide, compared with the Knight’s 21-pixel idle silhouette.
-The full 32-pixel cells keep only transparent padding around the artwork.
+are 18–19 pixels wide, compared with the Knight’s 21-pixel idle silhouette.
+The full 32-pixel cells keep transparent padding around the artwork. Both
+models show separate top, front, and side planes; wood braces and a handle
+read as a traveling strongbox, while the iron lid uses mechanical tines.
 
 ## Coverage before closing the feature
 

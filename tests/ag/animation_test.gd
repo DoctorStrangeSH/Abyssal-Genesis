@@ -104,7 +104,7 @@ func _duel(species: String, index: int, form := "") -> void:
 				var disguised := art.get_region(Rect2i(0, maxi(0, disguise_row) * 32, 32, 32))
 				_check(disguise_row == 6 and disguised.get_data() != art.get_region(Rect2i(0, 0, 32, 32)).get_data(),
 					"the rendering row switches from the creature to a distinct chest")
-				_check(idle.size.x <= 18 and idle.size.y <= 13 and disguised.get_used_rect().end.y == 26,
+				_check(idle.size.x <= 19 and idle.size.y <= 14 and disguised.get_used_rect().end.y == 26,
 					"the chest is visibly smaller than a Knight and retains its ground anchor")
 			if form.ends_with("_ooze") and not baseline:
 				var idle: Rect2i = atlas.get_image().get_region(Rect2i(0, 0, 32, 32)).get_used_rect()
