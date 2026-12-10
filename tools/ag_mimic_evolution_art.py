@@ -88,40 +88,41 @@ def gilt_chest(c, gap, gait, f):
 
 def iron_chest(c, gap, gait, f):
     carry(c,gait,f,False)
-    c.poly([(8,19),(13,16),(24,16),(25,18),(25,21),(21,25),(10,24),(8,22)],METAL_BACK,DEEP)
-    c.poly([(9,20),(19,20),(20,24),(10,23)],METAL_FACE)
-    c.poly([(20,20),(24,17),(24,21),(21,24),(20,24)],METAL_SIDE)
-    c.line([(10,23),(15,23),(19,24)],METAL_EDGE)
+    # Rectangular silhouette, straight seam, inset lock and dark iron planes.
+    # Preserve the 18px width and same footing; a tilted lid, not a rising dome.
+    c.poly([(8,17),(14,14),(24,15),(25,17),(25,21),(21,25),(8,23)],METAL_BACK,DEEP)
+    c.poly([(9,19),(20,21),(20,24),(9,22)],METAL_FACE)
+    c.poly([(21,20),(24,17),(24,21),(21,24)],METAL_SIDE)
+    c.line([(9,22),(14,23),(19,24)],METAL_EDGE)
     c.line([(21,23),(23,21),(24,20)],METAL_EDGE)
-    c.dot(11,21,"#796d59")
-    c.dot(18,22,CHIP)
+    c.line([(9,20),(9,22)],"#958269")
+    c.dot(20,23,CHIP)
     if gap:
-        c.poly([(8,18-gap),(13,15-gap),(24,17-gap),(24,21),(20,23),(9,22)],DEEP)
+        c.poly([(8,16-gap),(14,13-gap),(24,15-gap),(24,21),(20,23),(8,21)],DEEP)
         if gap >= 3:
-            c.poly([(10,18),(14,16),(22,18),(19,20),(11,20)],METAL_BACK)
-            c.poly([(8,20),(10,19),(12,21),(11,23),(9,22)],METAL_EDGE)
-            c.poly([(16,20),(18,19),(19,21),(18,23),(16,22)],METAL_TOP)
-            c.dot(10,20,CHIP)
-            c.dot(18,20,CHIP)
+            c.poly([(9,20),(10,18),(11,19),(11,21)],METAL_EDGE)
+            c.poly([(16,20),(17,18),(19,19),(18,22)],METAL_TOP)
+            c.dot(10,19,CHIP)
+            c.dot(17,19,CHIP)
             c.line([(21,21),(23,20),(21,19),(23,18),(22,17)],"#9a8065")
     hinge = (gap + 1)//2
-    c.poly([(8,18-gap),(12,14-hinge),(16,13-hinge),(23,14-hinge),
-            (25,16-hinge),(25,18-hinge),(20,21-gap),(8,20-gap)],METAL_BACK,DEEP)
-    c.poly([(9,17-gap),(13,14-hinge),(16,14-hinge),(23,15-hinge),
-            (21,17-gap),(18,19-gap),(10,18-gap)],METAL_TOP)
-    c.poly([(9,18-gap),(18,19-gap),(20,20-gap),(9,20-gap)],METAL_FACE)
-    c.poly([(20,19-gap),(24,15-hinge),(24,17-hinge),(20,20-gap)],METAL_SIDE)
-    c.line([(10,18-gap),(14,18-gap),(18,19-gap)],METAL_EDGE)
-    c.line([(11,19-gap),(11,17-gap),(14,14-hinge)],METAL_EDGE)
-    c.line([(18,19-gap),(18,17-gap),(21,15-hinge)],METAL_EDGE)
-    c.dot(14,14-hinge,CHIP)
-    c.dot(21,15-hinge,CHIP)
-    c.dot(16,16-hinge,"#817962")
+    c.poly([(8,16-gap),(13,13-hinge),(24,14-hinge),(25,16-hinge),
+            (25,18-hinge),(20,21-gap),(8,19-gap)],METAL_BACK,DEEP)
+    c.poly([(9,16-gap),(13,14-hinge),(23,15-hinge),(20,17-gap)],METAL_TOP)
+    c.line([(10,16-gap),(14,16-gap),(19,17-gap)],CHIP)
+    c.poly([(9,17-gap),(19,18-gap),(19,20-gap),(9,18-gap)],METAL_FACE)
+    c.poly([(20,18-gap),(24,15-hinge),(24,17-hinge),(20,20-gap)],METAL_SIDE)
+    c.line([(10,18-gap),(10,16-gap),(13,14-hinge)],"#998b75")
+    c.dot(11,16-gap,CHIP)
+    c.line([(18,19-gap),(18,17-gap),(22,15-hinge)],METAL_EDGE)
+    c.dot(22,16-hinge,CHIP)
     if gap >= 2:
-        c.line([(10,19-gap),(10,21-gap),(12,20-gap)],METAL_EDGE)
+        c.line([(10,18-gap),(10,20-gap),(12,19-gap)],METAL_EDGE)
         c.line([(16,19-gap),(16,21-gap),(18,20-gap)],METAL_EDGE)
     else:
-        c.rect((14,19-gap),(16,21-gap),METAL_EDGE)
+        c.rect((13,18-gap),(16,21-gap),"#584b3e")
+        c.line([(13,18-gap),(16,18-gap)],"#c2a171")
+        c.dot(14,19-gap,"#c0ab82")
         c.dot(15,20-gap,DEEP)
 
 
