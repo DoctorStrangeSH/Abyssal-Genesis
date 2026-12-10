@@ -118,7 +118,7 @@ jobs:
           export LIBGL_ALWAYS_SOFTWARE=1
           xvfb-run -a -s '-screen 0 1600x900x24' Godot_v4.7.2-stable_linux.x86_64 \
             --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/flow_test.tscn \
-            -- --seed=9010 --polish-russian --command-capture="$RUNNER_TEMP/obsidian-hud" 2>&1 | tee "$RUNNER_TEMP/command.log"
+            -- --seed=41839 --polish-russian --command-capture="$RUNNER_TEMP/obsidian-hud" 2>&1 | tee "$RUNNER_TEMP/command.log"
           grep -F 'FLOW TEST: 0 failed' "$RUNNER_TEMP/command.log"
           ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/command.log"
           for shot in title archive settings; do
@@ -136,7 +136,7 @@ jobs:
             mkdir -p "$dir"
             xvfb-run -a -s '-screen 0 2240x1320x24' Godot_v4.7.2-stable_linux.x86_64 \
               --audio-driver Dummy --resolution "$size" --fixed-fps 60 res://tests/ag/flow_test.tscn \
-              -- --seed=9010 --polish-russian --expect-window="$size" --command-capture="$dir" 2>&1 | tee "$RUNNER_TEMP/flow-$size.log"
+              -- --seed=41839 --polish-russian --expect-window="$size" --command-capture="$dir" 2>&1 | tee "$RUNNER_TEMP/flow-$size.log"
             grep -F 'FLOW TEST: 0 failed' "$RUNNER_TEMP/flow-$size.log"
             ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/flow-$size.log"
             for shot in title planning combat; do
