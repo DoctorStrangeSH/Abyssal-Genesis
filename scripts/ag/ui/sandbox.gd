@@ -744,16 +744,28 @@ func _build_roster_gear(uid: int, u: Dictionary, hero: bool, target: VBoxContain
 		bag.add_item(Loc.t(str(Defs.ITEMS[str(id)]["name"])))
 	var pool: Array = sp.state.items.duplicate()
 	var give := Kit.small_button(Loc.t("Equip"), 76, 28)
+	var controls := HBoxContainer.new()
+	bag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	controls.add_child(bag)
+	controls.add_child(give)
+	target.add_child(controls)
+	var preview := PanelContainer.new()
+	preview.name = "GearPreview"
+	preview.add_theme_stylebox_override("panel", Kit.hud_frame(10))
+	var lines := VBoxContainer.new()
+	lines.add_theme_constant_override("separation", 4)
+	preview.add_child(lines)
+	target.add_child(preview)
 	var selected_again: bool = roster_gear_index >= 0 and roster_gear_index < pool.size() and pool[roster_gear_index] == roster_gear_id
 	if selected_again:
 		bag.select(roster_gear_index + 1)
-		bag.tooltip_text = Loc.t(str(Defs.ITEMS[roster_gear_id]["desc"]))
 	give.disabled = not selected_again
+	_show_gear_preview(uid, roster_gear_id if selected_again else "", preview, lines)
 	bag.item_selected.connect(func(index: int):
 		roster_gear_index = index - 1
 		roster_gear_id = str(pool[index - 1]) if index > 0 else ""
 		give.disabled = index <= 0
-		bag.tooltip_text = Loc.t(str(Defs.ITEMS[str(pool[index - 1])]["desc"])) if index > 0 else "")
+		_show_gear_preview(uid, roster_gear_id, preview, lines))
 	give.pressed.connect(func():
 		var index := bag.selected - 1
 		if index >= 0 and index < sp.state.items.size() and index < pool.size() and pool[index] == sp.state.items[index]:
@@ -761,11 +773,43 @@ func _build_roster_gear(uid: int, u: Dictionary, hero: bool, target: VBoxContain
 				if sp.creatures.equip(index, uid):
 					roster_gear_index = -1
 					roster_gear_id = "")
-	var controls := HBoxContainer.new()
-	bag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	controls.add_child(bag)
-	controls.add_child(give)
-	target.add_child(controls)
+
+
+func _show_gear_preview(uid: int, id: String, preview: Control, lines: VBoxContainer) -> void:
+	_clear_roster_box(lines)
+	var compare: Dictionary = sp.creatures.preview_equipment(uid, id)
+	preview.visible = not compare.is_empty()
+	if compare.is_empty():
+		return
+	lines.add_child(_roster_label(Loc.t("If equipped"), 14, Kit.GOLD))
+	lines.add_child(_roster_label(Loc.t(str(Defs.ITEMS[id]["desc"])), 13, Kit.PAPER))
+	var before: Dictionary = compare["before"]
+	var after: Dictionary = compare["after"]
+	var labels := {
+		"hp": "Max health", "attack": "Roster attack", "armour": "Roster armour", "speed": "Roster speed",
+		"recharge": "Ability cooldown (s)", "regen": "Self-healing (HP/s)", "thorns": "Thorns damage",
+	}
+	if not after.has("recharge") and Defs.ITEMS[id].has("skill_cd"):
+		lines.add_child(_roster_label(Loc.t("This creature has no ability to recharge."), 12, UI.MUTED))
+	var changes := HFlowContainer.new()
+	changes.add_theme_constant_override("h_separation", 12)
+	changes.add_theme_constant_override("v_separation", 2)
+	for key in labels:
+		if not after.has(key):
+			continue
+		var pattern := "%.2f" if key in ["speed", "recharge", "regen"] else ("%.0f" if key == "hp" else "%.1f")
+		var from := str(ceili(float(before[key]))) if key == "hp" else pattern % float(before[key])
+		var to := str(ceili(float(after[key]))) if key == "hp" else pattern % float(after[key])
+		if from == to:
+			continue
+		var better := (float(after[key]) < float(before[key])) if key == "recharge" else (float(after[key]) > float(before[key]))
+		var label := UI.label("%s: %s → %s" % [Loc.t(labels[key]), from, to], 13, Kit.CYAN if better else Kit.HUD_AMBER)
+		label.name = "Change_" + key
+		changes.add_child(label)
+	if changes.get_child_count() > 0:
+		lines.add_child(changes)
+	else:
+		changes.free()
 
 
 func _build_personal_evolution(uid: int, u: Dictionary, target: VBoxContainer) -> void:

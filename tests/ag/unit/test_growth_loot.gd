@@ -131,3 +131,34 @@ func test_legacy_equipment_regeneration_is_split_when_resuming() -> void:
 	restarted.free()
 	restored.free()
 	sp.free()
+
+
+func test_equipment_preview_is_read_only_and_matches_the_real_loadout() -> void:
+	var sp = _run()
+	var at: Vector2i = sp.creatures.spawn_cell_near(sp.organs.heart_uid())
+	var uid: int = sp.creatures.spawn_creature("species.bone_crawler", at)
+	var u: Dictionary = sp.state.units[uid]
+	u["rune_atk"] = 1.15
+	u["rune_speed"] = 1.2
+	sp.state.items = ["item.executioner_axe", "item.swift_charm"]
+	var compare: Dictionary = sp.creatures.preview_equipment(uid, "item.executioner_axe")
+	check(not compare.is_empty(), "a free slot has a preview")
+	var before: Dictionary = compare["before"]
+	var after: Dictionary = compare["after"]
+	check(after["attack"] > before["attack"] and after["speed"] < before["speed"], "the axe has a meaningful tradeoff")
+	eq(sp.state.items, ["item.executioner_axe", "item.swift_charm"], "the bag is untouched")
+	eq(u.get("items", []), [], "nothing equipped by looking")
+	check(sp.creatures.equip(0, uid), "equip the previewed weapon")
+	eq(sp.creatures._equipment_stats(u), after, "weapon preview includes existing rune multipliers")
+	check(sp.creatures.choose_evolution(uid, "form.rampart_golem") == false, "an unearned ability is still locked")
+	u["xp"] = 20
+	check(sp.creatures.choose_evolution(uid, "form.rampart_golem"), "real evolved ability is available")
+	compare = sp.creatures.preview_equipment(uid, "item.swift_charm")
+	check(is_equal_approx(float(compare["after"]["recharge"]), float(compare["before"]["recharge"]) * 0.75), "shows real cooldown of the evolved skill")
+	check(sp.creatures.equip(0, uid), "equip the charm")
+	eq(sp.creatures._equipment_stats(u), compare["after"], "cooldown preview matches the equipped result")
+	eq(sp.creatures.preview_equipment(uid, "item.healing_moss"), {}, "no silent replacement when both slots are full")
+	sp.creatures.unequip(uid, 0)
+	compare = sp.creatures.preview_equipment(uid, "item.healing_moss")
+	check(is_equal_approx(float(compare["after"]["regen"]) - float(compare["before"]["regen"]), 0.8), "preview uses corrected flat healing")
+	sp.free()

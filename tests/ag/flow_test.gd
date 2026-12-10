@@ -877,7 +877,7 @@ func _creature_card(run) -> void:
 	var uid := int(allies[0])
 	var unit: Dictionary = run.sp.state.units[uid]
 	var defs = load("res://scripts/ag/data/defs.gd")
-	var item: String = defs.ITEMS.keys()[0]
+	var item := "item.executioner_axe"
 	run.sp.state.items.append(item)
 	run.count_label.pressed.emit()
 	await _frames(3)
@@ -899,12 +899,24 @@ func _creature_card(run) -> void:
 	var chooser := _find_card_control(run.roster_card, "OptionButton") as OptionButton
 	_check(chooser != null, "loot selector appears for a creature with room")
 	if chooser != null:
-		chooser.select(1)
-		chooser.item_selected.emit(1)
+		var option: int = run.sp.state.items.find(item) + 1
+		chooser.select(option)
+		chooser.item_selected.emit(option)
 		var gear_row: Node = chooser.get_parent()
 		var equip := gear_row.get_child(1) as Button
+		var preview := run.roster_card.find_child("GearPreview", true, false) as Control
+		await _frames(3)
 		_check(not equip.disabled, "selecting gear enables the equip action")
-		equip.pressed.emit()
+		_check(not (unit.get("items", []) as Array).has(item) and run.sp.state.items.has(item),
+			"preview does not take the selected item out of inventory")
+		_check(preview != null and preview.is_visible_in_tree() and preview.find_child("Change_attack", true, false) != null
+			and preview.find_child("Change_speed", true, false) != null,
+			"the axe preview shows its attack gain and movement penalty together")
+		if preview != null:
+			_check(run.roster_card_scroll.get_global_rect().encloses(preview.get_global_rect()),
+				"the comparison is visible immediately in the gear tab")
+		await _command_shot("roster-gear-comparison")
+		await _click_control(equip)
 		_check((unit.get("items", []) as Array).has(item), "selected creature receives the gear")
 	run.sp.state.line_kills[str(unit["def"])] = int(defs.BRANCHES["kills"])
 	run._refresh_roster()

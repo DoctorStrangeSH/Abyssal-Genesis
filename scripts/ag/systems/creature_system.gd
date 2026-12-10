@@ -701,7 +701,7 @@ func _timers(u: Dictionary, dt: float) -> void:
 		u["order_t"] = maxf(0.0, float(u["order_t"]) - dt)
 		if float(u["order_t"]) == 0.0:
 			u["order"] = ""
-	var regen := float(u.get("regen_flat", 0.0)) + float(u.get("regen", 0.0)) * float(u["max_hp"])
+	var regen := _own_regeneration(u)
 	if regen > 0.0 and float(u["hp"]) > 0.0:
 		_heal_unit(u, regen * dt)
 	if u.has("grave_rally_t"):
@@ -3066,6 +3066,39 @@ func _drop_loot(u: Dictionary, killer: int) -> void:
 	s.count("items_found")
 	s.note_wave("loot_items", it, 1.0)
 	s.fx.emit("loot", cell_of(u), float(Defs.ITEMS.keys().find(it)))
+
+
+static func _own_regeneration(u: Dictionary) -> float:
+	return float(u.get("regen_flat", 0.0)) + float(u.get("regen", 0.0)) * float(u["max_hp"])
+
+
+func _equipment_stats(u: Dictionary) -> Dictionary:
+	var stats := {
+		"hp": float(u["max_hp"]),
+		"attack": float(u["atk"]) * float(u.get("rune_atk", 1.0)),
+		"armour": float(u["armor"]) + float(u.get("rune_armor", 0.0)),
+		"speed": float(u["speed"]) * float(u.get("rune_speed", 1.0)),
+		"regen": _own_regeneration(u) * float(u.get("heal_mult", 1.0)),
+		"thorns": float(u.get("thorns", 0.0)),
+	}
+	var ability := skill_of(u)
+	if ability.has("cd"):
+		stats["recharge"] = float(ability["cd"]) * skill_cd_mult(u)
+	return stats
+
+
+## Preview filling a free slot. Keep the existing loadout and reuse the real stat calculation.
+func preview_equipment(uid: int, id: String) -> Dictionary:
+	if not s.units.has(uid) or not Defs.ITEMS.has(id):
+		return {}
+	var current: Dictionary = s.units[uid]
+	var equipped: Array = current.get("items", [])
+	if str(current["team"]) != ABYSS or str(current["def"]) == "species.zero" or equipped.size() >= int(Defs.LOOT["slots"]):
+		return {}
+	var candidate := current.duplicate()
+	candidate["items"] = equipped + [id]
+	_restat(candidate)
+	return {"before": _equipment_stats(current), "after": _equipment_stats(candidate)}
 
 
 func equip(item_index: int, uid: int) -> bool:
