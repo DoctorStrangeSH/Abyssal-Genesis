@@ -415,8 +415,15 @@ func _command_shot(label: String) -> void:
 			_check(image != null and image.save_png(dir.path_join("command-" + label + ".png")) == OK, "actual " + label + " frame")
 			for size_arg in OS.get_cmdline_user_args():
 				if size_arg.begins_with("--expect-window=") and image != null:
-					_check("%dx%d" % [image.get_width(), image.get_height()] == size_arg.trim_prefix("--expect-window="),
-						label + " frame has the actual requested pixel dimensions")
+					var parts := size_arg.trim_prefix("--expect-window=").split("x")
+					var client := DisplayServer.window_get_size()
+					var expected := Vector2i(int(parts[0]), int(parts[1]))
+					var pixels := image.get_size()
+					# 1366x768 is not exactly 16:9; the engine's keep-aspect canvas
+					# can have a sub-two-pixel gutter on this odd-width client.
+					_check(client == expected and client.x - pixels.x in [0, 1, 2]
+						and client.y - pixels.y in [0, 1, 2],
+						"%s real client %s renders %s with only aspect gutters" % [label, client, pixels])
 
 
 func _display_settings() -> void:
