@@ -2158,7 +2158,7 @@ func _draw_unit(u: Dictionary) -> void:
 	if ratio < 1.0 and not hidden and not is_boss:
 		var bar_y := -27.0 if def_id in [Obsidian.BRANN, Obsidian.REAPER] else (-20.0 if def_id in Obsidian.CAST and def_id != OOZE else -14.0)
 		if art_id in Obsidian.FORM_ART:
-			bar_y = -22.0
+			bar_y = -17.0 if def_id == OOZE else -22.0
 		var bar := Rect2((p + Vector2(-6, bar_y)).floor(), Vector2(12, 2))
 		draw_rect(bar, Color(0, 0, 0, 0.75))
 		draw_rect(Rect2(bar.position, Vector2(floorf(12.0 * clampf(ratio, 0.0, 1.0)), 2)), SOULS if str(u["team"]) == "abyss" else FIRE)

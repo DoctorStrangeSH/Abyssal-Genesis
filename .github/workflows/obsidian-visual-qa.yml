@@ -108,6 +108,20 @@ jobs:
               test -s "$RUNNER_TEMP/obsidian-hud/$form-$pose.png"
             done
           done
+      - name: Capture the eight Ooze forms at 1x next to a Knight
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1
+          mkdir -p "$RUNNER_TEMP/obsidian-hud/native-oozes"
+          xvfb-run -a -s '-screen 0 1600x900x24' Godot_v4.7.2-stable_linux.x86_64 \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/animation_test.tscn \
+            -- --evolution-shots --native-scale --keyframes --capture="$RUNNER_TEMP/obsidian-hud/native-oozes" 2>&1 | tee "$RUNNER_TEMP/native-oozes.log"
+          grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/native-oozes.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/native-oozes.log"
+          for form in ember frost corrosive storm bastion spore prism shade; do
+            test -s "$RUNNER_TEMP/obsidian-hud/native-oozes/$form-attack.png"
+          done
       - name: Verify the Gate, Drill and Core in the actual dungeon
         shell: bash
         run: |

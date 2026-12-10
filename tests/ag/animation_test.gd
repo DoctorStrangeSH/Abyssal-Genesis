@@ -12,6 +12,7 @@ var baseline := false
 var keyframes := false
 var evolution_shots := false
 var golem_shots := false
+var native_scale := false
 
 
 func _ready() -> void:
@@ -22,6 +23,7 @@ func _ready() -> void:
 		keyframes = keyframes or arg == "--keyframes"
 		evolution_shots = evolution_shots or arg == "--evolution-shots"
 		golem_shots = golem_shots or arg == "--golem-shots"
+		native_scale = native_scale or arg == "--native-scale"
 	if not capture.is_empty():
 		if DisplayServer.get_name() == "headless" or DirAccess.make_dir_recursive_absolute(capture) != OK:
 			_check(false, "capture requires a graphical display and writable folder")
@@ -55,7 +57,7 @@ func _duel(species: String, index: int, form := "") -> void:
 	add_child(view)
 	sp.state.fx.connect(view.add_fx)
 	var camera := Camera2D.new()
-	camera.zoom = Vector2(5, 5)
+	camera.zoom = Vector2.ONE if native_scale else Vector2(5, 5)
 	add_child(camera)
 	camera.make_current()
 	var lane := _lane(sp)
@@ -76,6 +78,10 @@ func _duel(species: String, index: int, form := "") -> void:
 			var info := view.anim_info(form)
 			var atlas := view.tex(form + ".atlas")
 			_check(info["states"].size() == 6 and atlas.get_size() == Vector2(256, 192), "all six pixel motion rows load")
+			if form.ends_with("_ooze") and not baseline:
+				var idle: Rect2i = atlas.get_image().get_region(Rect2i(0, 0, 32, 32)).get_used_rect()
+				_check(idle.size.x <= 22 and idle.size.y <= 16 and idle.end.y == 26,
+					form + " fits inside its compact native silhouette and stays grounded")
 		var foe := -1
 		var went_idle := false
 		var went_moving := false
@@ -167,7 +173,7 @@ func _duel(species: String, index: int, form := "") -> void:
 				await RenderingServer.frame_post_draw
 				var image := get_viewport().get_texture().get_image()
 				var bounds := image.get_size()
-				var size := Vector2i(480, 320)
+				var size := (Vector2i(144, 96) if native_scale else Vector2i(480, 320))
 				var crop := image.get_region(Rect2i((bounds - size) / 2, size))
 				var label: String = form.trim_prefix("form.").get_slice("_", 0) if not form.is_empty() else ["golem", "slime"][mini(index, 1)]
 				var file := "%s-%s.png" % [label, still] if keyframes else "%d-%03d.png" % [index, frame / 3]
