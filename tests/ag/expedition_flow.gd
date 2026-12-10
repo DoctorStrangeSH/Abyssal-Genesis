@@ -7,6 +7,7 @@ const MapGen = preload("res://scripts/ag/systems/map_gen.gd")
 const State = preload("res://scripts/ag/run/sprout_state.gd")
 var failures := 0
 var capture := ""
+var capture_motion := false
 
 func _ready() -> void:
 	exercise.call_deferred()
@@ -15,8 +16,11 @@ func exercise() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--capture="):
 			capture = arg.trim_prefix("--capture=")
+	capture_motion = "--capture-motion" in OS.get_cmdline_user_args()
 	if not capture.is_empty():
 		DirAccess.make_dir_recursive_absolute(capture)
+		if capture_motion:
+			DirAccess.make_dir_recursive_absolute(capture.path_join("motion"))
 		Loc.set_language("ru", false)
 	Meta.no_save = true
 	Achievements.disabled = true
@@ -129,10 +133,19 @@ func exercise() -> void:
 		get_viewport().push_input(e, true)
 	elif not capture.is_empty():
 		_check(cut.fragment != null and cut.old_board != null, "cinematic uses actual departing dungeon textures")
-		for pose in [[0.7, "02-hall-lifts"], [1.32, "03-rift-seam"], [2.77, "04-mines-reveal"]]:
-			while is_instance_valid(cut) and cut.clock < float(pose[0]):
-				await get_tree().process_frame
-			await _shot(str(pose[1]))
+		var poses := [[0.7, "02-hall-lifts"], [1.32, "03-rift-seam"], [2.77, "04-mines-reveal"]]
+		var frame := 0
+		while is_instance_valid(cut) and cut.running:
+			await RenderingServer.frame_post_draw
+			if not is_instance_valid(cut):
+				break
+			if not poses.is_empty() and cut.clock >= float(poses[0][0]):
+				var pose: Array = poses.pop_front()
+				_save_frame(str(pose[1]))
+			if capture_motion and frame % 3 == 0:
+				_save_frame("motion/%04d" % (frame / 3), true)
+			frame += 1
+		_check(poses.is_empty(), "captured all three cinematic beats")
 	for attempt in 1500:
 		if sp.state.biome_id == Rift.ROUTE[1] and not game.rift_playing:
 			break
@@ -168,8 +181,15 @@ func exercise() -> void:
 
 func _shot(key: String) -> void:
 	await RenderingServer.frame_post_draw
+	_save_frame(key)
+
+func _save_frame(key: String, motion: bool = false) -> void:
 	var actual: Image = get_viewport().get_texture().get_image()
-	_check(actual != null and actual.save_png(capture.path_join(key + ".png")) == OK, "saved frame " + key)
+	if actual != null and motion:
+		actual.resize(1280, 720, Image.INTERPOLATE_LANCZOS)
+	var ok := actual != null and actual.save_png(capture.path_join(key + ".png")) == OK
+	if not motion or not ok:
+		_check(ok, "saved frame " + key)
 
 func _click(at: Vector2) -> void:
 	var hover := InputEventMouseMotion.new()

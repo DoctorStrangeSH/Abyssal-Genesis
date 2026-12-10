@@ -26,7 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb xauth libgl1-mesa-dri
+          sudo apt-get install -y -qq xvfb xauth libgl1-mesa-dri ffmpeg
           curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
       - name: Check placement, animation and checkpoint
@@ -38,14 +38,22 @@ jobs:
           game="$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64"
           "$game" --headless --editor --import --quit > "$RUNNER_TEMP/import.log" 2>&1
           mkdir -p "$RUNNER_TEMP/expedition"
+          capture_args=()
+          if [[ "$SIZE" == 1920x1080 ]]; then capture_args+=(--capture-motion); fi
           xvfb-run -a -s "-screen 0 ${SIZE%x*}x${SIZE##*x}x24" "$game" --audio-driver Dummy --resolution "$SIZE" --fixed-fps 60 \
-            res://tests/ag/expedition_flow.tscn -- --seed=41839 --capture="$RUNNER_TEMP/expedition" 2>&1 | tee "$RUNNER_TEMP/expedition/full.log"
+            res://tests/ag/expedition_flow.tscn -- --seed=41839 --capture="$RUNNER_TEMP/expedition" "${capture_args[@]}" 2>&1 | tee "$RUNNER_TEMP/expedition/full.log"
           grep -Fx 'EXPEDITION: 0 failed' "$RUNNER_TEMP/expedition/full.log"
           ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/full.log"
           "$game" --headless --fixed-fps 60 res://tests/ag/expedition_flow.tscn -- --seed=1271 --skip-rift \
             2>&1 | tee "$RUNNER_TEMP/expedition/skip.log"
           grep -Fx 'EXPEDITION: 0 failed' "$RUNNER_TEMP/expedition/skip.log"
           ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/skip.log"
+          if [[ "$SIZE" == 1920x1080 ]]; then
+            ffmpeg -hide_banner -loglevel error -framerate 20 -start_number 0 \
+              -i "$RUNNER_TEMP/expedition/motion/%04d.png" -vf 'tpad=stop_mode=clone:stop_duration=0.35' \
+              -c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p -movflags +faststart "$RUNNER_TEMP/expedition/rift.mp4"
+            rm -r "$RUNNER_TEMP/expedition/motion"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

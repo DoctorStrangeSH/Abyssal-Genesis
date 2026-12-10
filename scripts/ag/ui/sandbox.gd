@@ -3160,6 +3160,11 @@ func _cross_rift() -> void:
 	pause_panel.hide()
 	_clear_creature_selection()
 	_select("")
+	var hidden_layers: Array[CanvasLayer] = []
+	for child in get_children():
+		if child is CanvasLayer and child.visible:
+			hidden_layers.append(child)
+			child.hide()
 	var chosen: int = rift_hall if rift_hall >= 0 else sp.state.grid.heart_room
 	var rect: Rect2i = sp.state.grid.rooms[chosen]
 	cam.offset = Vector2.ZERO
@@ -3228,6 +3233,9 @@ func _cross_rift() -> void:
 	cut.finished.connect(func():
 		rift_playing = false
 		sp.state.paused = false
+		for hud_layer in hidden_layers:
+			hud_layer.show()
+		_refresh_run()
 		layer.queue_free())
 	Sfx.play("ability", 0.0)
 
