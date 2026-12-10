@@ -39,6 +39,10 @@ const SAL_QUENCH_ATLAS := preload("res://art/ag/obsidian/fx.sal_quench.png")
 const SAL_DART_ATLAS := preload("res://art/ag/obsidian/fx.sal_dart.png")
 const SAL_QUENCH_ENDS := [0.09, 0.21, 0.34, 0.43, 0.53, 0.69, 0.86, 1.0]
 const SAL_DART_ENDS := [0.06, 0.13, 0.24, 0.38, 0.55, 0.69, 0.86, 1.0]
+const CRYSTAL_STITCH_ATLAS := preload("res://art/ag/obsidian/fx.crystal_stitch.png")
+const CRYSTAL_SHATTER_ATLAS := preload("res://art/ag/obsidian/fx.crystal_shatter.png")
+const CRYSTAL_STITCH_ENDS := [0.12, 0.23, 0.35, 0.46, 0.59, 0.72, 0.88, 1.0]
+const CRYSTAL_SHATTER_ENDS := [0.07, 0.16, 0.29, 0.40, 0.57, 0.71, 0.88, 1.0]
 const POSE := 0.38
 const SPIN := Color("f0c399")
 const SHOCK := Color("9ce5df")
@@ -46,6 +50,16 @@ const FLASH := Color("ffeabe")
 
 
 static func draw_impact(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float, arc := PackedVector2Array()) -> void:
+	if kind == "crystal_stitch" or kind == "crystal_shatter":
+		var stitch := kind == "crystal_stitch"
+		var ends := CRYSTAL_STITCH_ENDS if stitch else CRYSTAL_SHATTER_ENDS
+		var frame := 0
+		while frame < 7 and k >= float(ends[frame]):
+			frame += 1
+		var atlas := CRYSTAL_STITCH_ATLAS if stitch else CRYSTAL_SHATTER_ATLAS
+		var region := Rect2(Vector2(frame * 32, 0), Vector2(32, 32))
+		canvas.draw_texture_rect_region(atlas, Rect2((at + Vector2(-16, -24)).round(), region.size), region)
+		return
 	if kind == "sal_quench" or kind == "sal_dart":
 		var dart := kind == "sal_dart"
 		var ends := SAL_DART_ENDS if dart else SAL_QUENCH_ENDS

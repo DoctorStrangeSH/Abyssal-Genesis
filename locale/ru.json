@@ -1,4 +1,10 @@
 {
+  "Vault Buttress": "Сводовый страж",
+  "Crystal Stitch": "Кристальная заплата",
+  "Restores 18 health to one nearby structure below 45% health if an invader targets it. Cannot repair the Core.": "Восстанавливает 18 прочности одной постройке поблизости, если у неё осталось меньше 45% прочности и на неё нацелен враг. Не чинит Ядро.",
+  "Fracture Prism": "Призма раскола",
+  "Shatter the Frost": "Расколоть иней",
+  "Strikes one slowed enemy within reach for heavy frost damage, ending that slow in exchange. Does not stun.": "Наносит сильный ледяной удар по одному замедленному врагу поблизости, снимая с него замедление взамен. Не оглушает.",
   "Kiln Crest": "Печной гребень",
   "Drink the Embers": "Вобрать жар",
   "Puts out the fire under one nearby allied structure or, if injured, beneath itself. Restores up to 14 health. Only one tile is quenched.": "Тушит одну клетку под ближайшей союзной постройкой. Если такой нет, тушит огонь под собой, только если ранена. Восстанавливает до 14 здоровья.",

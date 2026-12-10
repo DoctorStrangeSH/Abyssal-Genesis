@@ -146,3 +146,12 @@ never clears adjacent tiles, and does not charge the player's quench cost.
 Ash Needle attacks its current target just beyond bite range if that invader
 is targeting an existing allied structure. Closed terrain and fleeing enemies
 are excluded; the dart does not stun or set the floor on fire.
+
+### Crystal Sentinel / Кристальный страж
+
+Both take 6 personal XP and keep their heavy body and normal frost strike.
+Vault Buttress repairs 18 HP on one nearby endangered structure below 45%,
+provided an invader targets it; the Core is never repaired. The lowest
+remaining health ratio wins among reachable structures. Fracture Prism
+trades an existing movement slow on one enemy for a strong frost strike,
+prioritizing the longest remaining slow. It does not stun or add a new slow.

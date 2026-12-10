@@ -1129,3 +1129,83 @@ func test_salamander_dart_stops_no_movement_and_only_targets_a_siege() -> void:
 	check(run.creatures.use_skill(u) and not run.state.units.has(target), "confirmed killing dart")
 	eq(int(u["xp"]), 9, "skill kill is the Salamander's personal XP")
 	run.free()
+
+
+func test_crystal_stitch_saves_one_besieged_structure_but_never_the_core() -> void:
+	var run = Run.new()
+	run.start(41839)
+	run.state.phase = "sandbox"
+	var at := _skull_lane(run)
+	check(at.x >= 0, "test corridor exists")
+	if at.x < 0:
+		run.free()
+		return
+	var sentinel: int = run.creatures.spawn_creature("species.crystal_guard", at)
+	var u: Dictionary = run.state.units[sentinel]
+	u["xp"] = Defs.GROWTH["xp_per_kill"] * 2
+	check(run.creatures.choose_evolution(sentinel, "form.vault_buttress"), "choose the structure support")
+	u["skill_cd"] = 0.0
+	var organ: int = run.organs.place("organ.stomach", at + Vector2i.RIGHT)
+	check(organ >= 0, "built a repairable structure")
+	if organ < 0:
+		run.free()
+		return
+	var enemy: int = run.creatures.spawn_enemy("enemy.knight", at + Vector2i(3, 0))
+	var v: Dictionary = run.state.units[enemy]
+	var heart: int = run.organs.heart_uid()
+	run.state.organs[heart]["hp"] = 10.0
+	run.creatures._set_target(v, heart, "organ", "engage")
+	check(not run.creatures.use_skill(u), "Core is never a stitch target")
+	run.creatures._set_target(v, organ, "organ", "engage")
+	check(not run.creatures.use_skill(u), "healthy structure is not an emergency")
+	run.state.organs[organ]["hp"] = 25.0
+	run.creatures._set_target(v, sentinel, "unit", "engage")
+	check(not run.creatures.use_skill(u), "structure is wounded but not under attack")
+	run.creatures._set_target(v, organ, "organ", "engage")
+	check(run.creatures.use_skill(u), "repair while enemy is committed to this structure")
+	eq(float(run.state.organs[organ]["hp"]), 43.0, "restored 18 health to the threatened structure")
+	eq(float(run.state.organs[heart]["hp"]), 10.0, "core health remains unchanged")
+	eq(float(u["shield"]), 0.0, "personal technique replaces the base shield")
+	check(not run.creatures.use_skill(u), "cooldown prevents repeated heals")
+	run.free()
+
+
+func test_crystal_prism_trades_one_slow_for_damage_without_stun() -> void:
+	var run = Run.new()
+	run.start(41839)
+	run.state.phase = "sandbox"
+	var at := _skull_lane(run)
+	check(at.x >= 0, "test corridor exists")
+	if at.x < 0:
+		run.free()
+		return
+	var sentinel: int = run.creatures.spawn_creature("species.crystal_guard", at)
+	var u: Dictionary = run.state.units[sentinel]
+	for j in 2:
+		var dummy: int = run.creatures.spawn_enemy("enemy.offshoot", at + Vector2i.RIGHT)
+		run.creatures.hurt(sentinel, dummy, 1000.0, "fixture kill")
+	check(run.creatures.choose_evolution(sentinel, "form.fracture_prism"), "choose the frost follow-up")
+	u["skill_cd"] = 0.0
+	var spot: Vector2i = at + Vector2i.RIGHT
+	var e: int = run.creatures.spawn_enemy("enemy.knight", spot)
+	var v: Dictionary = run.state.units[e]
+	var old: int = run.creatures.spawn_enemy("enemy.knight", spot)
+	var older: Dictionary = run.state.units[old]
+	check(not run.creatures.use_skill(u), "normal enemies are not targets")
+	older["slow_t"] = 1.0
+	v["slow_t"] = 3.0
+	v["hp"] = 0.1
+	var grid = run.state.grid
+	grid.bulkhead[grid.idx(spot)] = 1
+	check(not run.creatures.use_skill(u), "blocking the target tile stops the strike")
+	grid.bulkhead[grid.idx(spot)] = 0
+	check(run.creatures.use_skill(u), "consumes longest slow first")
+	check(not run.state.units.has(e), "the skill itself killed the target")
+	eq(int(u["xp"]), 9, "confirmed kill credits the Sentinel only")
+	eq(float(older["slow_t"]), 1.0, "the other enemy stays slowed")
+	u["skill_cd"] = 0.0
+	check(run.creatures.use_skill(u), "can fire on the remaining enemy after cooldown")
+	eq(float(older["slow_t"]), 0.0, "converted the remaining slow into a strike")
+	eq(float(older["stun_t"]), 0.0, "no stun was applied")
+	eq(str(older["last_hit"]["kind"]), "frost", "frost hit is attributed normally")
+	run.free()

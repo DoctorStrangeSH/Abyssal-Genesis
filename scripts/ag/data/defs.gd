@@ -1190,6 +1190,15 @@ const BRANCHES := {
 
 ## Personal forms are chosen with individual XP, independent of lineage bonuses.
 const EVOLUTIONS := {
+	"species.crystal_guard": {
+		"xp": 6,
+		"forms": {
+			"form.vault_buttress": {"name": "Vault Buttress", "color": "a9bfc4",
+				"skill": {"name": "Crystal Stitch", "desc": "Restores 18 health to one nearby structure below 45% health if an invader targets it. Cannot repair the Core.", "kind": "crystal_stitch", "cd": 10.0, "radius": 2.0, "amount": 18.0, "threshold": 0.45}},
+			"form.fracture_prism": {"name": "Fracture Prism", "color": "c1b2dc",
+				"skill": {"name": "Shatter the Frost", "desc": "Strikes one slowed enemy within reach for heavy frost damage, ending that slow in exchange. Does not stun.", "kind": "crystal_shatter", "cd": 8.0, "radius": 1.65, "mult": 2.9}},
+		},
+	},
 	"species.salamander": {
 		"xp": 6,
 		"forms": {

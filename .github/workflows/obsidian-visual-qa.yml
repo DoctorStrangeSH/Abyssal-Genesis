@@ -292,6 +292,8 @@ jobs:
             forms: shutter arc
           - family: salamander
             forms: kiln ash
+          - family: crystal
+            forms: vault fracture
     steps:
       - uses: actions/checkout@v4
         with:

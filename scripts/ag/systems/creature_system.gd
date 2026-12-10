@@ -2164,6 +2164,55 @@ func use_skill(u: Dictionary) -> bool:
 	var impact_at := me
 	var arc_points := PackedVector2Array()
 	match kind:
+		"crystal_stitch":
+			var chosen := -1
+			var least := float(sk["threshold"])
+			var saved_tile := Vector2.ZERO
+			for e in _visible_enemies(u, me, float(sk["radius"]) + 2.0):
+				var foe: Dictionary = s.units[e]
+				var site := int(foe["target"])
+				if str(foe["target_kind"]) != "organ" or str(foe["state"]) == "flee" or not s.organs.has(site):
+					continue
+				var structure: Dictionary = s.organs[site]
+				if str(structure["def"]) == "organ.heart":
+					continue
+				var ratio := float(structure["hp"]) / maxf(1.0, float(structure["max_hp"]))
+				if ratio >= float(sk["threshold"]) or ratio > least or (ratio == least and chosen >= 0 and site >= chosen):
+					continue
+				var closest := INF
+				var anchor := Vector2.ZERO
+				for p in organs.cells_of(site):
+					var cell := Vector2i(p)
+					var at := Vector2(cell)
+					var gap := me.distance_to(at)
+					if gap <= float(sk["radius"]) and gap < closest and not s.grid.is_sealed(cell) \
+							and in_my_hall(u, {"pos": [cell.x, cell.y]}) and _clear_skill_line(me, at):
+						closest = gap
+						anchor = at
+				if closest < INF:
+					saved_tile = anchor
+					least = ratio
+					chosen = site
+			if chosen < 0:
+				return false
+			impact_at = saved_tile
+			organs.heal(chosen, float(sk["amount"]))
+		"crystal_shatter":
+			var target := -1
+			var longest := 0.0
+			for e in _visible_enemies(u, me, float(sk["radius"])):
+				var rival: Dictionary = s.units[e]
+				var chill := float(rival.get("slow_t", 0.0))
+				if chill <= 0.0 or not in_my_hall(u, rival) or not _clear_skill_line(me, pos_of(rival), true):
+					continue
+				if chill > longest or (chill == longest and (target < 0 or int(e) < target)):
+					target = int(e)
+					longest = chill
+			if target < 0:
+				return false
+			impact_at = pos_of(s.units[target])
+			s.units[target]["slow_t"] = 0.0
+			_hurt_unit(uid, target, atk * float(sk["mult"]), label, "frost")
 		"sal_quench":
 			var tile := Vector2i(-1, -1)
 			var nearest := INF
@@ -2720,7 +2769,7 @@ func use_skill(u: Dictionary) -> bool:
 		return true
 	u["skill_cd"] = float(sk["cd"]) * skill_cd_mult(u)
 	s.count("skills_used")
-	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press", "reaper_gather", "reaper_hook", "thrall_anchor", "thrall_flood", "puff_clear", "puff_bloom", "lamp_shutter", "lamp_crossfire", "sal_quench", "sal_dart"]:
+	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press", "reaper_gather", "reaper_hook", "thrall_anchor", "thrall_flood", "puff_clear", "puff_bloom", "lamp_shutter", "lamp_crossfire", "sal_quench", "sal_dart", "crystal_stitch", "crystal_shatter"]:
 		s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": me, "at": impact_at,
 			"radius": float(sk["radius"]), "arc_points": arc_points}, 0.0)
 	s.fx.emit("skill", uid, 0.0)

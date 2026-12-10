@@ -180,7 +180,7 @@ const FORM_ART := ["form.ember_ooze", "form.frost_ooze", "form.corrosive_ooze", 
 	"form.rampart_golem", "form.faultline_golem", "form.bastion_ooze", "form.spore_ooze",
 	"form.prism_ooze", "form.shade_ooze", "form.grave_captain", "form.crypt_duelist", "form.gilt_decoy", "form.iron_snapper",
 	"form.vigil_wisp", "form.wayfinder_wisp", "form.ivory_lookout", "form.ossuary_bell",
-	"form.cairn_harvester", "form.chain_scythe", "form.drydock_sentinel", "form.flood_coil", "form.dew_shelf", "form.ink_spore", "form.shutter_lamp", "form.arc_cage", "form.kiln_crest", "form.ash_needle"]
+	"form.cairn_harvester", "form.chain_scythe", "form.drydock_sentinel", "form.flood_coil", "form.dew_shelf", "form.ink_spore", "form.shutter_lamp", "form.arc_cage", "form.kiln_crest", "form.ash_needle", "form.vault_buttress", "form.fracture_prism"]
 
 
 static func form_art(u: Dictionary) -> String:
@@ -290,6 +290,8 @@ static var FORM_CLIPS := {
 	"form.arc_cage": _form_clip("form.arc_cage", 9.0),
 	"form.kiln_crest": _form_clip("form.kiln_crest", 7.0),
 	"form.ash_needle": _form_clip("form.ash_needle", 11.0),
+	"form.vault_buttress": _form_clip("form.vault_buttress", 5.0),
+	"form.fracture_prism": _form_clip("form.fracture_prism", 7.0),
 	"form.cairn_harvester": _form_clip("form.cairn_harvester", 7.0),
 	"form.chain_scythe": _form_clip("form.chain_scythe", 9.0),
 	"form.ivory_lookout": _form_clip("form.ivory_lookout", 10.0),

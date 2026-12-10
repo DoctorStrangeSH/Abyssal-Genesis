@@ -23,6 +23,7 @@ var thrall_shots := false
 var puffcap_shots := false
 var lantern_shots := false
 var salamander_shots := false
+var crystal_shots := false
 var native_scale := false
 var painted_skill := ""
 
@@ -40,6 +41,7 @@ func _ready() -> void:
 		skull_shots = skull_shots or arg == "--skull-shots"
 		reaper_shots = reaper_shots or arg == "--reaper-shots"
 		thrall_shots = thrall_shots or arg == "--thrall-shots"
+		crystal_shots = crystal_shots or arg == "--crystal-shots"
 		salamander_shots = salamander_shots or arg == "--salamander-shots"
 		lantern_shots = lantern_shots or arg == "--lantern-shots"
 		puffcap_shots = puffcap_shots or arg == "--puffcap-shots"
@@ -56,6 +58,9 @@ func _ready() -> void:
 			return
 	if not painted_skill.is_empty():
 		await _duel("species.blood_tick", 0, "form.frost_ooze" if painted_skill == "frost_lock" else "form.ember_ooze")
+	elif crystal_shots:
+		await _duel("species.crystal_guard", 0, "form.vault_buttress")
+		await _duel("species.crystal_guard", 1, "form.fracture_prism")
 	elif salamander_shots:
 		await _duel("species.salamander", 0, "form.kiln_crest")
 		await _duel("species.salamander", 1, "form.ash_needle")
@@ -181,7 +186,8 @@ func _duel(species: String, index: int, form := "") -> void:
 		var attack_frame := -1
 		var hurt_frame := -1
 		var checked_recoil := false
-		for frame in (510 if lantern_shots or salamander_shots else 396):
+		var stitch_site := -1
+		for frame in (650 if crystal_shots else (510 if lantern_shots or salamander_shots else 396)):
 			if frame == 39:
 				foe = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(4, 0))
 				if not form.is_empty() and foe >= 0:
@@ -268,6 +274,28 @@ func _duel(species: String, index: int, form := "") -> void:
 				var skull: Dictionary = sp.state.units.get(uid, {})
 				if not skull.is_empty() and float(skull["skill_cd"]) <= 0.19:
 					beneficiary_spawned = _stage_skull_attackers(sp, skull, form == "form.ivory_lookout")
+			if crystal_shots and foe >= 0 and attacked and not beneficiary_spawned:
+				var guard: Dictionary = sp.state.units.get(uid, {})
+				var knight: Dictionary = sp.state.units.get(foe, {})
+				if not guard.is_empty() and not knight.is_empty() and float(guard["skill_cd"]) <= 0.04:
+					if index == 0:
+						var here: Vector2i = sp.creatures.cell_of(guard)
+						for offset in [Vector2i(-1, -1), Vector2i(-1, 1), Vector2i(0, -1), Vector2i(0, 1)]:
+							var spot: Vector2i = here + Vector2i(offset)
+							if not sp.state.grid.walkable(spot) or not sp.creatures._clear_skill_line(sp.creatures.pos_of(guard), Vector2(spot)):
+								continue
+							sp.state.phase = "sandbox"
+							stitch_site = sp.organs.place("organ.stomach", spot)
+							sp.state.phase = "wave"
+							if stitch_site >= 0:
+								sp.state.units[foe]["cd"] = 0.4
+								sp.state.organs[stitch_site]["hp"] = 30.0
+								sp.creatures._set_target(knight, stitch_site, "organ", "engage")
+								beneficiary_spawned = true
+								break
+					elif sp.creatures.pos_of(guard).distance_to(sp.creatures.pos_of(knight)) <= 1.60:
+						knight["slow_t"] = 1.75
+						beneficiary_spawned = true
 			if salamander_shots and foe >= 0 and attacked and not beneficiary_spawned:
 				var sal: Dictionary = sp.state.units.get(uid, {})
 				if not sal.is_empty() and float(sal["skill_cd"]) <= 0.04:
@@ -367,6 +395,14 @@ func _duel(species: String, index: int, form := "") -> void:
 				ooze_frames[view.call("_ooze_frame", uid)] = true
 			if not form.is_empty() and view._role_beats.has(uid) and first_cast < 0:
 				first_cast = frame
+				if crystal_shots:
+					var beat: Dictionary = view._role_beats[uid]
+					var expected := "crystal_stitch" if index == 0 else "crystal_shatter"
+					_check(str(beat["kind"]) == expected, "activated the correct crystal skill")
+					if index == 0:
+						_check(stitch_site >= 0 and float(sp.state.organs[stitch_site]["hp"]) >= 47.9, "building gained 18 HP in the real fight")
+					else:
+						_check(float(sp.state.units[foe]["slow_t"]) == 0.0, "real frost impact consumed slow")
 				if salamander_shots:
 					var beat: Dictionary = view._role_beats[uid]
 					var expected := "sal_quench" if index == 0 else "sal_dart"
