@@ -107,7 +107,7 @@ func _new_unit(def_id: String, team: String, cell: Vector2i, d: Dictionary) -> i
 		"aggro": -1, "aggro_t": 0.0, "kills": 0, "xp": 0, "level": 1, "storm_cd": 0.0,
 		"sees_hidden": bool(d.get("sees_hidden", false)),
 		"mutations": [], "defects": [], "bonus_hp": 0.0, "bonus_atk": 0.0, "resist": {}, "weak": (d.get("weak", {}) as Dictionary).duplicate(),
-		"heal_mult": 1.0, "thorns": 0.0, "regen": 0.0, "upkeep_extra": 0.0, "spores": false, "predator": 0.0,
+		"heal_mult": 1.0, "thorns": 0.0, "regen": 0.0, "regen_flat": 0.0, "upkeep_extra": 0.0, "spores": false, "predator": 0.0,
 		"ignores_alarm": false, "impulse_cost": 0, "insulated": false, "slow_t": 0.0,
 		"order": "", "order_target": -1, "order_t": 0.0, "last_hit": {}, "infect_by": "",
 		"runes": {}, "recipes": [], "rune_atk": 1.0, "rune_speed": 1.0, "rune_armor": 0.0, "rune_regen": 0.0,
@@ -701,8 +701,9 @@ func _timers(u: Dictionary, dt: float) -> void:
 		u["order_t"] = maxf(0.0, float(u["order_t"]) - dt)
 		if float(u["order_t"]) == 0.0:
 			u["order"] = ""
-	if float(u.get("regen", 0.0)) > 0.0 and float(u["hp"]) > 0.0:
-		_heal_unit(u, float(u["regen"]) * float(u["max_hp"]) * dt)
+	var regen := float(u.get("regen_flat", 0.0)) + float(u.get("regen", 0.0)) * float(u["max_hp"])
+	if regen > 0.0 and float(u["hp"]) > 0.0:
+		_heal_unit(u, regen * dt)
 	if u.has("grave_rally_t"):
 		u["grave_rally_t"] = maxf(0.0, float(u["grave_rally_t"]) - dt)
 		if float(u["grave_rally_t"]) == 0.0:

@@ -199,6 +199,20 @@ func breed_cost(species_id: String) -> Dictionary:
 
 # ------------------------------------------------------------------ stats
 
+## Upgrade an already loaded creature without touching its equipment, health or other stats.
+## The old save stores flat equipment and quirk values inside a single percentage field.
+static func restore_regeneration(u: Dictionary) -> void:
+	if u.has("regen_flat"):
+		return
+	var flat := 0.0
+	for id in u.get("items", []):
+		flat += float(Defs.ITEMS.get(str(id), {}).get("effect", {}).get("regen_flat", 0.0))
+	for id in u.get("quirks", []):
+		flat += float(Defs.QUIRKS["pool"].get(str(id), {}).get("effect", {}).get("regen_flat", 0.0))
+	u["regen_flat"] = flat
+	u["regen"] = maxf(0.0, float(u.get("regen", 0.0)) - flat)
+
+
 ## Recomputes a creature's stats from its definition, mutations, defects and traits. Keeps the health ratio.
 func recompute_unit(u: Dictionary) -> void:
 	var d := Reg.get_def(str(u["def"]))
@@ -211,7 +225,7 @@ func recompute_unit(u: Dictionary) -> void:
 	var lvl_atk := float(u.get("bonus_atk", 0.0))
 	var resist := {}
 	var weak := {}
-	var fx := {"heal_mult": 1.0, "thorns": 0.0, "regen": 0.0, "upkeep_extra": 0.0, "spores": false,
+	var fx := {"heal_mult": 1.0, "thorns": 0.0, "regen": 0.0, "regen_flat": 0.0, "upkeep_extra": 0.0, "spores": false,
 		"predator": 0.0, "ignores_alarm": false, "impulse_cost": 0, "insulated": false,
 		"sees_hidden": bool(d.get("sees_hidden", false))}
 	var effects: Array = []
@@ -248,6 +262,7 @@ func recompute_unit(u: Dictionary) -> void:
 		fx["heal_mult"] = float(fx["heal_mult"]) * float(e.get("heal_mult", 1.0))
 		fx["thorns"] = float(fx["thorns"]) + float(e.get("thorns", 0.0))
 		fx["regen"] = float(fx["regen"]) + float(e.get("regen", 0.0))
+		fx["regen_flat"] = float(fx["regen_flat"]) + float(e.get("regen_flat", 0.0))
 		fx["upkeep_extra"] = float(fx["upkeep_extra"]) + float(e.get("upkeep", 0.0))
 		fx["predator"] = float(fx["predator"]) + float(e.get("predator", 0.0))
 		fx["impulse_cost"] = int(fx["impulse_cost"]) + int(e.get("impulse_cost", 0))

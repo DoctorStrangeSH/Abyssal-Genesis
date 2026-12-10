@@ -76,3 +76,58 @@ func test_wave_report_separates_cauldron_bodies_from_equipment() -> void:
 	check(str(lines.back()).contains(Loc.t("Bodies for the Soul Cauldron: %d").get_slice(":", 0)), "report explains where bodies go")
 	check(str(lines.back()).contains("[U]"), "report names the equipment menu")
 	sp.free()
+
+
+func test_equipment_heals_flat_hp_but_renewal_still_scales_with_health() -> void:
+	var sp = _run()
+	var at: Vector2i = sp.creatures.spawn_cell_near(sp.organs.heart_uid())
+	var uid: int = sp.creatures.spawn_creature("species.bone_crawler", at)
+	var u: Dictionary = sp.state.units[uid]
+	sp.state.items = ["item.healing_moss", "item.moss_heart", "item.archon_halo"]
+	# Every item obeys its own description independently, even when it also raises maximum HP.
+	for rate in [0.8, 2.0, 2.0]:
+		check(sp.creatures.equip(0, uid), "equip the next healing item")
+		u["hp"] = 5.0
+		sp.creatures._timers(u, 1.0)
+		var restored := float(u["hp"]) - 5.0
+		check(is_equal_approx(restored, rate), "restored %.1f HP in one second; expected %.1f" % [restored, rate])
+		sp.creatures.unequip(uid, 0)
+	u["quirks"] = ["quirk.mending"]
+	u["mutations"] = ["mutation.regenerative_tissue"]
+	sp.state.branches[str(u["def"])] = "branch.swift"
+	sp.genetics.recompute_unit(u)
+	u["hp"] = 5.0
+	sp.creatures._timers(u, 1.0)
+	check(is_equal_approx(float(u["hp"]), 6.0 + float(u["max_hp"]) * 0.02), "quirk's flat HP stacks with both native percentage sources")
+	sp.free()
+
+
+func test_legacy_equipment_regeneration_is_split_when_resuming() -> void:
+	var sp = _run()
+	var at: Vector2i = sp.creatures.spawn_cell_near(sp.organs.heart_uid())
+	var uid: int = sp.creatures.spawn_creature("species.bone_crawler", at)
+	var u: Dictionary = sp.state.units[uid]
+	u["items"] = ["item.healing_moss", "item.archon_halo"]
+	u["quirks"] = ["quirk.mending"]
+	u["mutations"] = ["mutation.regenerative_tissue"]
+	sp.genetics.recompute_unit(u)
+	u["hp"] = 11.0
+	var max_hp := float(u["max_hp"])
+	u["regen"] = 3.81
+	u.erase("regen_flat")
+	var saved = Sprout.unpack(sp.state.pack())
+	var restored = SproutRoot.new()
+	restored.resume(saved, sp.campaign)
+	var veteran: Dictionary = restored.state.units[uid]
+	eq(veteran["items"], ["item.healing_moss", "item.archon_halo"], "existing loot stays equipped")
+	eq(float(veteran["hp"]), 11.0, "wounds are unchanged when loading")
+	eq(float(veteran["max_hp"]), max_hp, "max HP bonus is unchanged")
+	check(is_equal_approx(float(veteran.get("regen_flat", -1.0)), 3.8) and is_equal_approx(float(veteran["regen"]), 0.01), "old data separates flat from fraction")
+	restored.creatures._timers(veteran, 1.0)
+	check(is_equal_approx(float(veteran["hp"]), 14.8 + max_hp * 0.01), "the first real tick after resume uses the corrected rate")
+	var restarted = SproutRoot.new()
+	restarted.resume(Sprout.unpack(restored.state.pack()), sp.campaign)
+	check(is_equal_approx(float(restarted.state.units[uid]["regen"]), 0.01), "loading again does not apply the conversion twice")
+	restarted.free()
+	restored.free()
+	sp.free()

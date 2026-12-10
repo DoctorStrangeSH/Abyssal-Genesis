@@ -172,6 +172,8 @@ func resume(loaded, campaign_in = null) -> void:
 	if campaign == null:
 		campaign = Campaign.new()
 	state = loaded
+	for u in state.units.values():
+		GeneticsSystem.restore_regeneration(u)
 	_open_expedition_outposts()
 	_wire()
 	organs.recompute(true)
