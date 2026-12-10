@@ -4,6 +4,7 @@ extends Node2D
 
 const Sprout = preload("res://scripts/ag/run/sprout.gd")
 const View = preload("res://scripts/ag/ui/anatomy_view.gd")
+const Obsidian = preload("res://scripts/ag/ui/obsidian_art.gd")
 const AlliedArt = preload("res://scripts/ag/ui/allied_roles_art.gd")
 const SUBJECTS := ["species.bone_crawler", "species.blood_tick", "species.lymphatic"]
 
@@ -96,6 +97,15 @@ func _duel(species: String, index: int, form := "") -> void:
 			var info := view.anim_info(form)
 			var atlas := view.tex(form + ".atlas")
 			_check(info["states"].size() == (7 if mimic_shots else 6) and atlas.get_size() == Vector2(256, 224 if mimic_shots else 192), "all authored pixel motion rows load")
+			if mimic_shots:
+				var art := atlas.get_image()
+				var idle: Rect2i = art.get_region(Rect2i(0, 0, 32, 32)).get_used_rect()
+				var disguise_row := int(Obsidian.ATLAS_ROWS.get("disguise", -1))
+				var disguised := art.get_region(Rect2i(0, maxi(0, disguise_row) * 32, 32, 32))
+				_check(disguise_row == 6 and disguised.get_data() != art.get_region(Rect2i(0, 0, 32, 32)).get_data(),
+					"the rendering row switches from the creature to a distinct chest")
+				_check(idle.size.x <= 18 and idle.size.y <= 13 and disguised.get_used_rect().end.y == 26,
+					"the chest is visibly smaller than a Knight and retains its ground anchor")
 			if form.ends_with("_ooze") and not baseline:
 				var idle: Rect2i = atlas.get_image().get_region(Rect2i(0, 0, 32, 32)).get_used_rect()
 				_check(idle.size.x <= 22 and idle.size.y <= 16 and idle.end.y == 26,

@@ -141,7 +141,7 @@ const PUFFCAP := "species.puffcap"
 const SALAMANDER := "species.salamander"
 const CRYSTAL_GUARD := "species.crystal_guard"
 const ECHO_KIN := "species.echo_kin"
-const ATLAS_ROWS := {"idle": 0, "move": 1, "attack": 2, "hurt": 3, "death": 4, "swell": 5, "cloud": 5, "bloom": 6, "quarantine": 5, "surge": 6, "sample": 5, "shard": 6, "carry": 5, "erupt": 5, "lull": 5, "last": 6, "grasp": 5, "drain": 6, "boring": 5, "dawn": 6, "overheat": 7, "flare": 5, "weathered": 6, "oldflare": 7, "rewrite": 5, "unstable": 6, "child": 5, "loot_run": 5, "yield_pose": 6, "role_skill": 5}
+const ATLAS_ROWS := {"idle": 0, "move": 1, "attack": 2, "hurt": 3, "death": 4, "swell": 5, "cloud": 5, "bloom": 6, "quarantine": 5, "surge": 6, "sample": 5, "shard": 6, "carry": 5, "erupt": 5, "lull": 5, "last": 6, "grasp": 5, "drain": 6, "boring": 5, "dawn": 6, "overheat": 7, "flare": 5, "weathered": 6, "oldflare": 7, "rewrite": 5, "unstable": 6, "child": 5, "loot_run": 5, "yield_pose": 6, "role_skill": 5, "disguise": 6}
 const MOTHER_CLIP := {
 	"foot": 38, "cx": 24, "size": 48, "atlas": MOTHER + ".atlas",
 	"states": {

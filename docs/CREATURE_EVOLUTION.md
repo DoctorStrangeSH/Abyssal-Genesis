@@ -55,7 +55,9 @@ structure, but never a boss or a fleeing enemy; it reveals its own body
 without spending the first normal bite. Iron Snapper saves its spring bite
 for a lone nearby target and hits harder from disguise, consuming that opener.
 Both unlock at 6 personal XP, with separate closed-chest silhouettes,
-seven animation rows and bespoke pixel effects.
+seven animation rows and bespoke pixel effects. At 1× the two compact chests
+are 17–18 pixels wide, compared with the Knight’s 21-pixel idle silhouette.
+The full 32-pixel cells keep only transparent padding around the artwork.
 
 ## Coverage before closing the feature
 
