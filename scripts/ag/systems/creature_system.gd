@@ -625,6 +625,10 @@ func _timers(u: Dictionary, dt: float) -> void:
 		if float(u["grave_rally_t"]) == 0.0:
 			u.erase("grave_rally_t")
 			u.erase("grave_rally_bonus")
+	if u.has("lamp_shutter_t"):
+		u["lamp_shutter_t"] = maxf(0.0, float(u["lamp_shutter_t"]) - dt)
+		if float(u["lamp_shutter_t"]) == 0.0:
+			u.erase("lamp_shutter_t")
 	if u.has("thrall_anchor_t"):
 		u["thrall_anchor_t"] = maxf(0.0, float(u["thrall_anchor_t"]) - dt)
 		if float(u["thrall_anchor_t"]) == 0.0:
@@ -1517,6 +1521,14 @@ func _hurt_unit(att_uid: int, def_uid: int, amount: float, reason: String, kind:
 			d.erase("crypt_parry_t")
 			amount *= 1.0 - float(sk["reduction"])
 			counter = float(d.get("atk", 5.0)) * float(sk["mult"])
+	if amount > 0.0 and str(d["team"]) == ABYSS and float(d.get("lamp_shutter_t", 0.0)) > 0.0 \
+			and s.units.has(att_uid) and str(s.units[att_uid]["team"]) == ORDER:
+		var shutter := skill_of(d)
+		if str(shutter.get("kind", "")) == "lamp_shutter":
+			d.erase("lamp_shutter_t")
+			amount = maxf(0.0, amount - float(shutter["amount"]))
+			s.fx.emit("role_skill_impact", {"uid": def_uid, "kind": "lamp_shutter_hit", "from": pos_of(d),
+				"at": pos_of(d), "radius": 1.0}, 0.0)
 	var barrier := float(d.get("rampart_hp", 0.0))
 	if barrier > 0.0 and amount > 0.0:
 		var protected := minf(barrier, amount)
@@ -2152,6 +2164,44 @@ func use_skill(u: Dictionary) -> bool:
 	var impact_at := me
 	var arc_points := PackedVector2Array()
 	match kind:
+		"lamp_shutter":
+			if float(u.get("lamp_shutter_t", 0.0)) > 0.0:
+				return false
+			var threatened := false
+			for e in _visible_enemies(u, me, float(sk["radius"])):
+				var rival: Dictionary = s.units[e]
+				if str(rival["target_kind"]) == "unit" and int(rival["target"]) == uid \
+					and in_my_hall(u, rival) and _clear_skill_line(me, pos_of(rival)):
+					threatened = true
+					break
+			if not threatened:
+				return false
+			u["lamp_shutter_t"] = float(sk["time"])
+		"lamp_crossfire":
+			if tgt < 0 or not foes.has(tgt):
+				return false
+			var target: Dictionary = s.units[tgt]
+			impact_at = pos_of(target)
+			if bool(target.get("hidden", false)) or me.distance_to(impact_at) > float(sk["radius"]) \
+					or not in_my_hall(u, target) or not _clear_skill_line(me, impact_at):
+				return false
+			var spotter := -1
+			var nearest := INF
+			for f in friends:
+				var peer: Dictionary = s.units[f]
+				if int(f) == uid or int(peer["target"]) != tgt or str(peer["target_kind"]) != "unit" \
+						or str(peer["state"]) != "engage" or float(peer["stun_t"]) > 0.0:
+					continue
+				var distance := pos_of(peer).distance_to(impact_at)
+				if distance > reach(peer) or not _clear_skill_line(pos_of(peer), impact_at):
+					continue
+				if distance < nearest or (distance == nearest and int(f) < spotter):
+					nearest = distance
+					spotter = int(f)
+			if spotter < 0:
+				return false
+			arc_points.append(pos_of(s.units[spotter]))
+			_hurt_unit(uid, tgt, atk * float(sk["mult"]), label, "lightning")
 		"puff_clear":
 			var infected: Array = friends.filter(func(f):
 				var ally: Dictionary = s.units[f]
@@ -2634,7 +2684,7 @@ func use_skill(u: Dictionary) -> bool:
 		return true
 	u["skill_cd"] = float(sk["cd"]) * skill_cd_mult(u)
 	s.count("skills_used")
-	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press", "reaper_gather", "reaper_hook", "thrall_anchor", "thrall_flood", "puff_clear", "puff_bloom"]:
+	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press", "reaper_gather", "reaper_hook", "thrall_anchor", "thrall_flood", "puff_clear", "puff_bloom", "lamp_shutter", "lamp_crossfire"]:
 		s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": me, "at": impact_at,
 			"radius": float(sk["radius"]), "arc_points": arc_points}, 0.0)
 	s.fx.emit("skill", uid, 0.0)

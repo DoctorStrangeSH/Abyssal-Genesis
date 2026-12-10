@@ -1,4 +1,10 @@
 {
+  "Shutter Lantern": "Латунный фонарь",
+  "Close the Shutter": "Закрыть затвор",
+  "When a nearby invader targets it, closes the shutter for 2.2 seconds. It absorbs up to 12 damage from the next hostile hit; it does not protect from hazards.": "Когда ближайший враг выбирает Фонарика целью, тот закрывает затвор на 2,2 секунды. Затвор поглощает до 12 урона от следующего вражеского удара и не защищает от опасностей среды.",
+  "Arc Cage": "Дуговая лампа",
+  "Crossfire Arc": "Перекрёстный разряд",
+  "Discharges at its current target if an ally is also engaging that enemy from within its own attack range. Needs a clear path from both attackers. Does not stun.": "Бьёт разрядом по своей цели, если союзник тоже атакует этого врага и уже достаёт до него. У Фонарика и союзника должен быть открытый прострел. Не оглушает.",
   "Dew Shelf": "Росистый трутовик",
   "Clear Dew": "Чистая роса",
   "Cleanses infection from up to two nearby allies and restores 8 health to each. Does not cleanse itself or remove burns and stuns.": "Снимает заражение максимум с двух союзников поблизости и восстанавливает каждому 8 здоровья. Приоритет у самых раненых. Не действует на себя, не снимает горение и оглушение.",

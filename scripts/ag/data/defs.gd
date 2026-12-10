@@ -1190,6 +1190,15 @@ const BRANCHES := {
 
 ## Personal forms are chosen with individual XP, independent of lineage bonuses.
 const EVOLUTIONS := {
+	"species.lantern": {
+		"xp": 6,
+		"forms": {
+			"form.shutter_lamp": {"name": "Shutter Lantern", "color": "dbb588",
+				"skill": {"name": "Close the Shutter", "desc": "When a nearby invader targets it, closes the shutter for 2.2 seconds. It absorbs up to 12 damage from the next hostile hit; it does not protect from hazards.", "kind": "lamp_shutter", "cd": 8.0, "radius": 2.4, "time": 2.2, "amount": 12.0}},
+			"form.arc_cage": {"name": "Arc Cage", "color": "a9c5d5",
+				"skill": {"name": "Crossfire Arc", "desc": "Discharges at its current target if an ally is also engaging that enemy from within its own attack range. Needs a clear path from both attackers. Does not stun.", "kind": "lamp_crossfire", "cd": 7.0, "radius": 4.0, "mult": 2.3}},
+		},
+	},
 	"species.puffcap": {
 		"xp": 3,
 		"forms": {

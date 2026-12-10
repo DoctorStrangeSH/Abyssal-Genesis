@@ -31,6 +31,10 @@ const PUFF_CLEAR_ATLAS := preload("res://art/ag/obsidian/fx.puff_clear.png")
 const PUFF_BLOOM_ATLAS := preload("res://art/ag/obsidian/fx.puff_bloom.png")
 const PUFF_CLEAR_ENDS := [0.11, 0.26, 0.40, 0.51, 0.62, 0.74, 0.90, 1.0]
 const PUFF_BLOOM_ENDS := [0.08, 0.18, 0.31, 0.45, 0.58, 0.73, 0.90, 1.0]
+const LAMP_SHUTTER_ATLAS := preload("res://art/ag/obsidian/fx.lamp_shutter.png")
+const LAMP_CROSSFIRE_ATLAS := preload("res://art/ag/obsidian/fx.lamp_crossfire.png")
+const LAMP_SHUTTER_ENDS := [0.09, 0.20, 0.36, 0.49, 0.60, 0.75, 0.89, 1.0]
+const LAMP_CROSSFIRE_ENDS := [0.07, 0.16, 0.27, 0.44, 0.59, 0.75, 0.91, 1.0]
 const POSE := 0.38
 const SPIN := Color("f0c399")
 const SHOCK := Color("9ce5df")
@@ -38,6 +42,20 @@ const FLASH := Color("ffeabe")
 
 
 static func draw_impact(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float, arc := PackedVector2Array()) -> void:
+	if kind in ["lamp_shutter", "lamp_shutter_hit", "lamp_crossfire"]:
+		var crossfire := kind == "lamp_crossfire"
+		var ends := LAMP_CROSSFIRE_ENDS if crossfire else LAMP_SHUTTER_ENDS
+		var frame := 0
+		while frame < 7 and k >= float(ends[frame]):
+			frame += 1
+		var atlas := LAMP_CROSSFIRE_ATLAS if crossfire else LAMP_SHUTTER_ATLAS
+		var region := Rect2(Vector2(frame * 32, 0), Vector2(32, 32))
+		if crossfire:
+			var p := source.lerp(at, clampf(k * 4.4, 0.0, 1.0))
+			canvas.draw_texture_rect_region(atlas, Rect2((p + Vector2(-16, -24)).round(), region.size), region)
+		else:
+			canvas.draw_texture_rect_region(atlas, Rect2((at + Vector2(-16, -24)).round(), region.size), region)
+		return
 	if kind == "puff_clear" or kind == "puff_bloom":
 		var clear := kind == "puff_clear"
 		var ends := PUFF_CLEAR_ENDS if clear else PUFF_BLOOM_ENDS

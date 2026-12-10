@@ -955,3 +955,87 @@ func test_puffcap_ink_bloom_needs_an_infected_cluster_and_credits_the_damage() -
 	eq(float(run.state.units[others[1]]["infect_t"]), 0.0, "does not manufacture new infection")
 	check(not run.creatures.use_skill(u), "cooldown blocks repeats")
 	run.free()
+
+
+func test_lantern_shutter_absorbs_only_the_next_hostile_hit() -> void:
+	var run = Run.new()
+	run.start(41839)
+	run.state.phase = "sandbox"
+	var at := _skull_lane(run)
+	check(at.x >= 0, "test corridor exists")
+	if at.x < 0:
+		run.free()
+		return
+	var lamp: int = run.creatures.spawn_creature("species.lantern", at)
+	var u: Dictionary = run.state.units[lamp]
+	var enemy: int = run.creatures.spawn_enemy("enemy.knight", at + Vector2i.RIGHT)
+	for j in 2:
+		var dummy: int = run.creatures.spawn_enemy("enemy.offshoot", at + Vector2i.RIGHT)
+		run.creatures.hurt(lamp, dummy, 1000.0, "fixture kill")
+	eq(int(u["xp"]), 6, "two personal kills")
+	check(run.creatures.choose_evolution(lamp, "form.shutter_lamp"), "choose the defensive form")
+	u["skill_cd"] = 0.0
+	check(not run.creatures.use_skill(u), "no false alarm merely because someone is near")
+	run.creatures._set_target(run.state.units[enemy], lamp, "unit", "engage")
+	check(run.creatures.use_skill(u), "incoming threat closes the shutter")
+	var copy = State.unpack(run.state.pack())
+	eq(float(copy.units[lamp]["lamp_shutter_t"]), 2.2, "closed shutter survives save")
+	var hp := float(u["hp"])
+	run.creatures.hurt(-1, lamp, 2.0, "hazard")
+	eq(float(u["hp"]), hp - 2.0, "environment goes through")
+	check(u.has("lamp_shutter_t"), "hazard did not waste the shutter")
+	run.creatures.hurt(enemy, lamp, 14.0, "enemy shot", "fire")
+	eq(float(u["hp"]), hp - 4.0, "12 points absorbed from one enemy hit")
+	check(not u.has("lamp_shutter_t"), "the hit consumed the cover")
+	run.creatures.hurt(enemy, lamp, 2.0, "second shot")
+	eq(float(u["hp"]), hp - 6.0, "following hits go through")
+	check(not run.creatures.use_skill(u), "has a regular cooldown")
+	u["skill_cd"] = 0.0
+	check(run.creatures.use_skill(u), "can close again")
+	run.creatures._timers(u, 2.25)
+	check(not u.has("lamp_shutter_t"), "also opens when it expires unused")
+	run.free()
+
+
+func test_lantern_crossfire_needs_a_second_ally_in_real_striking_range() -> void:
+	var run = Run.new()
+	run.start(41839)
+	run.state.phase = "sandbox"
+	var at := _skull_lane(run)
+	check(at.x >= 0, "test corridor exists")
+	if at.x < 0:
+		run.free()
+		return
+	var lamp: int = run.creatures.spawn_creature("species.lantern", at)
+	var u: Dictionary = run.state.units[lamp]
+	var e: int = run.creatures.spawn_enemy("enemy.knight", at + Vector2i(2, 0))
+	var v: Dictionary = run.state.units[e]
+	for j in 2:
+		var dummy: int = run.creatures.spawn_enemy("enemy.offshoot", at + Vector2i.RIGHT)
+		run.creatures.hurt(lamp, dummy, 1000.0, "fixture kill")
+	check(run.creatures.choose_evolution(lamp, "form.arc_cage"), "choose the offensive form")
+	u["skill_cd"] = 0.0
+	run.creatures._set_target(u, e, "unit", "engage")
+	check(not run.creatures.use_skill(u), "not a solo burst")
+	var friend: int = run.creatures.spawn_creature("species.blood_tick", at)
+	var a: Dictionary = run.state.units[friend]
+	run.creatures._set_target(a, e, "unit", "engage")
+	check(not run.creatures.use_skill(u), "the ally must have reached its target")
+	a["pos"] = [at.x + 1, at.y]
+	a["stun_t"] = 1.0
+	check(not run.creatures.use_skill(u), "stunned ally cannot contribute")
+	a["stun_t"] = 0.0
+	var g = run.state.grid
+	var wall: int = g.idx(at + Vector2i.RIGHT)
+	g.bulkhead[wall] = 1
+	check(not run.creatures.use_skill(u), "this line is blocked")
+	g.bulkhead[wall] = 0
+	v["hidden"] = true
+	check(not run.creatures.use_skill(u), "no crossfire into hiding")
+	v["hidden"] = false
+	v["hp"] = 0.1
+	check(run.creatures.use_skill(u), "two attackers with a clear path trigger the arc")
+	check(not run.state.units.has(e), "actual strike finished this enemy")
+	eq(int(u["xp"]), 9, "skill kill is the Lantern's")
+	eq(int(a["xp"]), 0, "merely being in position gives no shared XP")
+	run.free()

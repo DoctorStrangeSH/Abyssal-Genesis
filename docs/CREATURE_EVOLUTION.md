@@ -126,3 +126,13 @@ an already-infected enemy with another nearby; it bursts up to three targets
 through open floor and credits any kills to this Puffcap normally. No infection
 is spread by the bloom itself. The shelf fungus and the ink cap have distinct
 compact PNG silhouettes, with separate dew and ink impact cels.
+
+### Lantern Sprite / Фонарный дух
+
+Both forms unlock at 6 personal XP. They keep the normal ranged lightning
+attack and water movement; the personal technique replaces the base Flash.
+Shutter Lantern briefly closes a visible brass panel when a nearby enemy
+targets it; the next hostile unit hit loses up to 12 damage. Hazards do not
+consume the 2.2-second defence. Arc Cage discharges at a target that an ally
+is already engaging in its own attack range, with a clear path for both.
+The arc is credited to the Lantern and does not stun or transfer XP.

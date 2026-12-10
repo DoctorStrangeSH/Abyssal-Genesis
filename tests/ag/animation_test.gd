@@ -21,6 +21,7 @@ var skull_shots := false
 var reaper_shots := false
 var thrall_shots := false
 var puffcap_shots := false
+var lantern_shots := false
 var native_scale := false
 var painted_skill := ""
 
@@ -38,6 +39,7 @@ func _ready() -> void:
 		skull_shots = skull_shots or arg == "--skull-shots"
 		reaper_shots = reaper_shots or arg == "--reaper-shots"
 		thrall_shots = thrall_shots or arg == "--thrall-shots"
+		lantern_shots = lantern_shots or arg == "--lantern-shots"
 		puffcap_shots = puffcap_shots or arg == "--puffcap-shots"
 		mimic_shots = mimic_shots or arg == "--mimic-shots"
 		native_scale = native_scale or arg == "--native-scale"
@@ -52,6 +54,9 @@ func _ready() -> void:
 			return
 	if not painted_skill.is_empty():
 		await _duel("species.blood_tick", 0, "form.frost_ooze" if painted_skill == "frost_lock" else "form.ember_ooze")
+	elif lantern_shots:
+		await _duel("species.lantern", 0, "form.shutter_lamp")
+		await _duel("species.lantern", 1, "form.arc_cage")
 	elif puffcap_shots:
 		await _duel("species.puffcap", 0, "form.dew_shelf")
 		await _duel("species.puffcap", 1, "form.ink_spore")
@@ -129,7 +134,15 @@ func _duel(species: String, index: int, form := "") -> void:
 			view.sparks.clear()
 			var info := view.anim_info(form)
 			var atlas := view.tex(form + ".atlas")
-			_check(info["states"].size() == (7 if mimic_shots else 6) and atlas.get_size() == Vector2(256, 224 if mimic_shots else 192), "all authored pixel motion rows load")
+			var custom_row := mimic_shots or form == "form.shutter_lamp"
+			_check(info["states"].size() == (7 if custom_row else 6) and atlas.get_size() == Vector2(256, 224 if custom_row else 192), "all authored pixel motion rows load")
+			if lantern_shots:
+				var art := atlas.get_image()
+				var idle := art.get_region(Rect2i(0, 0, 32, 32))
+				_check(idle.get_used_rect().size.x <= 20, "lantern stays smaller than a Knight")
+				if index == 0:
+					var closed := Obsidian.ATLAS_ROWS["closed_lamp"] as int
+					_check(closed == 6 and art.get_region(Rect2i(0, closed * 32, 32, 32)).get_data() != idle.get_data(), "closed shutter has its own raster pose")
 			if mimic_shots:
 				var art := atlas.get_image()
 				var idle: Rect2i = art.get_region(Rect2i(0, 0, 32, 32)).get_used_rect()
@@ -163,7 +176,7 @@ func _duel(species: String, index: int, form := "") -> void:
 		var attack_frame := -1
 		var hurt_frame := -1
 		var checked_recoil := false
-		for frame in 396:
+		for frame in (510 if lantern_shots else 396):
 			if frame == 39:
 				foe = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(4, 0))
 				if not form.is_empty() and foe >= 0:
@@ -172,6 +185,9 @@ func _duel(species: String, index: int, form := "") -> void:
 					# Keep the sparring partner alive through the fresh summon
 					# cooldown, without triggering or resetting the ability by hand.
 					sp.state.units[foe]["atk"] = 1.0
+					if lantern_shots:
+						sp.state.units[foe]["pos"][0] += 0.45
+						sp.state.units[foe]["cd"] = 8.0
 					sp.state.units[foe]["hp"] = 200.0
 					sp.state.units[foe]["max_hp"] = 200.0
 					if form == "form.storm_ooze":
@@ -247,6 +263,20 @@ func _duel(species: String, index: int, form := "") -> void:
 				var skull: Dictionary = sp.state.units.get(uid, {})
 				if not skull.is_empty() and float(skull["skill_cd"]) <= 0.19:
 					beneficiary_spawned = _stage_skull_attackers(sp, skull, form == "form.ivory_lookout")
+			if lantern_shots and foe >= 0 and attacked and not beneficiary_spawned:
+				var emitter: Dictionary = sp.state.units.get(uid, {})
+				var knight: Dictionary = sp.state.units.get(foe, {})
+				if not emitter.is_empty() and not knight.is_empty() and float(emitter["skill_cd"]) <= 0.07:
+					if index == 0:
+						sp.creatures._set_target(knight, uid, "unit", "engage")
+						beneficiary_spawned = sp.creatures.pos_of(knight).distance_to(sp.creatures.pos_of(emitter)) <= 2.35
+					else:
+						var here: Vector2i = sp.creatures.cell_of(knight)
+						var partner: int = sp.creatures.spawn_creature("species.bone_crawler", here)
+						if partner >= 0:
+							sp.creatures.assign(partner, sp.state.grid.heart_room)
+							sp.creatures._set_target(sp.state.units[partner], foe, "unit", "engage")
+							beneficiary_spawned = true
 			if puffcap_shots and foe >= 0 and attacked and not beneficiary_spawned:
 				var fungus: Dictionary = sp.state.units.get(uid, {})
 				var rival: Dictionary = sp.state.units.get(foe, {})
@@ -311,6 +341,14 @@ func _duel(species: String, index: int, form := "") -> void:
 				ooze_frames[view.call("_ooze_frame", uid)] = true
 			if not form.is_empty() and view._role_beats.has(uid) and first_cast < 0:
 				first_cast = frame
+				if lantern_shots:
+					var beat: Dictionary = view._role_beats[uid]
+					var expected := "lamp_shutter" if index == 0 else "lamp_crossfire"
+					_check(str(beat["kind"]) == expected, "activated the correct lantern form during combat")
+					if index == 0:
+						_check(float(u.get("lamp_shutter_t", 0.0)) > 0.0, "shutter is protecting right now")
+					else:
+						_check(beat["arc_points"].size() == 1, "crossfire required a genuine supporting attacker")
 				if puffcap_shots:
 					var beat: Dictionary = view._role_beats[uid]
 					_check(str(beat["kind"]) == ("puff_clear" if index == 0 else "puff_bloom"), "expected automatic spore technique")

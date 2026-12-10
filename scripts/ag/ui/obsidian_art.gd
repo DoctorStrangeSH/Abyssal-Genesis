@@ -141,7 +141,7 @@ const PUFFCAP := "species.puffcap"
 const SALAMANDER := "species.salamander"
 const CRYSTAL_GUARD := "species.crystal_guard"
 const ECHO_KIN := "species.echo_kin"
-const ATLAS_ROWS := {"idle": 0, "move": 1, "attack": 2, "hurt": 3, "death": 4, "swell": 5, "cloud": 5, "bloom": 6, "quarantine": 5, "surge": 6, "sample": 5, "shard": 6, "carry": 5, "erupt": 5, "lull": 5, "last": 6, "grasp": 5, "drain": 6, "boring": 5, "dawn": 6, "overheat": 7, "flare": 5, "weathered": 6, "oldflare": 7, "rewrite": 5, "unstable": 6, "child": 5, "loot_run": 5, "yield_pose": 6, "role_skill": 5, "disguise": 6}
+const ATLAS_ROWS := {"idle": 0, "move": 1, "attack": 2, "hurt": 3, "death": 4, "swell": 5, "cloud": 5, "bloom": 6, "quarantine": 5, "surge": 6, "sample": 5, "shard": 6, "carry": 5, "erupt": 5, "lull": 5, "last": 6, "grasp": 5, "drain": 6, "boring": 5, "dawn": 6, "overheat": 7, "flare": 5, "weathered": 6, "oldflare": 7, "rewrite": 5, "unstable": 6, "child": 5, "loot_run": 5, "yield_pose": 6, "role_skill": 5, "disguise": 6, "closed_lamp": 6}
 const MOTHER_CLIP := {
 	"foot": 38, "cx": 24, "size": 48, "atlas": MOTHER + ".atlas",
 	"states": {
@@ -180,7 +180,7 @@ const FORM_ART := ["form.ember_ooze", "form.frost_ooze", "form.corrosive_ooze", 
 	"form.rampart_golem", "form.faultline_golem", "form.bastion_ooze", "form.spore_ooze",
 	"form.prism_ooze", "form.shade_ooze", "form.grave_captain", "form.crypt_duelist", "form.gilt_decoy", "form.iron_snapper",
 	"form.vigil_wisp", "form.wayfinder_wisp", "form.ivory_lookout", "form.ossuary_bell",
-	"form.cairn_harvester", "form.chain_scythe", "form.drydock_sentinel", "form.flood_coil", "form.dew_shelf", "form.ink_spore"]
+	"form.cairn_harvester", "form.chain_scythe", "form.drydock_sentinel", "form.flood_coil", "form.dew_shelf", "form.ink_spore", "form.shutter_lamp", "form.arc_cage"]
 
 
 static func form_art(u: Dictionary) -> String:
@@ -286,6 +286,8 @@ static var FORM_CLIPS := {
 	"form.flood_coil": _form_clip("form.flood_coil", 9.0),
 	"form.dew_shelf": _form_clip("form.dew_shelf", 6.0),
 	"form.ink_spore": _form_clip("form.ink_spore", 8.0),
+	"form.shutter_lamp": _shutter_clip(),
+	"form.arc_cage": _form_clip("form.arc_cage", 9.0),
 	"form.cairn_harvester": _form_clip("form.cairn_harvester", 7.0),
 	"form.chain_scythe": _form_clip("form.chain_scythe", 9.0),
 	"form.ivory_lookout": _form_clip("form.ivory_lookout", 10.0),
@@ -312,6 +314,12 @@ static var FORM_CLIPS := {
 static func _mimic_form_clip(id: String, speed: float) -> Dictionary:
 	var info := _form_clip(id, speed)
 	info["states"]["disguise"] = {"frames": 1, "fps": 6.0}
+	return info
+
+
+static func _shutter_clip() -> Dictionary:
+	var info := _form_clip("form.shutter_lamp", 7.0)
+	info["states"]["closed_lamp"] = {"frames": 1, "fps": 6.0}
 	return info
 
 

@@ -288,6 +288,8 @@ jobs:
             forms: drydock flood
           - family: puffcap
             forms: dew ink
+          - family: lantern
+            forms: shutter arc
     steps:
       - uses: actions/checkout@v4
         with:
