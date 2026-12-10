@@ -29,6 +29,11 @@ static func bulwark_line(report: Dictionary) -> String:
 	return Loc.t("Living Bulwark created %s HP of shields.") % _health(shield) if shield > 0.0 else ""
 
 
+static func outpost_line(report: Dictionary) -> String:
+	var ore := float(report.get("spoils", {}).get("outpost_ore", 0.0))
+	return Loc.t("Ore recovered by outposts: +%s.") % _health(ore) if ore > 0.0 else ""
+
+
 static func lines(report: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	if report.is_empty():
@@ -74,6 +79,9 @@ static func lines(report: Dictionary) -> Array[String]:
 	var bodies := int(report.get("spoils", {}).get("bodies", 0))
 	var loot: Dictionary = report.get("loot_items", {})
 	var finds: Array[String] = []
+	var salvage := outpost_line(report)
+	if not salvage.is_empty():
+		finds.append(salvage)
 	if bodies > 0:
 		finds.append(Loc.t("Bodies for the Soul Cauldron: %d") % bodies)
 	var gear: Array = _top(loot)

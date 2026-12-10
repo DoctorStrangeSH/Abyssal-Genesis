@@ -12,11 +12,14 @@ const GEAR := ["item.bone_buckler", "item.rusty_blade", "item.swift_charm"]
 const SEEDS := [1271, 5000, 41839]
 const BIOMES := ["biome.mines", "biome.ash"]
 var failures := 0
+var test_salvage := false
 
 
 func _ready() -> void:
+	test_salvage = "--salvage" in OS.get_cmdline_user_args()
+	var biomes := ["biome.mines"] if test_salvage else BIOMES
 	var cohort: Array = []
-	for biome in BIOMES:
+	for biome in biomes:
 		for seed_value in SEEDS:
 			var first := {}
 			for squad in SQUADS:
@@ -33,8 +36,19 @@ func _ready() -> void:
 					compact.erase("queue")
 					print("FRONTLINE " + JSON.stringify(compact))
 					await get_tree().process_frame
-	if cohort.size() != BIOMES.size() * SEEDS.size() * SQUADS.size() * 2:
+	if cohort.size() != biomes.size() * SEEDS.size() * SQUADS.size() * 2:
 		_fail("incomplete paired cohort")
+	if test_salvage:
+		var collected := false
+		for row in cohort:
+			var ore := int(row.get("salvage_ore", 0))
+			if not row.get("forward", false) and ore != 0:
+				_fail("the Core must never collect outpost salvage")
+			if ore < 0 or ore > 6:
+				_fail("salvage must respect the global wave cap")
+			collected = collected or ore > 0
+		if not collected:
+			_fail("a real day-six forward battle must collect some salvage")
 	print("FRONTLINE BALANCE: %d completed, %d failed" % [cohort.filter(func(r): return r.get("valid", false)).size(), failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -42,7 +56,7 @@ func _ready() -> void:
 func _run(biome: String, seed_value: int, style: String, forward: bool) -> Dictionary:
 	var sp := Run.new()
 	add_child(sp)
-	sp.start(seed_value, biome)
+	sp.start(seed_value, biome, null, {"version": 1, "act": 1} if test_salvage else {})
 	var s = sp.state
 	s.phase = "prep"
 	var g = s.grid
@@ -116,6 +130,7 @@ func _run(biome: String, seed_value: int, style: String, forward: bool) -> Dicti
 		"losses": int(s.stats.get("creatures_lost", 0)), "ally_damage": roundi(leader),
 		"extra_arcs": int(s.wave_report.get("build_combos", {}).get("storm_fire", 0)),
 		"starting_hp": hp, "stock": stock, "queue": queue, "moved_by_automation": deserters,
+		"salvage_ore": int(s.wave_report.get("spoils", {}).get("outpost_ore", 0)),
 	}
 	sp.queue_free()
 	return result

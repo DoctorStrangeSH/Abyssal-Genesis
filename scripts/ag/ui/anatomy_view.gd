@@ -3459,6 +3459,8 @@ func hall_route_brief(ri: int) -> String:
 				lines.append(Loc.t("Some approaches cannot be traced."))
 	if sp.invasions.keeper_flank_hall() == ri:
 		lines.append(Loc.t("Assign a defender here: hold both lines for up to 8 extra seconds."))
+	if sp.halls.salvage_enabled() and sp.halls.fortification_level(ri) >= 2:
+		lines.append(Loc.t("Outpost salvage: +%d ore per local garrison kill, up to %d per wave total. Assign defenders manually.") % [sp.halls.SALVAGE_PER_INVADER, sp.halls.SALVAGE_PER_WAVE])
 	if sp.fire.active():
 		var vents := {}
 		for vent in sp.fire.vents():

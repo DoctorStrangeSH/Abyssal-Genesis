@@ -92,3 +92,100 @@ func test_core_shot_does_not_scale_like_a_turret_in_late_acts() -> void:
 		check(sp.organs.upgrade(core), b + " top tier works")
 		check(is_equal_approx(sp.economy.turret_damage(core), base * (1.25 if late else 2.0)), b + " top tier damage")
 		sp.free()
+
+
+func _finish_invader(sp, ally: int, cell: Vector2i, boss := false) -> void:
+	var enemy: int = sp.creatures.spawn_enemy("enemy.sentinel", cell)
+	if enemy < 0:
+		check(false, "combat fixture can create an invader")
+		return
+	sp.state.units[enemy]["boss"] = boss
+	sp.creatures.hurt(ally, enemy, 1000.0, "test kill")
+	check(not sp.state.units.has(enemy), "real damage resolves an invader death")
+
+
+func test_salvage_requires_an_active_forward_post_and_a_manual_local_kill() -> void:
+	var sp := Run.new()
+	sp.start(1271, "biome.mines", null, {"version": 1, "act": 1})
+	var s = sp.state
+	s.phase = "prep"
+	s.wave = 1
+	var rear: int = s.grid.heart_room
+	var hall: int = (rear + 1) % s.grid.rooms.size()
+	sp.economy.apply("resource.biomass", 300.0, "test budget")
+	sp.economy.apply("resource.ore", 20.0, "test budget")
+	var post := _place(sp, hall)
+	check(post >= 0, "paid guard post fits in the forward hall")
+	if post < 0:
+		sp.free()
+		return
+	var here: Vector2i = s.grid.room_center(hall)
+	var there: Vector2i = sp.creatures.spawn_cell_near(sp.organs.heart_uid())
+	var ally: int = sp.creatures.spawn_creature("species.bone_crawler", here)
+	check(ally >= 0 and sp.creatures.assign(ally, hall)["ok"], "real manual assignment")
+	if ally < 0:
+		sp.free()
+		return
+	s.phase = "wave"
+	s.wave_report = {"wave": 1}
+	_finish_invader(sp, ally, here)
+	eq(sp.economy.amount("resource.ore"), 20.0, "level I gives no salvage")
+	check(sp.organs.upgrade(post), "upgrade through normal resource payment")
+	_finish_invader(sp, -1, here)
+	_finish_invader(sp, ally, there)
+	sp.creatures.unassign(ally)
+	check(sp.creatures.assign(ally, hall, false)["ok"], "automatic assignment works")
+	_finish_invader(sp, ally, here)
+	check(sp.creatures.assign(ally, hall)["ok"], "same-hall confirmation makes it manual again")
+	_finish_invader(sp, ally, here, true)
+	s.organs[post]["lull_t"] = 1.0
+	_finish_invader(sp, ally, here)
+	s.organs[post]["lull_t"] = 0.0
+	s.organs[post]["connected"] = false
+	_finish_invader(sp, ally, here)
+	s.organs[post]["connected"] = true
+	eq(sp.economy.amount("resource.ore"), 0.0, "no salvage from traps, a different hall, auto-assignment, a boss, or a broken post")
+	for i in 4:
+		_finish_invader(sp, ally, here)
+	eq(sp.economy.amount("resource.ore"), 6.0, "four eligible kills are capped at three awards")
+	var debrief := preload("res://scripts/ag/ui/wave_debrief.gd")
+	check(debrief.lines(s.wave_report).any(func(line): return line.contains(debrief.outpost_line(s.wave_report))),
+		"the reward screen reads actual deposits")
+	var state := preload("res://scripts/ag/run/sprout_state.gd")
+	var copy := Run.new()
+	copy.resume(state.from_dict(JSON.parse_string(JSON.stringify(s.to_dict()))))
+	_finish_invader(copy, ally, here)
+	eq(copy.economy.amount("resource.ore"), 6.0, "save and reload cannot reset the wave limit")
+	s.wave += 1
+	s.wave_report = {"wave": s.wave}
+	_finish_invader(sp, ally, here)
+	eq(sp.economy.amount("resource.ore"), 8.0, "next dawn gets a fresh limit")
+	s.expedition["act"] = 0
+	_finish_invader(sp, ally, here)
+	eq(sp.economy.amount("resource.ore"), 8.0, "opening act is unchanged")
+	s.expedition["act"] = 1
+	var cap: float = sp.economy.cap("resource.ore")
+	sp.economy.apply("resource.ore", cap - 1.0 - sp.economy.amount("resource.ore"), "test mining stock")
+	_finish_invader(sp, ally, here)
+	eq(sp.economy.amount("resource.ore"), cap, "only stock actually deposited is counted")
+	eq(float(s.wave_report["spoils"]["outpost_ore"]), 3.0, "one free slot adds one, not two")
+	copy.free()
+	sp.free()
+
+
+func test_salvage_hint_is_local_and_names_the_wave_limit() -> void:
+	var game := preload("res://scenes/ag/sandbox.tscn").instantiate()
+	tree.current_scene.add_child(game)
+	var sp = game.sp
+	var s = sp.state
+	s.phase = "prep"
+	s.expedition = {"version": 1, "act": 1}
+	var hall: int = (s.grid.heart_room + 1) % s.grid.rooms.size()
+	sp.economy.apply("resource.biomass", 300.0, "test budget")
+	sp.economy.apply("resource.ore", 20.0, "test budget")
+	var post := _place(sp, hall)
+	check(post >= 0 and sp.organs.upgrade(post), "connected level II post in a real HUD")
+	var hint := Loc.t("Outpost salvage: +%d ore per local garrison kill, up to %d per wave total. Assign defenders manually.") % [2, 6]
+	check(game.view.hall_route_brief(hall).contains(hint), "preview shows the paid-forward incentive and manual order")
+	check(not game.view.hall_route_brief(s.grid.heart_room).contains(hint), "the Core does not advertise an outpost bonus")
+	game.free()

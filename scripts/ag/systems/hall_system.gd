@@ -83,6 +83,36 @@ func fortification_level(ri: int) -> int:
 	return level
 
 
+const SALVAGE_PER_INVADER := 2.0
+const SALVAGE_PER_WAVE := 6.0
+
+
+func salvage_enabled() -> bool:
+	return int(s.expedition.get("version", 0)) == 1 and int(s.expedition.get("act", 0)) >= 1
+
+
+## Only a fighter whose manual order actually held the fortified hall can collect scrap.
+## Normal loot, XP and the body still resolve through the combat system.
+func collect_salvage(fighter: Dictionary, invader: Dictionary) -> void:
+	if not salvage_enabled() or str(s.phase) != "wave" or int(s.wave_report.get("wave", -1)) != int(s.wave):
+		return
+	if str(fighter.get("orig_team", fighter.get("team", ""))) != "abyss" or not fighter.get("hall_manual", false) or not creatures._at_home(fighter):
+		return
+	if bool(invader.get("boss", false)) or not str(invader.get("def", "")).begins_with("enemy."):
+		return
+	var hall := int(fighter["hall"])
+	if creatures.hall_at(creatures.cell_of(invader)) != hall or fortification_level(hall) < 2:
+		return
+	var used := float(s.wave_report.get("spoils", {}).get("outpost_ore", 0.0))
+	var eco = organs.economy
+	var stock: float = eco.amount("resource.ore")
+	var award := floorf(minf(SALVAGE_PER_INVADER, minf(SALVAGE_PER_WAVE - used, float(eco.cap("resource.ore")) - stock)))
+	if award <= 0.0:
+		return
+	eco.apply("resource.ore", award, "Outpost salvage")
+	s.note_wave("spoils", "outpost_ore", award)
+
+
 ## Read by economy.rates(): essence from claimed vein halls.
 func vein_rate() -> float:
 	return float(claimed_of("vein").size()) * float(k("vein_rate")) * (2.0 if relics != null and relics.has("relic.vein_compass") else 1.0)

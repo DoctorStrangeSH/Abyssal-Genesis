@@ -2035,6 +2035,8 @@ func _strengthen_rows(uid: int) -> void:
 				guard += " → −%d%%" % next
 			info += "\n" + Loc.t("Garrison · damage taken: %s") % guard
 			info += "\n" + Loc.t("Only the strongest active post counts.")
+			if sp.halls.salvage_enabled():
+				info += "\n" + Loc.t("Level II+: ore for garrison kills.")
 	if bool(d.get("ore_drill", false)):
 		info += "\n" + Loc.t("Ore left in the seam: %d") % int(sp.economy.seam_left(uid))
 	if bool(d.get("rune_forge", false)):
@@ -3139,6 +3141,9 @@ func _build_modal() -> void:
 		var bulwark := WaveDebrief.bulwark_line(sp.state.wave_report)
 		if not bulwark.is_empty():
 			box.add_child(UI.label(bulwark, 14, Kit.CYAN))
+		var salvage := WaveDebrief.outpost_line(sp.state.wave_report)
+		if not salvage.is_empty():
+			box.add_child(UI.label(salvage, 14, Kit.CYAN))
 		if sp.state.expedition.is_empty():
 			box.add_child(UI.label(Loc.t("Memory gained: +%d") % int(sp.state.story.get("memory", 0)), 15, Color("51c8d6")))
 		else:

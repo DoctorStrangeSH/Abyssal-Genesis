@@ -1747,6 +1747,8 @@ func _die(uid: int, killer: int) -> void:
 				minds.release(def_id, cell_of(u))
 		if credited and s.units.has(killer):
 			var k: Dictionary = s.units[killer]
+			if economy != null and economy.halls != null:
+				economy.halls.collect_salvage(k, u)
 			_count_line_kill(str(k["def"]))
 			k["kills"] = int(k["kills"]) + 1
 			if Rules.has_trait(k, "trait.grow_on_kill"):
