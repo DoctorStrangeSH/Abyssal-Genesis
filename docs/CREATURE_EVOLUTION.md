@@ -115,3 +115,14 @@ physical damage from invaders. Flood Coil instead deals damage to up to three
 nearby visible foes standing in its connected, unblocked body of water.
 Dry tiles, isolated pools and allies are excluded; the pulse does not stun.
 Its local connectivity respects barriers without changing existing pumps.
+
+### Puffcap / Пухлошляпка
+
+Both variants unlock after 3 personal XP (one confirmed kill). Ordinary contact
+infection and the healing aura are unchanged. Dew Shelf removes infection from
+up to two in-range allies, prioritizing lower health fractions and restoring 8
+health each; burns, stuns and its own infection are untouched. Ink Spore needs
+an already-infected enemy with another nearby; it bursts up to three targets
+through open floor and credits any kills to this Puffcap normally. No infection
+is spread by the bloom itself. The shelf fungus and the ink cap have distinct
+compact PNG silhouettes, with separate dew and ink impact cels.

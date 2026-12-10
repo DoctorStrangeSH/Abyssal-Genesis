@@ -27,6 +27,10 @@ const THRALL_ANCHOR_ATLAS := preload("res://art/ag/obsidian/fx.thrall_anchor.png
 const THRALL_FLOOD_ATLAS := preload("res://art/ag/obsidian/fx.thrall_flood.png")
 const THRALL_ANCHOR_ENDS := [0.09, 0.18, 0.34, 0.52, 0.63, 0.75, 0.89, 1.0]
 const THRALL_FLOOD_ENDS := [0.08, 0.18, 0.32, 0.46, 0.58, 0.74, 0.92, 1.0]
+const PUFF_CLEAR_ATLAS := preload("res://art/ag/obsidian/fx.puff_clear.png")
+const PUFF_BLOOM_ATLAS := preload("res://art/ag/obsidian/fx.puff_bloom.png")
+const PUFF_CLEAR_ENDS := [0.11, 0.26, 0.40, 0.51, 0.62, 0.74, 0.90, 1.0]
+const PUFF_BLOOM_ENDS := [0.08, 0.18, 0.31, 0.45, 0.58, 0.73, 0.90, 1.0]
 const POSE := 0.38
 const SPIN := Color("f0c399")
 const SHOCK := Color("9ce5df")
@@ -34,6 +38,17 @@ const FLASH := Color("ffeabe")
 
 
 static func draw_impact(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float, arc := PackedVector2Array()) -> void:
+	if kind == "puff_clear" or kind == "puff_bloom":
+		var clear := kind == "puff_clear"
+		var ends := PUFF_CLEAR_ENDS if clear else PUFF_BLOOM_ENDS
+		var frame := 0
+		while frame < 7 and k >= float(ends[frame]):
+			frame += 1
+		var atlas := PUFF_CLEAR_ATLAS if clear else PUFF_BLOOM_ATLAS
+		var region := Rect2(Vector2(frame * 32, 0), Vector2(32, 32))
+		for p in arc:
+			canvas.draw_texture_rect_region(atlas, Rect2((p + Vector2(-16, -24)).round(), region.size), region)
+		return
 	if kind == "thrall_anchor" or kind == "thrall_flood":
 		var wet := kind == "thrall_flood"
 		var ends := THRALL_FLOOD_ENDS if wet else THRALL_ANCHOR_ENDS

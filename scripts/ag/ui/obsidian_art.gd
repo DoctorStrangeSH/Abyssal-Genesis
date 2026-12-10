@@ -180,7 +180,7 @@ const FORM_ART := ["form.ember_ooze", "form.frost_ooze", "form.corrosive_ooze", 
 	"form.rampart_golem", "form.faultline_golem", "form.bastion_ooze", "form.spore_ooze",
 	"form.prism_ooze", "form.shade_ooze", "form.grave_captain", "form.crypt_duelist", "form.gilt_decoy", "form.iron_snapper",
 	"form.vigil_wisp", "form.wayfinder_wisp", "form.ivory_lookout", "form.ossuary_bell",
-	"form.cairn_harvester", "form.chain_scythe", "form.drydock_sentinel", "form.flood_coil"]
+	"form.cairn_harvester", "form.chain_scythe", "form.drydock_sentinel", "form.flood_coil", "form.dew_shelf", "form.ink_spore"]
 
 
 static func form_art(u: Dictionary) -> String:
@@ -284,6 +284,8 @@ static func clip(id: String) -> Dictionary:
 static var FORM_CLIPS := {
 	"form.drydock_sentinel": _form_clip("form.drydock_sentinel", 6.0),
 	"form.flood_coil": _form_clip("form.flood_coil", 9.0),
+	"form.dew_shelf": _form_clip("form.dew_shelf", 6.0),
+	"form.ink_spore": _form_clip("form.ink_spore", 8.0),
 	"form.cairn_harvester": _form_clip("form.cairn_harvester", 7.0),
 	"form.chain_scythe": _form_clip("form.chain_scythe", 9.0),
 	"form.ivory_lookout": _form_clip("form.ivory_lookout", 10.0),

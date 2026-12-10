@@ -1190,6 +1190,15 @@ const BRANCHES := {
 
 ## Personal forms are chosen with individual XP, independent of lineage bonuses.
 const EVOLUTIONS := {
+	"species.puffcap": {
+		"xp": 3,
+		"forms": {
+			"form.dew_shelf": {"name": "Dew Shelf", "color": "a9c7a6",
+				"skill": {"name": "Clear Dew", "desc": "Cleanses infection from up to two nearby allies and restores 8 health to each. Does not cleanse itself or remove burns and stuns.", "kind": "puff_clear", "cd": 8.0, "radius": 2.25, "count": 2, "amount": 8.0}},
+			"form.ink_spore": {"name": "Ink Spore", "color": "d0a6b0",
+				"skill": {"name": "Ink Bloom", "desc": "Bursts the spores on one infected enemy when another enemy is beside it. Both take poison damage; the bloom hits at most three enemies and cannot cross walls.", "kind": "puff_bloom", "cd": 7.0, "radius": 2.5, "burst": 1.25, "count": 3, "mult": 2.5}},
+		},
+	},
 	"species.thrall": {
 		"xp": 6,
 		"forms": {

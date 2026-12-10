@@ -2152,6 +2152,61 @@ func use_skill(u: Dictionary) -> bool:
 	var impact_at := me
 	var arc_points := PackedVector2Array()
 	match kind:
+		"puff_clear":
+			var infected: Array = friends.filter(func(f):
+				var ally: Dictionary = s.units[f]
+				return int(f) != uid and float(ally["infect_t"]) > 0.0 and in_my_hall(u, ally) \
+					and me.distance_to(pos_of(ally)) <= float(sk["radius"]) and _clear_skill_line(me, pos_of(ally), true))
+			if infected.is_empty():
+				return false
+			infected.sort_custom(func(a, b):
+				var da := float(s.units[a]["hp"]) / float(s.units[a]["max_hp"])
+				var db := float(s.units[b]["hp"]) / float(s.units[b]["max_hp"])
+				return da < db or (da == db and int(a) < int(b)))
+			for i in mini(int(sk["count"]), infected.size()):
+				var ally: Dictionary = s.units[infected[i]]
+				ally["infect_t"] = 0.0
+				ally["infect_by"] = ""
+				_heal_unit(ally, float(sk["amount"]))
+				arc_points.append(pos_of(ally))
+		"puff_bloom":
+			var visible: Array = _visible_enemies(u, me, float(sk["radius"]) + float(sk["burst"])).filter(func(e):
+				return in_my_hall(u, s.units[e]) and _clear_skill_line(me, pos_of(s.units[e]), true))
+			var group: Array = []
+			var first := -1
+			var best_distance := INF
+			for e in visible:
+				var seed: Dictionary = s.units[e]
+				var center := pos_of(seed)
+				var distance := me.distance_to(center)
+				if float(seed["infect_t"]) <= 0.0 or distance > float(sk["radius"]):
+					continue
+				var nearby: Array = visible.filter(func(other):
+					var at := pos_of(s.units[other])
+					return other != e and center.distance_to(at) <= float(sk["burst"]) and _clear_skill_line(center, at, true))
+				if nearby.is_empty():
+					continue
+				if nearby.size() > group.size() or (nearby.size() == group.size() and \
+						(distance < best_distance or (distance == best_distance and int(e) < first))):
+					group = nearby
+					first = int(e)
+					best_distance = distance
+			if first < 0:
+				return false
+			impact_at = pos_of(s.units[first])
+			group.sort_custom(func(a, b):
+				var da := impact_at.distance_squared_to(pos_of(s.units[a]))
+				var db := impact_at.distance_squared_to(pos_of(s.units[b]))
+				return da < db or (da == db and int(a) < int(b)))
+			group = group.slice(0, int(sk["count"]) - 1)
+			group.push_front(first)
+			for foe in group:
+				if not s.units.has(foe):
+					continue
+				arc_points.append(pos_of(s.units[foe]))
+				_hurt_unit(uid, foe, atk * float(sk["mult"]), label, "poison")
+				if not s.units.has(uid):
+					return true
 		"thrall_anchor":
 			if (water != null and water.in_water(cell_of(u))) or float(u.get("thrall_anchor_t", 0.0)) > 0.0:
 				return false
@@ -2579,7 +2634,7 @@ func use_skill(u: Dictionary) -> bool:
 		return true
 	u["skill_cd"] = float(sk["cd"]) * skill_cd_mult(u)
 	s.count("skills_used")
-	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press", "reaper_gather", "reaper_hook", "thrall_anchor", "thrall_flood"]:
+	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press", "reaper_gather", "reaper_hook", "thrall_anchor", "thrall_flood", "puff_clear", "puff_bloom"]:
 		s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": me, "at": impact_at,
 			"radius": float(sk["radius"]), "arc_points": arc_points}, 0.0)
 	s.fx.emit("skill", uid, 0.0)

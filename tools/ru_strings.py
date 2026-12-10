@@ -1,6 +1,12 @@
 # Russian translation source. Run `python3 tools/build_locale.py` to write locale/ru.json.
 # Keys are the exact English strings used in the game.
 RU = {
+"Dew Shelf": "Росистый трутовик",
+"Clear Dew": "Чистая роса",
+"Cleanses infection from up to two nearby allies and restores 8 health to each. Does not cleanse itself or remove burns and stuns.": "Снимает заражение максимум с двух союзников поблизости и восстанавливает каждому 8 здоровья. Приоритет у самых раненых. Не действует на себя, не снимает горение и оглушение.",
+"Ink Spore": "Чернильная шляпка",
+"Ink Bloom": "Чернильный выброс",
+"Bursts the spores on one infected enemy when another enemy is beside it. Both take poison damage; the bloom hits at most three enemies and cannot cross walls.": "Взрывает споры на заражённом враге, если рядом с ним есть другой враг. Наносит ядовитый урон не более чем трём врагам и не проходит сквозь стены.",
 "Drydock Sentinel": "Страж сухого дока",
 "Anchor Plates": "Якорные плиты",
 "When two nearby invaders target it on dry ground, locks its feet for 2.4 seconds. Physical hits from invaders deal 35% less damage to it while braced. It can still strike.": "Если на суше на него нацелены двое врагов поблизости, упирается в пол на 2,4 секунды. Не движется, но может бить; физический урон от захватчиков снижен на 35%.",

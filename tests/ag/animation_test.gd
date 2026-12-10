@@ -20,6 +20,7 @@ var wisp_shots := false
 var skull_shots := false
 var reaper_shots := false
 var thrall_shots := false
+var puffcap_shots := false
 var native_scale := false
 var painted_skill := ""
 
@@ -37,6 +38,7 @@ func _ready() -> void:
 		skull_shots = skull_shots or arg == "--skull-shots"
 		reaper_shots = reaper_shots or arg == "--reaper-shots"
 		thrall_shots = thrall_shots or arg == "--thrall-shots"
+		puffcap_shots = puffcap_shots or arg == "--puffcap-shots"
 		mimic_shots = mimic_shots or arg == "--mimic-shots"
 		native_scale = native_scale or arg == "--native-scale"
 		if arg == "--ember-shots":
@@ -50,6 +52,9 @@ func _ready() -> void:
 			return
 	if not painted_skill.is_empty():
 		await _duel("species.blood_tick", 0, "form.frost_ooze" if painted_skill == "frost_lock" else "form.ember_ooze")
+	elif puffcap_shots:
+		await _duel("species.puffcap", 0, "form.dew_shelf")
+		await _duel("species.puffcap", 1, "form.ink_spore")
 	elif thrall_shots:
 		await _duel("species.thrall", 0, "form.drydock_sentinel")
 		await _duel("species.thrall", 1, "form.flood_coil")
@@ -114,7 +119,7 @@ func _duel(species: String, index: int, form := "") -> void:
 						grid.tissue[grid.idx(pool)] = grid_def.T_WATER
 		var uid: int = sp.creatures.spawn_creature(species, lane)
 		if not form.is_empty():
-			for j in (1 if wisp_shots else 2):
+			for j in (1 if wisp_shots or puffcap_shots else 2):
 				var victim := sp.creatures.spawn_enemy("enemy.offshoot", lane)
 				sp.creatures.hurt(uid, victim, 1000.0, "earned experience")
 			_check(sp.creatures.choose_evolution(uid, form), "the form was unlocked by real kills")
@@ -134,6 +139,10 @@ func _duel(species: String, index: int, form := "") -> void:
 					"the rendering row switches from the creature to a distinct chest")
 				_check(idle.size.x <= 19 and idle.size.y <= 14 and disguised.get_used_rect().end.y == 26,
 					"the chest is visibly smaller than a Knight and retains its ground anchor")
+			if puffcap_shots:
+				var profile := atlas.get_image().get_region(Rect2i(0, 0, 32, 32)).get_used_rect()
+				_check(profile.size.x <= 20 and profile.size.y <= 19 and profile.end.y <= 27,
+					"readable compact footprint at native scale")
 			if form.ends_with("_ooze") and not baseline:
 				var idle: Rect2i = atlas.get_image().get_region(Rect2i(0, 0, 32, 32)).get_used_rect()
 				_check(idle.size.x <= 22 and idle.size.y <= 16 and idle.end.y == 26,
@@ -238,6 +247,26 @@ func _duel(species: String, index: int, form := "") -> void:
 				var skull: Dictionary = sp.state.units.get(uid, {})
 				if not skull.is_empty() and float(skull["skill_cd"]) <= 0.19:
 					beneficiary_spawned = _stage_skull_attackers(sp, skull, form == "form.ivory_lookout")
+			if puffcap_shots and foe >= 0 and attacked and not beneficiary_spawned:
+				var fungus: Dictionary = sp.state.units.get(uid, {})
+				var rival: Dictionary = sp.state.units.get(foe, {})
+				if not fungus.is_empty() and not rival.is_empty() and float(fungus["skill_cd"]) <= 0.06:
+					var here: Vector2i = sp.creatures.cell_of(fungus)
+					if index == 0:
+						var injured: int = sp.creatures.spawn_creature("species.blood_tick", here)
+						if injured >= 0:
+							sp.creatures.assign(injured, sp.state.grid.heart_room)
+							sp.state.units[injured]["hp"] = 4.0
+							sp.state.units[injured]["infect_t"] = 2.0
+							beneficiary_spawned = true
+					else:
+						var enemy_at: Vector2i = sp.creatures.cell_of(rival)
+						if sp.creatures.pos_of(fungus).distance_to(sp.creatures.pos_of(rival)) <= 2.0:
+							var second: int = sp.creatures.spawn_enemy("enemy.knight", enemy_at)
+							if second >= 0:
+								sp.state.units[second]["atk"] = 1.0
+								sp.state.units[second]["speed"] = 0.0
+								beneficiary_spawned = true
 			if wisp_shots and foe >= 0 and frame > 105 and attacked and not beneficiary_spawned:
 				var wisp: Dictionary = sp.state.units.get(uid, {})
 				if not wisp.is_empty() and float(wisp["skill_cd"]) <= 0.08:
@@ -282,6 +311,10 @@ func _duel(species: String, index: int, form := "") -> void:
 				ooze_frames[view.call("_ooze_frame", uid)] = true
 			if not form.is_empty() and view._role_beats.has(uid) and first_cast < 0:
 				first_cast = frame
+				if puffcap_shots:
+					var beat: Dictionary = view._role_beats[uid]
+					_check(str(beat["kind"]) == ("puff_clear" if index == 0 else "puff_bloom"), "expected automatic spore technique")
+					_check(beat["arc_points"].size() == (1 if index == 0 else 2), "effects mark precisely the affected units")
 				if thrall_shots:
 					var beat: Dictionary = view._role_beats[uid]
 					var kind := str(beat["kind"])

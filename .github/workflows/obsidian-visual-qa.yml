@@ -286,6 +286,8 @@ jobs:
             forms: cairn chain
           - family: thrall
             forms: drydock flood
+          - family: puffcap
+            forms: dew ink
     steps:
       - uses: actions/checkout@v4
         with:

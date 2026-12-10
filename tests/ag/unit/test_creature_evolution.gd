@@ -858,3 +858,100 @@ func test_thrall_anchor_braces_on_dry_land_without_immunity_or_permanent_root() 
 	check(not u.has("thrall_anchor_t") and run.creatures._move_speed(u) > 0.0, "timer releases movement normally")
 	check(not run.creatures.use_skill(u), "cooldown remains after the stance ends")
 	run.free()
+
+
+func test_puffcap_dew_cleanses_two_wounded_allies_without_touching_other_effects() -> void:
+	var run = Run.new()
+	run.start(41839)
+	run.state.phase = "sandbox"
+	var at := _skull_lane(run)
+	check(at.x >= 0, "test corridor exists")
+	if at.x < 0:
+		run.free()
+		return
+	var puff: int = run.creatures.spawn_creature("species.puffcap", at)
+	var other: int = run.creatures.spawn_creature("species.puffcap", at)
+	var u: Dictionary = run.state.units[puff]
+	var kill: int = run.creatures.spawn_enemy("enemy.knight", at + Vector2i.RIGHT)
+	run.state.units[kill]["hp"] = 0.1
+	check(not run.creatures.choose_evolution(puff, "form.dew_shelf"), "must earn own kill")
+	run.creatures._strike_unit(puff, kill)
+	eq(int(u["xp"]), 3, "one real personal kill unlocks the low-damage support")
+	eq(int(run.state.units[other]["xp"]), 0, "no XP sharing")
+	check(run.creatures.choose_evolution(puff, "form.dew_shelf"), "choose the support form")
+	u["skill_cd"] = 0.0
+	u["infect_t"] = 2.0
+	check(not run.creatures.use_skill(u), "self infection alone does not cast")
+	var members: Array[int] = []
+	for hp in [10.0, 4.0, 2.0]:
+		var f: int = run.creatures.spawn_creature("species.blood_tick", at + Vector2i.RIGHT)
+		members.append(f)
+		var v: Dictionary = run.state.units[f]
+		v["hp"] = hp
+		v["infect_t"] = 2.0
+		v["infect_by"] = "test enemy"
+		v["burn_t"] = 1.0
+		v["stun_t"] = 0.5
+	var grid = run.state.grid
+	var cell: int = grid.idx(at + Vector2i.RIGHT)
+	grid.bulkhead[cell] = 1
+	check(not run.creatures.use_skill(u), "cannot cleanse across a shut bulkhead")
+	grid.bulkhead[cell] = 0
+	check(run.creatures.use_skill(u), "casts on infected allies within reach")
+	eq(float(run.state.units[members[0]]["infect_t"]), 2.0, "less injured ally waits")
+	for i in [1, 2]:
+		var v: Dictionary = run.state.units[members[i]]
+		eq(float(v["hp"]), 12.0 if i == 1 else 10.0, "heals only selected allies")
+		eq(float(v["infect_t"]), 0.0, "infection removed")
+		eq(str(v["infect_by"]), "", "infection attribution cleared")
+		eq(float(v["burn_t"]), 1.0, "burn left alone")
+		eq(float(v["stun_t"]), 0.5, "stun left alone")
+	eq(float(u["infect_t"]), 2.0, "cannot cleanse itself")
+	var copy = State.unpack(run.state.pack())
+	eq(str(copy.units[puff]["evolution"]), "form.dew_shelf", "choice survives save")
+	check(not run.creatures.use_skill(u), "does not recast without cooldown")
+	run.free()
+
+
+func test_puffcap_ink_bloom_needs_an_infected_cluster_and_credits_the_damage() -> void:
+	var run = Run.new()
+	run.start(41839)
+	run.state.phase = "sandbox"
+	var at := _skull_lane(run)
+	check(at.x >= 0, "test corridor exists")
+	if at.x < 0:
+		run.free()
+		return
+	var puff: int = run.creatures.spawn_creature("species.puffcap", at)
+	var u: Dictionary = run.state.units[puff]
+	var earned: int = run.creatures.spawn_enemy("enemy.knight", at + Vector2i.RIGHT)
+	run.creatures.hurt(puff, earned, 1000.0, "fixture kill")
+	check(run.creatures.choose_evolution(puff, "form.ink_spore"), "choose the burst form")
+	u["skill_cd"] = 0.0
+	var seed: int = run.creatures.spawn_enemy("enemy.knight", at + Vector2i.RIGHT)
+	var source: Dictionary = run.state.units[seed]
+	source["infect_t"] = 1.0
+	check(not run.creatures.use_skill(u), "one infected target does not trigger")
+	var others: Array[int] = []
+	for i in 3:
+		others.append(run.creatures.spawn_enemy("enemy.knight", at + Vector2i(2, 0)))
+	var grid = run.state.grid
+	var divider: int = grid.idx(at + Vector2i(2, 0))
+	grid.bulkhead[divider] = 1
+	check(not run.creatures.use_skill(u), "closed bulkhead shields the cluster")
+	grid.bulkhead[divider] = 0
+	source["infect_t"] = 0.0
+	check(not run.creatures.use_skill(u), "healthy group does not spend the cast")
+	source["infect_t"] = 1.0
+	run.state.units[others[0]]["hp"] = 0.1
+	var before := float(run.state.units[others[1]]["hp"])
+	var last := float(run.state.units[others[2]]["hp"])
+	check(run.creatures.use_skill(u), "infected seed and adjacent enemies trigger burst")
+	check(not run.state.units.has(others[0]), "fragile enemy falls to the actual skill")
+	eq(int(u["xp"]), 6, "burst finishing hit has the correct owner")
+	check(float(run.state.units[others[1]]["hp"]) < before, "second neighbour took poison damage")
+	eq(float(run.state.units[others[2]]["hp"]), last, "third neighbour exceeds max three total")
+	eq(float(run.state.units[others[1]]["stun_t"]), 0.0, "no stun")
+	eq(float(run.state.units[others[1]]["infect_t"]), 0.0, "does not manufacture new infection")
+	check(not run.creatures.use_skill(u), "cooldown blocks repeats")
+	run.free()
