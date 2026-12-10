@@ -30,6 +30,7 @@ var _trial_initial_entry := Vector2i(-1, -1)
 var _trial_core := -1
 var _escort_flank_key := ""
 var _escort_flank_cell := Vector2i(-1, -1)
+var _escort_flank_hall := -1
 
 
 func setup(state, organ_system, creature_system, rune_system, economy_system) -> void:
@@ -214,8 +215,13 @@ func tick(dt: float) -> void:
 				var cell := Vector2i(int(item["cell"][0]), int(item["cell"][1]))
 				if Reg.kind_of(str(item["enemy"])) == "boss" and bosses != null:
 					bosses.spawn(str(item["enemy"]), cell)
+					if str(item["enemy"]) == "boss.keeper" and s.wave_report.has("keeper_post"):
+						s.wave_report["keeper_rally_end"] = int(s.tick) + creatures.KEEPER_FLANK_TICKS
 				else:
 					var eu: int = creatures.spawn_enemy(str(item["enemy"]), cell)
+					var flank: Array = s.wave_report.get("keeper_escort_entry", [])
+					if eu >= 0 and flank.size() == 2 and cell == Vector2i(int(flank[0]), int(flank[1])):
+						(s.wave_report["keeper_escort_units"] as Array).append(eu)
 					if eu >= 0 and float(item.get("elite", 0.0)) > 0.0:   # Design 5.12: the void answers the Void Engine
 						var e: Dictionary = s.units[eu]
 						e["max_hp"] = float(e["max_hp"]) * float(item["elite"])
@@ -373,6 +379,7 @@ func boss_escort_flank() -> Vector2i:
 		return _escort_flank_cell
 	_escort_flank_key = key
 	_escort_flank_cell = none
+	_escort_flank_hall = -1
 	var pathing = creatures.paths
 	var goals: Array = pathing.stand_cells(organs.cells_of(core))
 	var main_path: Array = pathing.path_to_any(primary, goals)
@@ -399,7 +406,15 @@ func boss_escort_flank() -> Vector2i:
 			continue
 		best_length = route.size()
 		_escort_flank_cell = entry
+		_escort_flank_hall = first_hall
 	return _escort_flank_cell
+
+
+## The Mines escort's interception post, derived from the same route as the forecast.
+func keeper_flank_hall() -> int:
+	if str(s.next_wave.get("boss", "")) != "boss.keeper":
+		return -1
+	return _escort_flank_hall if boss_escort_flank().x >= 0 else -1
 
 
 func _apply_boss_escort_flank(queue: Array, entry: Vector2i) -> void:
@@ -468,6 +483,7 @@ func start_wave() -> void:
 	var trial := can_choose_dawn_trial() and dawn_trial_selected()
 	var flank := dawn_trial_entry() if trial and dawn_trial_flanks() else Vector2i(-1, -1)
 	var escort_flank := boss_escort_flank()
+	var keeper_post := keeper_flank_hall()
 	s.wave = int(s.next_wave["number"])
 	if roots != null:
 		roots.apply()
@@ -495,6 +511,10 @@ func start_wave() -> void:
 	s.wave_report = {"wave": s.wave, "entries": _entry_pairs(s.spawn_queue)}
 	if escort_flank.x >= 0:
 		s.wave_report["escort_flank"] = true
+	if keeper_post >= 0:
+		s.wave_report["keeper_post"] = keeper_post
+		s.wave_report["keeper_escort_entry"] = [escort_flank.x, escort_flank.y]
+		s.wave_report["keeper_escort_units"] = []
 	s.phase_t = 0.0
 	s.count("waves_started")
 	s.fx.emit("wave_started", -1, float(s.wave))

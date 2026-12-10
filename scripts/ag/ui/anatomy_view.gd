@@ -3457,6 +3457,8 @@ func hall_route_brief(ri: int) -> String:
 				lines.append(Loc.t("Not on the projected attack routes."))
 			else:
 				lines.append(Loc.t("Some approaches cannot be traced."))
+	if sp.invasions.keeper_flank_hall() == ri:
+		lines.append(Loc.t("Assign a defender here: hold both lines for up to 8 extra seconds."))
 	if sp.fire.active():
 		var vents := {}
 		for vent in sp.fire.vents():

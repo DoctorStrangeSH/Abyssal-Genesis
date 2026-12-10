@@ -1930,17 +1930,41 @@ func hall_at(c: Vector2i) -> int:
 	return int(g.room[g.idx(c)]) if g.in_bounds(c) else -1
 
 
+## Keeper-7's flank can be intercepted for up to eight seconds after it appears.
+const KEEPER_FLANK_TICKS := 80
+
+
+func _keeper_flank_held() -> bool:
+	var report: Dictionary = s.wave_report
+	var hall := int(report.get("keeper_post", -1))
+	if hall < 0 or bool(s.mods.get("rally", false)) or int(s.tick) >= int(report.get("keeper_rally_end", -1)):
+		return false
+	var escort_remains := false
+	for uid in report.get("keeper_escort_units", []):
+		if s.units.has(int(uid)):
+			escort_remains = true
+			break
+	if not escort_remains:
+		return false
+	for uid in garrison(hall):
+		if bool(s.units[uid].get("hall_manual", false)):
+			return true
+	return false
+
+
 ## Design 6.3: on the boss's day every garrison leaves its hall and the whole Abyss hunts together.
 func rallied() -> bool:
 	var boss := str(s.next_wave.get("boss", ""))
 	if str(s.phase) != "wave" or boss.is_empty() or int(s.wave) < int(s.next_wave.get("number", 0)):
 		return false
 	# On a split approach, give the garrison time to intercept the escort.
-	# Once the boss appears, the usual gathering at the Core takes over.
+	# Keeper-7 can have a brief remaining hold if the flank has a manual order.
 	if bool(s.wave_report.get("escort_flank", false)):
 		for spawn in s.spawn_queue:
 			if str(spawn["enemy"]) == boss:
 				return false
+		if _keeper_flank_held():
+			return false
 	return true
 
 

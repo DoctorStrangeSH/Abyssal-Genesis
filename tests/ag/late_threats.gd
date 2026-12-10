@@ -53,6 +53,10 @@ func _test() -> void:
 		campaign.flags[f] = true
 	_check(Saves.save_campaign(campaign), "isolated late-campaign test profile")
 	_check_escort_rules()
+	await _open("biome.mines", 9000)
+	_check_keeper_hold_hint()
+	run.queue_free()
+	await get_tree().process_frame
 	await _open("biome.core", 9010)
 	_check_escort_hud()
 	run.queue_free()
@@ -126,6 +130,17 @@ func _check_escort_rules() -> void:
 		var name: String = spec[0] + (" expedition" if not (spec[1] as Dictionary).is_empty() else "")
 		_check(verified and (changed > 0) == spec[2], "%s: %d / 12 flanks; same preview, spawn, save, and budget" % [name, changed])
 	model.free()
+
+
+func _check_keeper_hold_hint() -> void:
+	var state = sp.state
+	state.expedition = {"version": 1, "act": 1}
+	state.wave = sp.invasions.total_waves() - 1
+	sp.invasions._prepare_next_day()
+	var flank: int = sp.invasions.keeper_flank_hall()
+	var hint := Loc.t("Assign a defender here: hold both lines for up to 8 extra seconds.")
+	_check(flank >= 0 and run.view.hall_route_brief(flank).contains(hint), "Keeper flank explains the local manual order in the selected language")
+	_check(not run.view.hall_route_brief(state.grid.heart_room).contains(hint), "Core does not show the flank-only order")
 
 
 func _check_escort_hud() -> void:
