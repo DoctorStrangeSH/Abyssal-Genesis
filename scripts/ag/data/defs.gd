@@ -1326,7 +1326,7 @@ const EVOLUTIONS := {
 			"form.spore_ooze": {"name": "Spore Ooze", "color": "e6ad99",
 				"skill": {"name": "Bloom Bite", "desc": "Bites an enemy and heals the most injured nearby ally for up to 8 health.", "kind": "bloom_bite", "cd": 7.0, "radius": 2.4, "amount": 8.0, "mult": 0.75}},
 			"form.storm_ooze": {"name": "Storm Ooze", "color": "e6ce91",
-				"skill": {"name": "Living Arc", "desc": "Lightning jumps to up to 2 more nearby foes, growing weaker with each jump.", "kind": "storm_arc", "cd": 7.5, "radius": 2.8, "jumps": 2, "mult": 0.95, "falloff": 0.7}},
+				"skill": {"name": "Living Arc", "desc": "Lightning weakens with each jump. A burning first target allows a third jump instead of two.", "kind": "storm_arc", "cd": 7.5, "radius": 2.8, "jumps": 2, "fire_jumps": 1, "mult": 0.95, "falloff": 0.7}},
 		},
 	},
 }

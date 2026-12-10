@@ -2845,15 +2845,24 @@ func use_skill(u: Dictionary) -> bool:
 					var visited := {}
 					var damage := atk * float(sk["mult"])
 					var jump_dist := float(sk["radius"]) * float(sk["radius"])
-					for n in int(sk["jumps"]) + 1:
+					# Rune fire and Ember Ooze are independent sources of the same opening.
+					var first: Dictionary = s.units[tgt]
+					var burning := float(first.get("burn_t", 0.0)) > 0.0 or float(first.get("ember_t", 0.0)) > 0.0
+					var jumps := int(sk["jumps"])
+					var total := jumps + (int(sk["fire_jumps"]) if burning else 0)
+					for n in total + 1:
 						if hit < 0:
 							break
 						visited[hit] = true
 						var hit_at := pos_of(s.units[hit])
 						arc_points.append(hit_at)
+						if n > jumps:
+							s.note_wave("build_combos", "storm_fire", 1.0)
 						_hurt_unit(uid, hit, damage, label, "lightning")
 						if not s.units.has(uid):
 							return true
+						if n == total:
+							break
 						hit = -1
 						var nearest := jump_dist
 						for e in foes:

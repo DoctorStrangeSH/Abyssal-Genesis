@@ -8,6 +8,7 @@ on:
       - 'tests/ag/expedition_flow.*'
       - 'tests/ag/expedition_legacy.*'
       - 'tests/ag/unit/test_fortified_halls.gd'
+      - 'tests/ag/unit/test_loadout_combos.gd'
       - 'locale/ru.json'
 permissions:
   contents: read
@@ -59,6 +60,10 @@ jobs:
           "$game" --headless res://tests/ag/unit_runner.tscn -- --only=fortified_halls             2>&1 | tee "$RUNNER_TEMP/expedition/fortifications.log"
           grep -E '^UNIT: [1-9][0-9]* tests, [1-9][0-9]* checks, 0 failed' "$RUNNER_TEMP/expedition/fortifications.log"
           ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/fortifications.log"
+          "$game" --headless res://tests/ag/unit_runner.tscn -- --only=loadout_combos \
+            2>&1 | tee "$RUNNER_TEMP/expedition/loadout-combos.log"
+          grep -E '^UNIT: [1-9][0-9]* tests, [1-9][0-9]* checks, 0 failed' "$RUNNER_TEMP/expedition/loadout-combos.log"
+          ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/loadout-combos.log"
           if [[ "$SIZE" == 1920x1080 ]]; then
             ffmpeg -hide_banner -loglevel error -framerate 20 -start_number 0 \
               -i "$RUNNER_TEMP/expedition/motion/%04d.png" -vf 'tpad=stop_mode=clone:stop_duration=0.35' \

@@ -60,6 +60,9 @@ static func lines(report: Dictionary) -> Array[String]:
 		for key in _top(turrets):
 			elements.append(_name(str(key)))
 		out.append(Loc.t("Turret rune effects: %s.") % ", ".join(elements))
+	var extra_arcs := int(report.get("build_combos", {}).get("storm_fire", 0))
+	if extra_arcs > 0:
+		out.append(Loc.t("Fire + Living Arc: %d extra jumps hit.") % extra_arcs)
 	var bodies := int(report.get("spoils", {}).get("bodies", 0))
 	var loot: Dictionary = report.get("loot_items", {})
 	var finds: Array[String] = []

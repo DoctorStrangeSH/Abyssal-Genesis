@@ -583,7 +583,7 @@ func _refresh_creature_card() -> void:
 		var line := str(u["def"])
 		sig = str([uid, ceili(float(u["hp"])), u["max_hp"], u["atk"], u["armor"], u["speed"],
 			u.get("hall"), u.get("level"), u.get("xp"), sp.creatures.evolution_xp(u), u.get("evolution"), u.get("items"), u.get("recipes"), u.get("quirks"),
-			u.get("rune_atk"), u.get("rune_armor"), u.get("rune_speed"),
+			u.get("rune_atk"), u.get("rune_armor"), u.get("rune_speed"), u.get("runes"),
 			int(ceilf(float(u.get("skill_cd", 0.0)))), sp.state.items,
 			sp.state.line_kills.get(line, 0), sp.state.branches.get(line, "")])
 	if sig == roster_card_sig:
@@ -675,6 +675,19 @@ func _refresh_creature_card() -> void:
 		skill_panel.add_child(words)
 		words.add_child(_roster_label(("[Q] " if hero else "") + Loc.t(str(skill["name"])), 15, Kit.HUD_AMBER))
 		words.add_child(_roster_label(Loc.t(str(skill["desc"])), 13, Kit.PAPER))
+		if not hero and skill.has("cd"):
+			var cd: float = float(skill["cd"]) * sp.creatures.skill_cd_mult(u)
+			words.add_child(_roster_label(Loc.t("Ability recharge: %.2f sec") % cd, 12, UI.MUTED))
+		if str(skill.get("kind", "")) == "storm_arc":
+			words.add_child(_roster_label(Loc.t("Start the chain with a Fire Rune or an Ember Ooze. A Swift Charm lets Living Arc fire more often."), 12, Kit.CYAN))
+	var effective: Dictionary = u.get("runes", {})
+	if not effective.is_empty():
+		var names := PackedStringArray()
+		var sorted: Array = effective.keys()
+		sorted.sort()
+		for rune in sorted:
+			names.append("%s %d" % [Loc.t(str(Defs.RUNES.get(rune, {}).get("name", rune))), int(effective[rune])])
+		overview.add_child(_roster_label(Loc.t("Active runes from Gate or nearby aura: %s") % ", ".join(names), 12, Kit.CYAN))
 	for recipe in u.get("recipes", []):
 		var fusion: Dictionary = Defs.RECIPES.get(recipe, {})
 		if not fusion.is_empty():
