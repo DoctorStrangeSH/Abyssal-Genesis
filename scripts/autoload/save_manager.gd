@@ -7,6 +7,7 @@ extends Node
 
 const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
 const Sprout = preload("res://scripts/ag/run/sprout_state.gd")
+const Legacy = preload("res://scripts/ag/run/expedition_legacy.gd")
 
 const LEGACY_SAVE := "user://save.json"
 const SETTINGS_DEFAULTS := {
@@ -19,6 +20,8 @@ var dir := "user://ag/"     # tests point this at a scratch folder
 var legacy_path := LEGACY_SAVE
 var next_run := ""          # "continue" | "new": set by the Abyssal Genesis menu before opening the run scene
 var next_screen := ""
+var next_expedition_pack := "standard"
+var expedition_notice := ""
 var next_biome := ""        # biome of the next new sprout, chosen in the menu       # "sleep": the menu opens the Sleep screen (after a sprout ended)
 var next_echo := 0          # Echoes of Genesis: depth of the next new sprout (0 = the campaign itself)
 var last_summary := {}      # the ended sprout, for the Sleep screen
@@ -30,6 +33,7 @@ var disabled_campaign_overwrite := false  # both campaign files were unreadable:
 func campaign_path() -> String: return dir + "campaign.json"
 func sprout_path() -> String: return dir + "sprout.json"
 func settings_path() -> String: return dir + "settings.cfg"
+func expedition_path() -> String: return dir + "expedition_legacy.json"
 
 
 # ------------------------------------------------------------------ low level
@@ -168,12 +172,51 @@ func migrate_legacy():
 	return c
 
 
+# ------------------------------------------------------------------ expedition milestones (separate from the campaign)
+
+func expedition_inheritances() -> Array:
+	var record := read_json_with_backup(expedition_path())
+	return _expedition_ids(record["data"])
+
+
+func _expedition_ids(record: Dictionary) -> Array:
+	var result: Array = []
+	if int(record.get("version", 0)) != 1 or not record.get("unlocked") is Array:
+		return result
+	for id in Legacy.PACKS:
+		if id != "standard" and (record["unlocked"] as Array).has(id):
+			result.append(id)
+	return result
+
+
+## Idempotent: the same checkpoint never awards a second copy, and a damaged
+## profile is not overwritten. The caller can retain the result for a retry.
+func record_expedition_victory(s) -> bool:
+	var milestones: Array = Legacy.earned(s)
+	if milestones.is_empty():
+		return true
+	var record := read_json_with_backup(expedition_path())
+	var data: Dictionary = record["data"]
+	if (str(record["source"]) == "none" and str(record["error"]) != "") \
+			or (not data.is_empty() and (int(data.get("version", 0)) != 1 or not data.get("unlocked") is Array)):
+		return false
+	var unlocked := _expedition_ids(data)
+	var added := false
+	for id in milestones:
+		if not unlocked.has(id):
+			unlocked.append(id)
+			added = true
+	return not added or write_json_atomic(expedition_path(), {"version": 1, "unlocked": unlocked})
+
+
 # ------------------------------------------------------------------ sprout (run in progress)
 
 func save_sprout(s) -> bool:
 	var ok := write_json_atomic(sprout_path(), {"schema": Sprout.SCHEMA, "gen_version": Sprout.GEN_VERSION,
 		"tick": s.tick, "format": "variant64", "data": s.pack()})
 	_emit_saved("sprout", ok)
+	if ok and not s.expedition.is_empty():
+		record_expedition_victory(s)
 	return ok
 
 
@@ -191,6 +234,8 @@ func load_sprout():
 	# Keep the act checkpoint until its replacement has been safely committed.
 	if not disabled and (s == null or s.expedition.is_empty()):
 		discard_sprout()
+	elif not disabled and s != null:
+		record_expedition_victory(s)
 	return s
 
 

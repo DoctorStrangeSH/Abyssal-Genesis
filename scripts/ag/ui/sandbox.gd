@@ -10,6 +10,7 @@ extends Node
 const MinesArt = preload("res://scripts/ag/ui/mines_art.gd")
 const FungalArt = preload("res://scripts/ag/ui/fungal_art.gd")
 const Expedition = preload("res://scripts/ag/run/expedition.gd")
+const ExpeditionLegacy = preload("res://scripts/ag/run/expedition_legacy.gd")
 const RiftSequence = preload("res://scripts/ag/ui/rift_sequence.gd")
 var rift_playing := false
 var rift_hall := -2   # -2 = first visit; -1 is the deliberate Core-only choice
@@ -292,7 +293,10 @@ func _ready() -> void:
 		if expedition_start and run_mode:
 			campaign = Campaign.from_dict(campaign.to_dict())
 			campaign.flags.erase("gated")
-			sp.start_run(seed_value, Expedition.ROUTE[0], campaign, 0, Expedition.new_state(seed_value))
+			var expedition := Expedition.new_state(seed_value)
+			expedition["pack"] = ExpeditionLegacy.valid_pack(Saves.next_expedition_pack, Saves.expedition_inheritances())
+			Saves.next_expedition_pack = "standard"
+			sp.start_run(seed_value, Expedition.ROUTE[0], campaign, 0, expedition)
 			sp.night_scale = float(Defs.WAVES["night_scale"])
 			_after_start()
 			_autosave()
@@ -1191,11 +1195,7 @@ func _cancel_unhandled_release(gesture: int) -> void:
 ## Design 6.1: start the same biome again with a new map. A run in progress counts as lost.
 func _restart() -> void:
 	if not sp.state.expedition.is_empty():
-		if save_campaign:
-			Saves.discard_sprout()
-		Saves.next_run = "expedition"
-		Saves.next_biome = Expedition.ROUTE[0]
-		get_tree().change_scene_to_file("res://scenes/ag/run.tscn")
+		_finish_expedition()
 		return
 	sp.state.paused = false
 	if run_mode and save_campaign:
@@ -1213,7 +1213,24 @@ func _restart() -> void:
 
 
 ## The sprout ended: remember the summary and go to the Sleep.
+func _finish_expedition() -> void:
+	if save_campaign:
+		if not Saves.record_expedition_victory(sp.state):
+			Saves.expedition_notice = Loc.t("Could not save your inheritance. The expedition checkpoint was kept.")
+			_autosave()
+			Saves.next_screen = ""
+			get_tree().change_scene_to_file("res://scenes/ag/menu.tscn")
+			return
+		Saves.discard_sprout()
+	Saves.expedition_notice = Loc.t("Expedition complete") if sp.state.phase == "won" else ""
+	Saves.next_screen = "expedition_legacy"
+	get_tree().change_scene_to_file("res://scenes/ag/menu.tscn")
+
+
 func _fall_asleep() -> void:
+	if not sp.state.expedition.is_empty():
+		_finish_expedition()
+		return
 	var st: Dictionary = sp.state.stats
 	Saves.last_summary = {
 		"won": sp.state.phase == "won", "waves": int(st.get("waves_cleared", 0)), "total": sp.invasions.total_waves(),
@@ -2802,7 +2819,8 @@ func _refresh_run() -> void:
 		var f: Dictionary = sp.invasions.forecast()
 		if int(f["size"]) > 0 and int(f["number"]) > sp.state.wave:
 			if str(f.get("boss", "")) != "":
-				forecast_label.text = Loc.t("At dawn: %s · entrance marked") % Loc.t(str(Defs.BOSSES[str(f["boss"])]["name"]))
+				var approach := "At dawn: %s · escort flanks via a second entrance" if sp.invasions.boss_escort_flank().x >= 0 else "At dawn: %s · entrance marked"
+				forecast_label.text = Loc.t(approach) % Loc.t(str(Defs.BOSSES[str(f["boss"])]["name"]))
 			elif f["full"]:
 				var parts: Array = []
 				for k in f["counts"]:
@@ -3076,11 +3094,15 @@ func _build_modal() -> void:
 		]
 		for l in lines:
 			box.add_child(UI.label(l, 14, Color(0.92, 0.9, 1.0)))
-		box.add_child(UI.label(Loc.t("Memory gained: +%d") % int(sp.state.story.get("memory", 0)), 15, Color("51c8d6")))
+		if sp.state.expedition.is_empty():
+			box.add_child(UI.label(Loc.t("Memory gained: +%d") % int(sp.state.story.get("memory", 0)), 15, Color("51c8d6")))
+		else:
+			for id in ExpeditionLegacy.earned(sp.state):
+				box.add_child(UI.label(Loc.t("Inheritance milestone: %s") % Loc.t(ExpeditionLegacy.PACKS[id]["name"]), 14, Kit.CYAN))
 		var brow := HBoxContainer.new()
 		brow.add_theme_constant_override("separation", 10)
 		box.add_child(brow)
-		var nb := UI.primary(Loc.t("Fall asleep"), Vector2(220, 44))
+		var nb := UI.primary(Loc.t("Fall asleep") if sp.state.expedition.is_empty() else Loc.t("View inheritances"), Vector2(220, 44))
 		nb.pressed.connect(_fall_asleep)
 		brow.add_child(nb)
 		var rb := Kit.small_button(Loc.t("Play again"), 200, 44)
@@ -3096,6 +3118,8 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 	note.custom_minimum_size.x = 530
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(note)
+	for id in ExpeditionLegacy.earned(sp.state):
+		box.add_child(UI.label(Loc.t("Inheritance milestone: %s") % Loc.t(ExpeditionLegacy.PACKS[id]["name"]), 14, Kit.CYAN))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	box.add_child(row)

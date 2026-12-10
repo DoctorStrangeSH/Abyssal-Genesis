@@ -28,11 +28,14 @@ var _trial_entry := Vector2i(-1, -1)
 var _trial_post := -1
 var _trial_initial_entry := Vector2i(-1, -1)
 var _trial_core := -1
+var _escort_flank_key := ""
+var _escort_flank_cell := Vector2i(-1, -1)
 
 
 func setup(state, organ_system, creature_system, rune_system, economy_system) -> void:
 	s = state
 	_trial_version = -1
+	_escort_flank_key = ""
 	organs = organ_system
 	creatures = creature_system
 	runes = rune_system
@@ -346,13 +349,77 @@ func boss_approach() -> Vector2i:
 	return Vector2i(-1, -1)
 
 
+## Late bosses divide their existing escort only when a distinct outer hall can intercept it.
+## The circuit's own drill diversion has priority. No new enemies or stat modifiers.
+func boss_escort_flank() -> Vector2i:
+	var none := Vector2i(-1, -1)
+	if str(s.phase) != "prep" or str(s.next_wave.get("boss", "")).is_empty():
+		return none
+	var biome: String = str(s.biome_id)
+	var expedition_mines := biome == "biome.mines" and int(s.expedition.get("act", -1)) == 1
+	if biome == "biome.drill" or (int(Defs.BIOMES.get(biome, {}).get("act", 0)) < 3 and not expedition_mines):
+		return none
+	var base: Array = s.next_wave.get("queue", [])
+	if base.size() < 5 or not str(base[1]["enemy"]).begins_with("enemy.") or not str(base[3]["enemy"]).begins_with("enemy."):
+		return none
+	var primary := _entry(base[0])
+	var core: int = organs.heart_uid()
+	if core < 0:
+		return none
+	var key := "%s:%s:%s" % [s.grid_version, core, primary]
+	if key == _escort_flank_key:
+		return _escort_flank_cell
+	_escort_flank_key = key
+	_escort_flank_cell = none
+	var pathing = creatures.paths
+	var goals: Array = pathing.stand_cells(organs.cells_of(core))
+	var main_path: Array = pathing.path_to_any(primary, goals)
+	var main_post := _first_post(primary, main_path)
+	if main_path.is_empty() or main_post < 0:
+		return none
+	# Don't announce a "flank" that funnels into any outer hall on the boss route.
+	var primary_halls := {}
+	for cell in [primary] + main_path:
+		var hall: int = creatures.hall_at(cell)
+		if hall >= 0:
+			primary_halls[hall] = true
+	var entrants: Array = s.grid.entrances.duplicate()
+	entrants.sort()
+	var best_length := 1000000
+	for entry in entrants:
+		if entry == primary:
+			continue
+		var route: Array = pathing.path_to_any(entry, goals)
+		if route.is_empty() or route.size() >= best_length:
+			continue
+		var first_hall := _first_post(entry, route)
+		if first_hall < 0 or primary_halls.has(first_hall):
+			continue
+		best_length = route.size()
+		_escort_flank_cell = entry
+	return _escort_flank_cell
+
+
+func _apply_boss_escort_flank(queue: Array, entry: Vector2i) -> void:
+	if entry.x < 0:
+		return
+	for i in [1, 3]:
+		var escort: Dictionary = queue[i].duplicate()
+		escort["cell"] = [entry.x, entry.y]
+		queue[i] = escort
+
+
 ## Shared by the map forecast and the actual wave. Never mutates the saved base plan.
 func planned_queue() -> Array:
 	var base: Array = s.next_wave.get("queue", [])
-	if not dawn_trial_selected() or not can_choose_dawn_trial():
+	var escort_flank := boss_escort_flank()
+	var trial := dawn_trial_selected() and can_choose_dawn_trial()
+	if not trial and escort_flank.x < 0:
 		return base
 	var queue := base.duplicate()
-	_apply_trial_leader(queue, dawn_trial_entry())
+	if trial:
+		_apply_trial_leader(queue, dawn_trial_entry())
+	_apply_boss_escort_flank(queue, escort_flank)
 	return queue
 
 
@@ -398,6 +465,7 @@ func start_wave() -> void:
 	# be read after those edits: e.g. a drill can reroute half the regular invaders at dawn.
 	var trial := can_choose_dawn_trial() and dawn_trial_selected()
 	var flank := dawn_trial_entry() if trial and dawn_trial_flanks() else Vector2i(-1, -1)
+	var escort_flank := boss_escort_flank()
 	s.wave = int(s.next_wave["number"])
 	if roots != null:
 		roots.apply()
@@ -412,6 +480,7 @@ func start_wave() -> void:
 	s.spawn_queue = (s.next_wave["queue"] as Array).duplicate(true)
 	if trial:
 		_apply_trial_leader(s.spawn_queue, flank)
+	_apply_boss_escort_flank(s.spawn_queue, escort_flank)
 	s.stats["wave_size"] = s.spawn_queue.size()   # Design 6.2: the day dial counts down from it
 	creatures.void_pull(s.wave)
 	var el := int(s.mods.get("echo_elites", 0))
@@ -422,6 +491,8 @@ func start_wave() -> void:
 	organs.symbiont_bite()
 	s.phase = "wave"
 	s.wave_report = {"wave": s.wave, "entries": _entry_pairs(s.spawn_queue)}
+	if escort_flank.x >= 0:
+		s.wave_report["escort_flank"] = true
 	s.phase_t = 0.0
 	s.count("waves_started")
 	s.fx.emit("wave_started", -1, float(s.wave))

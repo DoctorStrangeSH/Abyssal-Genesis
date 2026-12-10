@@ -6,6 +6,7 @@ on:
       - 'scripts/ag/**'
       - 'scripts/autoload/save_manager.gd'
       - 'tests/ag/expedition_flow.*'
+      - 'tests/ag/expedition_legacy.*'
       - 'locale/ru.json'
 permissions:
   contents: read
@@ -48,6 +49,12 @@ jobs:
             2>&1 | tee "$RUNNER_TEMP/expedition/skip.log"
           grep -Fx 'EXPEDITION: 0 failed' "$RUNNER_TEMP/expedition/skip.log"
           ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/skip.log"
+          "$game" --headless res://tests/ag/expedition_legacy.tscn 2>&1 | tee "$RUNNER_TEMP/expedition/legacy.log"
+          grep -Fx 'EXPEDITION LEGACY: 0 failed' "$RUNNER_TEMP/expedition/legacy.log"
+          ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/legacy.log"
+          "$game" --headless res://tests/ag/late_threats.tscn 2>&1 | tee "$RUNNER_TEMP/expedition/late-threats.log"
+          grep -E '^LATE THREATS: .*0 failed' "$RUNNER_TEMP/expedition/late-threats.log"
+          ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/late-threats.log"
           if [[ "$SIZE" == 1920x1080 ]]; then
             ffmpeg -hide_banner -loglevel error -framerate 20 -start_number 0 \
               -i "$RUNNER_TEMP/expedition/motion/%04d.png" -vf 'tpad=stop_mode=clone:stop_duration=0.35' \

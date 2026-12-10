@@ -5,6 +5,7 @@ extends Control
 
 const UI = preload("res://scripts/ui/ui_style.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
+const ExpeditionLegacy = preload("res://scripts/ag/run/expedition_legacy.gd")
 const Story = preload("res://scripts/ag/data/story.gd")
 const Narrative = preload("res://scripts/ag/story/narrative_rules.gd")
 const ArchiveText = preload("res://scripts/ag/ui/archive_text.gd")
@@ -106,6 +107,9 @@ func _ready() -> void:
 		campaign.sprouts_rooted = 5
 		campaign.rooted = ["biome.catacombs", "biome.roots"]
 		_show_loadout("biome.catacombs")
+	elif Saves.next_screen == "expedition_legacy":
+		Saves.next_screen = ""
+		_show_expedition_legacy()
 	elif Saves.next_screen == "sleep":
 		Saves.next_screen = ""
 		_show_sleep(Saves.last_summary)
@@ -312,7 +316,7 @@ func _show_main() -> void:
 	if not Saves.has_sprout() and not OS.has_feature("ag_demo"):
 		var expedition := Kit.menu_button(Loc.t("Wandering Core · two-act expedition"), "new", false)
 		expedition.name = "Expedition"
-		expedition.pressed.connect(_go.bind("expedition", "biome.catacombs"))
+		expedition.pressed.connect(_show_expedition_legacy)
 		v.add_child(expedition)
 	if Saves.has_sprout():
 		v.add_child(UI.label(Loc.t("A new sprout abandons the one in progress."), 12, UI.MUTED))
@@ -334,10 +338,81 @@ func _show_main() -> void:
 	v.add_child(qb)
 	if Saves.last_notice != "":
 		v.add_child(UI.label(Loc.t(Saves.last_notice), 13, Color(1.0, 0.7, 0.5)))
+	if Saves.expedition_notice != "":
+		var notice := UI.label(Saves.expedition_notice, 13, Kit.CYAN)
+		notice.custom_minimum_size.x = 390
+		notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(notice)
 	var credit := " · " + Loc.t("Dungeon art: pixel_poem") if ResourceLoader.exists("res://art/ag/ext/tile.stone.wall_top0.png") else ""
 	var ver := UI.label(Loc.t("Prototype · vertical slice") + credit, 12, UI.MUTED)
 	ver.position = Vector2(86, 678)
 	screen.add_child(ver)
+
+
+func _show_expedition_legacy() -> void:
+	_clear()
+	hide_core = true
+	var unlocked := Saves.expedition_inheritances()
+	var panel := VBoxContainer.new()
+	panel.position = Vector2(108, 72)
+	panel.custom_minimum_size.x = 1030
+	panel.add_theme_constant_override("separation", 13)
+	screen.add_child(panel)
+	panel.add_child(Kit.title(Loc.t("Expedition inheritances"), 34))
+	panel.add_child(UI.label(Loc.t("Take one kit. Deeds unlock more options, not stronger stats."), 16, Kit.CYAN))
+	if Saves.expedition_notice != "":
+		panel.add_child(UI.label(Saves.expedition_notice, 14, Kit.GOLD))
+		Saves.expedition_notice = ""
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 12)
+	panel.add_child(grid)
+	for id in ExpeditionLegacy.PACKS:
+		var info: Dictionary = ExpeditionLegacy.PACKS[id]
+		var available: bool = id == "standard" or unlocked.has(id)
+		var card := Kit.panel(10)
+		card.custom_minimum_size = Vector2(503, 146)
+		var body := VBoxContainer.new()
+		body.add_theme_constant_override("separation", 5)
+		card.add_child(body)
+		var header := HBoxContainer.new()
+		header.add_theme_constant_override("separation", 7)
+		var art := TextureRect.new()
+		art.texture = Kit.tex(str(info["texture"]))
+		art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.custom_minimum_size = Vector2(28, 28)
+		header.add_child(art)
+		header.add_child(UI.label(Loc.t(str(info["name"])), 18, Kit.GOLD if available else UI.MUTED))
+		body.add_child(header)
+		var detail := UI.label(Loc.t(str(info["detail"])), 14, PAPER)
+		detail.custom_minimum_size = Vector2(465, 42)
+		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_child(detail)
+		if not available:
+			var goal := UI.label(Loc.t(str(info["goal"])), 14, Kit.CYAN)
+			goal.custom_minimum_size.x = 465
+			goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			body.add_child(goal)
+		else:
+			var choice := Kit.small_button(Loc.t("Take this kit and begin"), 240, 32)
+			choice.name = "ExpeditionPack_" + str(id)
+			choice.pressed.connect(_begin_expedition.bind(str(id)))
+			body.add_child(choice)
+		grid.add_child(card)
+	var back := Kit.small_button(Loc.t("Back"), 200, 36)
+	back.pressed.connect(_show_main)
+	panel.add_child(back)
+
+
+func _begin_expedition(pack: String) -> void:
+	if Saves.has_sprout():
+		_show_main()
+		return
+	Saves.next_expedition_pack = ExpeditionLegacy.valid_pack(pack, Saves.expedition_inheritances())
+	_go("expedition", "biome.catacombs")
 
 
 func _gap(h: float) -> Control:

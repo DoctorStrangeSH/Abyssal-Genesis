@@ -3402,7 +3402,7 @@ func _route_visible() -> bool:
 
 
 func is_interception_post(hall: int) -> bool:
-	if not _route_visible() or not str(sp.state.next_wave.get("boss", "")).is_empty():
+	if not _route_visible() or (not str(sp.state.next_wave.get("boss", "")).is_empty() and sp.invasions.boss_escort_flank().x < 0):
 		return false
 	_refresh_routes()
 	return _route_posts.has(hall)
@@ -3414,7 +3414,7 @@ func minimap_forecast() -> Dictionary:
 		return {}
 	_refresh_routes()
 	var elite: Vector2i = sp.invasions.dawn_trial_entry() if sp.invasions.dawn_trial_selected() else Vector2i(-1, -1)
-	return {"routes": _routes, "posts": _route_posts if str(sp.state.next_wave.get("boss", "")).is_empty() else {}, "elite": elite,
+	return {"routes": _routes, "posts": _route_posts if str(sp.state.next_wave.get("boss", "")).is_empty() or sp.invasions.boss_escort_flank().x >= 0 else {}, "elite": elite,
 		"new_entries": sp.invasions.new_wave_entries(), "root_opening": sp.roots.tactical_opening(), "root_terrain": sp.roots.terrain_preview(), "boss_entry": sp.invasions.boss_approach()}
 
 

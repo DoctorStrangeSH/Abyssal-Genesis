@@ -187,6 +187,7 @@ func start_run(seed_value: int, biome_id: String = "biome.catacombs", campaign_i
 	spores.seed_patches()
 	invasions.begin()
 	_first_gate()
+	load("res://scripts/ag/run/expedition_legacy.gd").apply_opening(self)
 	story.begin()
 
 

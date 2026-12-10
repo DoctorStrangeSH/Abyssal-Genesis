@@ -1919,7 +1919,16 @@ func hall_at(c: Vector2i) -> int:
 
 ## Design 6.3: on the boss's day every garrison leaves its hall and the whole Abyss hunts together.
 func rallied() -> bool:
-	return str(s.phase) == "wave" and not str(s.next_wave.get("boss", "")).is_empty() and int(s.wave) >= int(s.next_wave.get("number", 0))
+	var boss := str(s.next_wave.get("boss", ""))
+	if str(s.phase) != "wave" or boss.is_empty() or int(s.wave) < int(s.next_wave.get("number", 0)):
+		return false
+	# On a split approach, give the garrison time to intercept the escort.
+	# Once the boss appears, the usual gathering at the Core takes over.
+	if bool(s.wave_report.get("escort_flank", false)):
+		for spawn in s.spawn_queue:
+			if str(spawn["enemy"]) == boss:
+				return false
+	return true
 
 
 ## On the boss's day the creatures gather round the Core; when it is over they go back to their halls.

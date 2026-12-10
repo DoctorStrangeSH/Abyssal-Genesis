@@ -6,6 +6,7 @@ const Defs = preload("res://scripts/ag/data/defs.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
 const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
 const State = preload("res://scripts/ag/run/sprout_state.gd")
+const Sprout = preload("res://scripts/ag/run/sprout.gd")
 
 var failures := 0
 var run
@@ -51,6 +52,11 @@ func _test() -> void:
 	for f in ["gated", "prologue", "first_steps", "drill_arrive", "core_arrive"]:
 		campaign.flags[f] = true
 	_check(Saves.save_campaign(campaign), "isolated late-campaign test profile")
+	_check_escort_rules()
+	await _open("biome.core", 9010)
+	_check_escort_hud()
+	run.queue_free()
+	await get_tree().process_frame
 	await _open("biome.core", 9010)
 	await _archon()
 	run.queue_free()
@@ -60,6 +66,96 @@ func _test() -> void:
 	run.queue_free()
 	print("LATE THREATS: %d failed" % failures)
 	get_tree().quit(1 if failures else 0)
+
+
+func _check_escort_rules() -> void:
+	var model = Sprout.new()
+	for spec in [["biome.catacombs", {}, false], ["biome.mines", {}, false],
+			["biome.mines", {"version": 1, "act": 1}, true], ["biome.ash", {}, true],
+			["biome.labs", {}, true], ["biome.crystal", {}, true], ["biome.nerve", {}, true],
+			["biome.drill", {}, false], ["biome.core", {}, true]]:
+		var changed := 0
+		var verified := true
+		for i in range(12):
+			model.start(9000 + i, spec[0], null, spec[1])
+			model.state.phase = "prep"
+			model.state.wave = model.invasions.total_waves() - 2
+			model.invasions._plan_next()
+			var normal: Array = model.state.next_wave["queue"]
+			verified = verified and model.invasions.planned_queue() == normal
+			model.state.wave += 1
+			model.invasions._plan_next()
+			var original: Array = model.state.next_wave["queue"].duplicate(true)
+			var queue: Array = model.invasions.planned_queue()
+			var entrance: Vector2i = model.invasions.boss_escort_flank()
+			if entrance.x < 0:
+				verified = verified and queue == original
+				continue
+			changed += 1
+			var boss: Vector2i = model.invasions.boss_approach()
+			var expected: Array = original.duplicate(true)
+			for j in [1, 3]:
+				expected[j]["cell"] = [entrance.x, entrance.y]
+			verified = verified and original == model.state.next_wave["queue"] and queue == expected and boss != entrance
+			var dupe = State.from_dict(JSON.parse_string(JSON.stringify(model.state.to_dict())))
+			var resumed = Sprout.new()
+			resumed.resume(dupe)
+			var restored: Array = resumed.invasions.planned_queue()
+			verified = verified and restored.size() == queue.size()
+			if restored.size() == queue.size():
+				for j in range(queue.size()):
+					var old: Array = queue[j]["cell"]
+					var now: Array = restored[j]["cell"]
+					verified = verified and restored[j]["enemy"] == queue[j]["enemy"] \
+						and int(now[0]) == int(old[0]) and int(now[1]) == int(old[1])
+			if i == 0:
+				# A map without an independent approach keeps the original boss queue.
+				resumed.state.grid.entrances.assign([boss])
+				resumed.state.grid_version += 1
+				verified = verified and resumed.invasions.boss_escort_flank().x < 0
+			model.invasions.start_wave()
+			verified = verified and model.state.spawn_queue == queue and not model.creatures.rallied()
+			if i == 0:
+				resumed.resume(State.from_dict(JSON.parse_string(JSON.stringify(model.state.to_dict()))))
+				verified = verified and not resumed.creatures.rallied()
+			resumed.free()
+			# Consume the actual spawn events through the main invasion tick.
+			for j in range(queue.size()):
+				model.invasions.tick(60.0)
+			verified = verified and model.state.spawn_queue.is_empty() and model.creatures.rallied()
+		var name: String = spec[0] + (" expedition" if not (spec[1] as Dictionary).is_empty() else "")
+		_check(verified and (changed > 0) == spec[2], "%s: %d / 12 flanks; same preview, spawn, save, and budget" % [name, changed])
+	model.free()
+
+
+func _check_escort_hud() -> void:
+	var state = sp.state
+	var initial: Dictionary = state.next_wave
+	state.phase = "prep"
+	state.wave = sp.invasions.total_waves() - 1
+	for entry in state.grid.entrances:
+		var boss: String = str(sp.invasions.w("boss"))
+		var queue: Array = []
+		for unit in Defs.BOSSES[boss]["escort"] + [boss]:
+			queue.append({"enemy": unit, "cell": [entry.x, entry.y]})
+		state.next_wave = {"number": state.wave + 1, "boss": boss, "queue": queue}
+		if sp.invasions.boss_escort_flank().x >= 0:
+			break
+	var flank: Vector2i = sp.invasions.boss_escort_flank()
+	_check(flank.x >= 0, "test map contains a distinct outer escort route")
+	if flank.x >= 0:
+		run._refresh_run()
+		var notice := Loc.t("At dawn: %s · escort flanks via a second entrance") % Loc.t(Defs.BOSSES[str(state.next_wave["boss"])]["name"])
+		_check(run.forecast_label.text == notice, "HUD announces the second entrance in the selected language")
+		var map: Dictionary = run.view.minimap_forecast()
+		var route_count := 0
+		for route in map["routes"]:
+			if route[0] == flank:
+				route_count += 1
+		_check(route_count == 1 and map["routes"].size() == 2 and not map["posts"].is_empty(), "minimap shows the two actual approaches and garrison posts")
+	state.next_wave = initial
+	state.phase = "wave"
+	state.wave = sp.invasions.total_waves()
 
 
 func _archon() -> void:
