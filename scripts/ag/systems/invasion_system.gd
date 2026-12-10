@@ -179,15 +179,17 @@ static func _sorted(d: Dictionary) -> Array:
 	return k
 
 
+func has_detailed_forecast() -> bool:
+	for uid in s.organs:
+		if str(s.organs[uid]["def"]) == "organ.sensor" and economy.is_working(int(uid)):
+			return true
+	return relics != null and relics.has("relic.lantern_eye")
+
+
 ## What the player is told about the next wave: everything with a working Seer's Orb, a rough size without.
 func forecast() -> Dictionary:
 	var q := planned_queue()
-	var seer := false
-	for uid in s.organs:
-		if str(s.organs[uid]["def"]) == "organ.sensor" and economy.is_working(int(uid)):
-			seer = true
-	if relics != null and relics.has("relic.lantern_eye"):
-		seer = true
+	var seer := has_detailed_forecast()
 	var counts := {}
 	var ents := {}
 	for item in q:

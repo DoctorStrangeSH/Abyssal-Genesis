@@ -1193,9 +1193,9 @@ func _creature_order_tooltip(ri: int) -> String:
 	var text := Loc.t("%s → %s") % [name, _hall_title(ri)]
 	if not bool(r.get("ok", false)):
 		return text + "\n" + _reason(r)
-	if bool(r["same"]):
-		return text + "\n" + Loc.t("Already assigned to this hall.")
-	return text + "\n" + Loc.t("Assign to this post · %d / %d assigned") % [int(r["occupied"]) + 1, int(r["capacity"])]
+	var order := Loc.t("Already assigned to this hall.") if bool(r["same"]) else Loc.t("Assign to this post · %d / %d assigned") % [int(r["occupied"]) + 1, int(r["capacity"])]
+	var brief := view.hall_route_brief(ri)
+	return text + "\n" + order + ("\n" + brief if not brief.is_empty() else "")
 
 func _input(e: InputEvent) -> void:
 	if creature_press != Vector2.INF and e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
@@ -2290,6 +2290,9 @@ func _hall_tip(c: Vector2i) -> String:
 	var fort: int = sp.halls.fortification_level(ri)
 	if fort > 1:
 		gar += "\n" + Loc.t("Fortified hall: local garrison takes %d%% less damage from invader strikes.") % int(round(float(Defs.OUTPOST_GUARD[fort - 1]) * 100.0))
+	var brief := view.hall_route_brief(ri)
+	if not brief.is_empty():
+		gar += "\n" + brief
 	var k: String = sp.halls.kind(ri)
 	if not HALL_TIPS.has(k):
 		return gar

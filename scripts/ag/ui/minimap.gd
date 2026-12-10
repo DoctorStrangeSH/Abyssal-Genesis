@@ -178,7 +178,9 @@ func _get_tooltip(at: Vector2) -> String:
 	var room_index: int = g.room[g.idx(tile)]
 	if room_index < 0 or room_index >= g.room_kind.size():
 		return ""
-	return Loc.t(str(ROOM_NAMES.get(g.room_kind[room_index], "Ordinary hall")))
+	var title := Loc.t(str(ROOM_NAMES.get(g.room_kind[room_index], "Ordinary hall")))
+	var brief: String = view.hall_route_brief(room_index) if view != null else ""
+	return title + ("\n" + brief if not brief.is_empty() else "")
 
 
 func _draw() -> void:

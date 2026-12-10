@@ -360,9 +360,7 @@ func _reset_unit_positions() -> void:
 	_golem_dust.clear()
 	last_pos.clear()
 	previous_unit_tick = -1
-	_route_key = ""
-	_routes.clear()
-	_route_posts.clear()
+	_clear_route_cache()
 
 
 func _capture_unit_positions() -> void:
@@ -2712,6 +2710,10 @@ var order_ping_t := -10.0
 var _route_key := ""
 var _routes: Array = []
 var _route_posts := {}
+var _route_coverage := {}
+var _route_entries := 0
+var _route_reachable := 0
+var _route_invaders := 0
 
 
 func _hall_corners(r: Rect2, col: Color, alpha: float, length: float) -> void:
@@ -3418,23 +3420,89 @@ func minimap_forecast() -> Dictionary:
 		"new_entries": sp.invasions.new_wave_entries(), "root_opening": sp.roots.tactical_opening(), "root_terrain": sp.roots.terrain_preview(), "boss_entry": sp.invasions.boss_approach()}
 
 
+## Approximate routes towards the Core, not a promise about individual enemy targets.
+## A hall contributes once per entrance, even if a path touches its hall twice.
+static func route_coverage(paths: Array, weights: Dictionary, hall_at: Callable) -> Dictionary:
+	var out := {}
+	for path in paths:
+		if path.is_empty():
+			continue
+		var seen := {}
+		for cell in path:
+			var hall := int(hall_at.call(cell))
+			if hall < 0 or seen.has(hall):
+				continue
+			seen[hall] = true
+			var counts: Vector2i = out.get(hall, Vector2i.ZERO)
+			out[hall] = counts + Vector2i(1, int(weights.get(path[0], 0)))
+	return out
+
+
+## Shared by the planning tooltip, the order preview and the minimap.
+func hall_route_brief(ri: int) -> String:
+	if ri < 0 or str(sp.state.phase) != "prep":
+		return ""
+	var lines := PackedStringArray()
+	# The Drill may open another path at dawn; its separate breach forecast is authoritative.
+	if not sp.drill.active():
+		_refresh_routes()
+		if _route_entries > 0:
+			var found: Vector2i = _route_coverage.get(ri, Vector2i.ZERO)
+			if found.x > 0:
+				if sp.invasions.has_detailed_forecast() and _route_reachable == _route_entries:
+					lines.append(Loc.t("Expected here: %d / %d invaders") % [found.y, _route_invaders])
+				else:
+					lines.append(Loc.t("Projected approaches through this hall: %d / %d") % [found.x, _route_entries])
+			elif _route_reachable == _route_entries:
+				lines.append(Loc.t("Not on the projected attack routes."))
+			else:
+				lines.append(Loc.t("Some approaches cannot be traced."))
+	if sp.fire.active():
+		var vents := {}
+		for vent in sp.fire.vents():
+			for c in sp.fire.ignition_cells(vent, int(sp.fire.k("vent_radius"))):
+				if sp.creatures.hall_at(c) == ri:
+					vents[c] = true
+		if not vents.is_empty():
+			lines.append(Loc.t("Vent danger: %d tiles in this hall") % vents.size())
+	if sp.water.active():
+		var flooded := 0
+		for c in MinesArt.spread(sp)["flood"]:
+			if sp.creatures.hall_at(c) == ri:
+				flooded += 1
+		if flooded > 0:
+			lines.append(Loc.t("Flooding at dawn: %d tiles in this hall") % flooded)
+	return "\n".join(lines)
+
+
+func _clear_route_cache() -> void:
+	_route_key = ""
+	_routes.clear()
+	_route_posts.clear()
+	_route_coverage.clear()
+	_route_entries = 0
+	_route_reachable = 0
+	_route_invaders = 0
+
+
 func _refresh_routes() -> void:
 	var q: Array = sp.invasions.planned_queue()
 	var hu: int = sp.organs.heart_uid()
 	if q.is_empty() or hu < 0:
-		_route_key = ""
-		_routes.clear()
-		_route_posts.clear()
+		_clear_route_cache()
 		return
 	var ents := {}
 	for item in q:
 		var entry := Vector2i(int(item["cell"][0]), int(item["cell"][1]))
 		if sp.state.grid.in_bounds(entry):
-			ents[entry] = true
+			ents[entry] = int(ents.get(entry, 0)) + 1
 	var entries := ents.keys()
 	entries.sort()
+	var weighted := []
+	for entry in entries:
+		weighted.append([entry, ents[entry]])
 	var root_key: String = sp.roots.forecast_key()
-	var key := "%d:%d:%d:%s:%s" % [int(sp.state.next_wave.get("number", 0)), int(sp.state.grid_version), hu, str(entries), root_key]
+	var key := "%d:%d:%d:%d:%s:%s" % [int(sp.state.next_wave.get("number", 0)), int(sp.state.grid_version), hu, q.size(), str(weighted), root_key]
 	if key == _route_key:
 		return
 	_route_key = key
@@ -3450,6 +3518,10 @@ func _refresh_routes() -> void:
 		if can_reach:
 			reachable.append(path)
 	_route_posts = interception_posts(reachable, int(sp.state.grid.heart_room), sp.creatures.hall_at)
+	_route_coverage = route_coverage(reachable, ents, sp.creatures.hall_at)
+	_route_entries = entries.size()
+	_route_reachable = reachable.size()
+	_route_invaders = q.size()
 
 
 ## Show the approximate advance from the scheduled entrance towards the Core.
