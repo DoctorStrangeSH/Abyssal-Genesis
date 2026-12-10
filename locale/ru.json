@@ -3017,5 +3017,12 @@
  "Shrine hall": "Святилище",
  "Vault hall": "Сокровищница",
  "Vein hall": "Зал жил",
- "Trap hall": "Зал ловушек"
+ "Trap hall": "Зал ловушек",
+ "Level %d of 3": "Уровень %d из 3",
+ "Health ×%s. Ore comes from Deep Drills in the far halls.": "Прочность ×%s. Руду добывают Глубинные буры в дальних залах.",
+ "Damage per shot: %s": "Урон за выстрел: %s",
+ "Fortification only works in halls outside the Core.": "Укрепление действует только в залах за пределами Ядра.",
+ "Garrison · damage taken: %s": "Гарнизон · урон от ударов: %s",
+ "Only the strongest active post counts.": "Действует лучший работающий пост.",
+ "Fortified hall: local garrison takes %d%% less damage from invader strikes.": "Укреплённый зал: местный гарнизон получает на %d%% меньше урона от ударов врагов."
 }

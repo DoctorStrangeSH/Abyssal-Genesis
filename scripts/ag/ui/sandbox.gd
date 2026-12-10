@@ -2000,7 +2000,25 @@ func _strengthen_rows(uid: int) -> void:
 	var o: Dictionary = sp.state.organs[uid]
 	var d := Reg.get_def(str(o["def"]))
 	var lv: int = int(o.get("level", 1))
-	var info := Loc.t("Level %d of 3 · output ×%s") % [lv, str(Defs.ORE["level_mult"][lv - 1])]
+	var post: bool = str(o["def"]) == "organ.guard_post"
+	var info := Loc.t("Level %d of 3") % lv if post else Loc.t("Level %d of 3 · output ×%s") % [lv, str(Defs.ORE["level_mult"][lv - 1])]
+	if d.has("turret"):
+		var current: float = sp.economy.turret_damage(uid)
+		var next: float = sp.economy.turret_damage(uid, lv + 1)
+		var shot := "%.2f" % current if lv == 3 else "%.2f → %.2f" % [current, next]
+		info += "\n" + Loc.t("Damage per shot: %s") % shot
+	if post:
+		var ri: int = sp.creatures.hall_at(sp.organs.cells_of(uid)[0])
+		if ri < 0 or ri == sp.state.grid.heart_room:
+			info += "\n" + Loc.t("Fortification only works in halls outside the Core.")
+		else:
+			var current := int(round(float(Defs.OUTPOST_GUARD[lv - 1]) * 100.0))
+			var next := int(round(float(Defs.OUTPOST_GUARD[mini(lv, 2)]) * 100.0))
+			var guard := "0%" if current == 0 else "−%d%%" % current
+			if lv < 3:
+				guard += " → −%d%%" % next
+			info += "\n" + Loc.t("Garrison · damage taken: %s") % guard
+			info += "\n" + Loc.t("Only the strongest active post counts.")
 	if bool(d.get("ore_drill", false)):
 		info += "\n" + Loc.t("Ore left in the seam: %d") % int(sp.economy.seam_left(uid))
 	if bool(d.get("rune_forge", false)):
@@ -2016,6 +2034,8 @@ func _strengthen_rows(uid: int) -> void:
 		if sp.organs.upgrade(uid):
 			_open_structure(uid))
 	var tip := Loc.t("Output ×%s, health ×%s. Deep ore comes from Deep Drills on the seams in the far halls.") % [str(Defs.ORE["level_mult"][lv]), str(Defs.ORE["level_hp"][lv])]
+	if post:
+		tip = Loc.t("Health ×%s. Ore comes from Deep Drills in the far halls.") % str(Defs.ORE["level_hp"][lv])
 	ub.mouse_entered.connect(func(): hover_text = tip)
 	ub.mouse_exited.connect(func(): hover_text = "")
 	breed_box.add_child(ub)
@@ -2251,6 +2271,9 @@ func _hall_tip(c: Vector2i) -> String:
 		gar = hint + "\n" + gar
 	if ri == sp.state.grid.heart_room:
 		gar += "\n" + Loc.t("The Core's hall: few defenders fit here and no Gates or nests. Stop the Order in the halls before it.")
+	var fort: int = sp.halls.fortification_level(ri)
+	if fort > 1:
+		gar += "\n" + Loc.t("Fortified hall: local garrison takes %d%% less damage from invader strikes.") % int(round(float(Defs.OUTPOST_GUARD[fort - 1]) * 100.0))
 	var k: String = sp.halls.kind(ri)
 	if not HALL_TIPS.has(k):
 		return gar

@@ -172,6 +172,7 @@ func resume(loaded, campaign_in = null) -> void:
 	if campaign == null:
 		campaign = Campaign.new()
 	state = loaded
+	_open_expedition_outposts()
 	_wire()
 	organs.recompute(true)
 	started.emit()
@@ -198,6 +199,7 @@ func start_rift_arrival(seed_value: int, manifest: Dictionary) -> void:
 	exp["act"] = 1
 	start(seed_value, rift.ROUTE[1], manifest["campaign"], exp, manifest["size"])
 	_apply_gifts()
+	_open_expedition_outposts()
 	# Gifts may create a starter rune or Ren in an ordinary run, but not a second copy here.
 	state.units.clear()
 	state.runes.clear()
@@ -219,6 +221,16 @@ func start_rift_arrival(seed_value: int, manifest: Dictionary) -> void:
 	story.begin()
 	exp["profile"] = campaign.to_dict()
 	exp["ready"] = true
+
+
+## The second act always offers a counterweight to the weaker Core cannon.
+## This does not unlock a blueprint in the ordinary campaign or consume a loadout slot.
+func _open_expedition_outposts() -> void:
+	if int(state.expedition.get("version", 0)) != 1 or int(state.expedition.get("act", 0)) < 1:
+		return
+	for key in ["closed", "benched"]:
+		if state.mods.has(key):
+			(state.mods[key] as Array).erase("organ.guard_post")
 
 
 ## Design 6.3: Gates may not stand in the Core's hall, so every run opens with one Summoning Gate already built,

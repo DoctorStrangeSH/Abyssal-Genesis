@@ -433,6 +433,21 @@ func level_mult(uid: int) -> float:
 	return float(Defs.ORE["level_mult"][lv - 1]) * hall_mult(uid) * symbiont_mult(uid) * (1.0 + ab / 100.0)
 
 
+## Use the same live value for cannon damage and for the selected-structure preview.
+func turret_damage(uid: int, preview_level: int = -1) -> float:
+	var o: Dictionary = s.organs[uid]
+	var id := str(o["def"])
+	var t: Dictionary = Reg.get_def(id).get("turret", {})
+	if t.is_empty():
+		return 0.0
+	var lv := clampi(int(o.get("level", 1)), 1, 3)
+	var target := lv if preview_level < 0 else clampi(preview_level, 1, 3)
+	var target_mult := float(Defs.ORE["level_mult"][target - 1])
+	if id == "organ.heart" and s.phase != "sandbox" and int(Defs.BIOMES.get(s.biome_id, {}).get("act", 1)) >= 2:
+		target_mult = lerpf(1.0, target_mult, Defs.CORE_LATE_TURRET_LEVEL_SHARE)
+	return float(t["damage"]) * (level_mult(uid) / float(Defs.ORE["level_mult"][lv - 1])) * target_mult
+
+
 ## Design 5.12: own creatures (not Zero) within `radius` cells of the structure.
 func souls_near(uid: int, radius: float) -> int:
 	if creatures == null or not s.organs.has(uid):

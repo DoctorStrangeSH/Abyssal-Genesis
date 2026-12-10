@@ -301,6 +301,14 @@ func synergy_mult(a: Dictionary, victim: Dictionary) -> float:
 	return m
 
 
+## Calculated for each recipient, so a cleave cannot borrow another creature's cover.
+func _outpost_strike_mult(attacker: Dictionary, victim: Dictionary) -> float:
+	if str(attacker["team"]) != ORDER or str(victim["team"]) != ABYSS or economy == null or economy.halls == null or not _at_home(victim):
+		return 1.0
+	var tier: int = economy.halls.fortification_level(int(victim["hall"]))
+	return 1.0 - float(Defs.OUTPOST_GUARD[tier - 1])
+
+
 func _at_home(u: Dictionary) -> bool:
 	var ri := int(u.get("hall", -1))
 	return ri >= 0 and hall_at(cell_of(u)) == ri
@@ -433,7 +441,7 @@ func _turrets(dt: float) -> void:
 		od["shot_cd"] = float(tdef["period"])
 		s.fx.emit("turret_shot", organs.cells_of(int(o))[0], float(best))
 		var source := str(od["def"])
-		_hurt_unit(-1, best, float(tdef["damage"]) * economy.level_mult(int(o)),
+		_hurt_unit(-1, best, economy.turret_damage(int(o)),
 			"a bone turret" if source == "organ.bone_turret" else "the Core", "physical", source)
 		if runes != null and s.units.has(best) and not runes.socketed(int(o)).is_empty():   # Design 6.6: a guard socket arms the shots
 			var tr: Dictionary = runes.structure_runes(int(o))
@@ -1437,20 +1445,21 @@ func _strike_unit(att_uid: int, def_uid: int) -> void:
 		r["reason"] = "Rallied strike"
 		a.erase("grave_rally_t")
 		a.erase("grave_rally_bonus")
+	var strike_damage := float(r["amount"]) * _outpost_strike_mult(a, victim)
 	var victim_pos := pos_of(victim)
 	if reach(a) > ai("attack_range") + 0.1:
 		s.fx.emit("shot", att_uid, float(def_uid))   # a ranged creature: the view draws the bolt
 	if str(victim["team"]) == ABYSS and evolution != null:
-		evolution.record(str(r["kind"]), float(r["amount"]), str(a["def"]), str(victim["def"]))
+		evolution.record(str(r["kind"]), strike_damage, str(a["def"]), str(victim["def"]))
 	var thorns := float(victim.get("thorns", 0.0))
 	var victim_def := str(victim["def"])
-	_hurt_unit(att_uid, def_uid, float(r["amount"]), str(r["reason"]), str(r["kind"]))
+	_hurt_unit(att_uid, def_uid, strike_damage, str(r["reason"]), str(r["kind"]))
 	if water != null:
 		water.on_strike(a, def_uid)
 	if float(a.get("cleave", 0.0)) > 0.0:
 		for o in team_units(ABYSS if str(a["team"]) == ORDER else ORDER):
 			if o != def_uid and s.units.has(o) and pos_of(s.units[o]).distance_to(victim_pos) <= 1.5:
-				_hurt_unit(att_uid, o, float(r["amount"]) * float(a["cleave"]), "furious swing", str(r["kind"]))
+				_hurt_unit(att_uid, o, float(r["amount"]) * float(a["cleave"]) * _outpost_strike_mult(a, s.units[o]), "furious swing", str(r["kind"]))
 	if thorns > 0.0 and s.units.has(att_uid):
 		_hurt_unit(def_uid if s.units.has(def_uid) else -1, att_uid, thorns, "acid blood", "acid", victim_def)
 	if not s.units.has(att_uid):

@@ -1355,6 +1355,11 @@ const HALL_AFFINITY := {
 	"organ.soul_well": {"crypt": 1.3}, "organ.alchemy_furnace": {"vein": 1.25}, "organ.thorn_wall": {"trap": 1.3},
 }
 
+# Fortification is local: one operational Guard Post, no stacking, never in the Core hall.
+const OUTPOST_GUARD := [0.0, 0.18, 0.30]
+# From Act II the Core cannon gains a quarter of the ordinary weapon bonus from structural levels.
+const CORE_LATE_TURRET_LEVEL_SHARE := 0.25
+
 const HALLS := {"vein_rate": 1.5, "crypt_digest": 2.0, "trap_period": 3.0, "trap_damage": 14.0, "shrine_level": 2, "vault_guard_hp": 2.5}
 
 ## Design 4.2: what a new campaign (flag "gated") opens step by step, so the first sprout is not a wall of buttons.

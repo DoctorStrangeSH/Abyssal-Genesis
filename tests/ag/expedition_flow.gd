@@ -4,6 +4,7 @@ const Rift = preload("res://scripts/ag/run/expedition.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
 const MapGen = preload("res://scripts/ag/systems/map_gen.gd")
+const AutoPlayer = preload("res://scripts/ag/tools/auto_player.gd")
 const State = preload("res://scripts/ag/run/sprout_state.gd")
 var failures := 0
 var capture := ""
@@ -191,6 +192,7 @@ func exercise() -> void:
 			var after := Vector2i(o["cell"][0], o["cell"][1])
 			_check(after - footprint.position == before - original.position, "the drill remains on the same local tile during docking")
 	_check(drill_found, "installed tier-II drill is reconnected to a fresh limited seam")
+	_check(not (result.mods.get("closed", []) as Array).has("organ.guard_post"), "the second act provides Guard Posts without a blueprint reward")
 	_check(float(result.resources["resource.ore"]) == 25.0 and float(result.resources["resource.energy"]) != 82.0, "ore cargo capped and mana does not cross")
 	var sockets: Array = sp.runes.socketed(sp.organs.heart_uid())
 	_check(sockets.size() == 1 and int(result.runes[sockets[0]]["level"]) == 2, "socketed rune carried exactly once")
@@ -200,7 +202,47 @@ func exercise() -> void:
 		sp.resume(loaded, sp.campaign)
 		sp.step()
 		_check(sp.state.tick == loaded.tick and sp.state.phase == "prep", "loaded leg can simulate again")
+	await _check_outpost_card(game, sp)
 	_finish()
+
+func _check_outpost_card(game, sp) -> void:
+	AutoPlayer.new().story(sp)
+	var g = sp.state.grid
+	var post := -1
+	var room := -1
+	sp.economy.apply("resource.biomass", 300.0, "test budget")
+	for ri in g.rooms.size():
+		if ri == g.heart_room:
+			continue
+		var c: Vector2i = g.room_center(ri)
+		post = sp.organs.place_joined("organ.guard_post", c)
+		if post >= 0:
+			room = ri
+			break
+	if not _check(post >= 0, "arrival can build a real connected Guard Post"):
+		return
+	game._open_structure(post)
+	await get_tree().process_frame
+	var upgrade: Button = null
+	var preview := false
+	for row in game.breed_box.get_children():
+		if row is Label and row.text.contains("0% → −18%"):
+			preview = true
+		if row is Button and row.text.begins_with((Loc.t("Strengthen to level %d · %s") % [2, ""]).strip_edges()):
+			upgrade = row
+	_check(preview, "real structure card previews local damage reduction before paying")
+	if not _check(upgrade != null and not upgrade.disabled, "ore cargo pays for an actual level II button"):
+		return
+	var ore_before: float = sp.economy.amount("resource.ore")
+	upgrade.pressed.emit()
+	_check(int(sp.state.organs[post]["level"]) == 2 and is_equal_approx(sp.economy.amount("resource.ore"), ore_before - 20.0), "upgrade button spends 20 ore and strengthens the post")
+	_check(game._hall_tip(g.room_center(room)).contains("18%"), "live hall tooltip shows activated fortification")
+	if not capture.is_empty():
+		game.cam.position = game.view.cell_center(g.room_center(room))
+		game.cam.force_update_scroll()
+		await get_tree().create_timer(0.35).timeout
+		await _shot("06-fortified-hall")
+
 
 func _shot(key: String) -> void:
 	await RenderingServer.frame_post_draw
