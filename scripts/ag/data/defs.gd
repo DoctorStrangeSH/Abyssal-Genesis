@@ -1190,6 +1190,15 @@ const BRANCHES := {
 
 ## Personal forms are chosen with individual XP, independent of lineage bonuses.
 const EVOLUTIONS := {
+	"species.zero": {
+		"xp": 8,
+		"forms": {
+			"form.threshold_keeper": {"name": "Threshold Keeper", "color": "dbbd88",
+				"skill": {"name": "Keep the Gate", "desc": "Press Q to shield one ally being targeted nearby, prioritizing the most injured. Absorbs up to 18 damage over 3 seconds. Cannot shield Ren.", "kind": "ren_guard", "cd": 20.0, "radius": 2.8, "amount": 18.0, "time": 3.0}},
+			"form.broken_vigil": {"name": "Broken Vigil", "color": "c0abc2",
+				"skill": {"name": "Sentence of Bone", "desc": "Press Q to deal triple attack damage to the enemy with the most maximum health within 1.8 tiles. Hits only one enemy and cannot strike through walls.", "kind": "ren_sentence", "cd": 20.0, "radius": 1.8, "mult": 3.0}},
+		},
+	},
 	"species.echo_kin": {
 		"xp": 6,
 		"forms": {

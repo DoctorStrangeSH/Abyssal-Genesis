@@ -1275,3 +1275,70 @@ func test_echo_lance_punishes_alignment_without_disabling_enemies() -> void:
 	eq(float(v["stun_t"]), 0.0, "no stun")
 	eq(int(u["xp"]), 9, "rear foe kill credits the correct Echo")
 	run.free()
+
+
+func test_ren_unlock_uses_finishes_not_minds_and_preserves_manual_guard() -> void:
+	var run = Run.new()
+	run.start(41839)
+	run.state.phase = "sandbox"
+	var at := _skull_lane(run)
+	var ren: int = run.creatures.embody_zero()
+	if at.x < 0 or ren < 0:
+		check(false, "summoned Ren next to an open test lane")
+		run.free()
+		return
+	var u: Dictionary = run.state.units[ren]
+	u["pos"] = [float(at.x), float(at.y)]
+	run.creatures.feed_zero(u, 40, 0.0)
+	check(not run.creatures.choose_evolution(ren, "form.threshold_keeper"), "Minds only contribute to normal levels")
+	for i in 2:
+		var victim: int = run.creatures.spawn_enemy("enemy.offshoot", at + Vector2i.RIGHT)
+		run.creatures.hurt(ren, victim, 1000.0, "fixture kill")
+	eq(run.creatures.evolution_xp(u), 8, "existing combat kills grant 8 qualifying XP")
+	u["storm_cd"] = 2.0
+	check(run.creatures.choose_evolution(ren, "form.threshold_keeper"), "eligible after two personal finishes")
+	check(not run.creatures.choose_evolution(ren, "form.broken_vigil"), "form cannot be changed")
+	check(not run.creatures.zero_storm(), "selecting a form does not reset Q cooldown")
+	u["storm_cd"] = 0.0
+	var ally: int = run.creatures.spawn_creature("species.bone_crawler", at + Vector2i.RIGHT)
+	var e: int = run.creatures.spawn_enemy("enemy.knight", at + Vector2i(2, 0))
+	var v: Dictionary = run.state.units[e]
+	run.creatures._set_target(v, ren, "unit", "engage")
+	check(not run.creatures.zero_storm(), "does not shield Ren")
+	eq(float(u["storm_cd"]), 0.0, "missed guard never spends Q")
+	run.creatures._set_target(v, ally, "unit", "engage")
+	check(not run.creatures.use_skill(u), "automatic ability never uses the hero action")
+	check(run.creatures.zero_storm(), "manual Q places a real barrier")
+	eq(float(run.state.units[ally]["rampart_hp"]), 18.0, "shield is live")
+	eq(float(run.state.units[ally]["rampart_t"]), 3.0, "shield is temporary")
+	eq(float(u["storm_cd"]), 20.0, "shared Q cooldown")
+	run.free()
+
+
+func test_ren_sentence_picks_only_one_highest_max_hp_enemy() -> void:
+	var run = Run.new()
+	run.start(41839)
+	run.state.phase = "sandbox"
+	var at := _skull_lane(run)
+	var ren: int = run.creatures.embody_zero()
+	if at.x < 0 or ren < 0:
+		check(false, "summoned Ren next to an open test lane")
+		run.free()
+		return
+	var u: Dictionary = run.state.units[ren]
+	u["kills"] = 2
+	u["pos"] = [float(at.x), float(at.y)]
+	check(run.creatures.choose_evolution(ren, "form.broken_vigil"), "unlocks from an existing kill counter")
+	var spot := at + Vector2i.RIGHT
+	var weak: int = run.creatures.spawn_enemy("enemy.pilgrim", spot)
+	var strong: int = run.creatures.spawn_enemy("enemy.knight", spot)
+	var before := float(run.state.units[weak]["hp"])
+	run.state.units[strong]["hp"] = 0.1
+	run.state.grid.bulkhead[run.state.grid.idx(spot)] = 1
+	check(not run.creatures.zero_storm(), "a closed wall stops Q without spending it")
+	run.state.grid.bulkhead[run.state.grid.idx(spot)] = 0
+	check(run.creatures.zero_storm(), "strikes at the enemy with higher maximum health")
+	check(not run.state.units.has(strong), "finishes the Knight")
+	eq(float(run.state.units[weak]["hp"]), before, "bystander is not hit")
+	eq(int(u["kills"]), 3, "manual ability credits Ren for the finish")
+	run.free()

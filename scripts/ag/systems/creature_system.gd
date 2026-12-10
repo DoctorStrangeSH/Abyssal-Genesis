@@ -491,6 +491,9 @@ func zero_storm() -> bool:
 	var u: Dictionary = s.units[z]
 	if float(u["storm_cd"]) > 0.0:
 		return false
+	var form := evolution_of(u)
+	if not form.is_empty():
+		return _zero_form_skill(u, form["skill"])
 	var st: Dictionary = Defs.ZERO["species.zero"]["storm"]
 	var hit := false
 	for e in team_units(ORDER):
@@ -500,6 +503,60 @@ func zero_storm() -> bool:
 	u["storm_cd"] = float(st["cooldown"])
 	s.fx.emit("bone_storm", z, 0.0)
 	return hit
+
+
+## Ren's personal forms replace his manual Q, never cast from the ordinary creature AI.
+func _zero_form_skill(u: Dictionary, sk: Dictionary) -> bool:
+	if float(u.get("stun_t", 0.0)) > 0.0:
+		return false
+	var uid := int(u["uid"])
+	var kind := str(sk["kind"])
+	var at := pos_of(u)
+	var target := -1
+	var impact := at
+	if kind == "ren_guard":
+		var lowest := INF
+		for e in _visible_enemies(u, at, float(sk["radius"]) + 2.0):
+			var foe: Dictionary = s.units[e]
+			var ally := int(foe["target"])
+			if str(foe["target_kind"]) != "unit" or str(foe["state"]) == "flee" or ally == uid or not s.units.has(ally):
+				continue
+			var friend: Dictionary = s.units[ally]
+			if str(friend["team"]) != ABYSS or float(friend.get("rampart_t", 0.0)) > 0.0:
+				continue
+			var spot := pos_of(friend)
+			var ratio := float(friend["hp"]) / maxf(1.0, float(friend["max_hp"]))
+			if at.distance_to(spot) > float(sk["radius"]) or ratio > lowest or (ratio == lowest and ally >= target) \
+					or not _clear_skill_line(at, spot, true) or not _clear_skill_line(spot, pos_of(foe), true):
+				continue
+			target = ally
+			lowest = ratio
+		if target < 0:
+			return false
+		impact = pos_of(s.units[target])
+		s.units[target]["rampart_hp"] = float(sk["amount"])
+		s.units[target]["rampart_t"] = float(sk["time"])
+	elif kind == "ren_sentence":
+		var highest := 0.0
+		for e in _visible_enemies(u, at, float(sk["radius"])):
+			var foe: Dictionary = s.units[e]
+			var hp := float(foe["max_hp"])
+			if hp < highest or (hp == highest and int(e) >= target) or not _clear_skill_line(at, pos_of(foe), true):
+				continue
+			target = int(e)
+			highest = hp
+		if target < 0:
+			return false
+		impact = pos_of(s.units[target])
+		_hurt_unit(uid, target, float(u["atk"]) * float(sk["mult"]), str(sk["name"]), "physical")
+	else:
+		return false
+	u["storm_cd"] = float(sk["cd"])
+	s.count("skills_used")
+	s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": at,
+		"at": impact, "radius": float(sk["radius"]), "arc_points": PackedVector2Array()}, 0.0)
+	s.fx.emit("skill", uid, 0.0)
+	return true
 
 
 ## A mind given to Zero: experience and a little healing (GDD 7).
@@ -2117,6 +2174,14 @@ func evolution_of(u: Dictionary) -> Dictionary:
 	return evolution_options(u).get("forms", {}).get(str(u.get("evolution", "")), {})
 
 
+func evolution_xp(u: Dictionary) -> int:
+	# Feeding Ren a Mind grows his normal level, but only his own finishes
+	# qualify for a battle form. The existing kill counter survives old saves.
+	if str(u.get("def", "")) == "species.zero":
+		return int(u.get("kills", 0)) * int(Defs.ZERO["species.zero"]["xp_per_kill"])
+	return int(u.get("xp", 0))
+
+
 func choose_evolution(uid: int, id: String) -> bool:
 	if not s.units.has(uid):
 		return false
@@ -2124,7 +2189,7 @@ func choose_evolution(uid: int, id: String) -> bool:
 	var spec := evolution_options(u)
 	if str(u["team"]) != ABYSS or spec.is_empty() or not str(u.get("evolution", "")).is_empty():
 		return false
-	if int(u.get("xp", 0)) < int(spec["xp"]) or not spec["forms"].has(id):
+	if evolution_xp(u) < int(spec["xp"]) or not spec["forms"].has(id):
 		return false
 	u["evolution"] = id
 	s.count("evolutions")

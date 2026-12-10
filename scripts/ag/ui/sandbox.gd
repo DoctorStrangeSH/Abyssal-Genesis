@@ -489,7 +489,7 @@ func _refresh_creature_card() -> void:
 	if not u.is_empty():
 		var line := str(u["def"])
 		sig = str([uid, ceili(float(u["hp"])), u["max_hp"], u["atk"], u["armor"], u["speed"],
-			u.get("hall"), u.get("level"), u.get("xp"), u.get("evolution"), u.get("items"), u.get("recipes"), u.get("quirks"),
+			u.get("hall"), u.get("level"), u.get("xp"), sp.creatures.evolution_xp(u), u.get("evolution"), u.get("items"), u.get("recipes"), u.get("quirks"),
 			u.get("rune_atk"), u.get("rune_armor"), u.get("rune_speed"),
 			int(ceilf(float(u.get("skill_cd", 0.0)))), sp.state.items,
 			sp.state.line_kills.get(line, 0), sp.state.branches.get(line, "")])
@@ -636,9 +636,9 @@ func _build_personal_evolution(uid: int, u: Dictionary) -> void:
 	if not current.is_empty():
 		col.add_child(_roster_label(Loc.t("Chosen form: %s") % Loc.t(str(current["name"])), 13, Color(str(current["color"]))))
 		return
-	var xp := int(u.get("xp", 0))
+	var xp: int = sp.creatures.evolution_xp(u)
 	var needed := int(spec["xp"])
-	col.add_child(_roster_label(Loc.t("Earned XP: %d / %d · One form per run") % [mini(xp, needed), needed], 12, Kit.PAPER))
+	col.add_child(_roster_label(Loc.t("Combat XP: %d / %d · One form per run" if str(u["def"]) == "species.zero" else "Earned XP: %d / %d · One form per run") % [mini(xp, needed), needed], 12, Kit.PAPER))
 	for id in spec["forms"]:
 		var option: Dictionary = spec["forms"][id]
 		var row := HBoxContainer.new()
@@ -1181,7 +1181,10 @@ func _zero_tip() -> String:
 	var z: Dictionary = Defs.ZERO["species.zero"]
 	if zu >= 0:
 		var u: Dictionary = sp.state.units[zu]
-		return "%s · %s\n[Q] %s — %s" % [Loc.t("Ren"), Loc.t("Level %d") % int(u["level"]), Loc.t(str(z["storm"]["name"])), Loc.t(str(z["storm"]["desc"]))]
+		var current: Dictionary = sp.creatures.skill_of(u)
+		if current.is_empty():
+			current = z["storm"]
+		return "%s · %s\n[Q] %s — %s" % [Loc.t("Ren"), Loc.t("Level %d") % int(u["level"]), Loc.t(str(current["name"])), Loc.t(str(current["desc"]))]
 	var ok: Dictionary = sp.creatures.can_embody_zero()
 	return "%s · %s\n%s%s" % [Loc.t("Summon Ren"), _cost_text(z["embody_cost"]), Loc.t(str(z["desc"])), "" if ok["ok"] else "\n" + _reason(ok)]
 
@@ -3683,7 +3686,7 @@ func _process(delta: float) -> void:
 				text += "\n✦ %s — %s" % [Loc.t(str(Defs.RECIPES[rc]["name"])), Loc.t(str(Defs.RECIPES[rc]["desc"]))]
 			var sk: Dictionary = sp.creatures.skill_of(u)
 			if not sk.is_empty() and str(u["team"]) == "abyss":   # Design 6.4
-				var cdl := float(u.get("skill_cd", 0.0))
+				var cdl := float(u.get("storm_cd" if str(u["def"]) == "species.zero" else "skill_cd", 0.0))
 				text += "\n" + Loc.t("Ability: %s — %s") % [Loc.t(str(sk["name"])), Loc.t(str(sk["desc"]))] + ("" if cdl <= 0.0 else "  (%d s)" % ceili(cdl))
 			if not (u.get("quirks", []) as Array).is_empty():
 				text += "\n" + Loc.t("Quirks: %s") % _quirk_text(u)
@@ -3703,7 +3706,7 @@ func _process(delta: float) -> void:
 			if str(u["team"]) == "abyss":
 				text += "\n" + Loc.t("[G] evolution of this line")
 			if str(u["def"]) == "species.zero":
-				text += "\n" + Loc.t("Level %d · [Q] Bone Storm %s") % [int(u["level"]), Loc.t("ready") if float(u["storm_cd"]) <= 0.0 else "%d s" % ceili(float(u["storm_cd"]))]
+				text += "\n" + Loc.t("Level %d · [Q] %s %s") % [int(u["level"]), Loc.t(str(sk.get("name", "Bone Storm"))), Loc.t("ready") if float(u["storm_cd"]) <= 0.0 else "%d s" % ceili(float(u["storm_cd"]))]
 	if text == "" and tool == "" and g.in_bounds(c) and g.is_floor(c) and run_mode:
 		text = _hall_tip(c)
 	elif view.carry_uid < 0 and text != "" and tool == "" and g.in_bounds(c) and run_mode and view.hover_uid < 0:

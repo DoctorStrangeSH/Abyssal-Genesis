@@ -180,7 +180,7 @@ const FORM_ART := ["form.ember_ooze", "form.frost_ooze", "form.corrosive_ooze", 
 	"form.rampart_golem", "form.faultline_golem", "form.bastion_ooze", "form.spore_ooze",
 	"form.prism_ooze", "form.shade_ooze", "form.grave_captain", "form.crypt_duelist", "form.gilt_decoy", "form.iron_snapper",
 	"form.vigil_wisp", "form.wayfinder_wisp", "form.ivory_lookout", "form.ossuary_bell",
-	"form.cairn_harvester", "form.chain_scythe", "form.drydock_sentinel", "form.flood_coil", "form.dew_shelf", "form.ink_spore", "form.shutter_lamp", "form.arc_cage", "form.kiln_crest", "form.ash_needle", "form.vault_buttress", "form.fracture_prism", "form.veil_courier", "form.mirror_lancer"]
+	"form.cairn_harvester", "form.chain_scythe", "form.drydock_sentinel", "form.flood_coil", "form.dew_shelf", "form.ink_spore", "form.shutter_lamp", "form.arc_cage", "form.kiln_crest", "form.ash_needle", "form.vault_buttress", "form.fracture_prism", "form.veil_courier", "form.mirror_lancer", "form.threshold_keeper", "form.broken_vigil"]
 
 
 static func form_art(u: Dictionary) -> String:
@@ -290,6 +290,8 @@ static var FORM_CLIPS := {
 	"form.arc_cage": _form_clip("form.arc_cage", 9.0),
 	"form.kiln_crest": _form_clip("form.kiln_crest", 7.0),
 	"form.ash_needle": _form_clip("form.ash_needle", 11.0),
+	"form.threshold_keeper": _form_clip("form.threshold_keeper", 7.0),
+	"form.broken_vigil": _form_clip("form.broken_vigil", 8.0),
 	"form.veil_courier": _form_clip("form.veil_courier", 9.0),
 	"form.mirror_lancer": _form_clip("form.mirror_lancer", 8.0),
 	"form.vault_buttress": _form_clip("form.vault_buttress", 5.0),

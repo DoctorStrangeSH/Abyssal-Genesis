@@ -1,4 +1,12 @@
 {
+  "Threshold Keeper": "Хранитель порога",
+  "Keep the Gate": "Удержать порог",
+  "Press Q to shield one ally being targeted nearby, prioritizing the most injured. Absorbs up to 18 damage over 3 seconds. Cannot shield Ren.": "Нажми Q, чтобы прикрыть одного союзника поблизости, на которого нацелен враг. Приоритет у самого раненого. Щит поглощает до 18 урона за 3 секунды. Не защищает Рена.",
+  "Broken Vigil": "Расколотая маска",
+  "Sentence of Bone": "Костяной приговор",
+  "Press Q to deal triple attack damage to the enemy with the most maximum health within 1.8 tiles. Hits only one enemy and cannot strike through walls.": "Нажми Q, чтобы нанести тройной урон врагу с наибольшим запасом здоровья в пределах 1,8 клетки. Удар задевает только одну цель и не проходит сквозь стены.",
+  "Combat XP: %d / %d · One form per run": "Боевой опыт: %d / %d · Одна форма на забег",
+  "Level %d · [Q] %s %s": "Уровень %d · [Q] %s %s",
   "Veil Courier": "Проводник вуали",
   "Silk Passage": "Шёлковый путь",
   "Reveals itself to speed up one nearby retreating ally by 40% for 2.5 seconds. Does not move the ally or change its target.": "Выходит из укрытия, чтобы на 2,5 секунды ускорить на 40% одного отступающего союзника поблизости. Не меняет его маршрут и цель.",

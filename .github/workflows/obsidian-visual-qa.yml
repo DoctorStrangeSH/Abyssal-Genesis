@@ -296,6 +296,8 @@ jobs:
             forms: vault fracture
           - family: echo
             forms: veil mirror
+          - family: ren
+            forms: threshold broken
     steps:
       - uses: actions/checkout@v4
         with:

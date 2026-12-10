@@ -82,6 +82,7 @@ func _ready() -> void:
 	await _wave_debrief_ui(run)
 	await _changed_entrance_ui(run)
 	await _crowded_reward_ui(run)
+	await _ren_evolution_card(run)
 	run.sp.state.phase = "lost"
 	run.sp.state.lost = true
 	await _frames(3)
@@ -753,6 +754,49 @@ func _ooze_evolution_card(run) -> void:
 	_check(str(run.sp.state.units[ooze].get("evolution", "")) == "form.frost_ooze", "the Frost card action evolves the individual Ooze")
 	_check(run.roster_card.find_child("Form_ember_ooze", true, false) == null, "selection is replaced by the chosen form")
 	run.roster_panel.hide()
+
+
+func _ren_evolution_card(run) -> void:
+	var sp = run.sp
+	sp.story.skip()
+	sp.state.phase = "sandbox"
+	sp.state.paused = true
+	var ren: int = sp.creatures.zero_uid()
+	if ren < 0:
+		ren = sp.creatures.embody_zero()
+	_check(ren >= 0, "Ren can be called from the Core")
+	if ren < 0:
+		return
+	if not run.roster_open():
+		run._press_key(KEY_U)
+	run.roster_selected = ren
+	var u: Dictionary = sp.state.units[ren]
+	sp.creatures.feed_zero(u, 40, 0.0)
+	run._refresh_roster()
+	await _frames(3)
+	var before := run.roster_card.find_child("Form_broken_vigil", true, false) as Button
+	_check(before != null and before.disabled, "Ren's roster stays locked after receiving Minds")
+	var spot: Vector2i = sp.creatures.cell_of(u)
+	for i in 2:
+		var invader: int = sp.creatures.spawn_enemy("enemy.offshoot", spot)
+		sp.creatures.hurt(ren, invader, 1000.0, "fixture kill")
+	run._refresh_roster()
+	await _frames(3)
+	var choice := run.roster_card.find_child("Form_broken_vigil", true, false) as Button
+	_check(choice != null and not choice.disabled, "two personal finishes unlock Ren's actual choice")
+	if choice != null and not choice.disabled:
+		choice.pressed.emit()
+	await _frames(3)
+	_check(run._zero_tip().contains(Loc.t("Sentence of Bone")), "Ren's tooltip names the chosen Q")
+	run.roster_panel.hide()
+	spot = sp.creatures.cell_of(u)
+	var foe: int = sp.creatures.spawn_enemy("enemy.knight", spot)
+	var prior := float(sp.state.units[foe]["hp"])
+	run._press_key(KEY_Q)
+	_check(float(sp.state.units.get(foe, {}).get("hp", 0.0)) < prior and float(u["storm_cd"]) > 0.0,
+		"the Q keyboard path uses the chosen skill in the game")
+	sp.creatures.hurt(-1, foe, 1000.0, "fixture cleanup")
+	await _frames(3)
 
 
 func _creature_card(run) -> void:

@@ -25,6 +25,7 @@ var lantern_shots := false
 var salamander_shots := false
 var crystal_shots := false
 var echo_shots := false
+var ren_shots := false
 var native_scale := false
 var painted_skill := ""
 
@@ -44,6 +45,7 @@ func _ready() -> void:
 		thrall_shots = thrall_shots or arg == "--thrall-shots"
 		crystal_shots = crystal_shots or arg == "--crystal-shots"
 		echo_shots = echo_shots or arg == "--echo-shots"
+		ren_shots = ren_shots or arg == "--ren-shots"
 		salamander_shots = salamander_shots or arg == "--salamander-shots"
 		lantern_shots = lantern_shots or arg == "--lantern-shots"
 		puffcap_shots = puffcap_shots or arg == "--puffcap-shots"
@@ -60,6 +62,9 @@ func _ready() -> void:
 			return
 	if not painted_skill.is_empty():
 		await _duel("species.blood_tick", 0, "form.frost_ooze" if painted_skill == "frost_lock" else "form.ember_ooze")
+	elif ren_shots:
+		await _duel("species.zero", 0, "form.threshold_keeper")
+		await _duel("species.zero", 1, "form.broken_vigil")
 	elif echo_shots:
 		await _duel("species.echo_kin", 0, "form.veil_courier")
 		await _duel("species.echo_kin", 1, "form.mirror_lancer")
@@ -137,7 +142,13 @@ func _duel(species: String, index: int, form := "") -> void:
 					var pool := lane + Vector2i(dx, dy)
 					if grid.walkable(pool):
 						grid.tissue[grid.idx(pool)] = grid_def.T_WATER
-		var uid: int = sp.creatures.spawn_creature(species, lane)
+		var uid: int = sp.creatures.embody_zero() if ren_shots else sp.creatures.spawn_creature(species, lane)
+		if uid < 0:
+			_check(false, "summoned the featured ally")
+			return
+		if ren_shots:
+			sp.state.units[uid]["pos"] = [float(lane.x), float(lane.y)]
+			sp.state.units[uid]["home"] = [lane.x, lane.y]
 		if not form.is_empty():
 			for j in (1 if wisp_shots or puffcap_shots else 2):
 				var victim := sp.creatures.spawn_enemy("enemy.offshoot", lane)
@@ -280,6 +291,30 @@ func _duel(species: String, index: int, form := "") -> void:
 				var skull: Dictionary = sp.state.units.get(uid, {})
 				if not skull.is_empty() and float(skull["skill_cd"]) <= 0.19:
 					beneficiary_spawned = _stage_skull_attackers(sp, skull, form == "form.ivory_lookout")
+			if ren_shots and foe >= 0 and attacked and not beneficiary_spawned and frame >= attack_frame + 28:
+				var ren: Dictionary = sp.state.units.get(uid, {})
+				var knight: Dictionary = sp.state.units.get(foe, {})
+				if not ren.is_empty() and not knight.is_empty():
+					if index == 0:
+						var near_cell: Vector2i = sp.creatures.cell_of(ren)
+						for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+							var tile: Vector2i = near_cell + Vector2i(d)
+							if not sp.creatures._clear_skill_line(sp.creatures.pos_of(ren), Vector2(tile), true) \
+									or not sp.creatures._clear_skill_line(Vector2(tile), sp.creatures.pos_of(knight), true):
+								continue
+							echo_beneficiary = sp.creatures.spawn_creature("species.bone_crawler", tile)
+							if echo_beneficiary < 0:
+								continue
+							var ally: Dictionary = sp.state.units[echo_beneficiary]
+							ally["hp"] = 20.0
+							knight["cd"] = 0.6
+							sp.creatures._set_target(knight, echo_beneficiary, "unit", "engage")
+							break
+					else:
+						echo_beneficiary = foe
+					if echo_beneficiary >= 0:
+						_check(sp.creatures.zero_storm(), "Ren's manual Q activated the chosen art")
+						beneficiary_spawned = true
 			if echo_shots and foe >= 0 and attacked and not beneficiary_spawned:
 				var echo: Dictionary = sp.state.units.get(uid, {})
 				var front: Dictionary = sp.state.units.get(foe, {})
@@ -439,6 +474,12 @@ func _duel(species: String, index: int, form := "") -> void:
 				ooze_frames[view.call("_ooze_frame", uid)] = true
 			if not form.is_empty() and view._role_beats.has(uid) and first_cast < 0:
 				first_cast = frame
+				if ren_shots:
+					var beat: Dictionary = view._role_beats[uid]
+					var expected := "ren_guard" if index == 0 else "ren_sentence"
+					_check(str(beat["kind"]) == expected and float(u["storm_cd"]) > 0.0, "native action uses Ren's actual manual cooldown")
+					if index == 0:
+						_check(float(sp.state.units[echo_beneficiary].get("rampart_hp", 0.0)) == 18.0, "the fighting ally actually received Ren's barrier")
 				if echo_shots:
 					var beat: Dictionary = view._role_beats[uid]
 					var expected := "echo_courier" if index == 0 else "echo_rank"

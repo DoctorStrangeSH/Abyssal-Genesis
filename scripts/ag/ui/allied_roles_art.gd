@@ -47,6 +47,10 @@ const ECHO_COURIER := preload("res://art/ag/obsidian/fx.echo_courier.png")
 const ECHO_RANK := preload("res://art/ag/obsidian/fx.echo_rank.png")
 const ECHO_COURIER_ENDS := [0.07, 0.18, 0.30, 0.42, 0.58, 0.74, 0.90, 1.0]
 const ECHO_RANK_ENDS := [0.06, 0.14, 0.24, 0.36, 0.52, 0.70, 0.87, 1.0]
+const REN_GUARD := preload("res://art/ag/obsidian/fx.ren_guard.png")
+const REN_SENTENCE := preload("res://art/ag/obsidian/fx.ren_sentence.png")
+const REN_GUARD_ENDS := [0.09, 0.19, 0.31, 0.46, 0.58, 0.73, 0.88, 1.0]
+const REN_SENTENCE_ENDS := [0.05, 0.13, 0.23, 0.34, 0.52, 0.71, 0.87, 1.0]
 const POSE := 0.38
 const SPIN := Color("f0c399")
 const SHOCK := Color("9ce5df")
@@ -54,6 +58,17 @@ const FLASH := Color("ffeabe")
 
 
 static func draw_impact(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float, arc := PackedVector2Array()) -> void:
+	if kind == "ren_guard" or kind == "ren_sentence":
+		var guard := kind == "ren_guard"
+		var ends := REN_GUARD_ENDS if guard else REN_SENTENCE_ENDS
+		var frame := 0
+		while frame < 7 and k >= float(ends[frame]):
+			frame += 1
+		var region := Rect2(Vector2(frame * 32, 0), Vector2(32, 32))
+		var p := source.lerp(at, clampf(k * 4.2, 0.0, 1.0)) if guard else at
+		canvas.draw_texture_rect_region(REN_GUARD if guard else REN_SENTENCE,
+			Rect2((p + Vector2(-16, -24)).round(), region.size), region)
+		return
 	if kind == "echo_courier" or kind == "echo_rank":
 		var lance := kind == "echo_rank"
 		var ends := ECHO_RANK_ENDS if lance else ECHO_COURIER_ENDS

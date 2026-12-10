@@ -165,3 +165,16 @@ strike to give the nearest retreating ally in clear reach +40% movement for
 that ally. Mirror Lancer fights visibly: when a foe is aligned behind its
 current melee target, it lands a double thrust with no new crowd control.
 Both use compact, separate PNG pose sets and raster ability cels.
+
+### Zero (Ren) / Рен
+
+Two personal finishing blows (8 combat XP) enable a single form in the
+roster. Feeding Minds still advances Ren's separate level, not the combat
+unlock; older saves use their existing personal kills. Both forms replace
+the manual [Q] Bone Storm without resetting cooldown or changing the summon
+cost, basic combat, or death. The Threshold Keeper shields one endangered
+nearby ally (18 damage for 3 seconds, no stack or self-shield); Broken Vigil
+trades area damage for a precise triple-strength strike against the enemy
+with the greatest maximum health nearby. Both decline invalid casts
+without spending the cooldown. The two PNG poses keep the bone mask and
+use a broad gilded guard silhouette versus a cracked mask and crooked blade.
