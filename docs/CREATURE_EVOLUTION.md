@@ -21,6 +21,16 @@ unit, or credit a hazard to everyone of the same species.
 First ship the Ember/Frost loop end to end; the other names are working designs.
 Don't make any effect a permanent stun or a universal best choice.
 
+## Second family: Stone Golem / Каменный голем
+
+Both permanent options unlock on 6 XP (two ordinary kills). Rampart chooses
+team protection: its temporary barriers absorb up to 14 damage for 3 seconds
+and do not stack, shield the caster, or displace existing shields. Faultline
+trades the original stun for a narrow directional strike that can hit a second
+rank and misses invaders on the flank. The Rampart has a crenellated frame and articulated shield; the Faultline
+has a cleft crest, striking wedge and a matching ground fracture. Both use
+authored six-row PNG atlases (idle, move, attack, hurt, death and skill).
+
 ## Coverage before closing the feature
 
 Track each family across XP → choice → distinct play → distinct animation →

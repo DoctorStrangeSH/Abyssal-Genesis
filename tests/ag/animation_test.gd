@@ -11,6 +11,7 @@ var capture := ""
 var baseline := false
 var keyframes := false
 var evolution_shots := false
+var golem_shots := false
 
 
 func _ready() -> void:
@@ -20,12 +21,16 @@ func _ready() -> void:
 		baseline = baseline or arg == "--baseline"
 		keyframes = keyframes or arg == "--keyframes"
 		evolution_shots = evolution_shots or arg == "--evolution-shots"
+		golem_shots = golem_shots or arg == "--golem-shots"
 	if not capture.is_empty():
 		if DisplayServer.get_name() == "headless" or DirAccess.make_dir_recursive_absolute(capture) != OK:
 			_check(false, "capture requires a graphical display and writable folder")
 			get_tree().quit(1)
 			return
-	if evolution_shots:
+	if golem_shots:
+		await _duel("species.bone_crawler", 0, "form.rampart_golem")
+		await _duel("species.bone_crawler", 1, "form.faultline_golem")
+	elif evolution_shots:
 		await _duel("species.blood_tick", 0, "form.ember_ooze")
 		await _duel("species.blood_tick", 1, "form.frost_ooze")
 	else:
@@ -55,9 +60,13 @@ func _duel(species: String, index: int, form := "") -> void:
 		var uid: int = sp.creatures.spawn_creature(species, lane)
 		if not form.is_empty():
 			for j in 2:
-				var victim := sp.creatures.spawn_enemy("enemy.pilgrim", lane)
+				var victim := sp.creatures.spawn_enemy("enemy.offshoot", lane)
 				sp.creatures.hurt(uid, victim, 1000.0, "earned experience")
 			_check(sp.creatures.choose_evolution(uid, form), "the form was unlocked by real kills")
+			# Discard setup-only XP and resource popups from the actual presentation.
+			view.floaters.clear()
+			view.pillars.clear()
+			view.sparks.clear()
 			var info := view.anim_info(form)
 			var atlas := view.tex(form + ".atlas")
 			_check(info["states"].size() == 6 and atlas.get_size() == Vector2(256, 192), "all six pixel motion rows load")
@@ -69,6 +78,7 @@ func _duel(species: String, index: int, form := "") -> void:
 		var attacked := false
 		var hurt := false
 		var first_cast := -1
+		var beneficiary_spawned := false
 		var ooze_frames := {}
 		var attack_frame := -1
 		var hurt_frame := -1
@@ -84,6 +94,16 @@ func _duel(species: String, index: int, form := "") -> void:
 					sp.state.units[foe]["atk"] = 1.0
 					sp.state.units[foe]["hp"] = 200.0
 					sp.state.units[foe]["max_hp"] = 200.0
+			if form == "form.rampart_golem" and foe >= 0 and not beneficiary_spawned:
+				var guard: Dictionary = sp.state.units.get(uid, {})
+				var invader: Dictionary = sp.state.units.get(foe, {})
+				if not guard.is_empty() and not invader.is_empty() and float(guard["skill_cd"]) <= 0.06:
+					var gx := roundi(float(guard["pos"][0]))
+					var gy := roundi(float(guard["pos"][1]))
+					var ally: int = sp.creatures.spawn_creature("species.blood_tick", Vector2i(gx, gy))
+					beneficiary_spawned = ally >= 0
+					if beneficiary_spawned:
+						sp.creatures.assign(ally, sp.state.grid.heart_room)
 			await get_tree().process_frame
 			var u: Dictionary = sp.state.units.get(uid, {})
 			var action := str(view.acts.get(uid, {}).get("k", ""))
@@ -125,7 +145,7 @@ func _duel(species: String, index: int, form := "") -> void:
 				var bounds := image.get_size()
 				var size := Vector2i(480, 320)
 				var crop := image.get_region(Rect2i((bounds - size) / 2, size))
-				var label: String = ["ember", "frost"][index] if not form.is_empty() else ["golem", "slime"][mini(index, 1)]
+				var label: String = form.trim_prefix("form.").get_slice("_", 0) if not form.is_empty() else ["golem", "slime"][mini(index, 1)]
 				var file := "%s-%s.png" % [label, still] if keyframes else "%d-%03d.png" % [index, frame / 3]
 				if crop.save_png(capture.path_join(file)) != OK:
 					_check(false, "wrote comparison frame")

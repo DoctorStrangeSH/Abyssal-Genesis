@@ -1957,6 +1957,11 @@ func _draw_unit(u: Dictionary) -> void:
 			_feet_glow(p, RUNE_COL[best], 0.22)
 	if float(u.get("shield", 0.0)) > 0.0:
 		draw_arc(p + Vector2(0, -3), 9.0, PI * 1.1, PI * 1.9, 8, Color("ffd2f2", 0.8), 1.0)
+	if float(u.get("rampart_hp", 0.0)) > 0.0:
+		var ward_center := p + Vector2(0, -4)
+		var shield_rim := PackedVector2Array([ward_center + Vector2(-9, 3), ward_center + Vector2(-8, -3),
+			ward_center + Vector2(0, -8), ward_center + Vector2(8, -3), ward_center + Vector2(9, 3)])
+		draw_polyline(shield_rim, Color("b0d7b4", 0.82), 1.0)
 	var is_boss := bool(u.get("boss", false))
 	if is_boss and not SecretArt.child(u):
 		_draw_boss_marks(u, p)
@@ -2645,7 +2650,7 @@ func _draw_catacomb_shrine(g: Grid, center: Vector2i, ri: int) -> void:
 const RARITY_COL := {"common": Color("ddd5c5"), "rare": Color("6fb7ff"), "legendary": Color("ffb347")}
 const SKILL_COL := {"slam": Color("e7b85f"), "acid": Color("9fd46a"), "lunge": Color("ff8a5c"), "double": Color("ff8a5c"),
 	"mend": Color("7fe0c8"), "chain": Color("8fc7ff"), "spin": Color("ff8a5c"), "shock": Color("c9f6fb"), "spore": Color("9fd46a"),
-	"flash": Color("fff4c8"), "breath": Color("ff7a3a"), "ward": Color("a8d8ff"), "fade": Color("c79be8")}
+	"flash": Color("fff4c8"), "breath": Color("ff7a3a"), "ward": Color("a8d8ff"), "fade": Color("c79be8"), "rampart": Color("b0d7b4"), "faultline": Color("ecc082")}
 var carry_uid := -1          # a creature selected for reassignment
 var carry_room := -1
 var carry_preview := {}

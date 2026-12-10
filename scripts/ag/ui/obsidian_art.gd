@@ -176,7 +176,7 @@ const KASSIAN_CLIP := {
 		"brand": {"frames": 6, "fps": 3.0},
 	},
 }
-const FORM_ART := ["form.ember_ooze", "form.frost_ooze"]
+const FORM_ART := ["form.ember_ooze", "form.frost_ooze", "form.rampart_golem", "form.faultline_golem"]
 
 
 static func form_art(u: Dictionary) -> String:
@@ -280,6 +280,8 @@ static func clip(id: String) -> Dictionary:
 static var FORM_CLIPS := {
 	"form.ember_ooze": _form_clip("form.ember_ooze", 10.0),
 	"form.frost_ooze": _form_clip("form.frost_ooze", 8.0),
+	"form.rampart_golem": _form_clip("form.rampart_golem", 6.0),
+	"form.faultline_golem": _form_clip("form.faultline_golem", 7.0),
 }
 
 

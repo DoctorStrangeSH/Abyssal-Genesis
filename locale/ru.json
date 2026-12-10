@@ -1,4 +1,10 @@
 {
+  "Rampart Golem": "Голем-бастион",
+  "Brace the Line": "Каменный заслон",
+  "When threatened, gives nearby allies a temporary barrier. It does not shield itself.": "При угрозе даёт соседним союзникам временный барьер. Сам голем барьер не получает.",
+  "Faultline Golem": "Голем разлома",
+  "Fault Line": "Линия разлома",
+  "Strikes enemies in a narrow line through the target, including those behind it.": "Бьёт по узкой линии через цель, задевая врагов за ней.",
   "Personal evolution": "Личная эволюция",
   "Earned XP: %d / %d · One form per run": "Набрано опыта: %d / %d · Одна форма на забег",
   "Chosen form: %s": "Выбранная форма: %s",

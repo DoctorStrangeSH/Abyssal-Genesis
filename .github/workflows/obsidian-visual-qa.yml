@@ -83,7 +83,7 @@ jobs:
               test -s "$RUNNER_TEMP/obsidian-hud/$unit-$pose.png"
             done
           done
-      - name: Capture evolved Ooze forms and their battlefield effects
+      - name: Capture evolved Ooze and Golem forms with their battlefield effects
         shell: bash
         run: |
           set -euo pipefail
@@ -93,7 +93,12 @@ jobs:
             -- --evolution-shots --keyframes --capture="$RUNNER_TEMP/obsidian-hud" 2>&1 | tee "$RUNNER_TEMP/forms-art.log"
           grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/forms-art.log"
           ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/forms-art.log"
-          for form in ember frost; do
+          xvfb-run -a -s '-screen 0 1600x900x24' Godot_v4.7.2-stable_linux.x86_64 \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/animation_test.tscn \
+            -- --golem-shots --keyframes --capture="$RUNNER_TEMP/obsidian-hud" 2>&1 | tee "$RUNNER_TEMP/golem-forms-art.log"
+          grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/golem-forms-art.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/golem-forms-art.log"
+          for form in ember frost rampart faultline; do
             for pose in idle move attack cast; do
               test -s "$RUNNER_TEMP/obsidian-hud/$form-$pose.png"
             done

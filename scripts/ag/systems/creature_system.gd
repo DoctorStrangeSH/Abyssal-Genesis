@@ -615,6 +615,11 @@ func _timers(u: Dictionary, dt: float) -> void:
 			u["order"] = ""
 	if float(u.get("regen", 0.0)) > 0.0 and float(u["hp"]) > 0.0:
 		_heal_unit(u, float(u["regen"]) * float(u["max_hp"]) * dt)
+	if u.has("rampart_t"):
+		u["rampart_t"] = maxf(0.0, float(u["rampart_t"]) - dt)
+		if float(u["rampart_t"]) == 0.0:
+			u.erase("rampart_t")
+			u.erase("rampart_hp")
 	u["slow_t"] = maxf(0.0, float(u.get("slow_t", 0.0)) - dt)
 	if float(u.get("charmed_t", 0.0)) > 0.0:   # Mother of Plague's spell wears off
 		u["charmed_t"] = maxf(0.0, float(u["charmed_t"]) - dt)
@@ -1433,6 +1438,11 @@ func _hurt_unit(att_uid: int, def_uid: int, amount: float, reason: String, kind:
 		return
 	var d: Dictionary = s.units[def_uid]
 	amount *= float(d.get("vuln", 1.0)) * float(d.get("shield_mult", 1.0))
+	var barrier := float(d.get("rampart_hp", 0.0))
+	if barrier > 0.0 and amount > 0.0:
+		var protected := minf(barrier, amount)
+		d["rampart_hp"] = barrier - protected
+		amount -= protected
 	var sh := float(d.get("shield", 0.0))
 	if sh > 0.0:
 		var absorbed := minf(sh, amount)
@@ -2036,6 +2046,22 @@ func use_skill(u: Dictionary) -> bool:
 					if s.units.has(e) and pos_of(s.units[e]).distance_to(me) <= float(sk["radius"]):
 						s.units[e]["infect_t"] = ai("infect_time")
 						s.units[e]["infect_by"] = str(u["def"])
+		"rampart":
+			if not in_reach:
+				return false
+			var applied := false
+			for f in friends:
+				var fu: Dictionary = s.units[f]
+				if int(f) == uid or pos_of(fu).distance_to(me) > float(sk["radius"]):
+					continue
+				# Multiple Ramparts cannot pile barriers on the same ally.
+				if float(fu.get("rampart_t", 0.0)) > 0.0:
+					continue
+				fu["rampart_hp"] = float(sk["amount"])
+				fu["rampart_t"] = float(sk["time"])
+				applied = true
+			if not applied:
+				return false
 		"fade":
 			if not in_reach or bool(u.get("hidden", false)):
 				return false
@@ -2078,6 +2104,18 @@ func use_skill(u: Dictionary) -> bool:
 							victim["ember_damage"] = atk * 0.18
 						else:
 							victim["slow_t"] = maxf(float(victim.get("slow_t", 0.0)), float(sk["time"]))
+				"faultline":
+					var direction := (tp - me).normalized()
+					if direction.is_zero_approx():
+						direction = Vector2.RIGHT
+					impact_at = me + direction * float(sk["radius"])
+					for e in foes:
+						if not s.units.has(e):
+							continue
+						var offset := pos_of(s.units[e]) - me
+						var forward := offset.dot(direction)
+						if forward >= 0.0 and forward <= float(sk["radius"]) and absf(offset.cross(direction)) <= float(sk["width"]):
+							_hurt_unit(uid, e, atk * float(sk["mult"]), label, dkind)
 				"lunge":
 					_hurt_unit(uid, tgt, atk * float(sk["mult"]), label, dkind)
 				"double":
@@ -2108,7 +2146,7 @@ func use_skill(u: Dictionary) -> bool:
 		return true
 	u["skill_cd"] = float(sk["cd"]) * skill_cd_mult(u)
 	s.count("skills_used")
-	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock"]:
+	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline"]:
 		s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": me, "at": impact_at, "radius": float(sk["radius"])}, 0.0)
 	s.fx.emit("skill", uid, 0.0)
 	return true

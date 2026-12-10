@@ -11,6 +11,9 @@ static func draw_impact(canvas: CanvasItem, at: Vector2, source: Vector2, radius
 	if kind == "ember_splash" or kind == "frost_lock":
 		_draw_ooze_cast(canvas, at, source, radius, kind, k)
 		return
+	if kind == "rampart" or kind == "faultline":
+		_draw_golem_cast(canvas, at, source, radius, kind, k)
+		return
 	if kind in ["spore", "breath", "ward"]:
 		_draw_last_cast(canvas, at, source, radius, kind, k)
 		return
@@ -102,3 +105,30 @@ static func _draw_ooze_cast(canvas: CanvasItem, at: Vector2, source: Vector2, ra
 			canvas.draw_line(base, tip, Color("d0f9ff", 0.88 * fade), 1.0)
 		var pulse := radius * minf(1.0, 0.5 + 2.0 * k)
 		canvas.draw_arc(at, pulse, 0.0, TAU, 6, Color("9cd7e7", fade * 0.72), 1.0)
+
+
+static func _draw_golem_cast(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float) -> void:
+	var fade := 1.0 - k
+	if kind == "faultline":
+		var side := (at - source).normalized().orthogonal()
+		var end := mini(8, maxi(1, int(ceil(k * 22.0))))
+		var seam := PackedVector2Array([source])
+		for i in range(1, end + 1):
+			var p := source.lerp(at, float(i) / 8.0)
+			seam.append((p + side * float((i * 13) % 7 - 3)).round())
+			if i % 2 == 0:
+				canvas.draw_line(p.round(), (p + side * (6.0 - 4.0 * k)).round(), Color("bc754b", fade), 1.0)
+		canvas.draw_polyline(seam, Color("543737", fade), 4.0)
+		canvas.draw_polyline(seam, Color("efd293", fade), 1.5)
+	else:
+		# Six articulated plates rather than another particle ring.
+		var r := radius * minf(1.0, 0.55 + k * 1.9)
+		for i in 6:
+			var face := Vector2.from_angle((float(i) + 0.25) * TAU / 6.0)
+			var tangent := face.orthogonal()
+			var p := at + face * r
+			var w := radius * 0.3
+			var crest := PackedVector2Array([(p - tangent * w - face * 4.0).round(), (p - tangent * w * 0.76).round(),
+				(p + tangent * w * 0.76).round(), (p + tangent * w - face * 4.0).round()])
+			canvas.draw_colored_polygon(crest, Color("597467", fade * 0.50))
+			canvas.draw_polyline(crest, Color("c6e1bb", fade * 0.86), 1.3)

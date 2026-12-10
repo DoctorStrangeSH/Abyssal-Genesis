@@ -71,3 +71,79 @@ func test_ember_and_frost_are_personal_exclusive_and_have_distinct_combat() -> v
 	check(not run.state.units.has(neighbour), "a burn tick can deliver a final blow")
 	eq(int(run.state.units[a]["xp"]), before + int(Defs.GROWTH["xp_per_kill"]), "burn XP goes to its actual owner")
 	run.free()
+
+
+func test_golem_rampart_protects_nearby_allies_without_stacking_or_shielding_itself() -> void:
+	var run = Run.new()
+	run.start(451)
+	var at: Vector2i = run.creatures.spawn_cell_near(run.organs.heart_uid())
+	var a: int = run.creatures.spawn_creature("species.bone_crawler", at)
+	var ally: int = run.creatures.spawn_creature("species.blood_tick", at)
+	var far: int = run.creatures.spawn_creature("species.blood_tick", at)
+	var foe: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var u: Dictionary = run.state.units[a]
+	var friend: Dictionary = run.state.units[ally]
+	run.state.units[far]["pos"] = [float(at.x) + 3.0, float(at.y)]
+	check(not run.creatures.choose_evolution(a, "form.rampart_golem"), "Golem must earn personal XP too")
+	for n in 2:
+		var food: int = run.creatures.spawn_enemy("enemy.offshoot", at)
+		run.creatures.hurt(a, food, 1000, "test kill")
+	check(run.creatures.choose_evolution(a, "form.rampart_golem"), "defender can choose Rampart")
+	run.creatures._timers(u, 5.1)
+	check(not run.creatures.use_skill(u), "no barriers while not threatened")
+	u["target_kind"] = "unit"
+	u["target"] = foe
+	check(run.creatures.use_skill(u), "apply aura in combat")
+	eq(float(u.get("rampart_hp", 0.0)), 0.0, "caster never shields itself")
+	eq(float(run.state.units[far].get("rampart_hp", 0.0)), 0.0, "far ally receives nothing")
+	eq(float(friend.get("rampart_hp", 0.0)), 14.0, "nearby ally gets a distinct temporary barrier")
+	friend["shield"] = 4.0
+	var hp := float(friend["hp"])
+	run.creatures.hurt(foe, ally, 5.0, "incoming hit")
+	eq(float(friend["hp"]), hp, "barrier absorbs incoming damage")
+	eq(float(friend["shield"]), 4.0, "temporary barrier is consumed before existing shield")
+	eq(float(friend["rampart_hp"]), 9.0, "barrier has a limited amount")
+	u["skill_cd"] = 0.0
+	check(not run.creatures.use_skill(u), "cannot replenish an active barrier")
+	var reloaded = State.unpack(run.state.pack())
+	eq(str(reloaded.units[a]["evolution"]), "form.rampart_golem", "form survives save")
+	eq(float(reloaded.units[ally]["rampart_hp"]), 9.0, "remaining protection survives save")
+	run.creatures._timers(friend, 3.1)
+	check(not friend.has("rampart_hp"), "unspent protection expires")
+	eq(float(friend["shield"]), 4.0, "native shield is not lost on expiry")
+	run.free()
+
+
+func test_golem_faultline_hits_aligned_enemies_and_misses_the_flank() -> void:
+	var run = Run.new()
+	run.start(451)
+	var at: Vector2i = run.creatures.spawn_cell_near(run.organs.heart_uid())
+	var g: int = run.creatures.spawn_creature("species.bone_crawler", at)
+	var target: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var aligned: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var flank: int = run.creatures.spawn_enemy("enemy.knight", at)
+	var behind: int = run.creatures.spawn_enemy("enemy.knight", at)
+	run.state.units[g]["pos"] = [float(at.x), float(at.y)]
+	run.state.units[target]["pos"] = [float(at.x) + 0.8, float(at.y)]
+	run.state.units[aligned]["pos"] = [float(at.x) + 2.8, float(at.y) + 0.3]
+	run.state.units[flank]["pos"] = [float(at.x) + 1.2, float(at.y) + 1.0]
+	run.state.units[behind]["pos"] = [float(at.x) - 0.6, float(at.y)]
+	var u: Dictionary = run.state.units[g]
+	for n in 2:
+		var food: int = run.creatures.spawn_enemy("enemy.offshoot", at)
+		run.creatures.hurt(g, food, 1000, "test kill")
+	check(run.creatures.choose_evolution(g, "form.faultline_golem"), "striker can choose Faultline")
+	u["target_kind"] = "unit"
+	u["target"] = target
+	run.creatures._timers(u, 5.1)
+	var before := {}
+	for enemy in [target, aligned, flank, behind]:
+		before[enemy] = float(run.state.units[enemy]["hp"])
+	check(run.creatures.use_skill(u), "Faultline activates")
+	for enemy in [target, aligned]:
+		check(float(run.state.units[enemy]["hp"]) < before[enemy], "enemies along the seam take damage")
+		eq(float(run.state.units[enemy]["stun_t"]), 0.0, "no automatic stun")
+	for enemy in [flank, behind]:
+		eq(float(run.state.units[enemy]["hp"]), before[enemy], "only units in front and along the line are hit")
+	check(not run.creatures.use_skill(u), "cannot repeat the line before cooldown")
+	run.free()

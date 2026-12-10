@@ -1190,6 +1190,15 @@ const BRANCHES := {
 
 ## Personal forms are chosen with individual XP, independent of lineage bonuses.
 const EVOLUTIONS := {
+	"species.bone_crawler": {
+		"xp": 6,
+		"forms": {
+			"form.rampart_golem": {"name": "Rampart Golem", "color": "a9d8bd",
+				"skill": {"name": "Brace the Line", "desc": "When threatened, gives nearby allies a temporary barrier. It does not shield itself.", "kind": "rampart", "cd": 10.0, "radius": 2.2, "amount": 14.0, "time": 3.0}},
+			"form.faultline_golem": {"name": "Faultline Golem", "color": "ecc082",
+				"skill": {"name": "Fault Line", "desc": "Strikes enemies in a narrow line through the target, including those behind it.", "kind": "faultline", "cd": 9.0, "radius": 3.4, "width": 0.6, "mult": 1.15}},
+		},
+	},
 	"species.blood_tick": {
 		"xp": 6,
 		"forms": {
