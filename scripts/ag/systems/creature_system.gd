@@ -2108,7 +2108,7 @@ func use_skill(u: Dictionary) -> bool:
 		return true
 	u["skill_cd"] = float(sk["cd"]) * skill_cd_mult(u)
 	s.count("skills_used")
-	if kind in ["spin", "shock", "flash", "spore", "breath", "ward"]:
+	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock"]:
 		s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": me, "at": impact_at, "radius": float(sk["radius"])}, 0.0)
 	s.fx.emit("skill", uid, 0.0)
 	return true

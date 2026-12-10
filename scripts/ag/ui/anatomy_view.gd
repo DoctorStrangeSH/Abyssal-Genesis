@@ -529,9 +529,11 @@ func add_fx(kind: String, target, amount: float) -> void:
 			_burst(p, Color("e7b85f"), 8)
 		"skill":   # Design 6.4: a line's ability fires — its name rises over the creature
 			if target is int and sp.state.units.has(target):
-				var sk: Dictionary = Defs.SKILLS.get(str(sp.state.units[target]["def"]), {})
+				var sk: Dictionary = sp.creatures.skill_of(sp.state.units[target])
 				if not sk.is_empty():
 					var col: Color = SKILL_COL.get(str(sk["kind"]), TREASURE)
+					if sk["kind"] in ["frost_lock", "ember_splash"]:
+						col = Color("a6e8f4") if sk["kind"] == "frost_lock" else Color("f6ae66")
 					_burst(p, col, 14)
 					var label_y := -34.0 if _role_beats.has(target) else -18.0
 					floaters.append({"p": p + Vector2(0, label_y), "text": Loc.t(str(sk["name"])), "col": col, "age": 0.0})
@@ -814,6 +816,7 @@ func _process(delta: float) -> void:
 			last_pos[uid] = p
 			var u: Dictionary = sp.state.units[uid]
 			last_def[uid] = str(u["def"])
+			last_art[uid] = Obsidian.form_art(u)
 			if last_def[uid] == Obsidian.KASSIAN:
 				last_art[uid] = Obsidian.BARE if bool(u.get("unhelmed", false)) else Obsidian.KASSIAN
 			var cdv := float(u["cd"])
@@ -1883,7 +1886,7 @@ func _draw_unit(u: Dictionary) -> void:
 	var p := unit_screen_pos(u)
 	var def_id := str(u["def"])
 	var squash := 0.0    # +: wider and lower (wind-up / landing), -: taller
-	var art_id := Obsidian.BARE if def_id == Obsidian.KASSIAN and bool(u.get("unhelmed", false)) else def_id
+	var art_id := Obsidian.BARE if def_id == Obsidian.KASSIAN and bool(u.get("unhelmed", false)) else Obsidian.form_art(u)
 	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER, Obsidian.MOTHER, Obsidian.KEEPER, Obsidian.COLLECTOR, Obsidian.COLOSSUS, Obsidian.GUARDIAN, Obsidian.CHORUS, Obsidian.DRILL, Obsidian.ARCHON, Obsidian.VOSS, Obsidian.VOID_KING]
 	var procedural := anim_info(art_id).is_empty() or (bool(u.get("boss", false)) and not custom_boss)
 	var ground := p
@@ -2135,6 +2138,8 @@ func _draw_unit(u: Dictionary) -> void:
 		draw_string(Kit.pixel_font(), pos + Vector2(10, 8), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SeekerArt.ESSENCE)
 	if ratio < 1.0 and not hidden and not is_boss:
 		var bar_y := -27.0 if def_id in [Obsidian.BRANN, Obsidian.REAPER] else (-20.0 if def_id in Obsidian.CAST and def_id != OOZE else -14.0)
+		if art_id in Obsidian.FORM_ART:
+			bar_y = -22.0
 		var bar := Rect2((p + Vector2(-6, bar_y)).floor(), Vector2(12, 2))
 		draw_rect(bar, Color(0, 0, 0, 0.75))
 		draw_rect(Rect2(bar.position, Vector2(floorf(12.0 * clampf(ratio, 0.0, 1.0)), 2)), SOULS if str(u["team"]) == "abyss" else FIRE)

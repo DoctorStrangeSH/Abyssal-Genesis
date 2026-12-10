@@ -460,7 +460,7 @@ func _roster_row(uid: int) -> Control:
 	row.offset_bottom = -3
 	row.add_theme_constant_override("separation", 8)
 	panel.add_child(row)
-	row.add_child(_roster_portrait(str(u["def"]), 32))
+	row.add_child(_roster_portrait(Kit.ObsidianArt.form_art(u), 32))
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -509,7 +509,7 @@ func _refresh_creature_card() -> void:
 	roster_card.add_child(top)
 	var portrait_frame := Kit.ornate_panel(8)
 	top.add_child(portrait_frame)
-	portrait_frame.add_child(_roster_portrait(line, 68))
+	portrait_frame.add_child(_roster_portrait(Kit.ObsidianArt.form_art(u), 68))
 	var headline := VBoxContainer.new()
 	headline.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(headline)
@@ -641,8 +641,13 @@ func _build_personal_evolution(uid: int, u: Dictionary) -> void:
 	col.add_child(_roster_label(Loc.t("Earned XP: %d / %d · One form per run") % [mini(xp, needed), needed], 12, Kit.PAPER))
 	for id in spec["forms"]:
 		var option: Dictionary = spec["forms"][id]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		col.add_child(row)
+		row.add_child(_roster_portrait(str(id), 36))
 		var preview := _roster_label(Loc.t(str(option["skill"]["desc"])), 12, Kit.PAPER)
-		col.add_child(preview)
+		preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(preview)
 		var button := Kit.refine_hud_button(UI.button(Loc.t("Become %s") % Loc.t(str(option["name"])), Vector2(220, 32)))
 		button.name = "Form_" + str(id).trim_prefix("form.")
 		button.disabled = xp < needed

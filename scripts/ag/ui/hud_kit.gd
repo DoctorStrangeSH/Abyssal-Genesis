@@ -31,6 +31,12 @@ static var _tex := {}
 
 static func tex(id: String) -> Texture2D:
 	if not _tex.has(id):
+		if id in ObsidianArt.FORM_ART:
+			var portrait := AtlasTexture.new()
+			portrait.atlas = load(ObsidianArt.path(id + ".atlas"))
+			portrait.region = Rect2(0, 0, 32, 32)
+			_tex[id] = portrait
+			return portrait
 		var p := ObsidianArt.path(id) if id in ObsidianArt.CAST or id in ObsidianArt.MACHINES or id in [ObsidianArt.KASSIAN, ObsidianArt.HUNGER, ObsidianArt.MOTHER, ObsidianArt.KEEPER, ObsidianArt.COLLECTOR, ObsidianArt.COLOSSUS, ObsidianArt.GUARDIAN, ObsidianArt.CHORUS, ObsidianArt.DRILL, ObsidianArt.ARCHON, ObsidianArt.VOSS, ObsidianArt.VOID_KING] else "res://art/ag/%s.png" % id
 		_tex[id] = load(p) if ResourceLoader.exists(p) else null
 	return _tex[id]

@@ -176,6 +176,14 @@ const KASSIAN_CLIP := {
 		"brand": {"frames": 6, "fps": 3.0},
 	},
 }
+const FORM_ART := ["form.ember_ooze", "form.frost_ooze"]
+
+
+static func form_art(u: Dictionary) -> String:
+	var id := str(u.get("evolution", ""))
+	return id if id in FORM_ART else str(u.get("def", ""))
+
+
 const CAST := [
 	"species.bone_crawler", "species.blood_tick", "species.lymphatic",
 	"enemy.knight", "enemy.raider", "enemy.pilgrim",
@@ -211,6 +219,8 @@ const CLIP := {
 
 
 static func clip(id: String) -> Dictionary:
+	if FORM_CLIPS.has(id):
+		return FORM_CLIPS[id]
 	if id in ALLIED_CLIPS:
 		return ALLIED_CLIPS[id]
 	if id == SEEKER:
@@ -265,6 +275,18 @@ static func clip(id: String) -> Dictionary:
 	if id == "species.nerve_stalker":
 		return MIMIC_CLIP
 	return CLIP
+
+
+static var FORM_CLIPS := {
+	"form.ember_ooze": _form_clip("form.ember_ooze", 10.0),
+	"form.frost_ooze": _form_clip("form.frost_ooze", 8.0),
+}
+
+
+static func _form_clip(id: String, speed: float) -> Dictionary:
+	var info := _small_atlas(id, speed)
+	info["states"]["role_skill"] = {"frames": 6, "fps": 16.0}
+	return info
 
 
 static var FUNGAL_CLIPS := {

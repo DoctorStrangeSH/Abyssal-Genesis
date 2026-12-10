@@ -10,6 +10,7 @@ var fails := 0
 var capture := ""
 var baseline := false
 var keyframes := false
+var evolution_shots := false
 
 
 func _ready() -> void:
@@ -18,18 +19,23 @@ func _ready() -> void:
 			capture = arg.trim_prefix("--capture=")
 		baseline = baseline or arg == "--baseline"
 		keyframes = keyframes or arg == "--keyframes"
+		evolution_shots = evolution_shots or arg == "--evolution-shots"
 	if not capture.is_empty():
 		if DisplayServer.get_name() == "headless" or DirAccess.make_dir_recursive_absolute(capture) != OK:
 			_check(false, "capture requires a graphical display and writable folder")
 			get_tree().quit(1)
 			return
-	for index in SUBJECTS.size():
-		await _duel(SUBJECTS[index], index)
+	if evolution_shots:
+		await _duel("species.blood_tick", 0, "form.ember_ooze")
+		await _duel("species.blood_tick", 1, "form.frost_ooze")
+	else:
+		for index in SUBJECTS.size():
+			await _duel(SUBJECTS[index], index)
 	print("ANIMATION TEST: %d failed" % fails)
 	get_tree().quit(1 if fails > 0 else 0)
 
 
-func _duel(species: String, index: int) -> void:
+func _duel(species: String, index: int, form := "") -> void:
 	var sp := Sprout.new()
 	add_child(sp)
 	sp.start(41839)
@@ -47,6 +53,14 @@ func _duel(species: String, index: int) -> void:
 	else:
 		camera.position = view.cell_center(lane + Vector2i(2, 0))
 		var uid: int = sp.creatures.spawn_creature(species, lane)
+		if not form.is_empty():
+			for j in 2:
+				var victim := sp.creatures.spawn_enemy("enemy.pilgrim", lane)
+				sp.creatures.hurt(uid, victim, 1000.0, "earned experience")
+			_check(sp.creatures.choose_evolution(uid, form), "the form was unlocked by real kills")
+			var info := view.anim_info(form)
+			var atlas := view.tex(form + ".atlas")
+			_check(info["states"].size() == 6 and atlas.get_size() == Vector2(256, 192), "all six pixel motion rows load")
 		var foe := -1
 		var went_idle := false
 		var went_moving := false
@@ -54,6 +68,7 @@ func _duel(species: String, index: int) -> void:
 		var poses := {}
 		var attacked := false
 		var hurt := false
+		var first_cast := -1
 		var ooze_frames := {}
 		var attack_frame := -1
 		var hurt_frame := -1
@@ -61,6 +76,14 @@ func _duel(species: String, index: int) -> void:
 		for frame in 396:
 			if frame == 39:
 				foe = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(4, 0))
+				if not form.is_empty() and foe >= 0:
+					sp.state.phase = "wave"  # the sandbox intentionally suppresses automatic abilities
+					sp.creatures.assign(uid, sp.state.grid.heart_room)
+					# Keep the sparring partner alive through the fresh summon
+					# cooldown, without triggering or resetting the ability by hand.
+					sp.state.units[foe]["atk"] = 1.0
+					sp.state.units[foe]["hp"] = 200.0
+					sp.state.units[foe]["max_hp"] = 200.0
 			await get_tree().process_frame
 			var u: Dictionary = sp.state.units.get(uid, {})
 			var action := str(view.acts.get(uid, {}).get("k", ""))
@@ -82,6 +105,8 @@ func _duel(species: String, index: int) -> void:
 			hurt = hurt or action == "hurt"
 			if walking and species == "species.blood_tick" and not baseline:
 				ooze_frames[view.call("_ooze_frame", uid)] = true
+			if not form.is_empty() and view._role_beats.has(uid) and first_cast < 0:
+				first_cast = frame
 			var still := ""
 			if keyframes and index < 2:
 				if frame == 37 and action.is_empty() and not walking:
@@ -90,6 +115,8 @@ func _duel(species: String, index: int) -> void:
 					still = "move"
 				elif frame == attack_frame + 8 and action == "attack":
 					still = "attack"
+				if first_cast >= 0 and frame == first_cast + 9:
+					still = "cast"
 				if not still.is_empty():
 					poses[still] = true
 			if not capture.is_empty() and ((keyframes and not still.is_empty()) or (not keyframes and frame % 3 == 0)):
@@ -98,14 +125,17 @@ func _duel(species: String, index: int) -> void:
 				var bounds := image.get_size()
 				var size := Vector2i(480, 320)
 				var crop := image.get_region(Rect2i((bounds - size) / 2, size))
-				var file := "%s-%s.png" % [["golem", "slime"][index], still] if keyframes else "%d-%03d.png" % [index, frame / 3]
+				var label: String = ["ember", "frost"][index] if not form.is_empty() else ["golem", "slime"][mini(index, 1)]
+				var file := "%s-%s.png" % [label, still] if keyframes else "%d-%03d.png" % [index, frame / 3]
 				if crop.save_png(capture.path_join(file)) != OK:
 					_check(false, "wrote comparison frame")
 					break
 		_check(uid >= 0 and foe >= 0 and went_idle and went_moving, species + " idles and moves")
 		_check(attacked and hurt, species + " plays a live attack and a separate damage event")
 		if keyframes and index < 2:
-			_check(poses.size() == 3, species + " captured idle, movement and attack from the duel")
+			_check(poses.has("idle") and poses.has("move") and poses.has("attack"), species + " captured idle, movement and attack from the duel")
+		if not form.is_empty():
+			_check(first_cast >= 0 and (not keyframes or poses.has("cast")), form + " cast its real skill during the fight")
 		if not baseline and species == "species.blood_tick":
 			_check(ooze_frames.has(1) and ooze_frames.has(3), "ooze gathers and pushes with separate frames")
 		print("DUEL %s: tick=%d hash=%d attack=%d hurt=%d" % [species, sp.state.tick, sp.state.state_hash(), attack_frame, hurt_frame])
