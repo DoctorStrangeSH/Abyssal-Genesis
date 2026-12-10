@@ -2951,16 +2951,53 @@ func _add_wave_debrief(parent: VBoxContainer, options: Array) -> void:
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 3)
 	panel.add_child(rows)
-	rows.add_child(UI.label(Loc.t("Battle debrief"), 14, Kit.GOLD))
+	var heading := HBoxContainer.new()
+	rows.add_child(heading)
+	var title := UI.label(Loc.t("Battle debrief"), 14, Kit.GOLD)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	heading.add_child(title)
+	var summary := VBoxContainer.new()
+	summary.name = "BattleSummary"
+	summary.add_theme_constant_override("separation", 3)
+	rows.add_child(summary)
+	_add_debrief_label(summary, lines[0], Kit.PAPER)
+	_add_debrief_label(summary, Loc.t("Next choice: %s") % WaveDebrief.hint(report, options), Kit.CYAN)
+	if lines.size() <= 1:
+		return
+
+	var toggle := Kit.small_button(Loc.t("Battle details"), 136, 30)
+	toggle.name = "BattleDetailsToggle"
+	toggle.toggle_mode = true
+	toggle.focus_mode = Control.FOCUS_ALL
+	heading.add_child(toggle)
+	# Replace the short summary rather than adding a second block above the reward cards.
+	var scroll := ScrollContainer.new()
+	scroll.name = "BattleDetails"
+	scroll.custom_minimum_size = Vector2(670.0, 60.0)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
+	scroll.mouse_force_pass_scroll_events = false
+	scroll.hide()
+	rows.add_child(scroll)
+	var details := VBoxContainer.new()
+	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	details.add_theme_constant_override("separation", 3)
+	scroll.add_child(details)
 	for line in lines:
-		var label := UI.label(line, 13, Kit.PAPER)
-		label.custom_minimum_size.x = 670.0
-		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		rows.add_child(label)
-	var tip := UI.label(Loc.t("Next choice: %s") % WaveDebrief.hint(report, options), 13, Kit.CYAN)
-	tip.custom_minimum_size.x = 670.0
-	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	rows.add_child(tip)
+		_add_debrief_label(details, line, Kit.PAPER, 0)
+	toggle.toggled.connect(func(open: bool):
+		summary.visible = not open
+		scroll.visible = open
+		toggle.text = Loc.t("Hide battle details" if open else "Battle details")
+	)
+
+
+func _add_debrief_label(parent: Control, message: String, color: Color, min_width := 670) -> void:
+	var label := UI.label(message, 13, color)
+	label.custom_minimum_size.x = min_width
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(label)
 
 
 func _build_modal() -> void:

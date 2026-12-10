@@ -280,11 +280,26 @@ func _wave_debrief_ui(run) -> void:
 	_check(panel != null and panel.is_visible_in_tree(), "real reward panel includes a debrief after a wave")
 	if panel == null:
 		return
-	var texts: Array = panel.get_child(0).get_children().map(func(l): return str(l.text))
+	var toggle := panel.find_child("BattleDetailsToggle", true, false) as Button
+	var details := panel.find_child("BattleDetails", true, false) as ScrollContainer
+	if toggle == null or details == null:
+		_check(false, "reward can disclose the detailed report")
+		return
+	var summary := panel.find_child("BattleSummary", true, false) as Control
+	var texts: Array = summary.get_children().map(func(l): return str(l.text))
 	var line := " ".join(texts)
-	_check(line.contains(Loc.t("Knight")) and line.contains("15") and line.contains(Loc.t("Plasma Storm")) and line.contains("×2"),
-		"reward names the Core damage source and the combo that actually triggered")
+	_check(texts.size() == 2 and line.contains(Loc.t("Knight")) and line.contains("15"),
+		"collapsed reward shows only the reported Core damage and next decision")
 	_check(line.contains(Loc.t("Next choice: %s").split("%s")[0]), "reward window gives a next-wave choice")
+	_check(not details.is_visible_in_tree() and not line.contains(Loc.t("Plasma Storm")), "optional attribution is folded by default")
+	await _click_control(toggle)
+	await _frames(3)
+	var extended := " ".join(details.get_child(0).get_children().map(func(l): return str(l.text)))
+	_check(details.is_visible_in_tree() and not summary.is_visible_in_tree() and extended.contains(Loc.t("Plasma Storm")) and extended.contains("×2"),
+		"clicking Details reveals the combo that actually triggered")
+	await _click_control(toggle)
+	await _frames(3)
+	_check(not details.is_visible_in_tree() and summary.is_visible_in_tree() and run.sp.state.phase == "reward", "closing details does not spend the reward")
 	_check(run.get_viewport().get_visible_rect().encloses(run.modal.get_rect()), "debrief and reward cards fit inside the viewport")
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--debrief-screenshot=") and DisplayServer.get_name() != "headless":
@@ -306,7 +321,13 @@ func _crowded_reward_ui(run) -> void:
 	sp.state.mods["relic_pool"] = ["relic.iron_will"]
 	sp.state.mods["benched"] = ["organ.nerve_node"]
 	sp.state.mods["closed"] = ["organ.nerve_node"]
-	sp.state.wave_report = {"wave": 5, "defence": {"species.bone_crawler": 20.0}}
+	sp.state.wave_report = {
+		"wave": 5, "defence": {"species.bone_crawler": 20.0},
+		"core_hits": {"enemy.knight": 20.0, "enemy.pilgrim": 6.0},
+		"recipes": {"recipe.plasma": 2.0},
+		"build_combos": {"storm_fire": 3, "bulwark_shield": 11.0},
+		"spoils": {"bodies": 4, "outpost_ore": 6.0},
+	}
 	var core: int = sp.organs.heart_uid()
 	var hp: float = sp.state.organs[core]["max_hp"]
 	sp.invasions._offer_reward()
@@ -324,6 +345,19 @@ func _crowded_reward_ui(run) -> void:
 			await RenderingServer.frame_post_draw
 			var screen := run.get_viewport().get_texture().get_image() as Image
 			_check(screen != null and screen.save_png(arg.trim_prefix("--rare-screenshot=")) == OK, "rendered all six reward choices")
+	var toggle := run.modal.find_child("BattleDetailsToggle", true, false) as Button
+	var details := run.modal.find_child("BattleDetails", true, false) as ScrollContainer
+	_check(toggle != null and details != null and not details.visible, "next reward begins with details closed")
+	if toggle != null and details != null:
+		await _click_control(toggle)
+		await _frames(3)
+		var bar := details.get_v_scroll_bar()
+		_check(details.visible and bounds.grow(-12.0).encloses(run.modal.get_rect()),
+			"dense expanded report still leaves all six reward cards onscreen: %s" % str(run.modal.get_rect()))
+		_check(bar.max_value > bar.page, "long report scrolls independently of the cards")
+		details.scroll_vertical = int(bar.max_value)
+		await _frames(2)
+		_check(details.scroll_vertical > 0, "the last lines of the report can be reached")
 	var relic_btn := _find_button(run.modal, "reward_relic", "relic.iron_will")
 	_check(relic_btn != null and bounds.encloses(relic_btn.get_global_rect()), "rare relic has a reachable action")
 	if relic_btn != null:
