@@ -136,3 +136,13 @@ targets it; the next hostile unit hit loses up to 12 damage. Hazards do not
 consume the 2.2-second defence. Arc Cage discharges at a target that an ally
 is already engaging in its own attack range, with a clear path for both.
 The arc is credited to the Lantern and does not stun or transfer XP.
+
+### Ember Salamander / Огненная саламандра
+
+Both forms unlock at 6 personal XP and keep their ordinary fiery bite and
+terrain fire immunity. Kiln Crest consumes fire on one nearby building tile
+(first priority) or its own tile if wounded. The skill restores up to 14 HP,
+never clears adjacent tiles, and does not charge the player's quench cost.
+Ash Needle attacks its current target just beyond bite range if that invader
+is targeting an existing allied structure. Closed terrain and fleeing enemies
+are excluded; the dart does not stun or set the floor on fire.

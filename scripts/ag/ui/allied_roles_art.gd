@@ -35,6 +35,10 @@ const LAMP_SHUTTER_ATLAS := preload("res://art/ag/obsidian/fx.lamp_shutter.png")
 const LAMP_CROSSFIRE_ATLAS := preload("res://art/ag/obsidian/fx.lamp_crossfire.png")
 const LAMP_SHUTTER_ENDS := [0.09, 0.20, 0.36, 0.49, 0.60, 0.75, 0.89, 1.0]
 const LAMP_CROSSFIRE_ENDS := [0.07, 0.16, 0.27, 0.44, 0.59, 0.75, 0.91, 1.0]
+const SAL_QUENCH_ATLAS := preload("res://art/ag/obsidian/fx.sal_quench.png")
+const SAL_DART_ATLAS := preload("res://art/ag/obsidian/fx.sal_dart.png")
+const SAL_QUENCH_ENDS := [0.09, 0.21, 0.34, 0.43, 0.53, 0.69, 0.86, 1.0]
+const SAL_DART_ENDS := [0.06, 0.13, 0.24, 0.38, 0.55, 0.69, 0.86, 1.0]
 const POSE := 0.38
 const SPIN := Color("f0c399")
 const SHOCK := Color("9ce5df")
@@ -42,6 +46,23 @@ const FLASH := Color("ffeabe")
 
 
 static func draw_impact(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float, arc := PackedVector2Array()) -> void:
+	if kind == "sal_quench" or kind == "sal_dart":
+		var dart := kind == "sal_dart"
+		var ends := SAL_DART_ENDS if dart else SAL_QUENCH_ENDS
+		var frame := 0
+		while frame < 7 and k >= float(ends[frame]):
+			frame += 1
+		var atlas := SAL_DART_ATLAS if dart else SAL_QUENCH_ATLAS
+		var region := Rect2(Vector2(frame * 32, 0), Vector2(32, 32))
+		var p := source.lerp(at, clampf(k * 5.2, 0.0, 1.0)) if dart else at
+		var anchor := (p + Vector2(-16, -24)).round()
+		if dart and at.x < source.x:
+			canvas.draw_set_transform(anchor + Vector2(32, 0), 0.0, Vector2(-1, 1))
+			canvas.draw_texture_rect_region(atlas, Rect2(Vector2.ZERO, region.size), region)
+			canvas.draw_set_transform(Vector2.ZERO)
+		else:
+			canvas.draw_texture_rect_region(atlas, Rect2(anchor, region.size), region)
+		return
 	if kind in ["lamp_shutter", "lamp_shutter_hit", "lamp_crossfire"]:
 		var crossfire := kind == "lamp_crossfire"
 		var ends := LAMP_CROSSFIRE_ENDS if crossfire else LAMP_SHUTTER_ENDS

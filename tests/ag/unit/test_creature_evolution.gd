@@ -1039,3 +1039,93 @@ func test_lantern_crossfire_needs_a_second_ally_in_real_striking_range() -> void
 	eq(int(u["xp"]), 9, "skill kill is the Lantern's")
 	eq(int(a["xp"]), 0, "merely being in position gives no shared XP")
 	run.free()
+
+
+func test_salamander_quenches_one_structure_tile_before_saving_itself() -> void:
+	var run = Run.new()
+	run.start(41839)
+	run.state.phase = "sandbox"
+	var grid = run.state.grid
+	var core: Vector2i = run.organs.cells_of(run.organs.heart_uid())[0]
+	var at := Vector2i(-1, -1)
+	for offset in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		if grid.walkable(core + Vector2i(offset)):
+			at = core + Vector2i(offset)
+			break
+	check(at.x >= 0, "walkable tile by Core")
+	if at.x < 0:
+		run.free()
+		return
+	var salamander: int = run.creatures.spawn_creature("species.salamander", at)
+	var u: Dictionary = run.state.units[salamander]
+	u["xp"] = Defs.GROWTH["xp_per_kill"] * 2
+	check(run.creatures.choose_evolution(salamander, "form.kiln_crest"), "choose the terrain defender")
+	check(run.fire.fireproof(u), "evolution preserves fireproof identity")
+	u["skill_cd"] = 0.0
+	grid.fire[grid.idx(at)] = 6.0
+	check(not run.creatures.use_skill(u), "uninjured salamander does not waste its cast on its own square")
+	var nearby: Vector2i = core
+	for p in run.organs.cells_of(run.organs.heart_uid()):
+		if p != core:
+			nearby = p
+			break
+	check(nearby != core, "second structure tile exists")
+	grid.fire[grid.idx(core)] = 6.0
+	grid.fire[grid.idx(nearby)] = 6.0
+	u["hp"] = 29.0
+	check(run.creatures.use_skill(u), "fire ignited a nearby allied construction")
+	check(not grid.on_fire(core) and grid.on_fire(nearby) and grid.on_fire(at), "quenches exactly nearest building tile")
+	eq(float(u["hp"]), 43.0, "receives 14 health")
+	check(not run.creatures.use_skill(u), "no repeated instant extinguishing")
+	grid.fire[grid.idx(nearby)] = 0.0
+	u["skill_cd"] = 0.0
+	check(run.creatures.use_skill(u), "injured salamander can recover from its own fire tile")
+	eq(float(u["hp"]), float(u["max_hp"]), "healing respects the cap")
+	check(not grid.on_fire(at), "consumed floor fire")
+	run.free()
+
+
+func test_salamander_dart_stops_no_movement_and_only_targets_a_siege() -> void:
+	var run = Run.new()
+	run.start(41839)
+	run.state.phase = "sandbox"
+	var at := _skull_lane(run)
+	check(at.x >= 0, "test corridor exists")
+	if at.x < 0:
+		run.free()
+		return
+	var salamander: int = run.creatures.spawn_creature("species.salamander", at)
+	var u: Dictionary = run.state.units[salamander]
+	var target: int = run.creatures.spawn_enemy("enemy.knight", at + Vector2i(2, 0))
+	var v: Dictionary = run.state.units[target]
+	for j in 2:
+		var dummy: int = run.creatures.spawn_enemy("enemy.offshoot", at + Vector2i.RIGHT)
+		run.creatures.hurt(salamander, dummy, 1000.0, "fixture kill")
+	check(run.creatures.choose_evolution(salamander, "form.ash_needle"), "choose the hunter")
+	u["skill_cd"] = 0.0
+	run.creatures._set_target(u, target, "unit", "engage")
+	run.creatures._set_target(v, salamander, "unit", "engage")
+	check(not run.creatures.use_skill(u), "does not fire a shot at an ordinary duel")
+	run.creatures._set_target(v, run.organs.heart_uid(), "organ", "engage")
+	var grid = run.state.grid
+	var wall: int = grid.idx(at + Vector2i.RIGHT)
+	grid.bulkhead[wall] = 1
+	check(not run.creatures.use_skill(u), "does not fire through a bulkhead")
+	grid.bulkhead[wall] = 0
+	v["pos"] = [at.x + 1, at.y]
+	check(not run.creatures.use_skill(u), "inside bite range, keep the melee hit")
+	v["pos"] = [at.x + 2, at.y]
+	v["state"] = "flee"
+	check(not run.creatures.use_skill(u), "does not chase a fleeing opponent with this skill")
+	v["state"] = "engage"
+	var hp := float(v["hp"])
+	check(run.creatures.use_skill(u), "fires at the forward threat on the Core")
+	check(float(v["hp"]) < hp, "dealt fire damage")
+	eq(str(v["last_hit"]["kind"]), "fire", "element preserved")
+	eq(float(v["stun_t"]), 0.0, "no stun")
+	check(not grid.burning(), "dart does not start a tile fire")
+	u["skill_cd"] = 0.0
+	v["hp"] = 0.1
+	check(run.creatures.use_skill(u) and not run.state.units.has(target), "confirmed killing dart")
+	eq(int(u["xp"]), 9, "skill kill is the Salamander's personal XP")
+	run.free()

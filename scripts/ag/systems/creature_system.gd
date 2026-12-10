@@ -2164,6 +2164,42 @@ func use_skill(u: Dictionary) -> bool:
 	var impact_at := me
 	var arc_points := PackedVector2Array()
 	match kind:
+		"sal_quench":
+			var tile := Vector2i(-1, -1)
+			var nearest := INF
+			var own := cell_of(u)
+			for y in range(own.y - 2, own.y + 3):
+				for x in range(own.x - 2, own.x + 3):
+					var p := Vector2i(x, y)
+					if not s.grid.on_fire(p) or s.grid.is_sealed(p):
+						continue
+					var distance := me.distance_to(Vector2(p))
+					if distance > float(sk["radius"]) or distance >= nearest or not _clear_skill_line(me, Vector2(p)):
+						continue
+					var structure := int(s.grid.organ_at(p))
+					if s.organs.has(structure):
+						tile = p
+						nearest = distance
+			if tile.x < 0 and s.grid.on_fire(own) and float(u["hp"]) < float(u["max_hp"]):
+				tile = own
+			if tile.x < 0:
+				return false
+			impact_at = Vector2(tile)
+			s.grid.fire[s.grid.idx(tile)] = 0.0
+			_heal_unit(u, minf(float(sk["amount"]), float(u["max_hp"]) - float(u["hp"])))
+		"sal_dart":
+			if tgt < 0 or not foes.has(tgt):
+				return false
+			var raider: Dictionary = s.units[tgt]
+			var building := int(raider["target"])
+			impact_at = pos_of(raider)
+			var distance := me.distance_to(impact_at)
+			if distance <= reach(u) + 0.15 or distance > float(sk["radius"]) \
+					or bool(raider.get("hidden", false)) or not in_my_hall(u, raider) \
+					or not _clear_skill_line(me, impact_at, true) or str(raider["target_kind"]) != "organ" \
+					or str(raider["state"]) == "flee" or not s.organs.has(building):
+				return false
+			_hurt_unit(uid, tgt, atk * float(sk["mult"]), label, "fire")
 		"lamp_shutter":
 			if float(u.get("lamp_shutter_t", 0.0)) > 0.0:
 				return false
@@ -2684,7 +2720,7 @@ func use_skill(u: Dictionary) -> bool:
 		return true
 	u["skill_cd"] = float(sk["cd"]) * skill_cd_mult(u)
 	s.count("skills_used")
-	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press", "reaper_gather", "reaper_hook", "thrall_anchor", "thrall_flood", "puff_clear", "puff_bloom", "lamp_shutter", "lamp_crossfire"]:
+	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press", "reaper_gather", "reaper_hook", "thrall_anchor", "thrall_flood", "puff_clear", "puff_bloom", "lamp_shutter", "lamp_crossfire", "sal_quench", "sal_dart"]:
 		s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": me, "at": impact_at,
 			"radius": float(sk["radius"]), "arc_points": arc_points}, 0.0)
 	s.fx.emit("skill", uid, 0.0)

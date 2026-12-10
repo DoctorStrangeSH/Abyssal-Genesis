@@ -1,4 +1,10 @@
 {
+  "Kiln Crest": "Печной гребень",
+  "Drink the Embers": "Вобрать жар",
+  "Puts out the fire under one nearby allied structure or, if injured, beneath itself. Restores up to 14 health. Only one tile is quenched.": "Тушит одну клетку под ближайшей союзной постройкой. Если такой нет, тушит огонь под собой, только если ранена. Восстанавливает до 14 здоровья.",
+  "Ash Needle": "Пепельная игла",
+  "Ash Dart": "Пепельный плевок",
+  "Fires at its current target just beyond bite range if that enemy is going after an allied structure. Needs a clear path and never stuns or sets the floor on fire.": "Стреляет по своей цели за пределами укуса, если враг идёт на союзную постройку. Нужен открытый прострел. Не оглушает и не поджигает пол.",
   "Shutter Lantern": "Латунный фонарь",
   "Close the Shutter": "Закрыть затвор",
   "When a nearby invader targets it, closes the shutter for 2.2 seconds. It absorbs up to 12 damage from the next hostile hit; it does not protect from hazards.": "Когда ближайший враг выбирает Фонарика целью, тот закрывает затвор на 2,2 секунды. Затвор поглощает до 12 урона от следующего вражеского удара и не защищает от опасностей среды.",

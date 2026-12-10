@@ -22,6 +22,7 @@ var reaper_shots := false
 var thrall_shots := false
 var puffcap_shots := false
 var lantern_shots := false
+var salamander_shots := false
 var native_scale := false
 var painted_skill := ""
 
@@ -39,6 +40,7 @@ func _ready() -> void:
 		skull_shots = skull_shots or arg == "--skull-shots"
 		reaper_shots = reaper_shots or arg == "--reaper-shots"
 		thrall_shots = thrall_shots or arg == "--thrall-shots"
+		salamander_shots = salamander_shots or arg == "--salamander-shots"
 		lantern_shots = lantern_shots or arg == "--lantern-shots"
 		puffcap_shots = puffcap_shots or arg == "--puffcap-shots"
 		mimic_shots = mimic_shots or arg == "--mimic-shots"
@@ -54,6 +56,9 @@ func _ready() -> void:
 			return
 	if not painted_skill.is_empty():
 		await _duel("species.blood_tick", 0, "form.frost_ooze" if painted_skill == "frost_lock" else "form.ember_ooze")
+	elif salamander_shots:
+		await _duel("species.salamander", 0, "form.kiln_crest")
+		await _duel("species.salamander", 1, "form.ash_needle")
 	elif lantern_shots:
 		await _duel("species.lantern", 0, "form.shutter_lamp")
 		await _duel("species.lantern", 1, "form.arc_cage")
@@ -176,7 +181,7 @@ func _duel(species: String, index: int, form := "") -> void:
 		var attack_frame := -1
 		var hurt_frame := -1
 		var checked_recoil := false
-		for frame in (510 if lantern_shots else 396):
+		for frame in (510 if lantern_shots or salamander_shots else 396):
 			if frame == 39:
 				foe = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(4, 0))
 				if not form.is_empty() and foe >= 0:
@@ -263,6 +268,27 @@ func _duel(species: String, index: int, form := "") -> void:
 				var skull: Dictionary = sp.state.units.get(uid, {})
 				if not skull.is_empty() and float(skull["skill_cd"]) <= 0.19:
 					beneficiary_spawned = _stage_skull_attackers(sp, skull, form == "form.ivory_lookout")
+			if salamander_shots and foe >= 0 and attacked and not beneficiary_spawned:
+				var sal: Dictionary = sp.state.units.get(uid, {})
+				if not sal.is_empty() and float(sal["skill_cd"]) <= 0.04:
+					var here: Vector2i = sp.creatures.cell_of(sal)
+					if index == 0:
+						sal["hp"] = minf(float(sal["hp"]), 34.0)
+						sp.state.grid.fire[sp.state.grid.idx(here)] = 6.0
+						beneficiary_spawned = true
+					else:
+						for offset in [Vector2i(-3, 0), Vector2i(3, 0), Vector2i(0, -3), Vector2i(0, 3)]:
+							var spot: Vector2i = here + Vector2i(offset)
+							if not sp.creatures._clear_skill_line(sp.creatures.pos_of(sal), Vector2(spot), true) or not sp.creatures.in_my_hall(sal, {"pos": [spot.x, spot.y]}):
+								continue
+							var siege: int = sp.creatures.spawn_enemy("enemy.knight", spot)
+							if siege >= 0:
+								var rival: Dictionary = sp.state.units[siege]
+								rival["speed"] = 0.0
+								sp.creatures._set_target(rival, sp.organs.heart_uid(), "organ", "engage")
+								sp.creatures._set_target(sal, siege, "unit", "engage")
+								beneficiary_spawned = true
+								break
 			if lantern_shots and foe >= 0 and attacked and not beneficiary_spawned:
 				var emitter: Dictionary = sp.state.units.get(uid, {})
 				var knight: Dictionary = sp.state.units.get(foe, {})
@@ -341,6 +367,14 @@ func _duel(species: String, index: int, form := "") -> void:
 				ooze_frames[view.call("_ooze_frame", uid)] = true
 			if not form.is_empty() and view._role_beats.has(uid) and first_cast < 0:
 				first_cast = frame
+				if salamander_shots:
+					var beat: Dictionary = view._role_beats[uid]
+					var expected := "sal_quench" if index == 0 else "sal_dart"
+					_check(str(beat["kind"]) == expected, "activated the correct Salamander skill")
+					if index == 0:
+						_check(not sp.state.grid.on_fire(Vector2i(beat["at"])), "the floor was actually quenched")
+					else:
+						_check(Vector2(beat["at"]).distance_to(Vector2(beat["from"])) > sp.creatures.reach(u), "actual dart shot beyond bite range")
 				if lantern_shots:
 					var beat: Dictionary = view._role_beats[uid]
 					var expected := "lamp_shutter" if index == 0 else "lamp_crossfire"

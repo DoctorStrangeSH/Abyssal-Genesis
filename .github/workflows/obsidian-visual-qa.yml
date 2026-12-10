@@ -290,6 +290,8 @@ jobs:
             forms: dew ink
           - family: lantern
             forms: shutter arc
+          - family: salamander
+            forms: kiln ash
     steps:
       - uses: actions/checkout@v4
         with:

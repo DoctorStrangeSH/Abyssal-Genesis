@@ -1190,6 +1190,15 @@ const BRANCHES := {
 
 ## Personal forms are chosen with individual XP, independent of lineage bonuses.
 const EVOLUTIONS := {
+	"species.salamander": {
+		"xp": 6,
+		"forms": {
+			"form.kiln_crest": {"name": "Kiln Crest", "color": "db9b74",
+				"skill": {"name": "Drink the Embers", "desc": "Puts out the fire under one nearby allied structure or, if injured, beneath itself. Restores up to 14 health. Only one tile is quenched.", "kind": "sal_quench", "cd": 8.0, "radius": 1.6, "amount": 14.0}},
+			"form.ash_needle": {"name": "Ash Needle", "color": "e8c092",
+				"skill": {"name": "Ash Dart", "desc": "Fires at its current target just beyond bite range if that enemy is going after an allied structure. Needs a clear path and never stuns or sets the floor on fire.", "kind": "sal_dart", "cd": 7.0, "radius": 3.3, "mult": 1.8}},
+		},
+	},
 	"species.lantern": {
 		"xp": 6,
 		"forms": {
