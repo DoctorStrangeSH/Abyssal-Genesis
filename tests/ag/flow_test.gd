@@ -423,7 +423,15 @@ func _command_shot(label: String) -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--command-capture="):
 			var dir := arg.trim_prefix("--command-capture=")
-			get_viewport().warp_mouse(Vector2(15, 20))
+			if label.begins_with("roster-"):
+				# Keep screenshot cursor changes in the same viewport input queue
+				# as the next synthetic click, rather than warping the OS mouse.
+				var hover := InputEventMouseMotion.new()
+				hover.position = Vector2(16, 95)
+				hover.global_position = hover.position
+				get_viewport().push_input(hover, true)
+			else:
+				get_viewport().warp_mouse(Vector2(15, 20))
 			await RenderingServer.frame_post_draw
 			var image := get_viewport().get_texture().get_image() as Image
 			_check(image != null and image.save_png(dir.path_join("command-" + label + ".png")) == OK, "actual " + label + " frame")
@@ -769,6 +777,8 @@ func _ooze_evolution_card(run) -> void:
 		_check(scrolled > 0 and run.roster_card_scroll.scroll_vertical == scrolled,
 			"damage does not reset the evolution scroll position")
 		frost = run.roster_card.find_child("Form_frost_ooze", true, false) as Button
+	run.roster_card_scroll.scroll_vertical = 0
+	await _frames(3)
 	await _command_shot("roster-evolution")
 	if frost != null and not frost.disabled:
 		frost.pressed.emit()
