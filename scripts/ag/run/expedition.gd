@@ -46,7 +46,7 @@ static func _structure(sp, uid: int, relative: Vector2i) -> Dictionary:
 	for id in o.get("runes", []):
 		if sp.state.runes.has(int(id)):
 			stones.append(sp.state.runes[int(id)].duplicate(true))
-	return {"def": o["def"], "offset": relative, "level": int(o.get("level", 1)),
+	return {"def": o["def"], "source_uid": uid, "offset": relative, "level": int(o.get("level", 1)),
 		"hp": float(o["hp"]), "max_hp": float(o["max_hp"]), "priority": int(o["priority"]),
 		"mutations": _copy(o.get("mutations", [])), "dormant": bool(o.get("dormant", false)),
 		"runes": stones}
@@ -69,7 +69,8 @@ static func manifest(sp, hall: int, cargo: String) -> Dictionary:
 		# Charm changes current team, never the creature's allegiance.
 		if str(u.get("orig_team", u.get("team", ""))) != "abyss" or float(u["hp"]) <= 0.0:
 			continue
-		var person := {"uid": int(uid), "def": u["def"], "health": float(u["hp"]) / maxf(float(u["max_hp"]), 1.0)}
+		var person := {"uid": int(uid), "def": u["def"], "birth_structure": int(u.get("gate", -1)),
+			"health": float(u["hp"]) / maxf(float(u["max_hp"]), 1.0)}
 		for key in UNIT_FIELDS:
 			if u.has(key):
 				person[key] = _copy(u[key])
@@ -164,6 +165,7 @@ static func restore(sp, draft: Dictionary, annex: Dictionary) -> bool:
 	# Retain durable counters, but events/plans/hazards belong to a single act.
 	s.expedition["previous_stats"] = draft["previous_stats"].duplicate(true)
 	_apply_structure(sp, core, draft["core"])
+	var birth_structures := {}
 	for src in draft["organs"]:
 		if annex.is_empty():
 			return false
@@ -183,6 +185,9 @@ static func restore(sp, draft: Dictionary, annex: Dictionary) -> bool:
 		if uid < 0:
 			return false
 		_apply_structure(sp, uid, src)
+		var old_id := int(src.get("source_uid", -1))
+		if old_id >= 0 and bool(Reg.get_def(def_id).get("summoner", false)):
+			birth_structures[old_id] = uid
 	# Join the laid-out machines with fresh tendrils, not the old dungeon's network.
 	for uid in s.organs:
 		if int(uid) == core:
@@ -213,6 +218,8 @@ static func restore(sp, draft: Dictionary, annex: Dictionary) -> bool:
 		for key in UNIT_FIELDS:
 			if p.has(key):
 				u[key] = _copy(p[key])
+		# Only the same transported Gate/nest restores its remote aura; never bind to a reused ID.
+		u["gate"] = int(birth_structures.get(int(p.get("birth_structure", -1)), -1))
 		sp.genetics.recompute_unit(u)
 		u["hp"] = clampf(float(u["max_hp"]) * float(p["health"]), 1.0, float(u["max_hp"]))
 		s.units[u["uid"]] = u

@@ -158,3 +158,57 @@ func test_living_bulwark_only_counts_shields_it_adds_and_keeps_stronger_barriers
 	game._build_modal()
 	check(_has_label(game.modal, first), "the boss summary shows the live run's last-wave shield tally")
 	game.free()
+
+
+func test_rift_preserves_birth_runes_only_from_the_gate_that_actually_travels() -> void:
+	var rift := preload("res://scripts/ag/run/expedition.gd")
+	var state := preload("res://scripts/ag/run/sprout_state.gd")
+	var sp := Run.new()
+	sp.start_run(41839, "biome.catacombs", null, 0, rift.new_state(41839))
+	var gate := -1
+	for id in sp.state.organs:
+		if sp.state.organs[id]["def"] == "organ.incubator":
+			gate = int(id)
+			break
+	check(gate >= 0, "expedition offers a working Gate")
+	if gate < 0:
+		sp.free()
+		return
+	check(sp.creatures.queue_breed(gate, "species.blood_tick"), "a player can buy this slime at the Gate")
+	sp.creatures._tick_breeding(60.0)
+	var uid := -1
+	for id in sp.creatures.team_units("abyss"):
+		if sp.state.units[id]["def"] == "species.blood_tick":
+			uid = int(id)
+			break
+	check(uid >= 0 and int(sp.state.units[uid]["gate"]) == gate, "summoned fighter gets its birth link")
+	if uid < 0:
+		sp.free()
+		return
+	check(sp.runes.socket(sp.runes.add_rune("rune.ward", 1), gate), "Ward socketed at the unit's Gate")
+	sp.state.phase = "won"
+	var hall: int = rift.room_of(sp, gate)
+	var carried = rift.prepare_leg(sp, hall, "resource.biomass")
+	var left = rift.prepare_leg(sp, -1, "resource.biomass")
+	check(carried != null and left != null, "both rift choices produce a next act")
+	if carried == null or left == null:
+		sp.free()
+		return
+	var carried_run := Run.new()
+	carried_run.resume(state.from_dict(JSON.parse_string(JSON.stringify(carried.to_dict()))))
+	var u: Dictionary = carried_run.state.units[uid]
+	var host := int(u["gate"])
+	check(host >= 0 and host != gate and carried_run.state.organs.get(host, {}).get("def") == "organ.incubator",
+		"survivor points to the new ID of its own Gate after save and reload")
+	var c: Vector2i = carried_run.state.grid.room_center(carried_run.state.grid.heart_room)
+	u["pos"] = [c.x, c.y]
+	carried_run.runes.refresh_auras()
+	check(u["runes"].has("rune.ward"), "Gate rune stays active for its fighter away from the transferred hall")
+	var left_run := Run.new()
+	left_run.resume(left)
+	var other: Dictionary = left_run.state.units[uid]
+	eq(int(other["gate"]), -1, "the fresh replacement Gate does not adopt the old birth link")
+	check(not left_run.runes.creature_runes(other).has("rune.ward"), "left-behind Ward does not become a free personal buff")
+	left_run.free()
+	carried_run.free()
+	sp.free()

@@ -220,8 +220,11 @@ func _biome(id: String, seed_value: int) -> void:
 	var scale: float = map.size.x / sp.state.grid.w
 	var core_center: Vector2i = sp.state.grid.room_center(sp.state.grid.heart_room)
 	var core_cursor: Vector2 = run.minimap._point(Vector2(core_center), map, scale)
+	var brief: String = run.view.hall_route_brief(sp.state.grid.heart_room)
+	var tooltip: String = run.minimap._get_tooltip(core_cursor)
+	var expected := Loc.t("Core") + ("\n" + brief if not brief.is_empty() else "")
 	_check(run.minimap.point_to_cell(core_cursor) == core_center
-		and run.minimap._get_tooltip(core_cursor) == Loc.t("Core"), "Core tooltip and map click agree: " + id)
+		and tooltip == expected, "Core tooltip and map click agree: " + id)
 	var has_legend: bool = run.minimap._legend_kind() != ""
 	var required_end: float = run.minimap.size.y - (45.0 if has_legend else 28.0)
 	_check(map.end.y <= required_end and map.has_area(), "map clears subtitle and legend rows: " + id)

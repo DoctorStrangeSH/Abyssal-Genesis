@@ -3159,7 +3159,7 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 	box.custom_minimum_size.x = 530
 	box.add_child(UI.label(Loc.t("Act I cleared · The Core can travel"), 22, Kit.GOLD))
 	box.add_child(UI.label(Loc.t("Next: Act II · Flooded Mines"), 16, Kit.CYAN))
-	var note := UI.label(Loc.t("Survivors keep experience, forms and gear. The Core and one hall travel with their installed runes. Mana and the old map stay behind."), 14, Kit.PAPER)
+	var note := UI.label(Loc.t("Survivors keep experience, forms and gear. The Core and one hall travel with their runes. Take the Gate to keep its runes on its creatures."), 14, Kit.PAPER)
 	note.custom_minimum_size.x = 530
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(note)

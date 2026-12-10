@@ -13,6 +13,9 @@ var beat := 0   # calls of play(); the costly searches run on a few of them
 const ARMY := ["species.bone_crawler", "species.devourer", "species.blood_tick", "species.devourer", "species.lymphatic", "species.nerve_stalker"]
 
 var army_i := 0
+# Optional reproducible playtest constraints; default policy unchanged.
+var army_limit := -1
+var army_override: Array = []
 var expand_ore := true    # disable the generic ore policy for controlled economy comparisons
 
 
@@ -279,12 +282,12 @@ func play(sp) -> void:
 				sp.runes.socket(rid, host)
 	# summon while mana stays positive and essence allows
 	var gate := _has(sp, "organ.incubator")
-	if gate >= 0:
-		var army: Array = ARMY.duplicate()
-		for extra in sp.state.mods.get("species", []):   # creatures opened by rooted biomes join the rotation
+	if gate >= 0 and _can_recruit(sp):
+		var army: Array = ARMY.duplicate() if army_override.is_empty() else army_override.duplicate()
+		for extra in sp.state.mods.get("species", []) if army_override.is_empty() else []:   # creatures opened by rooted biomes join the rotation
 			army.append(str(extra))
 		army = army.filter(func(x): return not (sp.state.mods.get("closed", []) as Array).has(str(x)))
-		var sid: String = army[army_i % army.size()]
+		var sid: String = army[army_i % army.size()] if not army.is_empty() else ""
 		# Design 5.4: a line with a nest of its own is called there; the nest is built when it is open
 		var home := str(Reg.get_def(sid).get("home", "organ.incubator"))
 		var where: int = _has(sp, home)
@@ -292,7 +295,7 @@ func play(sp) -> void:
 			if not (sp.state.mods.get("closed", []) as Array).has(home) and sp.economy.amount("resource.biomass") > 80.0:
 				_place_smart(sp, home)
 			army_i += 1   # call someone else meanwhile
-		elif (sp.state.breeding.get(where, {}).get("queue", []) as Array).size() < 2 \
+		elif not sid.is_empty() and (sp.state.breeding.get(where, {}).get("queue", []) as Array).size() < 2 \
 				and sp.economy.net("resource.energy") > 0.5 and sp.creatures.queue_breed(where, sid):
 			army_i += 1
 	# Design 5.4/5.7: a Bone Turret and a Guard Post keep the far drill
@@ -335,6 +338,18 @@ func _garrisons(sp) -> void:
 			sp.creatures.unassign(uid)
 	for uid in want:
 		sp.creatures.assign(uid, int(want[uid]))
+
+
+func _can_recruit(sp) -> bool:
+	if army_limit < 0:
+		return true
+	var slots := 0
+	for uid in sp.creatures.team_units("abyss"):
+		if str(sp.state.units[uid]["def"]) != "species.zero":
+			slots += 1
+	for order in sp.state.breeding.values():
+		slots += (order.get("queue", []) as Array).size()
+	return slots < army_limit
 
 
 ## Design 6.5: loot goes to the toughest creature with a free slot.

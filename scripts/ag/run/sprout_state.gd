@@ -162,6 +162,10 @@ static func from_dict(d: Dictionary):
 				for k in ["hp", "max_hp", "recover"]:
 					inst[k] = float(inst.get(k, 0.0))
 				inst["priority"] = int(inst.get("priority", 1))
+				if inst.get("runes", []) is Array:
+					var sockets: Array = inst.get("runes", [])
+					for i in sockets.size():
+						sockets[i] = int(sockets[i])
 				s.organs[int(inst["uid"])] = inst
 	s.next_uid = int(d.get("next_uid", 1))
 	s.lost = bool(d.get("lost", false))
@@ -177,7 +181,7 @@ static func from_dict(d: Dictionary):
 			if u is Dictionary:
 				var inst: Dictionary = (u as Dictionary).duplicate(true)
 				inst["uid"] = int(inst["uid"])
-				for k in ["target", "level", "xp", "kills"]:
+				for k in ["target", "level", "xp", "kills", "gate"]:
 					if inst.has(k):
 						inst[k] = int(inst[k])
 				s.units[int(inst["uid"])] = inst
