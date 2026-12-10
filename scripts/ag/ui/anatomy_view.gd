@@ -118,6 +118,9 @@ var acts := {}               # uid -> {"k": "attack"|"hurt", "t0"}: one-shot ani
 var discarded_helms: Array[Dictionary] = []
 var _brann_bows: Array[Dictionary] = []
 var _role_beats := {}
+var _support_beats := {}
+const SUPPORT_MARKS = preload("res://art/ag/obsidian/fx.support_marks.png")
+const SUPPORT_MARK_TIME := 0.65
 var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
 var _anim = null
 var _ash_map := {}
@@ -265,6 +268,26 @@ func _draw_role_impacts() -> void:
 		AlliedArt.draw_impact(self, at, source, float(beat["radius"]) * CS, str(beat["kind"]), k, arc)
 
 
+func _draw_support_marks(world: Rect2) -> void:
+	for uid in _support_beats:
+		var u: Dictionary = sp.state.units.get(uid, {})
+		if u.is_empty():
+			continue
+		var point := unit_screen_pos(u)
+		if not world.grow(20.0).has_point(point):
+			continue
+		var beats: Dictionary = _support_beats[uid]
+		for kind in beats:
+			var mend: bool = kind == "support_mend"
+			var age := t - float(beats[kind])
+			var k := clampf(age / SUPPORT_MARK_TIME, 0.0, 1.0)
+			# The two pixel silhouettes flank the damage numbers instead of adding another floater.
+			var anchor := (point + Vector2(-14 if mend else 4, -15.0 - 6.0 * k)).round()
+			var frame := Rect2(0 if mend else 11, 0, 11, 11)
+			var alpha := 1.0 - smoothstep(0.52, 1.0, k)
+			draw_texture_rect_region(SUPPORT_MARKS, Rect2(anchor, frame.size), frame, Color(1.0, 1.0, 1.0, alpha))
+
+
 func _draw_brann_bows() -> void:
 	for bow in _brann_bows:
 		var age := t - float(bow["t0"])
@@ -349,6 +372,7 @@ func organ_rect(uid: int) -> Rect2:
 
 func _reset_unit_positions() -> void:
 	_role_beats.clear()
+	_support_beats.clear()
 	_brann_bows.clear()
 	_chorus_bosses.clear()
 	_echo_links.clear()
@@ -386,6 +410,13 @@ func unit_screen_pos(u: Dictionary) -> Vector2:
 
 ## Visible feedback for state.fx events.
 func add_fx(kind: String, target, amount: float) -> void:
+	if kind in ["support_mend", "support_ward"]:
+		if amount > 0.0 and sp.state.units.has(target):
+			var marks: Dictionary = _support_beats.get(target, {})
+			if not marks.has(kind):
+				marks[kind] = t
+				_support_beats[target] = marks
+		return
 	if kind == "role_skill_impact":
 		var beat: Dictionary = target.duplicate()
 		beat["t0"] = t
@@ -533,7 +564,10 @@ func add_fx(kind: String, target, amount: float) -> void:
 			_burst(p, Color("e7b85f"), 8)
 		"skill":   # Design 6.4: a line's ability fires — its name rises over the creature
 			if target is int and sp.state.units.has(target):
-				var sk: Dictionary = sp.creatures.skill_of(sp.state.units[target])
+				var caster: Dictionary = sp.state.units[target]
+				var sk: Dictionary = sp.creatures.skill_of(caster)
+				if str(sp.state.phase) == "wave" and str(caster["team"]) == "abyss" and sk.get("kind") in ["mend", "ward"]:
+					return   # The marks on the actual recipients are more useful than overlapping cast names.
 				if not sk.is_empty():
 					var col: Color = SKILL_COL.get(str(sk["kind"]), TREASURE)
 					if sk["kind"] in ["frost_lock", "ember_splash"]:
@@ -748,6 +782,13 @@ func _process(delta: float) -> void:
 	for uid in _role_beats.keys():
 		if t - float(_role_beats[uid]["t0"]) >= AlliedArt.LENGTH:
 			_role_beats.erase(uid)
+	for uid in _support_beats.keys():
+		var marks: Dictionary = _support_beats[uid]
+		for kind in marks.keys():
+			if t - float(marks[kind]) >= SUPPORT_MARK_TIME:
+				marks.erase(kind)
+		if marks.is_empty() or not sp.state.units.has(uid):
+			_support_beats.erase(uid)
 	for flight in _rune_flights:
 		flight["age"] = float(flight["age"]) + delta
 	_brann_bows = _brann_bows.filter(func(b): return t - float(b["t0"]) < SeekerArt.YIELD_TIME)
@@ -999,6 +1040,7 @@ func _draw() -> void:
 	_draw_jam_structures()
 	_draw_sunburst_signs()
 	_draw_role_impacts()
+	_draw_support_marks(world_bounds)
 	_draw_rewrite_signs()
 	_draw_brann_bows()
 	var font := Kit.pixel_font()   # 8 px grid: crisp at any integer zoom

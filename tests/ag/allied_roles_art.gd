@@ -23,6 +23,11 @@ func _test() -> void:
 		await _skill(str(entry[0]))
 		run.queue_free()
 		await get_tree().process_frame
+	await _open("biome.catacombs", 41839)
+	sp.set_process(false)
+	await _support_marks()
+	run.queue_free()
+	await get_tree().process_frame
 	print("ALLIED ROLES ART: %d failed" % failures)
 	get_tree().quit(1 if failures else 0)
 
@@ -139,3 +144,51 @@ func _shot(suffix: String) -> void:
 	await RenderingServer.frame_post_draw
 	var image := get_viewport().get_texture().get_image()
 	_check(image.save_png(screenshot_prefix + "-" + suffix + ".png") == OK, "actual Godot frame: " + suffix)
+
+
+func _support_marks() -> void:
+	var at: Vector2i = sp.creatures.spawn_cell_near(sp.organs.heart_uid())
+	var wisp: int = sp.creatures.spawn_creature("species.lymphatic", at)
+	var crystal: int = sp.creatures.spawn_creature("species.crystal_guard", at)
+	var fighter: int = sp.creatures.spawn_creature("species.bone_crawler", at)
+	var ally: Dictionary = sp.state.units[fighter]
+	var healer: Dictionary = sp.state.units[wisp]
+	var guard: Dictionary = sp.state.units[crystal]
+	ally["pos"] = [float(at.x) + 1.0, float(at.y) + 1.0]
+	guard["pos"] = [float(at.x) + 2.0, float(at.y) + 1.0]
+	sp.state.wave_report = {"wave": sp.state.wave}
+	run.cam.zoom = Vector2.ONE
+	run.cam.position = run.view.cell_center(at)
+	var view = run.view
+	var tempo: float = view.SUPPORT_MARK_TIME
+	sp.creatures._heal_with_credit(healer, ally, 18.0)
+	_check(view._support_beats.is_empty(), "full health does not flash a healing mark")
+	ally["hp"] = 20.0
+	guard["skill_cd"] = 0.0
+	_check(sp.creatures.use_skill(guard), "Crystal Ward really casts beside the injured ally")
+	_check(float(ally["shield"]) > 0.0 and view._support_beats.get(fighter, {}).has("support_ward")
+		and not view._support_beats.get(fighter, {}).has("support_mend"),
+		"actual shielding is marked without disguising it as healing")
+	view._process(tempo + 0.01)
+	guard["skill_cd"] = 0.0
+	_check(sp.creatures.use_skill(guard) and view._support_beats.is_empty(),
+		"an already stronger barrier produces no false mark")
+	ally["shield"] = 0.0
+	guard["skill_cd"] = 0.0
+	_check(sp.creatures.use_skill(guard), "the first real barrier can be applied again")
+	healer["skill_cd"] = 0.0
+	_check(sp.creatures.use_skill(healer), "the Wisp really heals the wounded ally")
+	var marks: Dictionary = view._support_beats.get(fighter, {})
+	_check(float(ally["hp"]) > 20.0 and marks.has("support_mend") and marks.has("support_ward"),
+		"one ally shows two distinct marks after actual HP and shield gains")
+	_check(not view.floaters.any(func(f): return f["text"] in [Loc.t("Soul Mend"), Loc.t("Crystal Ward")]),
+		"base support marks replace competing cast-name labels")
+	var first: float = marks["support_mend"]
+	view._process(0.10)
+	sp.creatures._heal_with_credit(healer, ally, 0.5)
+	_check(view._support_beats[fighter]["support_mend"] == first, "small repeated heals do not restart the mark")
+	var before: int = sp.state.state_hash()
+	await _shot("support-1x")
+	_check(run.cam.zoom == Vector2.ONE and sp.state.state_hash() == before, "the native-scale render does not change combat")
+	view._process(tempo + 0.01)
+	_check(view._support_beats.is_empty(), "marks expire; they do not clutter the battle")

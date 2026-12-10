@@ -823,14 +823,18 @@ func _heal_unit(u: Dictionary, amount: float) -> void:
 ## Count only real HP restored, never shields, preparation healing or overheal.
 func _heal_with_credit(source: Dictionary, target: Dictionary, amount: float) -> void:
 	var before := float(target["hp"])
+	var shield := float(target.get("shield", 0.0))
 	_heal_unit(target, amount)
-	if str(source["def"]) != "species.lymphatic" or str(source["team"]) != ABYSS \
-			or str(target["team"]) != ABYSS or int(source["uid"]) == int(target["uid"]):
-		return
-	if s.phase != "wave" or int(s.wave_report.get("wave", -1)) != int(s.wave):
+	if s.phase != "wave" or str(source["team"]) != ABYSS or str(target["team"]) != ABYSS:
 		return
 	var actual := float(target["hp"]) - before
-	if actual <= 0.0:
+	var shield_gain := float(target.get("shield", 0.0)) - shield
+	if actual > 0.0:
+		s.fx.emit("support_mend", int(target["uid"]), actual)
+	if shield_gain > 0.0:
+		s.fx.emit("support_ward", int(target["uid"]), shield_gain)
+	if str(source["def"]) != "species.lymphatic" or int(source["uid"]) == int(target["uid"]) \
+			or int(s.wave_report.get("wave", -1)) != int(s.wave) or actual <= 0.0:
 		return
 	var cap := ai("wisp_practice_hp")
 	if not s.wave_report.has("wisp_practice"):
@@ -2739,7 +2743,10 @@ func use_skill(u: Dictionary) -> bool:
 				if pos_of(fu).distance_to(me) > float(sk["radius"]):
 					continue
 				if kind == "ward":
-					fu["shield"] = maxf(float(fu.get("shield", 0.0)), float(sk["amount"]))
+					var before := float(fu.get("shield", 0.0))
+					fu["shield"] = maxf(before, float(sk["amount"]))
+					if s.phase == "wave" and str(u["team"]) == ABYSS and float(fu["shield"]) > before:
+						s.fx.emit("support_ward", int(f), float(fu["shield"]) - before)
 				else:
 					_heal_with_credit(u, fu, float(sk["amount"]))
 			if kind == "spore":
