@@ -80,18 +80,19 @@ func seized_count() -> int:
 
 
 ## All water cells connected (4 neighbours) to the given cells.
-func body_from(starts: Array, projected := {}) -> Dictionary:
+## Local combat currents may additionally respect new barriers without changing pumps.
+func body_from(starts: Array, projected := {}, respect_barriers := false) -> Dictionary:
 	var g = s.grid
 	var seen := {}
 	var stack: Array = []
 	for c in starts:
-		if (in_water(c) or projected.has(c)) and not seen.has(c):
+		if (in_water(c) or projected.has(c)) and not seen.has(c) and (not respect_barriers or g.walkable(c)):
 			seen[c] = true
 			stack.append(c)
 	while not stack.is_empty():
 		var c: Vector2i = stack.pop_back()
 		for n in g.neighbors(c):
-			if not seen.has(n) and (in_water(n) or projected.has(n)):
+			if not seen.has(n) and (in_water(n) or projected.has(n)) and (not respect_barriers or g.walkable(n)):
 				seen[n] = true
 				stack.append(n)
 	return seen

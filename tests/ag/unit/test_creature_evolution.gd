@@ -764,3 +764,97 @@ func test_reaper_hook_respects_fixed_enemies_and_blocked_terrain() -> void:
 	eq(float(e["stun_t"]), 0.0, "the victim can still act")
 	check(not run.creatures.use_skill(u), "cannot pull repeatedly")
 	run.free()
+
+
+func test_thrall_flood_requires_connected_water_and_caps_actual_targets() -> void:
+	var run = Run.new()
+	run.start(41839)
+	run.state.phase = "sandbox"
+	var at := _skull_lane(run)
+	check(at != Vector2i(-1, -1), "find a floor lane")
+	if at.x < 0:
+		run.free()
+		return
+	var grid = run.state.grid
+	var Grid = preload("res://scripts/ag/run/grid_state.gd")
+	var s0: int = grid.idx(at)
+	var s1: int = grid.idx(at + Vector2i(1, 0))
+	var s2: int = grid.idx(at + Vector2i(2, 0))
+	var s3: int = grid.idx(at + Vector2i(3, 0))
+	var thrall: int = run.creatures.spawn_creature("species.thrall", at)
+	var u: Dictionary = run.state.units[thrall]
+	u["xp"] = Defs.GROWTH["xp_per_kill"] * 2
+	u["skill_cd"] = 0.0
+	check(run.creatures.choose_evolution(thrall, "form.flood_coil"), "Flood Coil evolves from the same base")
+	var foes: Array[int] = []
+	for i in 4:
+		foes.append(run.creatures.spawn_enemy("enemy.knight", at + Vector2i(1, 0)))
+	var dry: int = run.creatures.spawn_enemy("enemy.knight", at + Vector2i(2, 0))
+	var isolated: int = run.creatures.spawn_enemy("enemy.knight", at + Vector2i(3, 0))
+	run.state.units[isolated]["pos"] = [float(at.x) + 2.75, float(at.y)]
+	var ally: int = run.creatures.spawn_creature("species.blood_tick", at + Vector2i(1, 0))
+	grid.tissue[s0] = Grid.T_FLESH
+	grid.tissue[s1] = Grid.T_WATER
+	grid.tissue[s2] = Grid.T_FLESH
+	grid.tissue[s3] = Grid.T_WATER
+	check(not run.creatures.use_skill(u), "a dry caster cannot discharge into nearby water")
+	grid.tissue[s0] = Grid.T_WATER
+	grid.sealed[s1] = 1
+	check(not run.creatures.use_skill(u), "sealed wet tile does not conduct the local cast")
+	grid.sealed[s1] = 0
+	var hp: Array[float] = []
+	for id in foes + [dry, isolated, ally]:
+		hp.append(float(run.state.units[id]["hp"]))
+	check(run.creatures.use_skill(u), "standing in connected water discharges")
+	for i in range(3):
+		check(float(run.state.units[foes[i]]["hp"]) < hp[i], "deterministic nearest group takes damage")
+		eq(float(run.state.units[foes[i]]["stun_t"]), 0.0, "special does not stun")
+	for i in range(3, hp.size()):
+		var id: int = (foes + [dry, isolated, ally])[i]
+		eq(float(run.state.units[id]["hp"]), hp[i], "overflow, dry ground, separated pool and ally stay safe")
+	check(not run.creatures.use_skill(u), "pulse cooldown prevents repeat firing")
+	run.free()
+
+
+func test_thrall_anchor_braces_on_dry_land_without_immunity_or_permanent_root() -> void:
+	var run = Run.new()
+	run.start(41839)
+	run.state.phase = "sandbox"
+	var at := _skull_lane(run)
+	check(at != Vector2i(-1, -1), "find a floor lane")
+	if at.x < 0:
+		run.free()
+		return
+	var Grid = preload("res://scripts/ag/run/grid_state.gd")
+	var grid = run.state.grid
+	var tile: int = grid.idx(at)
+	var thrall: int = run.creatures.spawn_creature("species.thrall", at)
+	var u: Dictionary = run.state.units[thrall]
+	u["xp"] = Defs.GROWTH["xp_per_kill"] * 2
+	u["skill_cd"] = 0.0
+	check(run.creatures.choose_evolution(thrall, "form.drydock_sentinel"), "Drydock needs its own evolution")
+	var e1: int = run.creatures.spawn_enemy("enemy.knight", at + Vector2i(1, 0))
+	var e2: int = run.creatures.spawn_enemy("enemy.knight", at + Vector2i(1, 0))
+	run.state.units[e1]["target_kind"] = "unit"
+	run.state.units[e1]["target"] = thrall
+	check(not run.creatures.use_skill(u), "one threat does not spend the stance")
+	run.state.units[e2]["target_kind"] = "unit"
+	run.state.units[e2]["target"] = thrall
+	grid.tissue[tile] = Grid.T_WATER
+	check(not run.creatures.use_skill(u), "wet tile blocks drydock")
+	grid.tissue[tile] = Grid.T_FLESH
+	check(run.creatures.use_skill(u), "two close enemies trigger the dry stance")
+	eq(run.creatures._move_speed(u), 0.0, "braces in place")
+	var before := float(u["hp"])
+	run.creatures.hurt(e1, thrall, 10.0, "test physical hit")
+	eq(float(u["hp"]), before - 6.5, "takes 35 percent less physical damage")
+	run.creatures.hurt(e2, thrall, 10.0, "test fire hit", "fire")
+	eq(float(u["hp"]), before - 16.5, "elemental damage is not reduced")
+	run.creatures.hurt(-1, thrall, 10.0, "ownerless hazard")
+	eq(float(u["hp"]), before - 26.5, "terrain hazards are not reduced")
+	var copy = State.unpack(run.state.pack())
+	eq(float(copy.units[thrall]["thrall_anchor_t"]), 2.4, "remaining stance persists through save")
+	run.creatures._timers(u, 2.5)
+	check(not u.has("thrall_anchor_t") and run.creatures._move_speed(u) > 0.0, "timer releases movement normally")
+	check(not run.creatures.use_skill(u), "cooldown remains after the stance ends")
+	run.free()

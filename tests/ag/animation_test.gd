@@ -19,6 +19,7 @@ var mimic_shots := false
 var wisp_shots := false
 var skull_shots := false
 var reaper_shots := false
+var thrall_shots := false
 var native_scale := false
 var painted_skill := ""
 
@@ -35,6 +36,7 @@ func _ready() -> void:
 		wisp_shots = wisp_shots or arg == "--wisp-shots"
 		skull_shots = skull_shots or arg == "--skull-shots"
 		reaper_shots = reaper_shots or arg == "--reaper-shots"
+		thrall_shots = thrall_shots or arg == "--thrall-shots"
 		mimic_shots = mimic_shots or arg == "--mimic-shots"
 		native_scale = native_scale or arg == "--native-scale"
 		if arg == "--ember-shots":
@@ -48,6 +50,9 @@ func _ready() -> void:
 			return
 	if not painted_skill.is_empty():
 		await _duel("species.blood_tick", 0, "form.frost_ooze" if painted_skill == "frost_lock" else "form.ember_ooze")
+	elif thrall_shots:
+		await _duel("species.thrall", 0, "form.drydock_sentinel")
+		await _duel("species.thrall", 1, "form.flood_coil")
 	elif reaper_shots:
 		await _duel("species.reaper", 0, "form.cairn_harvester")
 		await _duel("species.reaper", 1, "form.chain_scythe")
@@ -99,6 +104,14 @@ func _duel(species: String, index: int, form := "") -> void:
 		_check(false, "found an open lane")
 	else:
 		camera.position = view.cell_center(lane + Vector2i(2, 0))
+		if form == "form.flood_coil":
+			var grid = sp.state.grid
+			var grid_def = preload("res://scripts/ag/run/grid_state.gd")
+			for dx in 5:
+				for dy in [-1, 0, 1]:
+					var pool := lane + Vector2i(dx, dy)
+					if grid.walkable(pool):
+						grid.tissue[grid.idx(pool)] = grid_def.T_WATER
 		var uid: int = sp.creatures.spawn_creature(species, lane)
 		if not form.is_empty():
 			for j in (1 if wisp_shots else 2):
@@ -176,6 +189,23 @@ func _duel(species: String, index: int, form := "") -> void:
 							sp.creatures.hurt(ally, foe, 1.0, "Sparring distraction")
 							invader["target_kind"] = "unit"
 							invader["target"] = ally
+			if form == "form.drydock_sentinel" and foe >= 0 and attacked and not beneficiary_spawned:
+				var guard: Dictionary = sp.state.units.get(uid, {})
+				if not guard.is_empty() and float(guard["skill_cd"]) <= 0.1:
+					var here: Vector2i = sp.creatures.cell_of(guard)
+					var added := 0
+					for delta in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+						var rival: int = sp.creatures.spawn_enemy("enemy.knight", here + delta)
+						if rival < 0:
+							continue
+						sp.state.units[rival]["atk"] = 1.0
+						sp.state.units[rival]["aggro"] = uid
+						sp.state.units[rival]["aggro_t"] = 2.0
+						sp.creatures._set_target(sp.state.units[rival], uid, "unit", "engage")
+						added += 1
+						if added == 2:
+							break
+					beneficiary_spawned = added > 0
 			if reaper_shots and foe >= 0 and attacked and not beneficiary_spawned:
 				var reaper: Dictionary = sp.state.units.get(uid, {})
 				var rival: Dictionary = sp.state.units.get(foe, {})
@@ -252,6 +282,14 @@ func _duel(species: String, index: int, form := "") -> void:
 				ooze_frames[view.call("_ooze_frame", uid)] = true
 			if not form.is_empty() and view._role_beats.has(uid) and first_cast < 0:
 				first_cast = frame
+				if thrall_shots:
+					var beat: Dictionary = view._role_beats[uid]
+					var kind := str(beat["kind"])
+					_check(kind == ("thrall_anchor" if index == 0 else "thrall_flood"), "automatic cast selected its own technique")
+					if index == 0:
+						_check(sp.creatures._move_speed(u) == 0.0, "dry stance engaged during the fight")
+					else:
+						_check(beat["arc_points"].size() >= 1, "water effect marks an actual submerged foe")
 				if reaper_shots:
 					var beat: Dictionary = view._role_beats[uid]
 					var kind := str(beat["kind"])

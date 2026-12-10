@@ -1190,6 +1190,15 @@ const BRANCHES := {
 
 ## Personal forms are chosen with individual XP, independent of lineage bonuses.
 const EVOLUTIONS := {
+	"species.thrall": {
+		"xp": 6,
+		"forms": {
+			"form.drydock_sentinel": {"name": "Drydock Sentinel", "color": "c2a678",
+				"skill": {"name": "Anchor Plates", "desc": "When two nearby invaders target it on dry ground, locks its feet for 2.4 seconds. Physical hits from invaders deal 35% less damage to it while braced. It can still strike.", "kind": "thrall_anchor", "cd": 9.0, "radius": 1.7, "count": 2, "time": 2.4, "reduction": 0.35}},
+			"form.flood_coil": {"name": "Flood Coil", "color": "8bcac5",
+				"skill": {"name": "Flood Discharge", "desc": "While standing in water, sends a lightning pulse into up to three nearby invaders in the same connected water. Dry and separated tiles stay safe. The pulse does not stun.", "kind": "thrall_flood", "cd": 9.0, "radius": 2.8, "count": 3, "mult": 1.15}},
+		},
+	},
 	"species.reaper": {
 		"xp": 6,
 		"forms": {

@@ -625,6 +625,10 @@ func _timers(u: Dictionary, dt: float) -> void:
 		if float(u["grave_rally_t"]) == 0.0:
 			u.erase("grave_rally_t")
 			u.erase("grave_rally_bonus")
+	if u.has("thrall_anchor_t"):
+		u["thrall_anchor_t"] = maxf(0.0, float(u["thrall_anchor_t"]) - dt)
+		if float(u["thrall_anchor_t"]) == 0.0:
+			u.erase("thrall_anchor_t")
 	if u.has("crypt_parry_t"):
 		u["crypt_parry_t"] = maxf(0.0, float(u["crypt_parry_t"]) - dt)
 		if float(u["crypt_parry_t"]) == 0.0:
@@ -1282,7 +1286,7 @@ func _follow(u: Dictionary, dt: float, quick_move: bool = false) -> void:
 
 
 func _move_speed(u: Dictionary) -> float:
-	if bool(u.get("rooted", false)):
+	if bool(u.get("rooted", false)) or float(u.get("thrall_anchor_t", 0.0)) > 0.0:
 		return 0.0
 	return float(u["speed"]) * float(u.get("rune_speed", 1.0)) * ai("move_speed") * (0.5 if float(u.get("slow_t", 0.0)) > 0.0 else 1.0) \
 		* (water.speed_mult(u) if water != null else 1.0) * (chorus.speed_mult(u) if chorus != null else 1.0) \
@@ -1499,6 +1503,12 @@ func _hurt_unit(att_uid: int, def_uid: int, amount: float, reason: String, kind:
 		return
 	var d: Dictionary = s.units[def_uid]
 	amount *= float(d.get("vuln", 1.0)) * float(d.get("shield_mult", 1.0))
+	if kind == "physical" and amount > 0.0 and str(d["team"]) == ABYSS \
+			and float(d.get("thrall_anchor_t", 0.0)) > 0.0 and s.units.has(att_uid) \
+			and str(s.units[att_uid]["team"]) == ORDER:
+		var brace := skill_of(d)
+		if str(brace.get("kind", "")) == "thrall_anchor":
+			amount *= 1.0 - float(brace["reduction"])
 	var counter := 0.0
 	if can_intercept and amount > 0.0 and str(d["team"]) == ABYSS and s.units.has(att_uid) \
 			and str(s.units[att_uid]["team"]) == ORDER and float(d.get("crypt_parry_t", 0.0)) > 0.0:
@@ -2142,6 +2152,40 @@ func use_skill(u: Dictionary) -> bool:
 	var impact_at := me
 	var arc_points := PackedVector2Array()
 	match kind:
+		"thrall_anchor":
+			if (water != null and water.in_water(cell_of(u))) or float(u.get("thrall_anchor_t", 0.0)) > 0.0:
+				return false
+			var threats := 0
+			for e in _visible_enemies(u, me, float(sk["radius"])):
+				var rival: Dictionary = s.units[e]
+				if str(rival["target_kind"]) == "unit" and int(rival["target"]) == uid and in_my_hall(u, rival):
+					threats += 1
+			if threats < int(sk["count"]):
+				return false
+			u["thrall_anchor_t"] = float(sk["time"])
+		"thrall_flood":
+			if water == null or not water.in_water(cell_of(u)):
+				return false
+			var targets: Array = _visible_enemies(u, me, float(sk["radius"])).filter(func(e):
+				return water.in_water(cell_of(s.units[e])) and in_my_hall(u, s.units[e]))
+			if targets.is_empty():
+				return false
+			var body: Dictionary = water.body_from([cell_of(u)], {}, true)
+			targets = targets.filter(func(e): return body.has(cell_of(s.units[e])))
+			if targets.is_empty():
+				return false
+			targets.sort_custom(func(a, b):
+				var da := me.distance_squared_to(pos_of(s.units[a]))
+				var db := me.distance_squared_to(pos_of(s.units[b]))
+				return da < db or (da == db and int(a) < int(b)))
+			for i in mini(int(sk["count"]), targets.size()):
+				var victim := int(targets[i])
+				if not s.units.has(victim):
+					continue
+				arc_points.append(pos_of(s.units[victim]))
+				_hurt_unit(uid, victim, atk * float(sk["mult"]), label, "lightning")
+				if not s.units.has(uid):
+					return true
 		"reaper_gather":
 			var chosen := -1
 			var least_hp := INF
@@ -2535,7 +2579,7 @@ func use_skill(u: Dictionary) -> bool:
 		return true
 	u["skill_cd"] = float(sk["cd"]) * skill_cd_mult(u)
 	s.count("skills_used")
-	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press", "reaper_gather", "reaper_hook"]:
+	if kind in ["spin", "shock", "flash", "spore", "breath", "ward", "ember_splash", "frost_lock", "rampart", "faultline", "corrosive_bite", "storm_arc", "jelly_guard", "bloom_bite", "prism_focus", "shade_bite", "grave_rally", "crypt_parry", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press", "reaper_gather", "reaper_hook", "thrall_anchor", "thrall_flood"]:
 		s.fx.emit("role_skill_impact", {"uid": uid, "kind": kind, "from": me, "at": impact_at,
 			"radius": float(sk["radius"]), "arc_points": arc_points}, 0.0)
 	s.fx.emit("skill", uid, 0.0)

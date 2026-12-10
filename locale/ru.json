@@ -1,4 +1,10 @@
 {
+  "Drydock Sentinel": "Страж сухого дока",
+  "Anchor Plates": "Якорные плиты",
+  "When two nearby invaders target it on dry ground, locks its feet for 2.4 seconds. Physical hits from invaders deal 35% less damage to it while braced. It can still strike.": "Если на суше на него нацелены двое врагов поблизости, упирается в пол на 2,4 секунды. Не движется, но может бить; физический урон от захватчиков снижен на 35%.",
+  "Flood Coil": "Страж грозовой воды",
+  "Flood Discharge": "Разряд по воде",
+  "While standing in water, sends a lightning pulse into up to three nearby invaders in the same connected water. Dry and separated tiles stay safe. The pulse does not stun.": "Стоя в воде, поражает молнией до трёх ближайших врагов на том же связанном участке воды. Суша и отдельные лужи не проводят разряд. Не оглушает.",
   "Cairn Harvester": "Жнец кургана",
   "Gather the Last": "Последняя жатва",
   "Finishes one nearby enemy below 30% health with a heavy blow. Restores 12 health only if that blow kills. Does not target bosses.": "Бьёт одного врага в ближнем бою, если у того меньше 30% здоровья. Восстанавливает 12 здоровья только при добивании. Не выбирает боссов.",

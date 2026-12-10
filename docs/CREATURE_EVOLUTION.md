@@ -105,3 +105,13 @@ replaces that skill with a hook for its existing target just beyond melee reach:
 up to 0.9 tile, no stun, and no movement through walls, organs, or blocking
 tiles, or of bosses, rooted, hidden, or fleeing targets. Both retain ordinary
 cleave and have distinct six-row silhouettes and timed raster effects.
+
+### Brass Thrall / Латунный слуга
+
+Both shapes unlock at 6 personal XP and preserve ordinary strikes. Drydock
+Sentinel braces only when at least two nearby enemies are targeting it on
+dry ground: it can still attack but cannot move for 2.4 s, and takes 35% less
+physical damage from invaders. Flood Coil instead deals damage to up to three
+nearby visible foes standing in its connected, unblocked body of water.
+Dry tiles, isolated pools and allies are excluded; the pulse does not stun.
+Its local connectivity respects barriers without changing existing pumps.
