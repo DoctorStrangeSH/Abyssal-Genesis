@@ -683,6 +683,11 @@ func _refresh_creature_card() -> void:
 			words.add_child(_roster_label(Loc.t("Ability recharge: %.2f sec") % cd, 12, UI.MUTED))
 		if str(skill.get("kind", "")) == "storm_arc":
 			words.add_child(_roster_label(Loc.t("Start the chain with a Fire Rune or an Ember Ooze. A Swift Charm lets Living Arc fire more often."), 12, Kit.CYAN))
+	if line == "species.devourer":
+		overview.add_child(_roster_label(Loc.t("Trophies: +%d / %d maximum HP. Kills still heal after the cap.") % [
+			roundi(sp.creatures.trophy_hp(u)), int(Defs.AI["gorge_cap"])], 12, Kit.CYAN))
+	elif line == "species.lymphatic":
+		overview.add_child(_roster_label(Loc.t(str(defn["desc"])), 12, Kit.CYAN))
 	var effective: Dictionary = u.get("runes", {})
 	if not effective.is_empty():
 		var names := PackedStringArray()

@@ -231,7 +231,7 @@ const SPECIES := {
 		"traits": ["trait.drain", "trait.infect"], "breed": {"kind": "division", "time": 10.0, "cost": {"resource.biomass": 8}},
 	},
 	"species.devourer": {
-		"name": "Skeleton Warrior", "desc": "Hunts the wounded and grows stronger with every kill.",
+		"name": "Skeleton Warrior", "desc": "Finishes wounded enemies and heals on kills. Early trophies toughen it, but it does not replace a defender.",
 		"role": "hunter", "stats": {"hp": 60, "atk": 12, "armor": 1, "speed": 1.0, "sight": 10.0, "upkeep": 0.4},
 		"traits": ["trait.execute", "trait.grow_on_kill"], "breed": {"kind": "egg", "time": 25.0, "cost": {"resource.biomass": 25, "resource.genome": 5}},
 	},
@@ -241,7 +241,7 @@ const SPECIES := {
 		"traits": ["trait.stealth", "trait.first_strike"], "breed": {"kind": "egg", "time": 22.0, "cost": {"resource.biomass": 20, "resource.genome": 8}},
 	},
 	"species.lymphatic": {
-		"name": "Soul Wisp", "desc": "Mends creatures and channels nearby.",
+		"name": "Soul Wisp", "desc": "Heals wounded allies. Restoring 24 HP during a wave earns 3 XP once per wave.",
 		"role": "support", "stats": {"hp": 50, "atk": 2, "armor": 1, "speed": 0.8, "sight": 6.0, "upkeep": 0.2},
 		"traits": ["trait.heal_aura"], "breed": {"kind": "spore", "time": 18.0, "cost": {"resource.biomass": 15, "resource.genome": 3}},
 	},
@@ -338,6 +338,8 @@ const AI := {
 	"execute_below": 0.4,
 	"execute_bonus": 0.5,
 	"gorge_hp": 5.0,
+	"gorge_cap": 30.0,  # permanent trophy HP, separate from level and gear
+	"wisp_practice_hp": 24.0,  # actual restored health for one regular kill’s XP per wave
 	"rehide_time": 5.0,
 	"starve_dps": 1.0,
 }
@@ -347,7 +349,7 @@ const TRAITS := {
 	"trait.drain": {"name": "Drain", "desc": "Heals for part of the damage dealt."},
 	"trait.infect": {"name": "Poison", "desc": "Hits poison the target."},
 	"trait.execute": {"name": "Execute", "desc": "Deals extra damage to wounded targets."},
-	"trait.grow_on_kill": {"name": "Trophies", "desc": "Each kill grants maximum health."},
+	"trait.grow_on_kill": {"name": "Trophies", "desc": "A kill heals 5 HP. The first six kills also grant +5 maximum HP each."},
 	"trait.stealth": {"name": "Disguise", "desc": "Looks like treasure until it attacks, unless the enemy can see hidden things."},
 	"trait.first_strike": {"name": "Ambush", "desc": "The first attack from disguise deals double damage."},
 	"trait.heal_aura": {"name": "Mending", "desc": "Heals nearby creatures and channels."},

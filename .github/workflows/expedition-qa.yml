@@ -9,6 +9,7 @@ on:
       - 'tests/ag/expedition_legacy.*'
       - 'tests/ag/unit/test_fortified_halls.gd'
       - 'tests/ag/unit/test_loadout_combos.gd'
+      - 'tests/ag/unit/test_role_balance.gd'
       - 'tests/ag/frontline_balance.*'
       - 'tests/ag/keeper_balance.*'
       - 'tests/ag/keeper_loadouts.*'
@@ -73,6 +74,10 @@ jobs:
           "$game" --headless res://tests/ag/unit_runner.tscn -- --only=interception 2>&1 | tee "$RUNNER_TEMP/expedition/route-brief.log"
           grep -E '^UNIT: [1-9][0-9]* tests, [1-9][0-9]* checks, 0 failed' "$RUNNER_TEMP/expedition/route-brief.log"
           ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/route-brief.log"
+          "$game" --headless res://tests/ag/unit_runner.tscn -- --only=role_balance \
+            2>&1 | tee "$RUNNER_TEMP/expedition/role-balance.log"
+          grep -E '^UNIT: 4 tests, [1-9][0-9]* checks, 0 failed' "$RUNNER_TEMP/expedition/role-balance.log"
+          ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/role-balance.log"
           route=labs
           if [[ "$SIZE" == 1920x1080 ]]; then route=ash; fi
           "$game" --headless res://tests/ag/expedition_progression.tscn -- --seed=1271 --act-three="$route" --require-win \

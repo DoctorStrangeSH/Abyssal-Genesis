@@ -590,6 +590,24 @@ func _gain_xp(u: Dictionary, amount: int) -> void:
 		s.fx.emit("zero_level", int(u["uid"]), float(u["level"]))
 
 
+## Old saves did not track trophies separately. Count their original kill growth,
+## keep the earned HP, and don't let a save/load or crossing reopen the cap.
+func trophy_hp(u: Dictionary, old_kills: int = -1) -> float:
+	var kills := old_kills if old_kills >= 0 else int(u.get("kills", 0))
+	return clampf(float(u.get("gorge", float(kills) * ai("gorge_hp"))), 0.0, ai("gorge_cap"))
+
+
+func _trophy_on_kill(u: Dictionary, previous_kills: int) -> void:
+	var tally := trophy_hp(u, previous_kills)
+	var gain := minf(ai("gorge_hp"), ai("gorge_cap") - tally)
+	u["gorge"] = tally + gain
+	if gain > 0.0:
+		u["bonus_hp"] = float(u["bonus_hp"]) + gain
+		_restat(u)
+	# Keep the finisher's sustain even when permanent growth reaches its ceiling.
+	u["hp"] = minf(float(u["max_hp"]), float(u["hp"]) + ai("gorge_hp"))
+
+
 ## Recompute stats after a permanent change (level, gorge, mutation).
 func _restat(u: Dictionary) -> void:
 	if genetics != null:
@@ -798,6 +816,35 @@ func _heal_unit(u: Dictionary, amount: float) -> void:
 			var bulwark_gain := gain - minf(gain, maxf(0.0, transmute_cap - shield))
 			if bulwark_gain > 0.0:
 				s.note_wave("build_combos", "bulwark_shield", bulwark_gain)
+
+
+## Let a Soul Wisp reach the existing evolution choices by doing its job.
+## Count only real HP restored, never shields, preparation healing or overheal.
+func _heal_with_credit(source: Dictionary, target: Dictionary, amount: float) -> void:
+	var before := float(target["hp"])
+	_heal_unit(target, amount)
+	if str(source["def"]) != "species.lymphatic" or str(source["team"]) != ABYSS \
+			or str(target["team"]) != ABYSS or int(source["uid"]) == int(target["uid"]):
+		return
+	if s.phase != "wave" or int(s.wave_report.get("wave", -1)) != int(s.wave):
+		return
+	var actual := float(target["hp"]) - before
+	if actual <= 0.0:
+		return
+	var cap := ai("wisp_practice_hp")
+	if not s.wave_report.has("wisp_practice"):
+		s.wave_report["wisp_practice"] = {}
+	var progress: Dictionary = s.wave_report["wisp_practice"]
+	var key := str(source["uid"])
+	var prior := float(progress.get(key, 0.0))
+	if prior >= cap:
+		return
+	var total := minf(cap, prior + actual)
+	if is_equal_approx(total, cap):
+		total = cap
+	progress[key] = total
+	if total >= cap:
+		_gain_xp(source, int(Defs.GROWTH["xp_per_kill"]))
 
 
 # ------------------------------------------------------------------ thinking: creatures
@@ -1189,7 +1236,7 @@ func _act(u: Dictionary, dt: float, move_dt: float = -1.0) -> void:
 				u["state"] = "idle"
 				return
 			if pos_of(s.units[a]).distance_to(me) <= ai("heal_range"):
-				_heal_unit(s.units[a], ai("heal_rate") * dt)
+				_heal_with_credit(u, s.units[a], ai("heal_rate") * dt)
 				u["path"] = []
 				u["still_t"] = 0.0
 			else:
@@ -1752,9 +1799,7 @@ func _die(uid: int, killer: int) -> void:
 			_count_line_kill(str(k["def"]))
 			k["kills"] = int(k["kills"]) + 1
 			if Rules.has_trait(k, "trait.grow_on_kill"):
-				k["bonus_hp"] = float(k["bonus_hp"]) + ai("gorge_hp")
-				_restat(k)
-				k["hp"] = minf(float(k["max_hp"]), float(k["hp"]) + ai("gorge_hp"))
+				_trophy_on_kill(k, int(k["kills"]) - 1)
 			_gain_xp(k, int(Defs.ZERO["species.zero"]["xp_per_kill"]) if str(k["def"]) == "species.zero" \
 				else int(Defs.GROWTH["xp_boss"] if bool(u.get("boss", false)) else Defs.GROWTH["xp_per_kill"]))
 		if s.phase != "sandbox":
@@ -2667,7 +2712,7 @@ func use_skill(u: Dictionary) -> bool:
 			if chosen < 0:
 				return false
 			impact_at = pos_of(s.units[chosen])
-			_heal_unit(s.units[chosen], float(sk["amount"]))
+			_heal_with_credit(u, s.units[chosen], float(sk["amount"]))
 		"wisp_clear":
 			var cleared := false
 			for f in friends:
@@ -2676,7 +2721,7 @@ func use_skill(u: Dictionary) -> bool:
 					continue
 				ally["slow_t"] = 0.0
 				arc_points.append(pos_of(ally))
-				_heal_unit(ally, float(sk["amount"]))
+				_heal_with_credit(u, ally, float(sk["amount"]))
 				cleared = true
 			if not cleared:
 				return false
@@ -2695,7 +2740,7 @@ func use_skill(u: Dictionary) -> bool:
 				if kind == "ward":
 					fu["shield"] = maxf(float(fu.get("shield", 0.0)), float(sk["amount"]))
 				else:
-					_heal_unit(fu, float(sk["amount"]))
+					_heal_with_credit(u, fu, float(sk["amount"]))
 			if kind == "spore":
 				for e in foes:
 					if s.units.has(e) and pos_of(s.units[e]).distance_to(me) <= float(sk["radius"]):

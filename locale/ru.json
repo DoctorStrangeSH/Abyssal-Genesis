@@ -1,4 +1,8 @@
 {
+  "Finishes wounded enemies and heals on kills. Early trophies toughen it, but it does not replace a defender.": "Добивает раненых и лечится после убийства. Первые трофеи укрепляют его, но защитника он не заменяет.",
+  "A kill heals 5 HP. The first six kills also grant +5 maximum HP each.": "Убийство восстанавливает 5 здоровья. Первые шесть также повышают максимум на 5.",
+  "Heals wounded allies. Restoring 24 HP during a wave earns 3 XP once per wave.": "Лечит раненых союзников. За 24 восстановленных здоровья получает 3 опыта, один раз за волну.",
+  "Trophies: +%d / %d maximum HP. Kills still heal after the cap.": "Трофеи: +%d из %d к запасу здоровья. Убийства лечат и после достижения предела.",
   "Standard provisions": "Штатный обоз",
   "Normal resources and the usual opening rune draft.": "Обычные запасы и стандартный выбор стартовой руны.",
   "Miners’ Charter": "Грамота рудокопов",

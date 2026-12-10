@@ -20,6 +20,7 @@ var roster_limit := 8
 var carry_gate := false
 var require_win := false
 var route_iii := ""
+var roster := ""
 
 
 func _ready() -> void:
@@ -37,6 +38,8 @@ func _ready() -> void:
 			require_win = true
 		if arg.begins_with("--act-three="):
 			route_iii = "biome." + arg.trim_prefix("--act-three=")
+		if arg.begins_with("--roster="):
+			roster = arg.trim_prefix("--roster=")
 		if arg == "--outpost":
 			economy_first = true
 	var sp := Run.new()
@@ -103,6 +106,9 @@ func _play_act(sp, player) -> void:
 	if economy_first:
 		player.army_override.assign(["species.bone_crawler", "species.blood_tick", "species.bone_crawler",
 			"species.devourer", "species.blood_tick", "species.bone_crawler", "species.devourer", "species.blood_tick"])
+	if roster == "mixed":
+		player.army_override.assign(["species.bone_crawler", "species.devourer", "species.blood_tick",
+			"species.nerve_stalker", "species.lymphatic", "species.bone_crawler", "species.devourer", "species.blood_tick"])
 	# Match the played scene's preparation pacing; do not skip dawn, waves or the boss.
 	sp.night_scale = float(Defs.WAVES["night_scale"])
 	var last := -1
@@ -219,10 +225,13 @@ func _travel_hall(sp) -> int:
 func _measure(sp) -> Dictionary:
 	var s = sp.state
 	var units: Array = []
+	var skeletons: Array = []
 	for uid in sp.creatures.team_units("abyss"):
 		var u: Dictionary = s.units[uid]
 		if u["def"] != "species.zero":
 			units.append([u["def"], int(u.get("level", 1)), str(u.get("evolution", "")), u.get("items", [])])
+		if u["def"] == "species.devourer":
+			skeletons.append({"hp": roundi(float(u["max_hp"])), "kills": int(u.get("kills", 0)), "trophies": float(u.get("gorge", -1.0))})
 	var gains: Dictionary = s.ledger.get(ORE, {})
 	var kinds := {}
 	for o in s.organs.values():
@@ -232,7 +241,7 @@ func _measure(sp) -> Dictionary:
 	for r in s.runes.values():
 		var key := "%s %d" % [r["rune"], r.get("level", 1)]
 		runes[key] = int(runes.get(key, 0)) + 1
-	return {"biome": s.biome_id, "phase": s.phase, "day": s.wave, "units": units, "runes": runes,
+	return {"biome": s.biome_id, "phase": s.phase, "day": s.wave, "units": units, "runes": runes, "skeletons": skeletons,
 		"ore": roundi(sp.economy.amount(ORE)), "ore_ledger": gains, "buildings": kinds,
 		"essence": roundi(sp.economy.amount(ESS)), "losses": int(s.stats.get("creatures_lost", 0)),
 		"born": int(s.stats.get("creatures_born", 0)), "kills": int(s.stats.get("invaders_killed", 0)),
