@@ -783,14 +783,21 @@ func _heal_unit(u: Dictionary, amount: float) -> void:
 	# Transmutation / Living Bulwark: healing beyond full health becomes a shield
 	var over := total - float(u["max_hp"])
 	if over > 0.0:
-		var cap := 0.0
+		var transmute_cap := 0.0
 		var rn: Dictionary = u.get("runes", {})
+		var max_hp := float(u["max_hp"])
 		if rn.has("rune.transmute"):
-			cap = float(u["max_hp"]) * float(Defs.RUNES["rune.transmute"]["lv"][int(rn["rune.transmute"]) - 1]) / 100.0
-		if (u.get("recipes", []) as Array).has("recipe.bulwark"):
-			cap = maxf(cap, float(u["max_hp"]) * 0.25)
-		if cap > 0.0:
-			u["shield"] = minf(cap, float(u.get("shield", 0.0)) + over)
+			transmute_cap = max_hp * float(Defs.RUNES["rune.transmute"]["lv"][int(rn["rune.transmute"]) - 1]) / 100.0
+		var bulwark_cap := max_hp * 0.25 if (u.get("recipes", []) as Array).has("recipe.bulwark") else 0.0
+		var shield := float(u.get("shield", 0.0))
+		var gain := minf(over, maxf(0.0, maxf(transmute_cap, bulwark_cap) - shield))
+		if gain > 0.0:
+			# A weaker conversion never strips a stronger shield from another source.
+			u["shield"] = shield + gain
+			# Attribute only the part that the fusion alone added, not duplicate Transmutation.
+			var bulwark_gain := gain - minf(gain, maxf(0.0, transmute_cap - shield))
+			if bulwark_gain > 0.0:
+				s.note_wave("build_combos", "bulwark_shield", bulwark_gain)
 
 
 # ------------------------------------------------------------------ thinking: creatures

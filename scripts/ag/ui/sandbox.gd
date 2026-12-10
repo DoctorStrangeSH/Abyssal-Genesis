@@ -3136,6 +3136,9 @@ func _build_modal() -> void:
 		]
 		for l in lines:
 			box.add_child(UI.label(l, 14, Color(0.92, 0.9, 1.0)))
+		var bulwark := WaveDebrief.bulwark_line(sp.state.wave_report)
+		if not bulwark.is_empty():
+			box.add_child(UI.label(bulwark, 14, Kit.CYAN))
 		if sp.state.expedition.is_empty():
 			box.add_child(UI.label(Loc.t("Memory gained: +%d") % int(sp.state.story.get("memory", 0)), 15, Color("51c8d6")))
 		else:

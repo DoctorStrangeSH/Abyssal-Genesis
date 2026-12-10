@@ -119,3 +119,42 @@ func _has_label(parent: Node, expected: String) -> bool:
 		if label.text == expected:
 			return true
 	return false
+
+
+func test_living_bulwark_only_counts_shields_it_adds_and_keeps_stronger_barriers() -> void:
+	var game := preload("res://scenes/ag/sandbox.tscn").instantiate()
+	tree.current_scene.add_child(game)
+	var run = game.sp
+	var core: int = run.organs.heart_uid()
+	var at: Vector2i = run.creatures.spawn_cell_near(core)
+	var uid: int = run.creatures.spawn_creature("species.blood_tick", at)
+	var u: Dictionary = run.state.units[uid]
+	var ward: int = run.runes.add_rune("rune.ward", 1)
+	var mend: int = run.runes.add_rune("rune.mending", 1)
+	check(run.runes.socket(ward, core) and run.runes.socket(mend, core), "actual pair socketed at the Core")
+	run.runes.refresh_auras()
+	check(u["recipes"].has("recipe.bulwark"), "both runes activate the fusion")
+	run.state.phase = "wave"
+	run.state.wave = 7
+	run.state.wave_report = {"wave": 7}
+	u["hp"] = float(u["max_hp"]) - 4.0
+	run.creatures.heal(u, 3.0)
+	eq(float(u["shield"]), 0.0, "missing health is restored first")
+	run.creatures.heal(u, 3.0)
+	eq(float(u["shield"]), 2.0, "only overflow becomes a shield")
+	var first := Loc.t("Living Bulwark created %s HP of shields.") % "2"
+	check(Debrief.lines(run.state.wave_report).has(first), "real shield gain is visible in the debrief")
+	u["shield"] = float(u["max_hp"]) * 0.5
+	var larger: float = u["shield"]
+	run.creatures.heal(u, 9.0)
+	eq(float(u["shield"]), larger, "overhealing must not strip an existing stronger shield")
+	eq(Debrief.bulwark_line(run.state.wave_report), first, "capped rehealing cannot inflate the tally")
+	u["shield"] = 0.0
+	u["runes"]["rune.transmute"] = 3
+	run.creatures.heal(u, 4.0)
+	eq(float(u["shield"]), 4.0, "Transmutation still converts overflow")
+	eq(Debrief.bulwark_line(run.state.wave_report), first, "the shared shield is never counted twice")
+	run.state.phase = "won"
+	game._build_modal()
+	check(_has_label(game.modal, first), "the boss summary shows the live run's last-wave shield tally")
+	game.free()

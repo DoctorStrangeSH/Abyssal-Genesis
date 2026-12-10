@@ -24,6 +24,11 @@ static func _health(amount: float) -> String:
 	return str(roundi(amount))
 
 
+static func bulwark_line(report: Dictionary) -> String:
+	var shield := float(report.get("build_combos", {}).get("bulwark_shield", 0.0))
+	return Loc.t("Living Bulwark created %s HP of shields.") % _health(shield) if shield > 0.0 else ""
+
+
 static func lines(report: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	if report.is_empty():
@@ -63,6 +68,9 @@ static func lines(report: Dictionary) -> Array[String]:
 	var extra_arcs := int(report.get("build_combos", {}).get("storm_fire", 0))
 	if extra_arcs > 0:
 		out.append(Loc.t("Fire + Living Arc: %d extra jumps hit.") % extra_arcs)
+	var protection := bulwark_line(report)
+	if not protection.is_empty():
+		out.append(protection)
 	var bodies := int(report.get("spoils", {}).get("bodies", 0))
 	var loot: Dictionary = report.get("loot_items", {})
 	var finds: Array[String] = []
