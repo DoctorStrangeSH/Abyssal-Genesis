@@ -15,7 +15,7 @@ var evolution_shots := false
 var golem_shots := false
 var skeleton_shots := false
 var native_scale := false
-var ember_shots := false
+var painted_skill := ""
 
 
 func _ready() -> void:
@@ -28,14 +28,17 @@ func _ready() -> void:
 		golem_shots = golem_shots or arg == "--golem-shots"
 		skeleton_shots = skeleton_shots or arg == "--skeleton-shots"
 		native_scale = native_scale or arg == "--native-scale"
-		ember_shots = ember_shots or arg == "--ember-shots"
+		if arg == "--ember-shots":
+			painted_skill = "ember_splash"
+		elif arg == "--frost-shots":
+			painted_skill = "frost_lock"
 	if not capture.is_empty():
 		if DisplayServer.get_name() == "headless" or DirAccess.make_dir_recursive_absolute(capture) != OK:
 			_check(false, "capture requires a graphical display and writable folder")
 			get_tree().quit(1)
 			return
-	if ember_shots:
-		await _duel("species.blood_tick", 0, "form.ember_ooze")
+	if not painted_skill.is_empty():
+		await _duel("species.blood_tick", 0, "form.frost_ooze" if painted_skill == "frost_lock" else "form.ember_ooze")
 	elif skeleton_shots:
 		await _duel("species.devourer", 0, "form.grave_captain")
 		await _duel("species.devourer", 1, "form.crypt_duelist")
@@ -172,10 +175,10 @@ func _duel(species: String, index: int, form := "") -> void:
 				if form == "form.corrosive_ooze":
 					_check(float(sp.state.units.get(foe, {}).get("corrosion_t", 0.0)) > 0.0, "the rendered target is corroded")
 			var still := ""
-			if ember_shots and first_cast >= 0 and frame < first_cast + 40:
+			if not painted_skill.is_empty() and first_cast >= 0 and frame < first_cast + 40:
 				var beat: Dictionary = view._role_beats.get(uid, {})
-				if not beat.is_empty() and str(beat.get("kind")) == "ember_splash":
-					var cel := AlliedArt.ember_cel((view.t - float(beat["t0"])) / AlliedArt.LENGTH)
+				if not beat.is_empty() and str(beat.get("kind")) == painted_skill:
+					var cel := AlliedArt.painted_cel(painted_skill, (view.t - float(beat["t0"])) / AlliedArt.LENGTH)
 					if cel >= 0:
 						splash_cels[cel] = true
 			if keyframes and index < 2:
@@ -191,8 +194,8 @@ func _duel(species: String, index: int, form := "") -> void:
 					still = "counter"
 				if not still.is_empty():
 					poses[still] = true
-			var ember_clip := ember_shots and first_cast >= 0 and frame <= first_cast + 53
-			var capture_frame := (not still.is_empty()) if keyframes else (ember_clip and frame % 2 == 0 if ember_shots else frame % 3 == 0)
+			var painted_clip := not painted_skill.is_empty() and first_cast >= 0 and frame <= first_cast + 53
+			var capture_frame := (not still.is_empty()) if keyframes else (painted_clip and frame % 2 == 0 if not painted_skill.is_empty() else frame % 3 == 0)
 			if not capture.is_empty() and capture_frame:
 				await RenderingServer.frame_post_draw
 				var image := get_viewport().get_texture().get_image()
@@ -200,12 +203,12 @@ func _duel(species: String, index: int, form := "") -> void:
 				var size := (Vector2i(144, 96) if native_scale else Vector2i(480, 320))
 				var crop := image.get_region(Rect2i((bounds - size) / 2, size))
 				var label: String = form.trim_prefix("form.").get_slice("_", 0) if not form.is_empty() else ["golem", "slime"][mini(index, 1)]
-				var file := "%s-%s.png" % [label, still] if keyframes else "%d-%03d.png" % [index, frame if ember_shots else frame / 3]
+				var file := "%s-%s.png" % [label, still] if keyframes else "%d-%03d.png" % [index, frame if not painted_skill.is_empty() else frame / 3]
 				if crop.save_png(capture.path_join(file)) != OK:
 					_check(false, "wrote comparison frame")
 					break
-		if ember_shots:
-			_check(splash_cels.size() == 8, "one live Ember cast plays all eight painted cels")
+		if not painted_skill.is_empty():
+			_check(splash_cels.size() == 8, "the live cast plays all eight painted cels")
 		_check(uid >= 0 and foe >= 0 and went_idle and went_moving, species + " idles and moves")
 		_check(attacked and hurt, species + " plays a live attack and a separate damage event")
 		if keyframes and index < 2:
