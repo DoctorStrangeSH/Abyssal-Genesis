@@ -626,7 +626,13 @@ func _presentation(run) -> void:
 	var allies: Array = run.sp.creatures.team_units("abyss")
 	if not allies.is_empty():
 		run.view.add_fx("unit_hit", int(allies[0]), 35.0)
-		_check(motion.beats.size() == before + 1 and not motion.beats.back()["birth"], "a heavy hit gets a distinct beat")
+		if str(run.sp.state.biome_id) == "biome.catacombs":
+			var hit: Dictionary = run.view.floaters.back() if not run.view.floaters.is_empty() else {}
+			_check(motion.beats.size() == before and bool(hit.get("damage_tag", false))
+				and bool(hit.get("big", false)) and hit.get("text") == "35",
+				"heavy Catacombs hit uses one distinct side tag without a redundant ritual beat")
+		else:
+			_check(motion.beats.size() == before + 1 and not motion.beats.back()["birth"], "a heavy hit gets a distinct beat")
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--polish-screenshot=") and DisplayServer.get_name() != "headless":
 			run.banner_t = 0.0
