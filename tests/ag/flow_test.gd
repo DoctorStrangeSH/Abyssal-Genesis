@@ -12,7 +12,9 @@ func _ready() -> void:
 		d.driver = true
 		get_tree().root.add_child.call_deferred(d)
 		return
-	Saves.dir = "user://ag_flowtest/"
+	Saves.dir = "user://ag_flowtest_%d/" % OS.get_process_id()
+	Achievements.disabled = true
+	Meta.no_save = true
 	if "--polish-russian" in OS.get_cmdline_user_args():
 		Loc.set_language("ru", false)
 	for f in ["campaign.json", "campaign.json.bak", "sprout.json", "sprout.json.bak"]:
@@ -24,7 +26,12 @@ func _ready() -> void:
 	await _obsidian_title_shot()
 	await _command_menu()
 	await _display_settings()
-	get_tree().current_scene._start("new")
+	var start := get_tree().current_scene.find_child("Menu_new", true, false) as Button
+	_check(start != null, "the fresh profile offers the New Run button")
+	if start == null:
+		get_tree().quit(1)
+		return
+	await _click_control(start)
 	await _frames(10)
 	var run = get_tree().current_scene
 	_check(run.run_mode, "run scene")
@@ -33,6 +40,7 @@ func _ready() -> void:
 	run._refresh_run()
 	await _starter_guide(run)
 	await _hud_layout(run)
+	await _command_shot("planning")
 	_check(run.dawn_trial_btn.visible and not run.dawn_trial_btn.button_pressed, "the first dawn offers an optional trial")
 	run.dawn_trial_btn.button_pressed = true
 	_check(run.sp.invasions.dawn_trial_selected(), "the HUD arms the trial")
@@ -213,7 +221,7 @@ func _first_dawn_music_and_route(run) -> void:
 	var preview: Array = run.sp.invasions.planned_queue()
 	_check(not preview.is_empty() and float(preview[0].get("elite", 0.0)) > 1.0, "the trial forecasts its elite leader")
 	run.sp.state.phase_t = 0.05
-	run.phase_btn.pressed.emit()
+	await _click_control(run.phase_btn)
 	await _frames(4)
 	_check(run.sp.state.phase == "wave" and Music.current == "run" and Music.target_intensity > 0.9, "actual dawn raises the combat layer without changing the base track")
 	_check(Music.players.get("run_calm") == calm and Music.players.get("run_combat") == combat, "the night-to-battle mix keeps the same players")
@@ -221,6 +229,26 @@ func _first_dawn_music_and_route(run) -> void:
 	run.sp.step()
 	var born: Array = run.sp.creatures.team_units("order")
 	_check(not born.is_empty() and bool(run.sp.state.units[int(born[0])].get("elite", false)), "the first invader arrives as the trial elite")
+
+	if not _want_command_capture():
+		return
+	# Combat evidence uses the same run and the real incoming formation. No
+	# direct enemy spawn, phase assignment or skip-to-combat scene.
+	run.banner_t = 0.0
+	run.banner.hide()
+	run.minimap.set_detail(true)
+	run._refresh_run()
+	await _frames(5)
+	var mini: Control = run.minimap
+	var mini_box := mini.get_global_rect()
+	var forecast: Control = run.forecast_label
+	var screen := get_viewport().get_visible_rect()
+	_check(mini.detailed and screen.encloses(mini_box)
+		and not mini_box.intersects(run.rule_chip.get_global_rect())
+		and (not forecast.visible or not mini_box.intersects(forecast.get_global_rect())),
+		"expanded tactical map stays within the actual combat layout")
+	await _command_shot("combat")
+	run.minimap.set_detail(false)
 
 
 func _wave_debrief_ui(run) -> void:
@@ -350,6 +378,31 @@ func _command_menu() -> void:
 	await _frames(3)
 
 
+func _want_command_capture() -> bool:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--command-capture="):
+			return true
+	return false
+
+
+func _click_control(control: Control) -> void:
+	var viewport := control.get_viewport()
+	var point := control.get_global_transform_with_canvas() * (control.size * 0.5)
+	var hover := InputEventMouseMotion.new()
+	hover.position = point
+	hover.global_position = point
+	viewport.push_input(hover, true)
+	for down in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.position = point
+		click.global_position = point
+		click.pressed = down
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		viewport.push_input(click, true)
+		await _frames(1)
+
+
 func _command_shot(label: String) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -360,6 +413,10 @@ func _command_shot(label: String) -> void:
 			await RenderingServer.frame_post_draw
 			var image := get_viewport().get_texture().get_image() as Image
 			_check(image != null and image.save_png(dir.path_join("command-" + label + ".png")) == OK, "actual " + label + " frame")
+			for size_arg in OS.get_cmdline_user_args():
+				if size_arg.begins_with("--expect-window=") and image != null:
+					_check("%dx%d" % [image.get_width(), image.get_height()] == size_arg.trim_prefix("--expect-window="),
+						label + " frame has the actual requested pixel dimensions")
 
 
 func _display_settings() -> void:

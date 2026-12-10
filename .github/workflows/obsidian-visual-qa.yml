@@ -97,9 +97,28 @@ jobs:
           for shot in title archive settings; do
             test -s "$RUNNER_TEMP/obsidian-hud/command-$shot.png"
           done
+      - name: Play a fresh run at 1366x768 and 1920x1080
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export XDG_DATA_HOME="$RUNNER_TEMP/desktop-flow-data"
+          for size in 1366x768 1920x1080; do
+            export XDG_DATA_HOME="$RUNNER_TEMP/desktop-flow-$size"
+            dir="$RUNNER_TEMP/obsidian-hud/$size"
+            mkdir -p "$dir"
+            xvfb-run -a -s '-screen 0 2240x1320x24' Godot_v4.7.2-stable_linux.x86_64 \
+              --audio-driver Dummy --resolution "$size" --fixed-fps 60 res://tests/ag/flow_test.tscn \
+              -- --polish-russian --expect-window="$size" --command-capture="$dir" 2>&1 | tee "$RUNNER_TEMP/flow-$size.log"
+            grep -F 'FLOW TEST: 0 failed' "$RUNNER_TEMP/flow-$size.log"
+            ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/flow-$size.log"
+            for shot in title planning combat; do
+              test -s "$dir/command-$shot.png"
+            done
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: obsidian-hud-screenshots
-          path: ${{ runner.temp }}/obsidian-hud/*.png
+          path: ${{ runner.temp }}/obsidian-hud/**/*.png
           retention-days: 14
           if-no-files-found: error
