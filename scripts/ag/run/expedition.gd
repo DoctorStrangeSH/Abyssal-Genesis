@@ -220,6 +220,10 @@ static func restore(sp, draft: Dictionary, annex: Dictionary) -> bool:
 	sp.economy.apply(str(cargo["kind"]), float(cargo["amount"]), "Rift cargo")
 	s.expedition["landing"] = landing
 	s.expedition["annex_room"] = int(annex.get("hall", -1))
+	# Real installed footprint, not the larger receiving chamber. Store it for
+	# the cinematic and the in-game stone joint, including after a reload.
+	if not annex.is_empty():
+		s.expedition["annex_footprint"] = Rect2i(annex["origin"], draft["size"])
 	s.stats["organs_built"] = 0
 	return true
 

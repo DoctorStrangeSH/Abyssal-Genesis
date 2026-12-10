@@ -2,6 +2,7 @@ extends Control
 ## The Core moves first, then tows the chosen hall as one stone raft.
 ## The two live maps remain separate planes; no fake collapse of the abandoned floor.
 signal crossing
+signal core_docked
 signal finished
 
 const DARK := Color("0b0c16")
@@ -13,6 +14,7 @@ const CUT := 3.58
 const LIFT := 1.16
 const TRAVEL := 2.45
 const IMPACT := 4.68
+const CORE_HOME := 5.54
 var _uv := PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
 
 var clock := 0.0
@@ -20,14 +22,16 @@ var old_board: Texture2D
 var fragment: Texture2D
 var core_sprite: Texture2D
 var departure_at := Vector2.ZERO
-var landing_at := Vector2.ZERO
+var dock_rect := Rect2()
 var home_at := Vector2.ZERO
-var dock_size := Vector2(250, 190)
+var home_scale := 2.0
 var from_name := ""
 var to_name := ""
 var caption := ""
+var tow_label := ""
 var skip_label := ""
 var crossed := false
+var settled := false
 var sparks: Array[Vector4] = []
 var running := true
 var _halo: GradientTexture2D
@@ -78,6 +82,9 @@ func _advance(t: float) -> void:
 	if not crossed and clock >= CUT:
 		crossed = true
 		crossing.emit()
+	if not settled and clock >= CORE_HOME:
+		settled = true
+		core_docked.emit()
 	if clock >= LENGTH:
 		running = false
 		finished.emit()
@@ -90,7 +97,7 @@ func _draw() -> void:
 	var center := size * Vector2(0.5, 0.43)
 	var cover := Rect2(Vector2.ZERO, size)
 	var heart := departure_at if departure_at != Vector2.ZERO else center
-	var dock := landing_at if landing_at != Vector2.ZERO else center + Vector2(0, 42)
+	var dock := dock_rect.get_center() if dock_rect.has_area() else center + Vector2(0, 42)
 	var home := home_at if home_at != Vector2.ZERO else center
 	var raise := smoothstep(LIFT, 2.10, clock)
 	var flight := smoothstep(TRAVEL, CUT, clock)
@@ -127,14 +134,16 @@ func _draw() -> void:
 		var travel_on := smoothstep(CUT, CUT + 0.23, clock)
 		_rift(center + Vector2(0, -50), travel_on * (1.0 - smoothstep(CUT + 0.10, IMPACT, clock)), BLUE)
 		var raft_drop := Vector2(center.x, center.y - 36).lerp(dock, descent)
-		var hero := (raft_drop + Vector2(0, -124)).lerp(home, after)
-		if fragment != null and clock < IMPACT:
-			var room_size := slab_size * lerpf(0.45, 0.92, travel_on)
-			room_size = room_size.lerp(dock_size, descent)
+		var settle_core := smoothstep(IMPACT - 0.07, CORE_HOME, clock)
+		var hero := (raft_drop + Vector2(0, -124)).lerp(home, settle_core) if fragment != null else 			(center + Vector2(0, -70)).lerp(home, smoothstep(CUT, CORE_HOME, clock))
+		if fragment != null and dock_rect.has_area() and clock < IMPACT + 0.29:
+			var room_size := (slab_size * lerpf(0.45, 0.92, travel_on)).lerp(dock_rect.size, descent)
+			# Reach exact world cells at IMPACT, THEN dissolve in place into the live map.
+			var plate_alpha := travel_on * (1.0 - smoothstep(IMPACT, IMPACT + 0.29, clock))
 			_raft(hero, raft_drop, room_size, 45.0 * (1.0 - descent), BLUE,
-				travel_on * (1.0 - smoothstep(IMPACT - 0.19, IMPACT, clock)), -8.0 * (1.0 - descent), 1.0 - descent)
-		var hero_alpha := travel_on * (1.0 - smoothstep(5.35, 5.90, clock))
-		_draw_core(hero, lerpf(3.5, 2.0, after), BLUE, hero_alpha)
+				plate_alpha, -8.0 * (1.0 - descent), 1.0 - descent)
+		var hero_alpha := travel_on * (1.0 - smoothstep(CORE_HOME, CORE_HOME + 0.12, clock))
+		_draw_core(hero, lerpf(3.5, home_scale, settle_core), BLUE, hero_alpha)
 		if clock >= IMPACT:
 			_docking_wave(dock, after)
 
@@ -148,6 +157,8 @@ func _draw() -> void:
 		_line(caption, y, 14, Color(GOLD.lerp(BLUE, float(crossed)), text_alpha))
 		if maxf(heading_alpha, dest_alpha) > 0.01:
 			_line(to_name if crossed else from_name, y + 32.0, 29, Color(CHALK, maxf(heading_alpha, dest_alpha)))
+		elif not crossed and not tow_label.is_empty() and mid_alpha > 0.01:
+			_line(tow_label, y + 30.0, 21, Color(CHALK, mid_alpha))
 	_line(skip_label, size.y * 0.973, 13, Color("c2d0cf", smoothstep(0.36, 0.72, clock) * (1.0 - smoothstep(5.62, LENGTH, clock)) * 0.78))
 
 

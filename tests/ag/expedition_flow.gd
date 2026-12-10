@@ -136,19 +136,32 @@ func exercise() -> void:
 		var hall: Rect2i = s.grid.rooms[slot]
 		_check(cut.fragment != null and cut.fragment.get_size() == Vector2(hall.size) * 32.0, "chosen far hall is captured whole, not cut by the viewport")
 		_check(absf(cut.departure_at.x - game.get_viewport().get_visible_rect().size.x * 0.5) <= 8.0, "Core starts at centre, not in the corner")
-		var poses := [[0.60, "02-core-lifts"], [2.28, "03-rift-seam"], [4.88, "04-mines-reveal"]]
+		_check(cut.tow_label.contains("II"), "the cinematic labels the selected hall and tier-II drill")
+		var poses := [[0.60, "02-core-lifts"], [2.28, "03-rift-seam"], [4.68, "04-mines-reveal"], [5.45, "04b-core-at-pedestal"]]
 		var frame := 0
+		var docking_checked := false
 		while is_instance_valid(cut) and cut.running:
 			await RenderingServer.frame_post_draw
 			if not is_instance_valid(cut):
 				break
+			if not docking_checked and cut.clock >= cut.IMPACT:
+				var footprint: Rect2i = sp.state.expedition["annex_footprint"]
+				var tform: Transform2D = game.view.get_global_transform_with_canvas()
+				var world := Rect2(Vector2(footprint.position) * 16.0, Vector2(footprint.size) * 16.0)
+				var screen_left: Vector2 = tform * world.position
+				var screen_right: Vector2 = tform * world.end
+				_check(cut.dock_rect.position.is_equal_approx(screen_left) and cut.dock_rect.end.is_equal_approx(screen_right),
+					"cinematic arrives at the exact installed footprint, not the chamber centre")
+				var pedestal: Vector2 = game.view.organ_rect(sp.organs.heart_uid()).position + Vector2(16.0, 7.5)
+				_check(cut.home_at.is_equal_approx(tform * pedestal), "the Core returns to its actual pedestal")
+				docking_checked = true
 			if not poses.is_empty() and cut.clock >= float(poses[0][0]):
 				var pose: Array = poses.pop_front()
 				_save_frame(str(pose[1]))
 			if capture_motion and frame % 3 == 0:
 				_save_frame("motion/%04d" % (frame / 3), true)
 			frame += 1
-		_check(poses.is_empty(), "captured all three cinematic beats")
+		_check(poses.is_empty() and docking_checked, "captured flight, docking and the Core settling")
 	for attempt in 1500:
 		if sp.state.biome_id == Rift.ROUTE[1] and not game.rift_playing:
 			break
@@ -167,9 +180,16 @@ func exercise() -> void:
 		_check(a["level"] == 2 and a["xp"] == 11 and a["evolution"] == form and a["items"] == u["items"] and a["quirks"] == u["quirks"], "XP, form, gear and birth quirks survive")
 		_check(float(a["burn_t"]) == 0 and a["order"] == "" and result.grid.walkable(sp.creatures.cell_of(a)), "combat effects and past orders cleared")
 	var drill_found := false
+	var footprint: Rect2i = result.expedition.get("annex_footprint", Rect2i())
+	var original: Rect2i = s.grid.rooms[slot]
+	_check(footprint.size == original.size and result.grid.rooms[int(result.expedition["landing"])].encloses(footprint),
+		"the saved landing footprint has the source dimensions inside the receiving chamber")
 	for o in result.organs.values():
 		if o["def"] == "organ.ore_drill":
 			drill_found = int(o.get("level", 0)) == 2 and bool(o["connected"]) and sp.economy.seam_left(int(o["uid"])) > 0.0
+			var before := Vector2i(s.organs[d]["cell"][0], s.organs[d]["cell"][1])
+			var after := Vector2i(o["cell"][0], o["cell"][1])
+			_check(after - footprint.position == before - original.position, "the drill remains on the same local tile during docking")
 	_check(drill_found, "installed tier-II drill is reconnected to a fresh limited seam")
 	_check(float(result.resources["resource.ore"]) == 25.0 and float(result.resources["resource.energy"]) != 82.0, "ore cargo capped and mana does not cross")
 	var sockets: Array = sp.runes.socketed(sp.organs.heart_uid())

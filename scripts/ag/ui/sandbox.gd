@@ -3172,6 +3172,22 @@ func _cross_rift() -> void:
 	cut.from_name = Loc.t("Act I · Forgotten Catacombs")
 	cut.to_name = Loc.t("Act II · Flooded Mines")
 	cut.caption = Loc.t("THE WANDERING CORE")
+	if rift_hall >= 0:
+		var hall_name := _hall_title(rift_hall).get_slice(" · ", 0)
+		var machines: Array[String] = []
+		for uid in sp.state.organs:
+			if int(uid) == sp.organs.heart_uid() or Expedition.room_of(sp, int(uid)) != rift_hall:
+				continue
+			var o: Dictionary = sp.state.organs[uid]
+			var name := Loc.t(str(Reg.get_def(str(o["def"]))["name"]))
+			var level := clampi(int(o.get("level", 1)), 1, 3)
+			if level > 1:
+				name += " " + ["I", "II", "III"][level - 1]
+			machines.append(name)
+		var cargo_name := hall_name
+		if machines.size() == 1:
+			cargo_name += " · " + machines[0]
+		cut.tow_label = Loc.t("On tow: %s") % cargo_name
 	cut.skip_label = Loc.t("Space / Esc · Skip animation")
 	cam.offset = Vector2.ZERO
 	var heart_frame := heart_pos + Vector2(0, 22) / cam.zoom
@@ -3232,18 +3248,29 @@ func _cross_rift() -> void:
 			white.hide()
 		_after_start()
 		var room: Rect2i = sp.state.grid.rooms[int(sp.state.expedition["landing"])]
-		var landed_at := (Vector2(room.position) + Vector2(room.size) * 0.5) * View.CS
-		cam.position = landed_at + Vector2(0, 42) / cam.zoom
+		var footprint: Rect2i = sp.state.expedition.get("annex_footprint", room)
+		var world_rect := Rect2(Vector2(footprint.position) * View.CS, Vector2(footprint.size) * View.CS)
+		var home := view.organ_rect(sp.organs.heart_uid()).position + Vector2(16.0, 7.5)
+		var frame := world_rect.get_center() if rift_hall >= 0 else home
+		cam.position = frame + Vector2(0, 42) / cam.zoom
 		cam.force_update_scroll()
 		var transform := view.get_global_transform_with_canvas()
-		cut.landing_at = transform * view.to_local(landed_at)
-		cut.home_at = transform * view.to_local(view.organ_rect(sp.organs.heart_uid()).get_center() - Vector2(0, 7))
-		cut.dock_size = Vector2(room.size) * View.CS * cam.zoom
+		var upper := transform * view.to_local(world_rect.position)
+		var lower := transform * view.to_local(world_rect.end)
+		cut.dock_rect = Rect2(upper, lower - upper)
+		cut.home_at = transform * view.to_local(home)
+		cut.home_scale = cam.zoom.x
+		# The shown Core becomes the real crystal only once it reaches its pedestal.
+		view.rift_room_capture = true
 		# The new view is live, but the first night waits until the reveal ends.
 		sp.state.paused = true
 		music_track = ""
 		Sfx.play("level", 0.0))
+	cut.core_docked.connect(func():
+		view.rift_room_capture = false
+		view.queue_redraw())
 	cut.finished.connect(func():
+		view.rift_room_capture = false
 		rift_playing = false
 		sp.state.paused = false
 		for hud_layer in hidden_layers:
