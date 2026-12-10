@@ -7,6 +7,9 @@ on:
       - 'art/ag/ui/**'
       - 'art/ag/obsidian/**'
       - 'scripts/ag/ui/**'
+      - 'scripts/ag/systems/creature_system.gd'
+      - 'scripts/ag/data/defs.gd'
+      - 'tests/ag/unit/test_creature_evolution.gd'
       - 'tests/ag/obsidian_acceptance.gd'
       - 'tests/ag/animation_test.gd'
       - 'tests/ag/flow_test.gd'
@@ -56,6 +59,14 @@ jobs:
           test -s "$RUNNER_TEMP/obsidian-hud/catacombs-battle-lines.png"
           test -s "$RUNNER_TEMP/obsidian-hud/catacombs-battle-impact.png"
           test -s "$RUNNER_TEMP/obsidian-hud/catacombs-battle-warning.png"
+      - name: Verify creature evolution ownership and skills
+        shell: bash
+        run: |
+          set -euo pipefail
+          Godot_v4.7.2-stable_linux.x86_64 --headless res://tests/ag/unit_runner.tscn \
+            -- --only=creature_evolution 2>&1 | tee "$RUNNER_TEMP/evolution.log"
+          grep -E '^UNIT: [1-9][0-9]* tests, [1-9][0-9]* checks, 0 failed' "$RUNNER_TEMP/evolution.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/evolution.log"
       - name: Capture the living Golem and Slime duels
         shell: bash
         run: |

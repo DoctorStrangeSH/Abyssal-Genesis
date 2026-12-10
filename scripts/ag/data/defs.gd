@@ -1188,6 +1188,19 @@ const BRANCHES := {
 	},
 }
 
+## Personal forms are chosen with individual XP, independent of lineage bonuses.
+const EVOLUTIONS := {
+	"species.blood_tick": {
+		"xp": 6,
+		"forms": {
+			"form.ember_ooze": {"name": "Ember Ooze", "color": "ecab72",
+				"skill": {"name": "Cinder Splash", "desc": "Splashes fire across clustered enemies and burns survivors for 2 seconds.", "kind": "ember_splash", "cd": 8.0, "radius": 1.65, "mult": 0.8, "burn": 2.0}},
+			"form.frost_ooze": {"name": "Frost Ooze", "color": "9be0f2",
+				"skill": {"name": "Frost Lock", "desc": "Slows enemies near the target for 2 seconds. It does not stun them.", "kind": "frost_lock", "cd": 8.0, "radius": 1.4, "mult": 0.45, "time": 2.0}},
+		},
+	},
+}
+
 ## Design 5.7: threats to the far halls. They join a wave only when you have structures (or channels) outside
 ## the Core's hall; their cost comes out of the wave's budget.
 const RAIDS := {

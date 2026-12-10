@@ -571,6 +571,8 @@ func tick(dt: float, prep_dt: float = -1.0) -> void:
 			continue
 		var u: Dictionary = s.units[uid]
 		_timers(u, dt)
+		if not s.units.has(uid):
+			continue
 		if float(u["hp"]) <= 0.0:
 			_die(uid, -1)
 			continue
@@ -633,6 +635,16 @@ func _timers(u: Dictionary, dt: float) -> void:
 		u["last_hit"] = {"by": source, "reason": "burning", "kind": "fire"}
 		if float(u["burn_t"]) == 0.0:
 			u["burn_dps"] = 0.0
+	if float(u.get("ember_t", 0.0)) > 0.0 and float(u["hp"]) > 0.0:
+		u["ember_t"] = maxf(0.0, float(u["ember_t"]) - dt)
+		u["ember_next"] = float(u.get("ember_next", 0.5)) - dt
+		if float(u["ember_next"]) <= 0.0001:
+			u["ember_next"] = float(u["ember_next"]) + 0.5
+			var owner := int(u.get("ember_uid", -1))
+			var source_is_ally: bool = s.units.has(owner) and str(s.units[owner]["team"]) == ABYSS
+			_hurt_unit(owner if source_is_ally else -1, int(u["uid"]), float(u["ember_damage"]), "Cinder burn", "fire", "species.blood_tick")
+			if not s.units.has(int(u["uid"])):
+				return
 	if str(u["team"]) == ABYSS and int(s.mods.get("ally_ivara", 0)) > 0 and float(u["hp"]) > 0.0:   # Ivara's spores at the siege
 		_heal_unit(u, float(Defs.DRILL["ivara_regen"]) * float(u["max_hp"]) * dt)
 	if float(u.get("rune_regen", 0.0)) > 0.0 and float(u["hp"]) > 0.0:
@@ -1959,9 +1971,31 @@ func _roll_quirks(u: Dictionary) -> void:
 	u["quirks"] = got
 
 
-func skill_of(u: Dictionary) -> Dictionary:
-	return Defs.SKILLS.get(str(u["def"]), {})
+func evolution_options(u: Dictionary) -> Dictionary:
+	return Defs.EVOLUTIONS.get(str(u.get("def", "")), {})
 
+
+func evolution_of(u: Dictionary) -> Dictionary:
+	return evolution_options(u).get("forms", {}).get(str(u.get("evolution", "")), {})
+
+
+func choose_evolution(uid: int, id: String) -> bool:
+	if not s.units.has(uid):
+		return false
+	var u: Dictionary = s.units[uid]
+	var spec := evolution_options(u)
+	if str(u["team"]) != ABYSS or spec.is_empty() or not str(u.get("evolution", "")).is_empty():
+		return false
+	if int(u.get("xp", 0)) < int(spec["xp"]) or not spec["forms"].has(id):
+		return false
+	u["evolution"] = id
+	s.count("evolutions")
+	return true
+
+
+func skill_of(u: Dictionary) -> Dictionary:
+	var form := evolution_of(u)
+	return form["skill"] if not form.is_empty() else Defs.SKILLS.get(str(u["def"]), {})
 
 ## Fires the line's ability when it is ready and there is a reason to: an enemy in reach, or (healers and
 ## shields) a hurt ally near. Returns true when it fired.
@@ -2025,6 +2059,25 @@ func use_skill(u: Dictionary) -> bool:
 							if s.units.has(e) and kind == "acid":
 								s.units[e]["infect_t"] = ai("infect_time")
 								s.units[e]["infect_by"] = str(u["def"])
+				"ember_splash", "frost_lock":
+					impact_at = tp
+					for e in foes:
+						if not s.units.has(e) or pos_of(s.units[e]).distance_to(tp) > float(sk["radius"]):
+							continue
+						var elemental := kind == "ember_splash"
+						_hurt_unit(uid, e, atk * float(sk["mult"]), label, "fire" if elemental else "ice")
+						if not s.units.has(e):
+							continue
+						var victim: Dictionary = s.units[e]
+						if elemental:
+							# Refresh one burn, never stack a separate tick per Ooze.
+							if float(victim.get("ember_t", 0.0)) <= 0.0:
+								victim["ember_next"] = 0.5
+							victim["ember_t"] = float(sk["burn"])
+							victim["ember_uid"] = uid
+							victim["ember_damage"] = atk * 0.18
+						else:
+							victim["slow_t"] = maxf(float(victim.get("slow_t", 0.0)), float(sk["time"]))
 				"lunge":
 					_hurt_unit(uid, tgt, atk * float(sk["mult"]), label, dkind)
 				"double":

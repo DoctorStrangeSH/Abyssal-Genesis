@@ -70,6 +70,7 @@ func _ready() -> void:
 	await _task_collapse(run)
 	await _presentation(run)
 	await _creature_card(run)
+	await _ooze_evolution_card(run)
 	run._update_map_tip("Gate", Vector2(1270, 695))
 	run._update_map_tip("Summoning Gate\n" + "This structure gives the garrison the power of the equipped runes. ".repeat(3), Vector2(1270, 695))
 	var bounds: Rect2 = run.get_viewport().get_visible_rect()
@@ -711,6 +712,36 @@ func _presentation(run) -> void:
 				_check(screen != null and screen.get_size() == Vector2i(1920, 1080), "the rendered game fills the resized Full HD window")
 	motion.advance(run.view.t + 1.0)
 	_check(motion.beats.is_empty(), "short-lived world effects expire")
+
+
+func _ooze_evolution_card(run) -> void:
+	var home: Vector2i = run.sp.creatures.spawn_cell_near(run.sp.organs.heart_uid())
+	var ooze: int = run.sp.creatures.spawn_creature("species.blood_tick", home)
+	_check(ooze >= 0, "an Ooze is available for the evolution card")
+	if ooze < 0:
+		return
+	if not run.roster_open():
+		run.count_label.pressed.emit()
+	run.roster_selected = ooze
+	run._refresh_roster()
+	await _frames(3)
+	var ember := run.roster_card.find_child("Form_ember_ooze", true, false) as Button
+	var frost := run.roster_card.find_child("Form_frost_ooze", true, false) as Button
+	_check(ember != null and frost != null and ember.disabled and frost.disabled, "both evolution buttons wait for individual experience")
+	for i in 2:
+		var invader: int = run.sp.creatures.spawn_enemy("enemy.pilgrim", home)
+		run.sp.creatures.hurt(ooze, invader, 1000, "test kill")
+	run._refresh_roster()
+	await _frames(3)
+	ember = run.roster_card.find_child("Form_ember_ooze", true, false) as Button
+	frost = run.roster_card.find_child("Form_frost_ooze", true, false) as Button
+	_check(ember != null and frost != null and not ember.disabled and not frost.disabled, "kill XP enables two distinct actions in the actual card")
+	if frost != null and not frost.disabled:
+		frost.pressed.emit()
+	await _frames(3)
+	_check(str(run.sp.state.units[ooze].get("evolution", "")) == "form.frost_ooze", "the Frost card action evolves the individual Ooze")
+	_check(run.roster_card.find_child("Form_ember_ooze", true, false) == null, "selection is replaced by the chosen form")
+	run.roster_panel.hide()
 
 
 func _creature_card(run) -> void:

@@ -489,7 +489,7 @@ func _refresh_creature_card() -> void:
 	if not u.is_empty():
 		var line := str(u["def"])
 		sig = str([uid, ceili(float(u["hp"])), u["max_hp"], u["atk"], u["armor"], u["speed"],
-			u.get("hall"), u.get("level"), u.get("xp"), u.get("items"), u.get("recipes"), u.get("quirks"),
+			u.get("hall"), u.get("level"), u.get("xp"), u.get("evolution"), u.get("items"), u.get("recipes"), u.get("quirks"),
 			u.get("rune_atk"), u.get("rune_armor"), u.get("rune_speed"),
 			int(ceilf(float(u.get("skill_cd", 0.0)))), sp.state.items,
 			sp.state.line_kills.get(line, 0), sp.state.branches.get(line, "")])
@@ -557,6 +557,7 @@ func _refresh_creature_card() -> void:
 	if not (u.get("quirks", []) as Array).is_empty():
 		roster_card.add_child(_roster_label(Loc.t("Traits: %s") % _quirk_text(u), 12, UI.MUTED))
 	_build_roster_gear(uid, u, hero)
+	_build_personal_evolution(uid, u)
 	_build_roster_growth(uid, u, hero)
 
 
@@ -617,6 +618,39 @@ func _build_roster_gear(uid: int, u: Dictionary, hero: bool) -> void:
 	controls.add_child(bag)
 	controls.add_child(give)
 	roster_card.add_child(controls)
+
+
+func _build_personal_evolution(uid: int, u: Dictionary) -> void:
+	var spec: Dictionary = sp.creatures.evolution_options(u)
+	if spec.is_empty():
+		return
+	var frame := PanelContainer.new()
+	frame.name = "PersonalEvolution"
+	frame.add_theme_stylebox_override("panel", Kit.hud_frame(10))
+	roster_card.add_child(frame)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	frame.add_child(col)
+	col.add_child(_roster_label(Loc.t("Personal evolution"), 14, Kit.HUD_AMBER))
+	var current: Dictionary = sp.creatures.evolution_of(u)
+	if not current.is_empty():
+		col.add_child(_roster_label(Loc.t("Chosen form: %s") % Loc.t(str(current["name"])), 13, Color(str(current["color"]))))
+		return
+	var xp := int(u.get("xp", 0))
+	var needed := int(spec["xp"])
+	col.add_child(_roster_label(Loc.t("Earned XP: %d / %d · One form per run") % [mini(xp, needed), needed], 12, Kit.PAPER))
+	for id in spec["forms"]:
+		var option: Dictionary = spec["forms"][id]
+		var preview := _roster_label(Loc.t(str(option["skill"]["desc"])), 12, Kit.PAPER)
+		col.add_child(preview)
+		var button := Kit.refine_hud_button(UI.button(Loc.t("Become %s") % Loc.t(str(option["name"])), Vector2(220, 32)))
+		button.name = "Form_" + str(id).trim_prefix("form.")
+		button.disabled = xp < needed
+		button.add_theme_color_override("font_color", Color(str(option["color"])))
+		button.pressed.connect(func():
+			if sp.creatures.choose_evolution(uid, str(id)):
+				_refresh_roster.call_deferred())
+		col.add_child(button)
 
 
 func _build_roster_growth(_uid: int, u: Dictionary, hero: bool) -> void:
