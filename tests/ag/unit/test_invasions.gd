@@ -279,8 +279,8 @@ func test_wave_report_attributes_core_damage_and_survives_reload() -> void:
 	var back = Sprout.unpack(sp.state.pack())
 	var damage_line := str(Debrief.lines(back.wave_report)[0])
 	check(damage_line.contains("22") and damage_line.contains(Loc.t("Knight")), "the recovered report shows gross damage and an actual source")
-	check(Debrief.hint(back.wave_report, [{"rune": "rune.ice"}]).contains(Loc.t("Ice")), "reward advice can identify a rune actually offered")
-	check(Debrief.hint(back.wave_report, [{"rune": "rune.fire"}]) == Loc.t("Consider essence: build or summon along the marked route before dawn."), "do not recommend a rune that is not offered")
+	check(not " ".join(Debrief.lines(back.wave_report)).contains(Loc.t("Next choice: %s").split("%s")[0]),
+		"battle report does not pick the next purchase")
 	sp.invasions._wave_cleared()
 	sp.invasions.choose(-1)
 	sp.invasions.start_wave()

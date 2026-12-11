@@ -69,13 +69,13 @@ static func advice(data: Dictionary, biome: String) -> Dictionary:
 		if bool(data["ice_set"]):
 			lines.append(Loc.t("Your socketed Ice rune can quench nearby flames."))
 		elif bool(data["ice_spare"]):
-			lines.append(Loc.t("Socket your spare Ice rune to quench flames."))
+			lines.append(Loc.t("Ice rune in your bag: not active."))
 		elif bool(data["quench_skill"]):
 			lines.append(Loc.t("Kiln Crest can quench one nearby tile at a time."))
 		elif bool(data["frost_skill"]):
 			lines.append(Loc.t("Frost Lock slows the Colossus but cannot quench the floor."))
 		else:
-			lines.append(Loc.t("Put out burning tiles manually. This costs mana."))
+			lines.append(Loc.t("Manual extinguishing consumes mana."))
 		var headline := Loc.t("No surviving fighters") if count == 0 else Loc.t("Squad is safe from burning floor")
 		if exposed > 0:
 			headline = Loc.t("Burning floor harms the squad") if exposed == count else Loc.t("Burning floor harms %d fighters") % exposed

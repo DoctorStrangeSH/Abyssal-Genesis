@@ -72,7 +72,7 @@ func _voss() -> void:
 		assistants[i]["pos"] = [at.x - 0.5 + i * 2.5, at.y - 2.7]
 	_check(_saved_field(uid, "rewrite_t") == initial["left"] and Secret.pose(v).get("state") == "rewrite",
 		"saved cast timer drives the original cast frames")
-	await _check_hud("Assistants", "Rewrite in %s s · Move creatures out of the circle", "rewrite")
+	await _check_hud("Assistants", "Rewrite in %s s · Zone marked", "rewrite")
 	_focus(at)
 	var before: int = sp.state.state_hash()
 	await _shot("01-rewrite")

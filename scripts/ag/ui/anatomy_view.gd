@@ -1,4 +1,6 @@
 extends Node2D
+
+const FirstDawnGuide = preload("res://scripts/ag/ui/first_steps.gd")
 ## Draws a sprout from SproutState only, in the Art Bible 2.0 style (docs/ART_BIBLE.md):
 ## 16 px pixel-art tiles and sprites from art/ag/ (tools/ag_sprites.py), integer camera zoom,
 ## walls with a front face (3/4 view), glowing rune channels, magic light.
@@ -3100,6 +3102,7 @@ var carry_room := -1
 var carry_preview := {}
 var order_ping := Vector2.ZERO
 var order_ping_t := -10.0
+var training_aid := false
 var _route_key := ""
 var _routes: Array = []
 var _route_posts := {}
@@ -3126,7 +3129,7 @@ func _draw_halls(g) -> void:
 	if sp.halls == null:
 		return
 	# Color zoning goes under hall props and the foreground treatment, not over room sprites.
-	var show_posts := _route_visible() and str(sp.state.next_wave.get("boss", "")).is_empty()
+	var show_posts := _training_posts_visible()
 	if show_posts:
 		_refresh_routes()
 	for ri in g.rooms.size():
@@ -3693,7 +3696,7 @@ func _draw_garrisons(g) -> void:
 			counts[hall] = int(counts.get(hall, 0)) + 1
 	var carried: Dictionary = sp.state.units.get(carry_uid, {})
 	var font: Font = Kit.pixel_font()
-	var show_posts := _route_visible() and str(sp.state.next_wave.get("boss", "")).is_empty()
+	var show_posts := _training_posts_visible()
 	for ri in g.rooms.size():
 		var n := int(counts.get(ri, 0))
 		var empty_post := show_posts and n == 0 and _route_posts.has(ri)
@@ -3769,8 +3772,12 @@ func _route_visible() -> bool:
 	return str(sp.state.phase) == "prep" and not show_network and not show_reach
 
 
+func _training_posts_visible() -> bool:
+	return training_aid and _route_visible() and FirstDawnGuide.training_dawn(sp.state) and str(sp.state.next_wave.get("boss", "")).is_empty()
+
+
 func is_interception_post(hall: int) -> bool:
-	if not _route_visible() or (not str(sp.state.next_wave.get("boss", "")).is_empty() and sp.invasions.boss_escort_flank().x < 0):
+	if not _training_posts_visible():
 		return false
 	_refresh_routes()
 	return _route_posts.has(hall)
@@ -3782,7 +3789,7 @@ var _lesson_posts := {}
 
 ## Readable first choices, using the same projected route and legal assignments as the map.
 func lesson_posts(uid: int) -> Dictionary:
-	if not _route_visible() or int(sp.state.mods.get("tutorial", 0)) <= 0 or int(sp.state.wave) != 0 or not sp.state.units.has(uid):
+	if not _training_posts_visible() or not sp.state.units.has(uid):
 		return {}
 	_refresh_routes()
 	var candidates := _route_posts.keys()
@@ -3817,7 +3824,7 @@ func minimap_forecast() -> Dictionary:
 		return {}
 	_refresh_routes()
 	var elite: Vector2i = sp.invasions.dawn_trial_entry() if sp.invasions.dawn_trial_selected() else Vector2i(-1, -1)
-	return {"routes": _routes, "posts": _route_posts if str(sp.state.next_wave.get("boss", "")).is_empty() or sp.invasions.boss_escort_flank().x >= 0 else {}, "elite": elite,
+	return {"routes": _routes, "posts": _route_posts if _training_posts_visible() else {}, "elite": elite,
 		"new_entries": sp.invasions.new_wave_entries(), "root_opening": sp.roots.tactical_opening(), "root_terrain": sp.roots.terrain_preview(), "boss_entry": sp.invasions.boss_approach()}
 
 
@@ -3859,7 +3866,7 @@ func hall_route_brief(ri: int) -> String:
 			else:
 				lines.append(Loc.t("Some approaches cannot be traced."))
 	if sp.invasions.keeper_flank_hall() == ri:
-		lines.append(Loc.t("Assign a defender here: hold both lines for up to 8 extra seconds."))
+		lines.append(Loc.t("A manually posted defender here delays the rally by up to 8 seconds."))
 	if sp.halls.salvage_enabled() and sp.halls.fortification_level(ri, false) >= 2:
 		lines.append(_outpost_route_status(ri))
 	if sp.fire.active():

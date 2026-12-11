@@ -381,19 +381,19 @@ func _on_fx(kind: String, target, amount: float) -> void:
 			boss_beat()
 		"boss_arrives":
 			var bd0: Dictionary = Defs.BOSSES.get(str(sp.state.units.get(int(target), {}).get("def", "")), Defs.BOSSES["boss.iron_executioner"])
-			_show_banner(Loc.t("%s descends") % Loc.t(str(bd0["name"])) + "\n" + Loc.t(str(bd0["phases"][0]["hint"])))
+			_show_banner(Loc.t("%s descends") % Loc.t(str(bd0["name"])))
 		"boss_phase":
 			var bd1: Dictionary = Defs.BOSSES.get(str(sp.state.units.get(int(target), {}).get("def", "")), Defs.BOSSES["boss.iron_executioner"])
 			var ph: Dictionary = bd1["phases"][int(amount) - 1]
-			_show_banner(Loc.t(str(ph["title"])) + "\n" + Loc.t(str(ph["hint"])))
+			_show_banner(Loc.t(str(ph["title"])))
 		"loot_stolen":
-			_show_banner(Loc.t("A Seeker grabbed %d essence! Catch them before they reach an entrance.") % int(amount))
+			_show_banner(Loc.t("A Seeker grabbed %d essence and is fleeing toward an entrance.") % int(amount))
 		"roots_shift":
 			_show_banner(Loc.t("The roots moved: passages changed."))
 		"surrender":
 			_show_banner(Loc.t("Brann surrenders!"))
 		"sabotage":
-			_show_banner(Loc.t("A sapper cut a rune channel! Machines beyond it fall asleep: click one and carve the channel again."))
+			_show_banner(Loc.t("A sapper cut a rune channel. Machines beyond it are dormant."))
 		"task_done":
 			for tk in sp.state.tasks:
 				if bool(tk["done"]) and int(tk["day"]) == int(amount) and not bool(tk.get("shown", false)):
@@ -2974,8 +2974,7 @@ func _refresh_dawn_trial() -> void:
 	var boss_route: bool = sp.invasions.boss_approach().x >= 0
 	dawn_trial_focus_btn.visible = minimap.visible and (boss_route or (dawn_trial_btn.visible and active))
 	dawn_trial_focus_btn.text = Loc.t("Find boss entrance" if boss_route else "Find elite route")
-	var boss: String = str(sp.state.next_wave.get("boss", ""))
-	dawn_trial_focus_btn.tooltip_text = Loc.t(str(Defs.BOSSES[boss]["phases"][0]["hint"])) if boss_route else ""
+	dawn_trial_focus_btn.tooltip_text = Loc.t("Center the map on the marked entrance.") if boss_route else ""
 	dawn_trial_focus_btn.position = Vector2(1100, minimap.position.y + minimap.size.y + 6.0)
 	dawn_trial_focus_btn.disabled = sp.dawn_requested
 	var title := ("✓ " if active else "") + Loc.t("Flank trial · Rune +1" if flanks else "Elite trial · Rune +1")
@@ -3075,9 +3074,11 @@ func _refresh_run() -> void:
 				var parts: Array = []
 				for k in f["counts"]:
 					parts.append("%s ×%d" % [Loc.t(str(Reg.get_def(k)["name"])), int(f["counts"][k])])
-				forecast_label.text = Loc.t("Next wave: %s · Amber shields mark empty posts") % ", ".join(parts)
-			else:
+				forecast_label.text = Loc.t("Next wave: %s") % ", ".join(parts)
+			elif view.training_aid and FirstSteps.training_dawn(sp.state):
 				forecast_label.text = Loc.t("Next wave: %d invaders · Amber shields mark empty posts") % int(f["size"])
+			else:
+				forecast_label.text = Loc.t("Next wave · Approaches: %d") % int(f["approach_count"])
 		var ore_trial: Dictionary = sp.roots.ore_trial()
 		if not ore_trial.is_empty():
 			if not sp.roots.ore_trial_selected():
@@ -3115,13 +3116,13 @@ func _refresh_boss_warning() -> void:
 	var key := ""
 	match warn["kind"]:
 		"sunburst":
-			key = "Sunburst in %s s · Renew damaged structures after the hit"
+			key = "Sunburst in %s s · Shockwave"
 		"bore":
-			key = "New tunnel in %s s · Seal an open cell to delay attackers"
+			key = "New tunnel in %s s"
 		"dawnlight":
 			key = "Dawnlight in %s s · Nearby structures are in danger"
 		"rewrite":
-			key = "Rewrite in %s s · Move creatures out of the circle"
+			key = "Rewrite in %s s · Zone marked"
 	var message := Loc.t(key) % ("%.1f" % (ceilf(float(warn["left"]) * 10.0) / 10.0))
 	if warnings.size() > 1:
 		message += "  +%d" % (warnings.size() - 1)
@@ -3139,7 +3140,7 @@ func _focus_boss_warning() -> void:
 		_clamp_cam(220.0)
 
 
-func _add_wave_debrief(parent: VBoxContainer, options: Array) -> void:
+func _add_wave_debrief(parent: VBoxContainer) -> void:
 	var report: Dictionary = sp.state.wave_report
 	if sp.state.wave <= 0 or int(report.get("wave", -1)) != int(sp.state.wave):
 		return
@@ -3163,7 +3164,6 @@ func _add_wave_debrief(parent: VBoxContainer, options: Array) -> void:
 	summary.add_theme_constant_override("separation", 3)
 	rows.add_child(summary)
 	_add_debrief_label(summary, lines[0], Kit.PAPER)
-	_add_debrief_label(summary, Loc.t("Next choice: %s") % WaveDebrief.hint(report, options), Kit.CYAN)
 	if lines.size() <= 1:
 		return
 
@@ -3218,14 +3218,9 @@ func _build_modal() -> void:
 		if starter_fusions:
 			title = Loc.t("Choose your first rune combo")
 		box.add_child(UI.label(title, 20, UI.GOLD))
-		_add_wave_debrief(box, opts)
+		_add_wave_debrief(box)
 		if bool(sp.state.reward.get("dawn_trial", false)):
 			box.add_child(UI.label(Loc.t("Risk paid off: offered runes are one level higher (up to III)."), 14, Kit.PAPER))
-		if starter_fusions:
-			var starter_hint := UI.label(Loc.t("Fit both runes at the Gate for your fighters, or fit one in each of two Bone Turrets."), 14, Kit.PAPER)
-			starter_hint.custom_minimum_size.x = 690.0
-			starter_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			box.add_child(starter_hint)
 		var row: Container
 		var crowded := opts.size() > 5
 		var card_width := 248 if crowded else 230
@@ -3380,7 +3375,7 @@ func _build_modal() -> void:
 				verdict.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				box.add_child(verdict)
 			if bool(sp.state.wave_report.get("escort_flank", false)):
-				var route_hint := UI.label(Loc.t("The escort split at two entrances. Check both routes in the next run."), 13, Kit.CYAN)
+				var route_hint := UI.label(Loc.t("The escort entered from two sides."), 13, Kit.CYAN)
 				route_hint.name = "FinalRouteHint"
 				route_hint.custom_minimum_size.x = 462
 				route_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -4580,7 +4575,8 @@ func _process(delta: float) -> void:
 		_open_breeding(-1)
 	var lesson_blocked: bool = sp.story.active() or bag_panel.visible or gene_panel.visible or modal.visible \
 		or roster_open() or pause_panel.visible or howto.visible or settings_open != null or archive_panel.visible
-	var teach_posts: bool = run_mode and not lesson_blocked and view.carry_uid >= 0 and not sp.campaign.flags.has("first_steps") and int(sp.state.stats.get("garrison_moves", 0)) == 0
+	view.training_aid = run_mode and first_steps.expanded and not lesson_blocked and not first_steps.chapter().is_empty()
+	var teach_posts: bool = view.training_aid and view.carry_uid >= 0 and int(sp.state.stats.get("garrison_moves", 0)) == 0
 	var teach_halls: Dictionary = view.lesson_posts(view.carry_uid) if teach_posts else {}
 	first_steps.refresh(delta, lesson_blocked, view.selected_uid, view.carry_uid, teach_halls)
 	if not teach_halls.values().has(view.lesson_preview_hall):
