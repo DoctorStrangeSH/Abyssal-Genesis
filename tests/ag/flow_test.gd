@@ -1069,6 +1069,10 @@ func _creature_card(run) -> void:
 	run.count_label.pressed.emit()
 	await _frames(3)
 	_check(run.roster_open() and run.roster_selected == uid, "roster selects an ally and opens its card")
+	var roster_ink := run.roster_panel.get_theme_stylebox("panel") as StyleBoxTexture
+	_check(is_equal_approx(run.roster_panel.modulate.a, 1.0) and roster_ink != null and
+		is_equal_approx(roster_ink.texture.get_image().get_pixel(8, 8).a, 1.0),
+		"the opened roster keeps ink and text opaque over the fight from the first frames")
 	_check(run.get_viewport().get_visible_rect().encloses(run.roster_panel.get_rect()), "roster stays inside the 1280x720 layout")
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--roster-screenshot=") and DisplayServer.get_name() != "headless":

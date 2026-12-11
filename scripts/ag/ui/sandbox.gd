@@ -1899,7 +1899,10 @@ func _build_hud() -> void:
 	archive_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	archive_label.custom_minimum_size = Vector2(480, 0)
 	archive_panel.add_child(archive_label)
-	roster_panel = Kit.ornate_panel(16)
+	# A tactical panel can be read on its first frame, even over an active battle.
+	# Keep its ink and text opaque; only its independently animated portraits move.
+	roster_panel = PanelContainer.new()
+	roster_panel.add_theme_stylebox_override("panel", Kit.ornate(Color("#12101e"), Color("#735c94"), 16))
 	roster_panel.position = Vector2(154, 113)
 	roster_panel.visible = false
 	layer.add_child(roster_panel)
