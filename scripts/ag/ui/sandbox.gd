@@ -11,6 +11,7 @@ const MinesArt = preload("res://scripts/ag/ui/mines_art.gd")
 const FungalArt = preload("res://scripts/ag/ui/fungal_art.gd")
 const Expedition = preload("res://scripts/ag/run/expedition.gd")
 const ExpeditionLegacy = preload("res://scripts/ag/run/expedition_legacy.gd")
+const RiftLoadout = preload("res://scripts/ag/ui/rift_loadout.gd")
 const RiftRisks = preload("res://scripts/ag/ui/rift_risks.gd")
 const RiftSequence = preload("res://scripts/ag/ui/rift_sequence.gd")
 var rift_playing := false
@@ -3325,43 +3326,21 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 		_build_rift_destinations(box, destinations)
 	var divider := HSeparator.new()
 	box.add_child(divider)
-	var headings := HBoxContainer.new()
-	headings.add_theme_constant_override("separation", 12)
-	for key in ["Hall to carry", "Supplies to carry"]:
-		var title := UI.label(Loc.t(key), 14, Kit.GOLD)
-		title.custom_minimum_size.x = 258
-		headings.add_child(title)
-	box.add_child(headings)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
-	var rooms := OptionButton.new()
-	rooms.name = "RiftHall"
-	rooms.custom_minimum_size.x = 258
-	rooms.fit_to_longest_item = false
-	rooms.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	rooms.tooltip_text = Loc.t("Choose one hall to take through the Rift.")
-	row.add_child(rooms)
-	rooms.add_item(Loc.t("Core only"), 0)
-	var options := Expedition.room_options(sp)
-	var ids := options.keys()
-	ids.sort()
-	for hall in ids:
-		rooms.add_item(Loc.t("%s · structures: %d") % [_hall_title(int(hall)).get_slice(" · ", 0), int(options[hall])], int(hall) + 1)
-	rooms.select(rooms.get_item_index(Expedition.pending_hall(sp) + 1))
-	var cargo := OptionButton.new()
-	cargo.name = "RiftCargo"
-	cargo.custom_minimum_size.x = 258
-	cargo.fit_to_longest_item = false
-	cargo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	cargo.tooltip_text = Loc.t("Choose one resource supply to take through the Rift.")
-	row.add_child(cargo)
-	for kind in Expedition.CARGO:
-		var count := floori(minf(float(sp.state.resources.get(kind, 0.0)), float(Expedition.CARGO[kind])))
-		cargo.add_item(Loc.t(str(Defs.RESOURCES[kind]["name"])) + " · +" + str(count))
-	cargo.select(Expedition.CARGO.keys().find(Expedition.pending_cargo(sp.state)))
-	cargo.item_selected.connect(func(index: int):
-		sp.state.expedition["rift_cargo"] = Expedition.CARGO.keys()[index])
+	var hall_column := VBoxContainer.new()
+	hall_column.name = "RiftHall"
+	hall_column.custom_minimum_size.x = 258
+	hall_column.add_theme_constant_override("separation", 5)
+	row.add_child(hall_column)
+	hall_column.add_child(UI.label(Loc.t("Pick a hall on the map"), 14, Kit.GOLD))
+	var cargo_column := VBoxContainer.new()
+	cargo_column.name = "RiftCargo"
+	cargo_column.custom_minimum_size.x = 258
+	cargo_column.add_theme_constant_override("separation", 5)
+	row.add_child(cargo_column)
+	cargo_column.add_child(UI.label(Loc.t("Supplies to carry"), 14, Kit.GOLD))
 	var summary := UI.label(_rift_loading_summary(), 13, Kit.CYAN)
 	summary.name = "RiftLoadout"
 	summary.custom_minimum_size.x = 530
@@ -3371,11 +3350,13 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 	for id in ExpeditionLegacy.earned(sp.state):
 		summary.tooltip_text += "\n" + Loc.t("Inheritance milestone: %s") % Loc.t(ExpeditionLegacy.PACKS[id]["name"])
 	box.add_child(summary)
-	_refresh_rift_risks(box, destinations, Expedition.pending_hall(sp))
-	rooms.item_selected.connect(func(index: int):
-		sp.state.expedition["rift_hall"] = rooms.get_item_id(index) - 1
+	RiftLoadout.halls(hall_column, sp, func(hall: int):
+		sp.state.expedition["rift_hall"] = hall
 		summary.text = _rift_loading_summary()
-		_refresh_rift_risks(box, destinations, rooms.get_item_id(index) - 1))
+		_refresh_rift_risks(box, destinations, hall))
+	RiftLoadout.supplies(cargo_column, sp.state, func(kind: String):
+		sp.state.expedition["rift_cargo"] = kind)
+	_refresh_rift_risks(box, destinations, Expedition.pending_hall(sp))
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 12)
 	box.add_child(buttons)
@@ -3405,19 +3386,14 @@ func _rift_loading_summary() -> String:
 		return ""
 	var carried: Array = draft["organs"]
 	var runes := (draft["runes"] as Array).size() + (draft["core"]["runes"] as Array).size()
-	var names: Array[String] = []
+	var orders := 0
 	for building in carried:
 		runes += (building["runes"] as Array).size()
-		if names.size() < 2:
-			var title := Loc.t(str(Reg.get_def(str(building["def"]))["name"]))
-			names.append(title + " " + ROMAN[int(building["level"])])
-	if carried.size() > names.size():
-		names.append(Loc.t("and %d more") % (carried.size() - names.size()))
+		orders += (building.get("breeding", {}).get("queue", []) as Array).size()
 	var roster := Loc.t("Travellers: %d") % (draft["units"] as Array).size()
 	var abandoned: int = sp.state.runes.size() - runes
 	var stones := Loc.t("Runes: %d travel") % runes if abandoned == 0 else Loc.t("Runes: %d travel · %d left behind") % [runes, abandoned]
-	var machines := Loc.t("Machines towed: %s") % (" · ".join(names) if not names.is_empty() else Loc.t("none"))
-	return roster + "   |   " + stones + "\n" + machines
+	return roster + "   |   " + stones + ("   |   " + (Loc.t("Paid summons: %d") % orders) if orders > 0 else "")
 
 
 func _build_rift_destinations(box: VBoxContainer, destinations: Array) -> void:

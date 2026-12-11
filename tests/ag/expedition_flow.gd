@@ -95,18 +95,20 @@ func exercise() -> void:
 	_check(loaded != null and Rift.can_cross(loaded) and Saves.has_sprout(), "old act can resume at the Rift choice")
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var select_hall: OptionButton = game.modal.find_child("RiftHall", true, false)
-	var select_cargo: OptionButton = game.modal.find_child("RiftCargo", true, false)
+	var select_hall: Control = game.modal.find_child("RiftHall", true, false)
+	var select_cargo: Control = game.modal.find_child("RiftCargo", true, false)
 	var cross: Button = game.modal.find_child("OpenRift", true, false)
 	if not _check(select_hall != null and select_cargo != null and cross != null, "victory shows real hall/cargo choices"):
 		_finish()
 		return
-	var ix := select_hall.get_item_index(slot + 1)
-	select_hall.select(ix)
-	select_hall.item_selected.emit(ix)
-	var ore := Rift.CARGO.keys().find("resource.ore")
-	select_cargo.select(ore)
-	select_cargo.item_selected.emit(ore)
+	if not await _pick_rift(select_hall, "RiftHall_%d" % slot) or not await _pick_rift(select_cargo, "RiftSupply_ore"):
+		_finish()
+		return
+	_check(Rift.pending_hall(sp) == slot and Rift.pending_cargo(s) == "resource.ore",
+		"clicking an actual room and supply card updates the manifest inputs")
+	var hall_note: Label = select_hall.find_child("RiftHallPreview", true, false)
+	_check(hall_note != null and hall_note.text.contains(Loc.t("Deep Drill") + " II"),
+		"selected hall identifies the carried building and level before crossing")
 	var baseline = Rift.prepare_leg(sp, -1, "resource.biomass")
 	_check(baseline != null and baseline.expedition["landing"] == baseline.grid.heart_room, "Core-only choice is valid")
 	_check(Rift.prepare_leg(sp, 99, "resource.ore") == null and s.phase == "won", "invalid hall leaves source untouched")
@@ -272,7 +274,7 @@ func _check_act_iii(game, sp) -> void:
 	if not _check(ash != null and labs != null and cross != null and cross.disabled, "both branches are visible; no accidental default"):
 		return
 	var summary: Label = game.modal.find_child("RiftLoadout", true, false)
-	var select_hall: OptionButton = game.modal.find_child("RiftHall", true, false)
+	var select_hall: Control = game.modal.find_child("RiftHall", true, false)
 	if not _check(summary != null and select_hall != null, "Rift shows an actual loadout summary"):
 		return
 	var labs_risk: Label = game.modal.find_child("RiftLabsRisk", true, false)
@@ -304,9 +306,8 @@ func _check_act_iii(game, sp) -> void:
 	var before_select_hash: int = mines.state_hash()
 	game.RiftRisks.profile(sp, Rift.pending_hall(sp), Rift.pending_cargo(mines))
 	_check(mines.state_hash() == before_select_hash, "inspecting dangers does not alter the run")
-	var core_only := select_hall.get_item_index(0)
-	select_hall.select(core_only)
-	select_hall.item_selected.emit(core_only)
+	if not await _pick_rift(select_hall, "RiftHall_core"):
+		return
 	_check(summary.text.contains(Loc.t("Runes: %d travel · %d left behind") % [core_only_count, all_count - core_only_count]),
 		"Core only preview counts the pocket and Core, not the two abandoned sockets")
 	_check(ash_risk.tooltip_text.contains(Loc.t("Burning floor harms your only fighter."))
@@ -315,17 +316,16 @@ func _check_act_iii(game, sp) -> void:
 	_check(labs_risk.tooltip_text == Loc.t("Collector can steal %d installed runes. %d in your bag are safe.") % [exposed_core, spare_count],
 		"Collector only threatens socketed runes that will cross")
 	var ice_hall: int = Rift.room_of(sp, abandoned_post)
-	var ice_option := select_hall.get_item_index(ice_hall + 1)
-	select_hall.select(ice_option)
-	select_hall.item_selected.emit(ice_option)
+	if not await _pick_rift(select_hall, "RiftHall_%d" % ice_hall):
+		return
 	_check(ash_risk.tooltip_text.contains(Loc.t("Your socketed Ice rune can quench nearby flames.")),
 		"selecting an Ice-socketed hall immediately updates Ash readiness")
 	_check(labs_risk.tooltip_text.contains(Loc.t("Collector can steal %d installed runes. %d in your bag are safe.") % [exposed_core + 1, spare_count]),
 		"the same Ice socket is exposed to the Collector if that hall travels")
-	var index := select_hall.get_item_index(hall + 1)
-	select_hall.select(index)
-	select_hall.item_selected.emit(index)
-	_check(summary.text.contains(Loc.t("Runes: %d travel · %d left behind") % [expected.size(), all_count - expected.size()]) and summary.text.contains(Loc.t("Deep Drill") + " II"),
+	if not await _pick_rift(select_hall, "RiftHall_%d" % hall):
+		return
+	var hall_note: Label = select_hall.find_child("RiftHallPreview", true, false)
+	_check(summary.text.contains(Loc.t("Runes: %d travel · %d left behind") % [expected.size(), all_count - expected.size()]) and hall_note != null and hall_note.text.contains(Loc.t("Deep Drill") + " II"),
 		"choosing the Drill's hall updates preserved and abandoned runes immediately")
 	labs.button_pressed = true
 	labs.pressed.emit()
@@ -340,10 +340,9 @@ func _check_act_iii(game, sp) -> void:
 		labs.pressed.emit()
 		destination = "biome.labs"
 		expected_boss = str(Defs.BIOMES["biome.labs"]["boss_id"])
-	var select_cargo: OptionButton = game.modal.find_child("RiftCargo", true, false)
-	var shards := Rift.CARGO.keys().find("resource.genome")
-	select_cargo.select(shards)
-	select_cargo.item_selected.emit(shards)
+	var select_cargo: Control = game.modal.find_child("RiftCargo", true, false)
+	if not await _pick_rift(select_cargo, "RiftSupply_genome"):
+		return
 	var expected_shards := minf(float(mines.resources["resource.genome"]), float(Rift.CARGO["resource.genome"]))
 	var before_exit := summary.text
 	var before_ash := ash_risk.text
@@ -373,7 +372,9 @@ func _check_act_iii(game, sp) -> void:
 	if not _check(select_hall != null and select_cargo != null and summary != null and cross != null and not cross.disabled,
 		"Continue brings back the Rift controls and enables the selected route"):
 		return
-	_check(select_hall.get_selected_id() == hall + 1 and select_cargo.selected == shards and summary.text == before_exit,
+	var hall_saved: Button = select_hall.find_child("RiftHall_%d" % hall, true, false)
+	var supply_saved: Button = select_cargo.find_child("RiftSupply_genome", true, false)
+	_check(hall_saved != null and hall_saved.button_pressed and supply_saved != null and supply_saved.button_pressed and summary.text == before_exit,
 		"saved hall, cargo and rune preview survive actual Save and Exit / Continue")
 	labs_risk = game.modal.find_child("RiftLabsRisk", true, false)
 	ash_risk = game.modal.find_child("RiftAshRisk", true, false)
@@ -508,6 +509,15 @@ func _save_frame(key: String, motion: bool = false) -> void:
 	var ok := actual != null and actual.save_png(capture.path_join(key + ".png")) == OK
 	if not motion or not ok:
 		_check(ok, "saved frame " + key)
+
+func _pick_rift(parent: Control, tag: String) -> bool:
+	var b: Button = parent.find_child(tag, true, false) if parent != null else null
+	if not _check(b != null and b.is_visible_in_tree() and not b.disabled, "available choice: " + tag):
+		return false
+	await get_tree().process_frame
+	await _click(b.get_global_rect().get_center())
+	return _check(b.button_pressed, "mouse selects " + tag)
+
 
 func _click(at: Vector2) -> void:
 	var hover := InputEventMouseMotion.new()

@@ -1,5 +1,12 @@
 {
   "Hall to carry": "Зал",
+  "Pick a hall on the map": "Выбери зал на карте",
+  "Survivors travel even without a hall.": "Выжившие идут дальше даже без зала.",
+  "Build and summon": "Стройки и призыв",
+  "Upgrade buildings and forge runes": "Улучшения и ковка рун",
+  "Evolve and summon": "Эволюция и призыв",
+  "Out of stock": "Нет запаса",
+  "Paid summons: %d": "Оплаченный призыв: %d",
   "Supplies to carry": "Припасы",
   "No installed runes at risk": "Нет рун под угрозой",
   "Runes at risk: %d": "Руны под угрозой: %d",
