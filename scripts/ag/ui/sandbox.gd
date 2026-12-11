@@ -11,6 +11,7 @@ const MinesArt = preload("res://scripts/ag/ui/mines_art.gd")
 const FungalArt = preload("res://scripts/ag/ui/fungal_art.gd")
 const Expedition = preload("res://scripts/ag/run/expedition.gd")
 const ExpeditionLegacy = preload("res://scripts/ag/run/expedition_legacy.gd")
+const RiftRisks = preload("res://scripts/ag/ui/rift_risks.gd")
 const RiftSequence = preload("res://scripts/ag/ui/rift_sequence.gd")
 var rift_playing := false
 var rift_error := ""
@@ -3357,9 +3358,11 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 	summary.custom_minimum_size.x = 530
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(summary)
+	_refresh_rift_risks(box, destinations, Expedition.pending_hall(sp))
 	rooms.item_selected.connect(func(index: int):
 		sp.state.expedition["rift_hall"] = rooms.get_item_id(index) - 1
-		summary.text = _rift_loading_summary())
+		summary.text = _rift_loading_summary()
+		_refresh_rift_risks(box, destinations, rooms.get_item_id(index) - 1))
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 12)
 	box.add_child(buttons)
@@ -3426,11 +3429,29 @@ func _build_rift_destinations(box: VBoxContainer, destinations: Array) -> void:
 		detail.custom_minimum_size = Vector2(258, 0)
 		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(detail)
+		var risk := UI.label("", 13, Kit.HUD_AMBER)
+		risk.name = "RiftLabsRisk" if id == "biome.labs" else "RiftAshRisk"
+		risk.custom_minimum_size.x = 258
+		risk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(risk)
 		b.pressed.connect(func():
 			sp.state.expedition["rift_destination"] = id
 			var start: Button = box.find_child("OpenRift", true, false)
 			if start != null:
 				start.disabled = false)
+
+
+func _refresh_rift_risks(box: VBoxContainer, destinations: Array, hall: int) -> void:
+	if destinations.size() < 2:
+		return
+	var profile := RiftRisks.profile(sp, hall, Expedition.pending_cargo(sp.state))
+	for id in destinations:
+		var risk: Label = box.find_child("RiftLabsRisk" if id == "biome.labs" else "RiftAshRisk", true, false)
+		if risk == null:
+			continue
+		var advice := RiftRisks.advice(profile, id)
+		risk.text = str(advice.get("text", ""))
+		risk.add_theme_color_override("font_color", Kit.HUD_AMBER if bool(advice.get("warn", false)) else Kit.CYAN)
 
 
 func _cross_rift() -> void:

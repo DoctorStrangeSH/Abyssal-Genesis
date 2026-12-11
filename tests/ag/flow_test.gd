@@ -64,7 +64,13 @@ func _ready() -> void:
 	await _frames(5)
 	_check(Saves.has_sprout(), "sprout saved")
 	_check(get_tree().current_scene.name == "Menu", "back in the menu")
-	get_tree().current_scene._start("continue")
+	await _cancel_new_run_with_checkpoint(tick)
+	var continue_button := get_tree().current_scene.find_child("Menu_continue", true, false) as Button
+	_check(continue_button != null, "Continue remains available after abandoning replacement")
+	if continue_button == null:
+		get_tree().quit(1)
+		return
+	await _click_control(continue_button)
 	await _frames(10)
 	run = get_tree().current_scene
 	_check(run.sp.state.tick >= tick and run.sp.state.tick - tick < 20, "continued where it stopped (%d -> %d)" % [tick, run.sp.state.tick])
@@ -106,8 +112,75 @@ func _ready() -> void:
 	_check(menu.name == "Menu", "the Sleep is in the menu")
 	_check(menu.campaign.sprouts == 1, "the sprout is counted")
 	_check(not menu.sleep_lines.is_empty(), "while you slept")
+	await _accept_new_run_with_checkpoint()
 	print("FLOW TEST: %d failed" % fails)
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+
+func _cancel_new_run_with_checkpoint(tick: int) -> void:
+	var checkpoint := FileAccess.get_file_as_bytes(Saves.sprout_path())
+	_check(not checkpoint.is_empty(), "checkpoint from the real run is present")
+	var menu := get_tree().current_scene
+	var start := menu.find_child("Menu_new", true, false) as Button
+	await _click_control(start)
+	var prompt := menu.find_child("ReplaceRunConfirmation", true, false) as Control
+	var keep := menu.find_child("ReplaceRunKeep", true, false) as Button
+	_check(prompt != null and keep != null, "first New Run click opens confirmation without leaving the menu")
+	_check(FileAccess.get_file_as_bytes(Saves.sprout_path()) == checkpoint, "confirmation leaves exact checkpoint bytes intact (%d)" % tick)
+	if prompt == null or keep == null:
+		return
+	_check(keep.has_focus(), "keyboard focus defaults to keeping the run")
+	_check(menu.get_viewport_rect().encloses(prompt.get_global_rect()), "replacement confirmation fits the viewport")
+	await _click_control(keep)
+	_check(menu.find_child("ReplaceRunConfirmation", true, false) == null, "Keep returns to the main menu")
+	_check(FileAccess.get_file_as_bytes(Saves.sprout_path()) == checkpoint, "Keep does not change the checkpoint")
+	start = menu.find_child("Menu_new", true, false) as Button
+	await _click_control(start)
+	var escape := InputEventAction.new()
+	escape.action = "ui_cancel"
+	escape.pressed = true
+	menu.get_viewport().push_input(escape, true)
+	await _frames(2)
+	_check(menu.find_child("ReplaceRunConfirmation", true, false) == null
+		and FileAccess.get_file_as_bytes(Saves.sprout_path()) == checkpoint, "Escape also keeps the saved run")
+
+
+func _accept_new_run_with_checkpoint() -> void:
+	var sp := preload("res://scripts/ag/run/sprout.gd").new()
+	add_child(sp)
+	sp.set_process(false)
+	var expedition := preload("res://scripts/ag/run/expedition.gd").new_state(41839)
+	sp.start_run(41839, "biome.catacombs", null, 0, expedition)
+	sp.step()
+	_check(Saves.save_sprout(sp.state), "created a real expedition checkpoint to replace")
+	sp.queue_free()
+	var menu := get_tree().current_scene
+	menu._show_main()
+	await _frames(3)
+	# Exercise the common transition directly; it also serves the biome and loadout screens.
+	menu._go("new", "biome.catacombs")
+	await _frames(3)
+	var checkpoint := FileAccess.get_file_as_bytes(Saves.sprout_path())
+	var keep := menu.find_child("ReplaceRunKeep", true, false) as Button
+	_check(keep != null and not checkpoint.is_empty(), "replacement protects the expedition checkpoint too")
+	if keep == null:
+		return
+	await _click_control(keep)
+	var restored = Saves.load_sprout()
+	_check(restored != null and not restored.expedition.is_empty()
+		and FileAccess.get_file_as_bytes(Saves.sprout_path()) == checkpoint,
+		"cancelling retains a loadable expedition and its exact bytes")
+	menu._go("new", "biome.catacombs")
+	await _frames(3)
+	var replace := menu.find_child("ReplaceRunErase", true, false) as Button
+	_check(replace != null and Saves.has_sprout(), "the common transition cannot discard without opt-in")
+	if replace == null:
+		return
+	await _click_control(replace)
+	await _frames(6)
+	_check(get_tree().current_scene != menu and get_tree().current_scene.run_mode and not Saves.has_sprout(),
+		"explicit erase replaces the old checkpoint with a fresh run")
 
 
 func _starter_guide(run) -> void:

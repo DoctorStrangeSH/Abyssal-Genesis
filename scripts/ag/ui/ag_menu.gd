@@ -18,6 +18,9 @@ const MAGIC := Color("8969d1")
 const CYAN := Color("51c8d6")
 const PAPER := Color("ddd5c5")
 
+var pending_loadout: Array = []
+var replacement_open := false
+var leaving := false
 var picking := false        # Design 5.5: the build screen was passed
 var sleep_tab := "gifts"   # Design 4.5: "gifts" or "grimoire"
 var campaign
@@ -277,9 +280,11 @@ var on_main := false   # the Core's hall is drawn only behind the main menu
 
 
 func _clear() -> void:
+	replacement_open = false
 	hide_core = false
 	on_main = false
 	if screen != null:
+		screen.hide()
 		screen.queue_free()
 	screen = Control.new()
 	screen.size = Vector2(1280, 720)
@@ -287,6 +292,8 @@ func _clear() -> void:
 
 
 func _show_main() -> void:
+	picking = false
+	pending_loadout.clear()
 	_clear()
 	on_main = true
 	var v := VBoxContainer.new()
@@ -319,7 +326,7 @@ func _show_main() -> void:
 		expedition.pressed.connect(_show_expedition_legacy)
 		v.add_child(expedition)
 	if Saves.has_sprout():
-		v.add_child(UI.label(Loc.t("A new sprout abandons the one in progress."), 12, UI.MUTED))
+		v.add_child(UI.label(Loc.t("A saved run is available to continue."), 12, UI.MUTED))
 	if campaign.flags.has("ending"):   # Echoes of Genesis opens after any ending
 		var eb := Kit.menu_button(Loc.t("Echoes of Genesis"), "echoes", false)
 		eb.pressed.connect(_show_echoes)
@@ -444,15 +451,77 @@ func _start(mode: String) -> void:
 
 
 func _go(mode: String, biome: String) -> void:
+	if leaving or replacement_open:
+		return
 	if mode == "new" and not picking and campaign.loadout_choices().size() > campaign.loadout_slots():
 		_show_loadout(biome)   # Design 5.5: choose the machines first
 		return
-	picking = false
 	if mode == "new" and Saves.has_sprout():
-		Saves.discard_sprout()
+		_show_replace_run(biome)
+		return
+	_enter_run(mode, biome, false)
+
+
+## Until the explicit replacement button is pressed, this screen never writes or
+## deletes a checkpoint. Return goes back to the menu with Continue still available.
+func _show_replace_run(biome: String) -> void:
+	_clear()
+	replacement_open = true
+	on_main = true
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen.add_child(center)
+	var panel := Kit.big_panel(24)
+	panel.name = "ReplaceRunConfirmation"
+	panel.custom_minimum_size.x = 560
+	center.add_child(panel)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 14)
+	panel.add_child(body)
+	body.add_child(Kit.title(Loc.t("Replace the saved run?"), 32))
+	var explanation := UI.label(Loc.t("Starting a new run will erase your current checkpoint. Your permanent unlocks will stay."), 16, PAPER)
+	explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(explanation)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 12)
+	body.add_child(actions)
+	var keep := Kit.primary(Loc.t("Keep saved run"), Vector2(230, 44))
+	keep.name = "ReplaceRunKeep"
+	keep.pressed.connect(_show_main)
+	actions.add_child(keep)
+	var replace := Kit.button(Loc.t("Erase and start new"), Vector2(250, 44))
+	replace.name = "ReplaceRunErase"
+	replace.pressed.connect(func():
+		if replacement_open:
+			_enter_run("new", biome, true))
+	actions.add_child(replace)
+	for choice in [keep, replace]:
+		choice.focus_mode = Control.FOCUS_ALL
+		choice.add_theme_stylebox_override("focus", Kit.flat(Color.TRANSPARENT, Kit.GOLD, 2, 0, 1))
+	keep.grab_focus()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if replacement_open and not leaving and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_show_main()
+
+
+func _enter_run(mode: String, biome: String, replace_saved: bool) -> void:
+	if leaving:
+		return
+	leaving = true
 	Saves.next_biome = biome
 	Saves.next_run = mode
-	get_tree().change_scene_to_file("res://scenes/ag/run.tscn")
+	# Scene creation is deferred. Do not lose the old file if loading the scene fails.
+	if get_tree().change_scene_to_file("res://scenes/ag/run.tscn") != OK:
+		leaving = false
+		return
+	if picking:
+		campaign.loadout = pending_loadout.duplicate()
+		Saves.save_campaign(campaign)
+	if replace_saved:
+		Saves.discard_sprout()
 
 
 ## Design 5.5: which machines this sprout takes. The base kit always comes; of the rest only `slots`.
@@ -543,8 +612,7 @@ func _show_loadout(biome: String) -> void:
 	row2.add_child(back)
 	var go := Kit.primary(Loc.t("Descend"), Vector2(260, 44))
 	go.pressed.connect(func():
-		campaign.loadout = chosen.duplicate()
-		Saves.save_campaign(campaign)
+		pending_loadout = chosen.duplicate()
 		picking = true
 		_go("new", biome))
 	row2.add_child(go)

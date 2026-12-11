@@ -22,6 +22,7 @@ func exercise() -> void:
 		DirAccess.make_dir_recursive_absolute(capture)
 		if capture_motion:
 			DirAccess.make_dir_recursive_absolute(capture.path_join("motion"))
+	if "--rift-ru" in OS.get_cmdline_user_args() or not capture.is_empty():
 		Loc.set_language("ru", false)
 	Meta.no_save = true
 	Achievements.disabled = true
@@ -221,7 +222,7 @@ func _check_act_iii(game, sp) -> void:
 	if not _check(hall >= 0 and drill >= 0 and abandoned_post >= 0, "Mines has a carried Drill and a Post in a different hall"):
 		return
 	var thrift: int = sp.runes.add_rune("rune.thrift", 2)
-	var hearth_rune: int = sp.runes.add_rune("rune.haste", 1)
+	var hearth_rune: int = sp.runes.add_rune("rune.ice", 1)
 	var pocket: int = sp.runes.add_rune("rune.abundance", 1)
 	_check(sp.runes.socket(thrift, drill) and sp.runes.socket(hearth_rune, abandoned_post), "runes are split between selected and abandoned buildings")
 	_check(sp.runes.free_runes().has(pocket), "one rune remains in the bag")
@@ -229,6 +230,8 @@ func _check_act_iii(game, sp) -> void:
 	var core_only_count := _runes_by_host(mines, [sp.organs.heart_uid()]).size()
 	var all_count: int = mines.runes.size()
 	var traveller: int = int(mines.units.keys()[0])
+	mines.items.append("item.waxed_cloak")
+	_check(sp.creatures.equip(mines.items.size() - 1, traveller), "equip a real fire-resistant item for the risk preview")
 	var original: Dictionary = mines.units[traveller].duplicate(true)
 	mines.story["queue"] = []
 	mines.story["active"] = ""
@@ -272,11 +275,39 @@ func _check_act_iii(game, sp) -> void:
 	var select_hall: OptionButton = game.modal.find_child("RiftHall", true, false)
 	if not _check(summary != null and select_hall != null, "Rift shows an actual loadout summary"):
 		return
+	var labs_risk: Label = game.modal.find_child("RiftLabsRisk", true, false)
+	var ash_risk: Label = game.modal.find_child("RiftAshRisk", true, false)
+	if not _check(labs_risk != null and ash_risk != null, "both branches show readiness for this loadout"):
+		return
+	var spare_count: int = sp.runes.free_runes().size()
+	var exposed_core: int = core_only_count - spare_count
+	var draft_profile: Dictionary = game.RiftRisks.profile(sp, -1, Rift.pending_cargo(mines))
+	var frost_profile := draft_profile.duplicate()
+	frost_profile["frost_skill"] = true
+	_check(str(game.RiftRisks.advice(frost_profile, "biome.ash")["text"]).contains(Loc.t("Frost Lock slows the Colossus but cannot quench the floor.")),
+		"slowing the boss is not confused with quenching a floor tile")
+	var before_select_hash: int = mines.state_hash()
+	game.RiftRisks.profile(sp, Rift.pending_hall(sp), Rift.pending_cargo(mines))
+	_check(mines.state_hash() == before_select_hash, "inspecting dangers does not alter the run")
 	var core_only := select_hall.get_item_index(0)
 	select_hall.select(core_only)
 	select_hall.item_selected.emit(core_only)
 	_check(summary.text.contains(Loc.t("Runes: %d travel · %d left behind") % [core_only_count, all_count - core_only_count]),
 		"Core only preview counts the pocket and Core, not the two abandoned sockets")
+	_check(ash_risk.text.contains(Loc.t("Immune to floor fire: %d of %d.") % [0, 1])
+		and ash_risk.text.contains(Loc.t("Resist fire attacks: %d of %d.") % [1, 1])
+		and ash_risk.text.contains(Loc.t("No automatic quench. Save mana for fires.")),
+		"equipped cloak resists fire attacks but confers no floor immunity")
+	_check(labs_risk.text == Loc.t("Socketed runes at risk: %d · spares in bag: %d.") % [exposed_core, spare_count],
+		"Collector only threatens socketed runes that will cross")
+	var ice_hall: int = Rift.room_of(sp, abandoned_post)
+	var ice_option := select_hall.get_item_index(ice_hall + 1)
+	select_hall.select(ice_option)
+	select_hall.item_selected.emit(ice_option)
+	_check(ash_risk.text.contains(Loc.t("Your socketed Ice rune can quench nearby flames.")),
+		"selecting an Ice-socketed hall immediately updates Ash readiness")
+	_check(labs_risk.text.contains(Loc.t("Socketed runes at risk: %d · spares in bag: %d.") % [exposed_core + 1, spare_count]),
+		"the same Ice socket is exposed to the Collector if that hall travels")
 	var index := select_hall.get_item_index(hall + 1)
 	select_hall.select(index)
 	select_hall.item_selected.emit(index)
@@ -301,6 +332,8 @@ func _check_act_iii(game, sp) -> void:
 	select_cargo.item_selected.emit(shards)
 	var expected_shards := minf(float(mines.resources["resource.genome"]), float(Rift.CARGO["resource.genome"]))
 	var before_exit := summary.text
+	var before_ash := ash_risk.text
+	var before_labs := labs_risk.text
 	await get_tree().process_frame
 	_check(game.get_viewport().get_visible_rect().encloses(game.modal.get_global_rect()),
 		"the Rift selection with loadout summary fits the viewport")
@@ -320,6 +353,10 @@ func _check_act_iii(game, sp) -> void:
 		return
 	_check(select_hall.get_selected_id() == hall + 1 and select_cargo.selected == shards and summary.text == before_exit,
 		"saved hall, cargo and rune preview survive actual Save and Exit / Continue")
+	labs_risk = game.modal.find_child("RiftLabsRisk", true, false)
+	ash_risk = game.modal.find_child("RiftAshRisk", true, false)
+	_check(labs_risk != null and ash_risk != null and ash_risk.text == before_ash and labs_risk.text == before_labs,
+		"Continue recalculates both risk hints from the saved loadout")
 	# Skip only this already retested cinematic, not the actual transition.
 	await _click(cross.get_global_transform_with_canvas() * (cross.size * 0.5))
 	for i in 180:
