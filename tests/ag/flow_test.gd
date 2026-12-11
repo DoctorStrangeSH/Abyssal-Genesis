@@ -701,6 +701,9 @@ func _hud_layout(run) -> void:
 
 
 func _core_meter_readout(run) -> void:
+	var old_phase: String = run.sp.state.phase
+	run.sp.state.phase = "prep"
+	run._refresh_run()
 	var uid: int = run.sp.organs.heart_uid()
 	var o: Dictionary = run.sp.state.organs[uid]
 	var hp_max := float(o["max_hp"])
@@ -721,10 +724,14 @@ func _core_meter_readout(run) -> void:
 	run._refresh_core_bar()
 	_check(str(o["state"]) == "critical" and run.core_health_band(float(o["hp"]) / hp_max) == 2, "critical world crystal and HUD agree")
 	_check(run.core_hp_text == "%d / %d" % [roundi(float(o["hp"])), roundi(hp_max)], "the numbers show the exact remaining health")
+	await _frames(2)
+	_check(run.core_bar.is_visible_in_tree(), "critical meter is visible in the real planning HUD")
 	await _command_shot("core-damage")
 	run.sp.organs.heal(uid, hp_max)
 	run._refresh_core_bar()
 	_check(run.core_hp_text == "%d / %d" % [roundi(hp_max), roundi(hp_max)], "repair restores the readable total immediately")
+	run.sp.state.phase = old_phase
+	run._refresh_run()
 
 
 func _garrison_controls(run) -> void:
