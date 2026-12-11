@@ -2997,22 +2997,13 @@ func _draw_hall_decor(g) -> void:
 		_layout_decor(g)
 	for e in _decor:
 		var c: Vector2i = e[0]
+		var id: String = e[1]
+		if id == "circle":
+			_draw_shrine_inlay(g, c, int(e[2]))
+			continue
 		if g.organ_at(c) >= 0:
 			continue
 		var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS))
-		var id: String = e[1]
-		if id == "circle":   # the shrine's rune circle, slowly turning
-			if str(sp.state.biome_id) == "biome.catacombs":
-				_draw_catacomb_shrine(g, c, int(e[2]))
-				continue
-			var col: Color = HALL_COL.get("shrine", MAGIC)
-			var cp := r.get_center()
-			draw_arc(cp, 20.0, 0.0, TAU, 40, Color(col, 0.35), 1.0)
-			draw_arc(cp, 14.0, 0.0, TAU, 32, Color(col, 0.25), 1.0)
-			for i in 6:
-				var a := t * 0.3 + TAU * i / 6.0
-				draw_rect(Rect2(cp + Vector2(cos(a), sin(a)) * 17.0 - Vector2(1, 1), Vector2(2, 2)), Color(col, 0.6))
-			continue
 		var tx := tex(id)
 		if tx == null:
 			continue
@@ -3022,34 +3013,59 @@ func _draw_hall_decor(g) -> void:
 		draw_texture_rect(tx, r, false, mod)
 
 
-## Keep the inlay on that hall's floor and off channels, buildings and deposits.
+## Keep the inlay on that hall's floor and off barricades, channels, buildings and deposits.
 static func catacomb_inlay_spot(g: Grid, center: Vector2i, ri: int, radius: int) -> bool:
 	for dy in range(-radius, radius + 1):
 		for dx in range(-radius, radius + 1):
 			var c := center + Vector2i(dx, dy)
-			if not g.is_floor(c) or g.is_sealed(c) or g.room[g.idx(c)] != ri 				or g.organ_at(c) >= 0 or g.has_channel(c) or g.is_entrance(c) or g.tissue_at(c) != Grid.T_FLESH:
+			if not g.is_floor(c) or g.is_sealed(c):
+				return false
+			var index := g.idx(c)
+			if g.bulkhead[index] != 0 or g.room[index] != ri or g.organ_at(c) >= 0 \
+					or g.has_channel(c) or g.is_entrance(c) or g.tissue_at(c) != Grid.T_FLESH:
 				return false
 	return true
 
 
-func _draw_catacomb_shrine(g: Grid, center: Vector2i, ri: int) -> void:
-	var anchor := center
-	var span := 40.0
-	if not catacomb_inlay_spot(g, anchor, ri, 1):
-		var found := false
-		for off in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN,
+## Keep plaques in the north-west margin without crossing a cell seam. If
+## builders fill the corner, move to the nearest unoccupied stone in the margin.
+static func hall_sign_cell(g: Grid, ri: int, reserved := Vector2i(-1, -1)) -> Vector2i:
+	if ri < 0 or ri >= g.rooms.size():
+		return Vector2i(-1, -1)
+	var room: Rect2i = g.rooms[ri]
+	for offset in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN, Vector2i(1, 1),
+			Vector2i(2, 0), Vector2i(0, 2), Vector2i(2, 1), Vector2i(1, 2)]:
+		var cell: Vector2i = room.position + offset
+		if cell != reserved and room.has_point(cell) and catacomb_inlay_spot(g, cell, ri, 0):
+			return cell
+	return Vector2i(-1, -1)
+
+
+func _inlay_tint() -> Color:
+	var diffuse: Color = Atmosphere.BIOME_LIGHTS.get(str(sp.state.biome_id), Color.WHITE)
+	return Color.WHITE.lerp(diffuse, 0.26)
+
+
+static func shrine_inlay_layout(g: Grid, center: Vector2i, ri: int) -> Rect2i:
+	var sign := hall_sign_cell(g, ri, center)
+	for offset in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN,
 			Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]:
-			if catacomb_inlay_spot(g, center + off, ri, 1):
-				anchor = center + off
-				found = true
-				break
-		if not found:
-			if not catacomb_inlay_spot(g, center, ri, 0):
-				return
-			span = 16.0
+		var candidate: Vector2i = center + offset
+		var area := Rect2i(candidate - Vector2i.ONE, Vector2i(3, 3))
+		if not area.has_point(sign) and catacomb_inlay_spot(g, candidate, ri, 1):
+			return area
+	return Rect2i(center, Vector2i.ONE) if catacomb_inlay_spot(g, center, ri, 0) else Rect2i()
+
+
+func _draw_shrine_inlay(g: Grid, center: Vector2i, ri: int) -> void:
+	var layout := shrine_inlay_layout(g, center, ri)
+	if not layout.has_area():
+		return
+	var anchor := layout.get_center()
+	var span := 40.0 if layout.size.x == 3 else 16.0
 	var p := cell_center(anchor).floor()
-	draw_texture_rect(CATACOMB_SHRINE, Rect2(p - Vector2.ONE * (span * 0.5), Vector2.ONE * span), false)
-	if span >= 32.0:
+	draw_texture_rect(CATACOMB_SHRINE, Rect2(p - Vector2.ONE * (span * 0.5), Vector2.ONE * span), false, _inlay_tint())
+	if span >= 32.0 and not sp.state.halls_used.has(str(ri)) and not (show_network or show_reach):
 		var j := int(t * 0.8) % 4
 		var offset: Vector2 = [Vector2(-1, -15), Vector2(14, -1), Vector2(-1, 14), Vector2(-15, -1)][j]
 		var point := p + offset
@@ -3114,42 +3130,15 @@ func _draw_halls(g) -> void:
 	_draw_hall_decor(g)
 	for ri in g.rooms.size():
 		var k: String = sp.halls.kind(ri)
-		if not HALL_COL.has(k):
+		if not CATACOMB_SIGN_FRAMES.has(k):
 			continue
-		var col: Color = HALL_COL[k]
-		var mine: bool = sp.halls.is_claimed(ri)
-		var rect: Rect2i = g.rooms[ri]
-		var rr := Rect2(ORIGIN + Vector2(rect.position) * CS, Vector2(rect.size) * CS)
-		var p := rr.position + Vector2(11, 11)
-		var a := 1.0 if mine else 0.79
-		if str(sp.state.biome_id) == "biome.catacombs":
-			var mark := Rect2((p - Vector2(8, 8)).floor(), Vector2(16, 16))
-			var frame: int = CATACOMB_SIGN_FRAMES[k]
-			draw_texture_rect_region(CATACOMB_SIGNS, mark, Rect2(frame * 16, 0, 16, 16), Color(1, 1, 1, 0.88 if not mine else 1.0))
+		var cell := hall_sign_cell(g, ri, g.room_center(ri) if k in ["vault", "shrine"] else Vector2i(-1, -1))
+		if cell.x < 0:
 			continue
-		draw_rect(Rect2(p - Vector2(8, 8), Vector2(16, 16)), Color("15101e", 0.92))
-		draw_rect(Rect2(p - Vector2(8, 8), Vector2(16, 16)), Color(col, 0.78 * a), false, 1.0)
-		match k:
-			"vein":
-				draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(4, 0), p + Vector2(0, 5), p + Vector2(-4, 0)]), Color(col, a))
-			"crypt":
-				draw_circle(p + Vector2(0, -1), 4.0, Color(col, a))
-				draw_rect(Rect2(p + Vector2(-2, 2), Vector2(4, 3)), Color(col, a))
-				draw_rect(Rect2(p + Vector2(-2, -2), Vector2(1, 2)), Color("15101e"))
-				draw_rect(Rect2(p + Vector2(1, -2), Vector2(1, 2)), Color("15101e"))
-			"shrine":
-				draw_arc(p, 4.5, 0.0, TAU, 16, Color(col, a), 1.5)
-				draw_circle(p, 1.5 + (0.0 if sp.state.halls_used.has(str(ri)) else 0.8 * absf(sin(t * 3.0))), Color(col, a))
-			"vault":
-				draw_rect(Rect2(p + Vector2(-4, -2), Vector2(8, 6)), Color(col, a))
-				draw_rect(Rect2(p + Vector2(-4, -4), Vector2(8, 2)), Color(col, a * 0.7))
-				draw_rect(Rect2(p + Vector2(-1, 0), Vector2(2, 2)), Color("15101e"))
-			"trap":
-				draw_circle(p, 3.0, Color(col, a))
-				for i in 4:
-					var dv := Vector2.RIGHT.rotated(PI * 0.5 * i + (t * 1.5 if mine and str(sp.state.phase) == "wave" else 0.0)) * 4.5
-					draw_rect(Rect2(p + dv - Vector2(1, 1), Vector2(2, 2)), Color(col, a))
-				draw_circle(p, 1.0, Color("15101e"))
+		var top_left := ORIGIN + Vector2(cell) * CS
+		var frame: int = CATACOMB_SIGN_FRAMES[k]
+		var tint := Color(_inlay_tint(), 1.0 if sp.halls.is_claimed(ri) else 0.84)
+		draw_texture_rect_region(CATACOMB_SIGNS, Rect2(top_left, Vector2(CS, CS)), Rect2(frame * 16, 0, 16, 16), tint)
 
 
 func _draw_discarded_helms() -> void:

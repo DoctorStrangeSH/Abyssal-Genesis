@@ -42,6 +42,7 @@ func exercise() -> void:
 	_check_themed_joinery()
 	_check_cartography()
 	_check_lamp_occlusion()
+	_check_inlay_placement()
 	var campaign := Campaign.new()
 	campaign.rooted = Defs.BIOMES.keys()
 	campaign.sprouts = 9
@@ -137,6 +138,32 @@ func _check_cartography() -> void:
 	_check(closed.get_pixel(15, 15).v < 0.16
 		and closed.get_pixel(9, 15).v < connected.get_pixel(9, 15).v,
 		"changed terrain cuts the passage and casts a border")
+
+
+func _check_inlay_placement() -> void:
+	var g := Grid.new(8, 8)
+	var room := Rect2i(1, 1, 5, 5)
+	g.rooms.append(room)
+	for y in range(room.position.y, room.end.y):
+		for x in range(room.position.x, room.end.x):
+			var cell := Vector2i(x, y)
+			g.floor[g.idx(cell)] = Grid.FLOOR
+			g.room[g.idx(cell)] = 0
+	var corner := room.position
+	_check(View.hall_sign_cell(g, 0) == corner, "plaque sits entirely inside the north-west flagstone")
+	g.organ[g.idx(corner)] = 8
+	g.channel[g.idx(corner + Vector2i.RIGHT)] = 1
+	_check(View.hall_sign_cell(g, 0) == corner + Vector2i.DOWN, "sign moves away from buildings and channels")
+	g.bulkhead[g.idx(corner + Vector2i.DOWN)] = 1
+	g.tissue[g.idx(corner + Vector2i.ONE)] = Grid.T_ORE
+	var sign := View.hall_sign_cell(g, 0)
+	_check(sign == corner + Vector2i(2, 0), "doors and ore deposits stay free of decoration")
+	var center := room.get_center()
+	var inlay := View.shrine_inlay_layout(g, center, 0)
+	_check(inlay.has_area() and not inlay.has_point(sign), "central shrine and margin plaque cannot overlap")
+	g.floor.fill(Grid.ROCK)
+	_check(View.hall_sign_cell(g, 0).x < 0 and not View.shrine_inlay_layout(g, center, 0).has_area(),
+		"no floating plaques or mosaics when no hall floor is valid")
 
 
 func _check_lamp_occlusion() -> void:
@@ -256,6 +283,8 @@ func _biome(id: String, seed_value: int) -> void:
 	await _shot(id.trim_prefix("biome."))
 	if not capture.is_empty() and id in ["biome.catacombs", "biome.mines", "biome.labs"]:
 		await _lamp_shot(run, id, mid)
+	if id in ["biome.catacombs", "biome.mines", "biome.labs"]:
+		await _engraving_shot(run, id)
 	run.minimap.set_detail(false)
 	if id == "biome.catacombs":
 		await _shot("catacombs-compact")
@@ -359,19 +388,40 @@ func _lamp_shot(run, biome: String, reference: Vector2i) -> void:
 	_check(best.x >= 0, "real fixture in " + biome)
 	if best.x < 0:
 		return
+	await _native_crop(run, run.view.cell_center(best) + Vector2(0, 12), biome.trim_prefix("biome.") + "-lamplight-1x")
+
+
+func _engraving_shot(run, biome: String) -> void:
+	var grid: Grid = run.sp.state.grid
+	var mark := Vector2i(-1, -1)
+	for kind in ["shrine", "crypt", "vault", "vein", "trap"]:
+		for ri in grid.rooms.size():
+			if run.sp.halls.kind(ri) != kind:
+				continue
+			mark = View.hall_sign_cell(grid, ri, grid.room_center(ri) if kind in ["shrine", "vault"] else Vector2i(-1, -1))
+			if mark.x >= 0:
+				break
+		if mark.x >= 0:
+			break
+	_check(mark.x >= 0, "real marked hall in " + biome)
+	if mark.x >= 0 and not capture.is_empty() and DisplayServer.get_name() != "headless":
+		await _native_crop(run, run.view.cell_center(mark) + Vector2(24, 21), biome.trim_prefix("biome.") + "-engraving-1x")
+
+
+func _native_crop(run, focus: Vector2, filename: String) -> void:
 	var prior_position: Vector2 = run.cam.position
 	var prior_zoom: Vector2 = run.cam.zoom
 	run.cam.zoom = Vector2.ONE
-	run.cam.position = run.view.cell_center(best) + Vector2(0, 12)
+	run.cam.position = focus
 	run.cam.reset_smoothing()
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	var image := get_viewport().get_texture().get_image()
-	var pos: Vector2 = run.view.get_global_transform_with_canvas() * (run.view.cell_center(best) + Vector2(0, 12))
+	var pos: Vector2 = run.view.get_global_transform_with_canvas() * focus
 	var region := Rect2i(Vector2i(pos.round()) - Vector2i(72, 48), Vector2i(144, 96))
 	_check(Rect2i(Vector2i.ZERO, image.get_size()).encloses(region)
-		and image.get_region(region).save_png(capture.path_join(biome.trim_prefix("biome.") + "-lamplight-1x.png")) == OK,
-		"native light crop: " + biome)
+		and image.get_region(region).save_png(capture.path_join(filename + ".png")) == OK,
+		"native environment crop: " + filename)
 	run.cam.zoom = prior_zoom
 	run.cam.position = prior_position
 	run.cam.reset_smoothing()
