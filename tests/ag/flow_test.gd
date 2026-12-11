@@ -448,6 +448,9 @@ func _gear_feedback_frame(run) -> void:
 	sp.state.phase = "sandbox"
 	sp.state.paused = true
 	sp.set_process(false)
+	# Isolate this scene from the previous Ren test (test-only run, not a save).
+	sp.state.units.clear()
+	run.view._reset_unit_positions()
 	var grid = sp.state.grid
 	var room: Rect2i = grid.rooms[grid.heart_room]
 	var lane := Vector2i(-1, -1)
@@ -547,6 +550,7 @@ func _crowded_gear_frame(run, lane: Vector2i, wearer: Array[int], a: int, b: int
 	_check(sp.creatures.use_skill(sp.state.units[ooze_b]), "storm actually lands in the crowded scene")
 	var chain: PackedVector2Array = view._role_beats.get(ooze_b, {}).get("arc_points", PackedVector2Array())
 	_check(chain.size() >= 3, "storm includes an actual second target")
+	_check(view.floaters.all(func(f): return f.has("damage_uid")), "dense mineral casts keep the damage numbers without overlapping captions")
 	await _frames(8)
 	var marks: Array = view._gear_layout(visible)
 	var obstacles: Array = view._gear_clearance(visible)

@@ -302,6 +302,9 @@ func _draw_support_marks(world: Rect2) -> void:
 ## Keep a lane while it's free; don't force a badge over somebody in a packed tile.
 func _gear_clearance(world: Rect2) -> Array[Rect2]:
 	var claims: Array[Rect2] = []
+	var heart: int = sp.organs.heart_uid()
+	if heart >= 0:
+		claims.append(organ_rect(heart).grow_individual(3.0, 5.0, 3.0, 2.0))
 	for unit in sp.state.units.values():
 		var p := unit_screen_pos(unit).round()
 		if world.grow(20.0).has_point(p):
@@ -332,6 +335,17 @@ func _gear_clearance(world: Rect2) -> Array[Rect2]:
 	return claims
 
 
+func _mineral_caption_crowded(caster: Dictionary) -> bool:
+	var point: Vector2 = sp.creatures.pos_of(caster)
+	var nearby := 0
+	for unit in sp.state.units.values():
+		if point.distance_squared_to(sp.creatures.pos_of(unit)) <= 9.0:
+			nearby += 1
+			if nearby >= 5:
+				return true
+	return false
+
+
 func _gear_cast_point(at: Vector2) -> Vector2:
 	return (ORIGIN + (at + Vector2(0.5, 0.5)) * CS + Vector2(0, 2)).round()
 
@@ -357,7 +371,8 @@ func _gear_layout(world: Rect2) -> Array[Dictionary]:
 			continue
 		var side := -1.0 if beat["item"] == "item.bone_buckler" else 1.0
 		var lanes := [Vector2(12 * side, 12), Vector2(-12 * side, 12), Vector2(0, 17),
-			Vector2(15 * side, 19), Vector2(-15 * side, 19), Vector2(0, 26)]
+			Vector2(15 * side, 19), Vector2(-15 * side, 19), Vector2(0, 26),
+			Vector2(24 * side, 11), Vector2(-24 * side, 11), Vector2(16 * side, -6), Vector2(-16 * side, -6), Vector2(0, -25)]
 		if beat.has("lane"):
 			lanes.push_front(beat["lane"])
 		for lane in lanes:
@@ -690,6 +705,8 @@ func add_fx(kind: String, target, amount: float) -> void:
 						col = Color("a6e8f4") if sk["kind"] == "frost_lock" else Color("f6ae66")
 					if sk["kind"] not in ["ember_splash", "frost_lock", "corrosive_bite", "storm_arc", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press", "reaper_gather", "reaper_hook", "thrall_anchor", "thrall_flood", "puff_clear", "puff_bloom", "lamp_shutter", "lamp_shutter_hit", "lamp_crossfire", "sal_quench", "sal_dart", "crystal_stitch", "crystal_shatter", "echo_courier", "echo_rank", "ren_guard", "ren_sentence"]:  # Painted clips carry their own debris.
 						_burst(p, col, 14)
+					if sk["kind"] in ["corrosive_bite", "storm_arc"] and _mineral_caption_crowded(caster):
+						return  # Impact and damage numbers already identify the targets.
 					var label_y := -34.0 if _role_beats.has(target) else -18.0
 					floaters.append({"p": p + Vector2(0, label_y), "text": Loc.t(str(sk["name"])), "col": col, "age": 0.0})
 		"fusion":
