@@ -91,13 +91,68 @@ func _ready() -> void:
 		var idle := pixels.get_region(Rect2i(0, 0, width, 24)).get_data()
 		for f in range(1, 4):
 			_check(idle != pixels.get_region(Rect2i(f * width, 0, width, 24)).get_data(), id + " has distinct working pixels")
+	await _core_damage(sp, view)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--machine-shot=") and DisplayServer.get_name() != "headless":
 			await _shot(sp, view, arg.trim_prefix("--machine-shot="))
+		elif arg.begins_with("--native-core=") and DisplayServer.get_name() != "headless":
+			await _core_damage(sp, view, arg.trim_prefix("--native-core="))
 		elif arg.begins_with("--machine-states=") and DisplayServer.get_name() != "headless":
 			await _state_shots(sp, view, gate, drill, key, stock, arg.trim_prefix("--machine-states="))
 	print("OBSIDIAN MACHINES: %d failed" % failures)
 	get_tree().quit(1 if failures else 0)
+
+
+func _core_damage(sp, view, capture := "") -> void:
+	var uid: int = sp.organs.heart_uid()
+	var o: Dictionary = sp.state.organs[uid]
+	var hp_max := float(o["max_hp"])
+	var frames := View.CORE_FRACTURES.get_image()
+	var base: Image = view.tex("organ.heart").get_image()
+	var inside := true
+	for y in frames.get_height():
+		for x in frames.get_width():
+			if frames.get_pixel(x, y).a > 0.0 and base.get_pixel(x % 32, y).a == 0.0:
+				inside = false
+	_check(inside and frames.get_size() == Vector2i(64, 23), "both drawn fractures fit inside the crystal")
+	var cam: Camera2D
+	if not capture.is_empty():
+		_check(DirAccess.make_dir_recursive_absolute(capture) == OK, "native Core capture folder")
+		cam = Camera2D.new()
+		cam.zoom = Vector2.ONE
+		add_child(cam)
+		cam.position = view.organ_rect(uid).get_center()
+		cam.make_current()
+		view.set_process(false)
+	var before := Image.new()
+	for stage in ["normal", "damaged", "critical", "repaired"]:
+		if stage == "damaged":
+			sp.organs.damage(uid, hp_max * 0.54)
+		elif stage == "critical":
+			sp.organs.damage(uid, hp_max * 0.31)
+		elif stage == "repaired":
+			sp.organs.heal(uid, hp_max)
+		var frame := View.core_fracture_frame(str(o["state"]))
+		var wanted := 0 if stage == "damaged" else (1 if stage == "critical" else -1)
+		_check(frame == wanted, "real damage and repair choose the correct overlay: " + stage)
+		if cam != null:
+			view.t += 0.55
+			view._process(0.45)  # let the initial hit flash settle for the persistent-state shot
+			view.floaters.clear()
+			view.queue_redraw()
+			cam.force_update_scroll()
+			await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			var im := get_viewport().get_texture().get_image()
+			var rect := Rect2i((im.get_size() - Vector2i(112, 80)) / 2, Vector2i(112, 80))
+			var crop := im.get_region(rect)
+			_check(crop.save_png(capture.path_join("core-" + stage + "-1x.png")) == OK, "saved native Core state")
+			if stage in ["damaged", "critical"]:
+				_check(crop.get_data() != before.get_data(), "persistent stage changes the view")
+			before = crop
+	if cam != null:
+		cam.queue_free()
+		view.set_process(true)
 
 
 func _place(sp, id: String, preferred: Vector2i) -> int:

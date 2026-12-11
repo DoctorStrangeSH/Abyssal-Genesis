@@ -23,6 +23,7 @@ func _ready() -> void:
 	get_tree().change_scene_to_file("res://scenes/ag/menu.tscn")
 	await _frames(5)
 	_check(get_tree().current_scene.name == "Menu", "menu opens")
+	await _title_layout(false)
 	await _obsidian_title_shot()
 	await _command_menu()
 	await _display_settings()
@@ -64,6 +65,8 @@ func _ready() -> void:
 	await _frames(5)
 	_check(Saves.has_sprout(), "sprout saved")
 	_check(get_tree().current_scene.name == "Menu", "back in the menu")
+	await _title_layout(true)
+	await _command_shot("title-saved")
 	get_tree().current_scene._start("continue")
 	await _frames(10)
 	run = get_tree().current_scene
@@ -95,6 +98,8 @@ func _ready() -> void:
 	await _changed_entrance_ui(run)
 	await _crowded_reward_ui(run)
 	await _ren_evolution_card(run)
+	await _core_meter_readout(run)
+	await _gear_feedback_frame(run)
 	run.sp.state.phase = "lost"
 	run.sp.state.lost = true
 	await _frames(3)
@@ -442,6 +447,129 @@ func _command_menu() -> void:
 	await _frames(3)
 
 
+func _gear_feedback_frame(run) -> void:
+	var sp = run.sp
+	sp.state.phase = "sandbox"
+	sp.state.paused = true
+	sp.set_process(false)
+	# Isolate this scene from the previous Ren test (test-only run, not a save).
+	sp.state.units.clear()
+	run.view._reset_unit_positions()
+	var grid = sp.state.grid
+	var room: Rect2i = grid.rooms[grid.heart_room]
+	var lane := Vector2i(-1, -1)
+	for y in range(room.position.y + 1, room.end.y - 1):
+		for x in range(room.position.x + 1, room.end.x - 6):
+			var start := Vector2i(x, y)
+			if [0, 1, 3, 4, 6].all(func(offset): return grid.walkable(start + Vector2i(offset, 0))):
+				lane = start
+				break
+		if lane.x >= 0:
+			break
+	_check(lane.x >= 0, "a combat lane fits three separate wearers")
+	if lane.x < 0:
+		return
+	var wearer: Array[int] = []
+	var gear := ["item.bone_buckler", "item.executioner_axe", "item.healing_moss"]
+	for i in 3:
+		var uid: int = sp.creatures.spawn_creature("species.bone_crawler", lane + Vector2i(i * 3, 0))
+		_check(uid >= 0, "gear wearer spawns")
+		if uid < 0:
+			return
+		wearer.append(uid)
+		sp.state.items.append(gear[i])
+		_check(sp.creatures.equip(sp.state.items.size() - 1, uid), "combat test equips " + gear[i])
+	var a: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(1, 0))
+	var b: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(4, 0))
+	_check(a >= 0 and b >= 0, "real raiders spawn alongside wearers")
+	if a < 0 or b < 0:
+		return
+	run.view.ritual_motion.beats.clear()
+	run.view._gear_beats.clear()
+	run.roster_panel.hide()
+	run.cam.zoom = Vector2(2, 2)
+	run.cam.position = run.view.cell_center(lane + Vector2i(3, 0))
+	run.cam.offset = Vector2.ZERO
+	run._clamp_cam()
+	sp.state.phase = "wave"
+	await _frames(3)
+	# Keep fixture-only cleanup damage from the preceding Ren scenario out of this shot.
+	run.view.floaters.clear()
+	sp.state.units[a]["atk"] = 14.0
+	sp.creatures._strike_unit(a, wearer[0])
+	sp.creatures._strike_unit(wearer[1], b)
+	var wounded: Dictionary = sp.state.units[wearer[2]]
+	wounded["hp"] = float(wounded["max_hp"]) - 4.0
+	sp.creatures._timers(wounded, 0.1)
+	for i in 3:
+		var beat: Dictionary = run.view._gear_beats.get(wearer[i], {})
+		_check(beat.get("item") == gear[i], "real combat event reaches the battlefield badge")
+	var t0: float = run.view._gear_beats.get(wearer[2], {}).get("t0", -1.0)
+	sp.creatures._timers(wounded, 0.1)
+	_check(run.view._gear_beats.get(wearer[2], {}).get("t0", -2.0) == t0, "healing ticks don't restart the badge")
+	await _frames(2)
+	await _command_shot("combat-gear-feedback")
+	var visible: Rect2 = run.view.get_global_transform_with_canvas().affine_inverse() * run.get_viewport().get_visible_rect()
+	var light_marks: Array = run.view._gear_layout(visible)
+	_check(light_marks.size() == 3, "three ordinary gear marks keep their own lanes")
+	await _crowded_gear_frame(run, lane, wearer, a, b, visible)
+
+
+func _crowded_gear_frame(run, lane: Vector2i, wearer: Array[int], a: int, b: int, visible: Rect2) -> void:
+	var sp = run.sp
+	var view = run.view
+	# A tight melee on the same real floor. Move the fixture actors into reach,
+	# then let the saved combat rules fire the strikes, heal and two evolutions.
+	sp.state.phase = "sandbox"
+	var ooze_a: int = sp.creatures.spawn_creature("species.blood_tick", lane + Vector2i(1, 0))
+	var ooze_b: int = sp.creatures.spawn_creature("species.blood_tick", lane + Vector2i(4, 0))
+	var rear: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(5, 0))
+	_check(mini(mini(ooze_a, ooze_b), rear) >= 0, "two evolutions and the third Knight appear")
+	if mini(mini(ooze_a, ooze_b), rear) < 0:
+		return
+	var uids := [wearer[0], a, ooze_a, wearer[1], b, ooze_b, rear, wearer[2]]
+	var offsets := [Vector2(1.0, 0.75), Vector2(1.8, 0.0), Vector2(0.75, -0.5), Vector2(2.95, 0.6),
+		Vector2(3.35, -0.5), Vector2(2.6, -0.8), Vector2(4.6, -0.25), Vector2(4.6, 1.25)]
+	for i in uids.size():
+		var p: Vector2 = Vector2(lane) + offsets[i]
+		sp.state.units[uids[i]]["pos"] = [p.x, p.y]
+	sp.state.units[b]["hp"] = 100.0
+	sp.state.units[b]["max_hp"] = 100.0
+	sp.state.units[b]["burn_t"] = 2.0
+	for trip in [[ooze_a, "form.corrosive_ooze", a], [ooze_b, "form.storm_ooze", b]]:
+		var unit: Dictionary = sp.state.units[trip[0]]
+		unit["xp"] = 6
+		_check(sp.creatures.choose_evolution(trip[0], trip[1]), "earned the intended test evolution")
+		unit["skill_cd"] = 0.0
+		sp.creatures._set_target(unit, trip[2], "unit", "engage")
+	view.previous_unit_positions.clear()
+	view.ritual_motion.beats.clear()
+	view._gear_beats.clear()
+	view.floaters.clear()
+	sp.state.phase = "wave"
+	sp.creatures._strike_unit(a, wearer[0])
+	sp.creatures._strike_unit(wearer[1], b)
+	sp.creatures._timers(sp.state.units[wearer[2]], 0.1)
+	_check(sp.creatures.use_skill(sp.state.units[ooze_a]), "corrosion actually lands in the crowded scene")
+	_check(sp.creatures.use_skill(sp.state.units[ooze_b]), "storm actually lands in the crowded scene")
+	var chain: PackedVector2Array = view._role_beats.get(ooze_b, {}).get("arc_points", PackedVector2Array())
+	_check(chain.size() >= 3, "storm includes an actual second target")
+	_check(view.floaters.all(func(f): return f.has("damage_uid")), "dense mineral casts keep the damage numbers without overlapping captions")
+	await _frames(8)
+	var marks: Array = view._gear_layout(visible)
+	var obstacles: Array = view._gear_clearance(visible)
+	_check(marks.size() >= 2, "at least two equipment cues stay visible in the crowded scene")
+	for i in marks.size():
+		var rect: Rect2 = marks[i]["rect"]
+		_check(not obstacles.any(func(other): return other.intersects(rect)), "equipment leaves bodies, damage and painted impacts unobstructed")
+		for j in range(i):
+			_check(not rect.intersects(marks[j]["rect"]), "equipment marks never cover one another")
+	var lanes: Array = marks.map(func(mark): return mark["rect"])
+	_check(lanes == view._gear_layout(visible).map(func(mark): return mark["rect"]), "the same frame keeps the chosen lanes")
+	await _command_shot("combat-gear-crowded")
+
+
+
 func _want_command_capture() -> bool:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--command-capture="):
@@ -573,6 +701,40 @@ func _hud_layout(run) -> void:
 	economy_button.pressed.emit()
 	_check(run.open_family == "economy" and run.flyouts["economy"].get_parent().visible, "the labeled dock still opens construction groups")
 	economy_button.pressed.emit()
+
+
+func _core_meter_readout(run) -> void:
+	var old_phase: String = run.sp.state.phase
+	run.sp.state.phase = "prep"
+	run._refresh_run()
+	var uid: int = run.sp.organs.heart_uid()
+	var o: Dictionary = run.sp.state.organs[uid]
+	var hp_max := float(o["max_hp"])
+	run.sp.organs.heal(uid, hp_max)
+	run._refresh_core_bar()
+	await _frames(2)
+	_check(run.core_name_text == Loc.t("Core") and run.core_hp_text == "%d / %d" % [roundi(hp_max), roundi(hp_max)],
+		"Core name and numbers have separate readable positions")
+	var font := ThemeDB.fallback_font
+	var hp_width := font.get_string_size(run.core_hp_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	var title_width := font.get_string_size(run.core_name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	_check(22.0 + title_width + 12.0 < 211.0 - hp_width and run.core_bar.size.y == 18.0,
+		"localized Core labels remain separate without enlarging the meter")
+	run.sp.organs.damage(uid, hp_max * 0.53)
+	run._refresh_core_bar()
+	_check(str(o["state"]) == "damaged" and run.core_health_band(float(o["hp"]) / hp_max) == 1, "damaged world crystal and HUD agree")
+	run.sp.organs.damage(uid, hp_max * 0.31)
+	run._refresh_core_bar()
+	_check(str(o["state"]) == "critical" and run.core_health_band(float(o["hp"]) / hp_max) == 2, "critical world crystal and HUD agree")
+	_check(run.core_hp_text == "%d / %d" % [roundi(float(o["hp"])), roundi(hp_max)], "the numbers show the exact remaining health")
+	await _frames(2)
+	_check(run.core_bar.is_visible_in_tree(), "critical meter is visible in the real planning HUD")
+	await _command_shot("core-damage")
+	run.sp.organs.heal(uid, hp_max)
+	run._refresh_core_bar()
+	_check(run.core_hp_text == "%d / %d" % [roundi(hp_max), roundi(hp_max)], "repair restores the readable total immediately")
+	run.sp.state.phase = old_phase
+	run._refresh_run()
 
 
 func _garrison_controls(run) -> void:
@@ -895,10 +1057,22 @@ func _creature_card(run) -> void:
 	var unit: Dictionary = run.sp.state.units[uid]
 	var defs = load("res://scripts/ag/data/defs.gd")
 	var item := "item.executioner_axe"
-	run.sp.state.items.append(item)
+	var fixtures := ["item.bone_buckler", "item.healing_moss", item]
+	run.sp.state.items.append_array(fixtures)
+	var kit = load("res://scripts/ag/ui/hud_kit.gd")
+	for id in fixtures:
+		var icon: Texture2D = kit.gear_icon(id)
+		_check(icon != null and icon.get_size() == Vector2(16, 16), id + " has native-scale artwork")
+		run.view.add_fx("loot", run.sp.creatures.cell_of(unit), float(defs.ITEMS.keys().find(id)))
+		_check(icon != null and run.view.floaters.back().get("loot_icon") == icon,
+			id + " shows the same artwork when looted")
 	run.count_label.pressed.emit()
 	await _frames(3)
 	_check(run.roster_open() and run.roster_selected == uid, "roster selects an ally and opens its card")
+	var roster_ink := run.roster_panel.get_theme_stylebox("panel") as StyleBoxTexture
+	_check(is_equal_approx(run.roster_panel.modulate.a, 1.0) and roster_ink != null and
+		is_equal_approx(roster_ink.texture.get_image().get_pixel(8, 8).a, 1.0),
+		"the opened roster keeps ink and text opaque over the fight from the first frames")
 	_check(run.get_viewport().get_visible_rect().encloses(run.roster_panel.get_rect()), "roster stays inside the 1280x720 layout")
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--roster-screenshot=") and DisplayServer.get_name() != "headless":
@@ -908,6 +1082,11 @@ func _creature_card(run) -> void:
 	await _click_control(run.roster_tabs["overview"])
 	_check(run.roster_sections["overview"].is_visible_in_tree() and not run.roster_sections["gear"].is_visible_in_tree(),
 		"overview shows the stats without gear controls")
+	var role_badge := run.roster_card.find_child("RosterRole", true, false) as Control
+	var station := run.roster_card.find_child("RosterStation", true, false) as Label
+	_check(role_badge != null and not role_badge.tooltip_text.is_empty()
+		and station != null and station.get_parent() == role_badge.get_parent(),
+		"compact unit header preserves its role explanation and assignment")
 	await _command_shot("roster-overview")
 	await _click_control(run.roster_tabs["gear"])
 	_check(run.roster_sections["gear"].is_visible_in_tree() and not run.roster_sections["overview"].is_visible_in_tree(),
@@ -916,6 +1095,9 @@ func _creature_card(run) -> void:
 	var chooser := _find_card_control(run.roster_card, "OptionButton") as OptionButton
 	_check(chooser != null, "loot selector appears for a creature with room")
 	if chooser != null:
+		for id in fixtures:
+			var idx: int = run.sp.state.items.find(id) + 1
+			_check(chooser.get_item_icon(idx) != null, id + " appears with its own icon in the picker")
 		var option: int = run.sp.state.items.find(item) + 1
 		chooser.select(option)
 		chooser.item_selected.emit(option)
@@ -930,6 +1112,17 @@ func _creature_card(run) -> void:
 			and preview.find_child("Change_speed", true, false) != null,
 			"the axe preview shows its attack gain and movement penalty together")
 		if preview != null:
+			var attack := preview.find_child("Change_attack", true, false)
+			var speed := preview.find_child("Change_speed", true, false)
+			if attack != null and speed != null:
+				var gain := attack.get_node_or_null("GearDelta") as Label
+				var loss := speed.get_node_or_null("GearDelta") as Label
+				_check(gain != null and loss != null and gain.text.begins_with("+") and loss.text.begins_with("-")
+					and gain.tooltip_text.contains("→") and loss.tooltip_text.contains("→"),
+					"sheet shows signed changes first and full before-and-after values on hover")
+			var preview_icon := preview.find_child("GearIcon", true, false) as TextureRect
+			_check(preview_icon != null and preview_icon.texture == kit.gear_icon(item),
+				"the equipment preview shows the selected item artwork")
 			_check(run.roster_card_scroll.get_global_rect().encloses(preview.get_global_rect()),
 				"the comparison is visible immediately in the gear tab")
 		await _command_shot("roster-gear-comparison")
@@ -986,6 +1179,32 @@ func _check(ok: bool, what: String) -> void:
 
 
 ## Optional acceptance capture; ordinary flow assertions remain unchanged.
+func _title_layout(saved: bool) -> void:
+	var menu := get_tree().current_scene
+	var column := menu.find_child("CommandColumn", true, false) as VBoxContainer
+	var shelf := menu.find_child("CommandShelf", true, false) as GridContainer
+	var start := menu.find_child("Menu_new", true, false) as Button
+	var resume := menu.find_child("Menu_continue", true, false) as Button
+	if column == null or shelf == null or start == null:
+		_check(false, "title keeps its clear action groups")
+		return
+	await _frames(2)
+	_check(get_viewport().get_visible_rect().encloses(column.get_global_rect())
+		and column.get_global_rect().end.y < 678.0, "title actions fit above the footer")
+	_check((resume != null) == saved, "Continue appears only with a saved run")
+	var primary := resume if saved else start
+	_check(primary != null and primary.size.x >= 440 and primary.get_global_rect().end.y < shelf.get_global_rect().position.y,
+		"the run action is full width and above utility actions")
+	_check(shelf.columns == 2 and shelf.get_child_count() == 4, "utility shelf has four actions in two columns")
+	var left := shelf.get_child(0) as Button
+	var right := shelf.get_child(1) as Button
+	_check(is_equal_approx(left.get_global_rect().position.y, right.get_global_rect().position.y)
+		and left.get_global_rect().end.x < right.get_global_rect().position.x
+		and right.get_global_rect().end.x <= column.get_global_rect().end.x + 0.1, "utility cells stay aligned and inside the left column")
+	for b in shelf.get_children():
+		_check(b is Button and b.size.x >= 214 and b.focus_mode == Control.FOCUS_ALL, "utility action is full-sized and keyboard reachable")
+
+
 func _obsidian_title_shot() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if not arg.begins_with("--title-screenshot="):

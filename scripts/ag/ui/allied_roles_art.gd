@@ -9,6 +9,15 @@ const FROST_ATLAS := preload("res://art/ag/obsidian/fx.frost_lock.png")
 const FROST_CEL := Vector2(48, 32)
 # A mounting seam, a readable ice crest, then a short crack and scattered fragments.
 const FROST_CEL_ENDS := [0.11, 0.23, 0.39, 0.48, 0.61, 0.75, 0.89, 1.0]
+const ACID_ATLAS := preload("res://art/ag/obsidian/fx.corrosive_bite.png")
+const STORM_ATLAS := preload("res://art/ag/obsidian/fx.storm_contact.png")
+const ACID_CEL_ENDS := [0.09, 0.19, 0.33, 0.45, 0.60, 0.72, 0.87, 1.0]
+const STORM_CEL_ENDS := [0.09, 0.20, 0.34, 0.46, 0.58, 0.71, 0.87, 1.0]
+const MINERAL_CELL := Vector2(32, 24)
+const STORM_HOP_DELAY := 0.10
+const STORM_CONTACT_LENGTH := 0.68
+# Initial glint, split in the middle, final narrow filament. Native-pixel knots.
+const STORM_BENDS := [Vector2(1, -2), Vector2(3, -4), Vector2(4, -5), Vector2(2, -2)]
 const MIMIC_LURE_ATLAS := preload("res://art/ag/obsidian/fx.mimic_lure.png")
 const MIMIC_SNAP_ATLAS := preload("res://art/ag/obsidian/fx.mimic_snap.png")
 const WISP_VIGIL_ATLAS := preload("res://art/ag/obsidian/fx.wisp_vigil.png")
@@ -211,7 +220,7 @@ static func draw_impact(canvas: CanvasItem, at: Vector2, source: Vector2, radius
 		_draw_support_ooze(canvas, at, source, radius, kind, k)
 		return
 	if kind == "storm_arc" or kind == "corrosive_bite":
-		_draw_advanced_ooze_cast(canvas, at, radius, kind, k, arc)
+		_draw_mineral_impact(canvas, at, kind, k, arc)
 		return
 	if kind == "ember_splash":
 		_draw_ember_splash(canvas, at, source, k)
@@ -300,7 +309,13 @@ static func _draw_last_cast(canvas: CanvasItem, at: Vector2, source: Vector2, ra
 
 
 static func painted_cel(kind: String, k: float) -> int:
-	var holds := FROST_CEL_ENDS if kind == "frost_lock" else EMBER_CEL_ENDS
+	var holds := EMBER_CEL_ENDS
+	match kind:
+		"frost_lock": holds = FROST_CEL_ENDS
+		"corrosive_bite": holds = ACID_CEL_ENDS
+		"storm_arc": holds = STORM_CEL_ENDS
+	if k < 0.0:
+		return -1
 	for frame in holds.size():
 		if k < holds[frame]:
 			return frame
@@ -351,28 +366,39 @@ static func _draw_golem_cast(canvas: CanvasItem, at: Vector2, source: Vector2, r
 			canvas.draw_polyline(crest, Color("c6e1bb", fade * 0.86), 1.3)
 
 
-static func _draw_advanced_ooze_cast(canvas: CanvasItem, at: Vector2, radius: float, kind: String, k: float, arc: PackedVector2Array) -> void:
-	if kind == "storm_arc":
-		for i in range(1, arc.size()):
-			var linger := clampf(1.0 - (k - float(i - 1) * 0.09) * 1.20, 0.0, 1.0)
-			if k < float(i - 1) * 0.09:
-				continue
-			var a := arc[i - 1] + Vector2(0, -6)
-			var b := arc[i] + Vector2(0, -6)
-			var side := (b - a).normalized().orthogonal()
-			var points := PackedVector2Array([a.round(), (a.lerp(b, 0.28) + side * 4.0).round(),
-				(a.lerp(b, 0.52) - side * 5.0).round(), (a.lerp(b, 0.72) + side * 2.0).round(), b.round()])
-			canvas.draw_polyline(points, Color("9b78cf", linger * 0.58), 3.0)
-			canvas.draw_polyline(points, Color("fff0bc", linger * 0.9), 1.0)
-			canvas.draw_rect(Rect2(b.round() - Vector2.ONE, Vector2(3, 3)), Color("fff7d1", linger))
+static func mineral_hop_cel(cast_age: float, hop: int) -> int:
+	return painted_cel("storm_arc", (cast_age - float(hop) * STORM_HOP_DELAY) / STORM_CONTACT_LENGTH)
+
+
+static func _draw_mineral_cel(canvas: CanvasItem, atlas: Texture2D, at: Vector2, frame: int) -> void:
+	var cell := Rect2(Vector2(float(frame) * MINERAL_CELL.x, 0), MINERAL_CELL)
+	canvas.draw_texture_rect_region(atlas, Rect2(at.round() - Vector2(16, 18), MINERAL_CELL), cell)
+
+
+static func _draw_mineral_impact(canvas: CanvasItem, at: Vector2, kind: String, k: float, arc: PackedVector2Array) -> void:
+	if kind == "corrosive_bite":
+		var frame := painted_cel(kind, k)
+		if frame >= 0:
+			_draw_mineral_cel(canvas, ACID_ATLAS, at + Vector2(0, 3), frame)
 		return
-	var alpha := 1.0 - k
-	for i in 6:
-		var angle := float(i) * TAU / 6.0
-		var point := (at + Vector2.from_angle(angle) * radius * (0.32 + 0.61 * k)).round()
-		var color := Color("ceec98", alpha) if i % 2 == 0 else Color("84b978", alpha)
-		canvas.draw_rect(Rect2(point, Vector2(2, 2)), color)
-		canvas.draw_line(point, point + Vector2(0, 3.0 + 2.0 * k), Color("8ba66a", alpha * 0.8), 1.0)
+	for i in range(1, arc.size()):
+		var cel := mineral_hop_cel(k, i - 1)
+		if cel < 0:
+			continue
+		var start := arc[i - 1] + Vector2(0, 2)
+		var end := arc[i] + Vector2(0, 2)
+		# The dynamic connectors use only the recorded hits; neither arms nor feet
+		# scale with distance. Fade the connector while contact pixels finish.
+		var dist := start.distance_to(end)
+		if cel < STORM_BENDS.size() and dist >= 2.0:
+			var side := (end - start).normalized().orthogonal()
+			var bends: Vector2 = STORM_BENDS[cel] * minf(1.0, dist / 22.0)
+			var line := PackedVector2Array([start.round(), (start.lerp(end, 0.36) + side * bends.x).round(),
+				(start.lerp(end, 0.68) + side * bends.y).round(), end.round()])
+			var alpha := 1.0 if cel < 3 else 0.58
+			canvas.draw_polyline(line, Color("795d9b", alpha * 0.78), 2.0)
+			canvas.draw_polyline(line, Color("ffe0a2" if cel == 2 else "dac0ea", alpha), 1.0)
+		_draw_mineral_cel(canvas, STORM_ATLAS, end, cel)
 
 
 static func _draw_support_ooze(canvas: CanvasItem, at: Vector2, source: Vector2, radius: float, kind: String, k: float) -> void:

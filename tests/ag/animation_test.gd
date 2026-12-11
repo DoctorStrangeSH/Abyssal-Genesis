@@ -28,6 +28,8 @@ var echo_shots := false
 var ren_shots := false
 var native_scale := false
 var painted_skill := ""
+var spacing_shot := false
+var condition_shot := false
 
 
 func _ready() -> void:
@@ -51,17 +53,29 @@ func _ready() -> void:
 		puffcap_shots = puffcap_shots or arg == "--puffcap-shots"
 		mimic_shots = mimic_shots or arg == "--mimic-shots"
 		native_scale = native_scale or arg == "--native-scale"
+		spacing_shot = spacing_shot or arg == "--spacing-shots"
+		condition_shot = condition_shot or arg == "--condition-shots"
 		if arg == "--ember-shots":
 			painted_skill = "ember_splash"
 		elif arg == "--frost-shots":
 			painted_skill = "frost_lock"
+		elif arg == "--corrosion-shots":
+			painted_skill = "corrosive_bite"
+		elif arg == "--storm-shots":
+			painted_skill = "storm_arc"
 	if not capture.is_empty():
 		if DisplayServer.get_name() == "headless" or DirAccess.make_dir_recursive_absolute(capture) != OK:
 			_check(false, "capture requires a graphical display and writable folder")
 			get_tree().quit(1)
 			return
-	if not painted_skill.is_empty():
-		await _duel("species.blood_tick", 0, "form.frost_ooze" if painted_skill == "frost_lock" else "form.ember_ooze")
+	if condition_shot:
+		await _live_conditions()
+	elif spacing_shot:
+		await _live_formation()
+	elif not painted_skill.is_empty():
+		var forms := {"frost_lock": "form.frost_ooze", "ember_splash": "form.ember_ooze",
+			"corrosive_bite": "form.corrosive_ooze", "storm_arc": "form.storm_ooze"}
+		await _duel("species.blood_tick", 0 if painted_skill != "storm_arc" else 1, str(forms[painted_skill]))
 	elif ren_shots:
 		await _duel("species.zero", 0, "form.threshold_keeper")
 		await _duel("species.zero", 1, "form.broken_vigil")
@@ -115,6 +129,155 @@ func _ready() -> void:
 			await _duel(SUBJECTS[index], index)
 	print("ANIMATION TEST: %d failed" % fails)
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+func _live_formation() -> void:
+	var sp := Sprout.new()
+	add_child(sp)
+	sp.start(41839)
+	sp.set_process(false)
+	var lane := _lane(sp)
+	_check(lane.x >= 0, "real Catacombs floor for a live fight")
+	if lane.x < 0:
+		return
+	var view := View.new()
+	view.sp = sp
+	add_child(view)
+	view.set_process(false)
+	sp.state.fx.connect(view.add_fx)
+	var live := {"hit": false}
+	sp.state.fx.connect(func(kind, _target, amount):
+		if kind == "unit_hit" and amount > 0.0:
+			live["hit"] = true)
+	var camera := Camera2D.new()
+	camera.zoom = Vector2.ONE if native_scale else Vector2(2, 2)
+	add_child(camera)
+	camera.position = view.cell_center(lane + Vector2i(2, 0))
+	camera.make_current()
+	for i in 3:
+		var p := lane + [Vector2i.ZERO, Vector2i.RIGHT, Vector2i(0, -1)][i] as Vector2i
+		if not sp.state.grid.walkable(p):
+			p = lane + Vector2i(0, 1)
+		sp.creatures.spawn_creature(SUBJECTS[i], p)
+		var ep := lane + [Vector2i(4, 0), Vector2i(3, 0), Vector2i(4, 1)][i] as Vector2i
+		if not sp.state.grid.walkable(ep):
+			ep = lane + Vector2i(4, -1)
+		sp.creatures.spawn_enemy("enemy.knight", ep)
+	_check(sp.state.units.size() == 6, "six units start from separate floor points")
+	var seen := false
+	for k in 170:
+		sp.step()
+		var units: Array = sp.state.units.keys()
+		if units.size() < 3:
+			break
+		var before := _close_pairs(view, units, false)
+		var sim_hash: int = sp.state.state_hash()
+		for f in 6:
+			view._process(1.0 / 60.0)
+		var after := _close_pairs(view, units, true)
+		if k >= 6 and live["hit"] and before > 0 and after < before:
+			seen = true
+			_check(sim_hash == sp.state.state_hash(), "visual spacing leaves the exact simulation state unchanged")
+			for uid in units:
+				var u: Dictionary = sp.state.units[uid]
+				_check(view.unit_screen_pos(u).distance_to(view.unit_motion_pos(u)) <= 7.51, "visual offsets stay below half a tile")
+			print("FORMATION: tick %d, pairs under 6px %d -> %d" % [k, before, after])
+			if not capture.is_empty():
+				var spread: Dictionary = view._visual_separation.duplicate()
+				view.floaters.clear()
+				view.sparks.clear()
+				view.ritual_motion.beats.clear()
+				for layout in ["before", "after"]:
+					view._visual_separation = {} if layout == "before" else spread
+					view.queue_redraw()
+					await RenderingServer.frame_post_draw
+					var im := get_viewport().get_texture().get_image()
+					var size := Vector2i(176, 112) if native_scale else Vector2i(352, 224)
+					var crop := im.get_region(Rect2i((im.get_size() - size) / 2, size))
+					_check(crop.save_png(capture.path_join(layout + ".png")) == OK, "live snapshot " + layout)
+			break
+	_check(seen, "live pathfinding reproduced crowding and the new placement reduced it")
+	sp.queue_free()
+	view.queue_free()
+	camera.queue_free()
+	await get_tree().process_frame
+
+
+func _live_conditions() -> void:
+	_check(View.condition_marks({"burn_t": 1.0, "ember_t": 1.0}) == [0], "two fire sources have one flame")
+	_check(View.condition_marks({"ember_t": 1.0}) == [0], "ember evolution is visible after the initial burst")
+	_check(View.condition_marks({"burn_t": 0.0, "slow_t": -1.0, "corrosion_t": 0.0}).is_empty(), "expired conditions are not shown")
+	var sp := Sprout.new()
+	add_child(sp)
+	sp.start(41839)
+	sp.set_process(false)
+	var lane := _lane(sp)
+	_check(lane.x >= 0, "Catacombs floor for status test")
+	if lane.x < 0:
+		return
+	var view := View.new()
+	view.sp = sp
+	add_child(view)
+	view.set_process(false)
+	sp.state.fx.connect(view.add_fx)
+	var camera := Camera2D.new()
+	camera.zoom = Vector2.ONE if native_scale else Vector2(2, 2)
+	add_child(camera)
+	camera.position = view.cell_center(lane + Vector2i(2, 0))
+	camera.make_current()
+	var uid: int = sp.creatures.spawn_creature("species.blood_tick", lane)
+	for i in 2:
+		var victim: int = sp.creatures.spawn_enemy("enemy.offshoot", lane)
+		sp.creatures.hurt(uid, victim, 1000.0, "earned experience")
+	_check(sp.creatures.choose_evolution(uid, "form.corrosive_ooze"), "unlocked the corrosion skill by fighting")
+	var foe: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(4, 0))
+	sp.state.phase = "wave"
+	sp.creatures.assign(uid, sp.state.grid.heart_room)
+	sp.state.units[foe]["atk"] = 1.0
+	sp.state.units[foe]["hp"] = 200.0
+	sp.state.units[foe]["max_hp"] = 200.0
+	var seen := false
+	for k in 130:
+		sp.step()
+		if not sp.state.units.has(foe):
+			break
+		var target: Dictionary = sp.state.units[foe]
+		if not View.condition_marks(target).has(2):
+			continue
+		sp.runes.ignite(foe, 1, "abyss")
+		sp.runes.chill(foe, 1)
+		_check(View.condition_marks(target) == [0, 1, 2], "live corrosion, fire and chill have distinct simultaneous marks")
+		var sim_hash: int = sp.state.state_hash()
+		for f in 6:
+			view._process(1.0 / 60.0)
+		_check(sim_hash == sp.state.state_hash(), "reading conditions does not change the fight")
+		if not capture.is_empty():
+			view.queue_redraw()
+			await RenderingServer.frame_post_draw
+			var im := get_viewport().get_texture().get_image()
+			var size := Vector2i(160, 96) if native_scale else Vector2i(320, 192)
+			var crop := im.get_region(Rect2i((im.get_size() - size) / 2, size))
+			_check(crop.save_png(capture.path_join("conditions.png")) == OK, "native condition snapshot saved")
+		seen = true
+		break
+	_check(seen, "live Corrosive Ooze landed its armor-breaking attack")
+	sp.queue_free()
+	view.queue_free()
+	camera.queue_free()
+	await get_tree().process_frame
+
+
+func _close_pairs(view, uids: Array, render_space: bool) -> int:
+	var total := 0
+	for i in uids.size():
+		var a: Dictionary = view.sp.state.units[uids[i]]
+		var apos: Vector2 = view.unit_screen_pos(a) if render_space else view.unit_motion_pos(a)
+		for j in range(i):
+			var b: Dictionary = view.sp.state.units[uids[j]]
+			var bpos: Vector2 = view.unit_screen_pos(b) if render_space else view.unit_motion_pos(b)
+			if apos.distance_squared_to(bpos) < 36.0:
+				total += 1
+	return total
 
 
 func _duel(species: String, index: int, form := "") -> void:
@@ -547,17 +710,18 @@ func _duel(species: String, index: int, form := "") -> void:
 					_check(kind == ("wisp_vigil" if index == 0 else "wisp_clear"), "cast uses the intended painted skill")
 					if index == 1:
 						_check(beat["arc_points"].size() == 1, "effect marks only the ally whose slow was removed")
-			if form == "form.crypt_duelist" and first_counter < 0 and str(view._role_beats.get(uid, {}).get("kind", "")) == "crypt_counter":
-				first_counter = frame
 				if form == "form.storm_ooze":
 					_check(view._role_beats[uid]["arc_points"].size() >= 3, "the rendered arc includes the first jump")
 				if form == "form.corrosive_ooze":
 					_check(float(sp.state.units.get(foe, {}).get("corrosion_t", 0.0)) > 0.0, "the rendered target is corroded")
+			if form == "form.crypt_duelist" and first_counter < 0 and str(view._role_beats.get(uid, {}).get("kind", "")) == "crypt_counter":
+				first_counter = frame
 			var still := ""
 			if not painted_skill.is_empty() and first_cast >= 0 and frame < first_cast + 40:
 				var beat: Dictionary = view._role_beats.get(uid, {})
 				if not beat.is_empty() and str(beat.get("kind")) == painted_skill:
-					var cel := AlliedArt.painted_cel(painted_skill, (view.t - float(beat["t0"])) / AlliedArt.LENGTH)
+					var age: float = (view.t - float(beat["t0"])) / AlliedArt.LENGTH
+					var cel := AlliedArt.mineral_hop_cel(age, 0) if painted_skill == "storm_arc" else AlliedArt.painted_cel(painted_skill, age)
 					if cel >= 0:
 						splash_cels[cel] = true
 			if keyframes and index < 2:

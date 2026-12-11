@@ -141,43 +141,91 @@ def bones(c, role, st, f):
         c.dot(h,17,TEAL)
 
 
-def mimic(c,st,f):
-    x,y,a,b=motion(st,f)
-    if st=="disguise":
-        x=y=0
-    c.x=x
-    if st=="death" and f>=2:
-        c.poly([(5,22),(9,19),(13,21),(22,20),(26,22),(24,25),(7,25)],UMBER,INK)
-        c.line([(9,23),(19,22),(24,23)],GOLD)
-        c.rect((17,20),(21,21),ROCK)
+MIMIC_INK = "#171623"
+WALNUT = "#765444"
+GRAIN = "#936c51"
+RETURN = "#4d3838"
+BRASS_DARK = "#846343"
+BRASS_BRIGHT = "#c29b63"
+TENDON = "#74566c"
+MOUTH = "#2f202e"
+TOOTH = "#d1bb97"
+EYE = "#f4ce81"
+
+
+def mimic(c, st, f):
+    # A low, three-quarter angle oak coffer, with a lid that pivots at the far
+    # hinge. The hinge moves half as far as the lip when the jaw unseats.
+    if st == "death" and f >= 2:
+        c.poly([(8,24),(12,20),(17,22),(17,25),(8,25)],WALNUT,MIMIC_INK)
+        c.poly([(18,23),(23,19),(25,22),(24,25),(18,25)],RETURN,MIMIC_INK)
+        c.line([(10,23),(13,22),(15,23)],GRAIN)
+        c.line([(20,23),(23,22)],BRASS_DARK)
+        c.dot(16,24,BRASS_BRIGHT if f < 4 else RETURN)
         return
-    if st!="disguise":
-        c.line([(9+a,22),(9+a,24),(6+a,25)],ROCK,2)
-        c.line([(21+b,21),(23+b,24),(25+b,25)],ROCK,2)
-        c.dot(6+a,25,MINT)
-    c.y=y
-    op=0 if st=="disguise" else ([6,7,5,3,2,2][f] if st=="attack" else (2+(f%3==2)))
-    c.poly([(6,16),(9,13),(23,13),(25,16),(25,22),(23,24),(8,24),(6,21)],"#5b5967",INK)
-    c.rect((8,17),(23,21),UMBER)
-    c.line([(8,18),(23,18)],INK,2)
-    c.line([(8,23),(23,23)],GOLD)
-    c.line([(9,19),(9,23)],GOLD)
-    c.line([(22,19),(22,23)],GOLD)
-    if op:
-        c.poly([(8,16-op),(23,16-op),(23,19),(8,19)],INK)
-        for idx in range(4):
-            px=10+idx*3
-            c.line([(px,18-op),(px+1,19-op)],IVORY)
-            if op>=5:
-                c.dot(px+1,18,MINT)
-        if op>=5:
-            c.line([(17,17),(23,16),(25,17)],TEAL)
-    c.poly([(6,16-op),(8,12-op),(10,11-op),(21,11-op),(24,13-op),(25,16-op),
-            (23,17-op),(8,17-op)], "#6e6771",INK)
-    c.line([(8,14-op),(10,12-op),(21,12-op),(23,14-op)],LIP)
-    c.line([(9,16-op),(22,16-op)],GOLD)
-    c.rect((15,15-op),(17,17-op),GOLD)
-    c.dot(16,16-op,INK)
+    gap, dx, dy = {
+        "disguise": [(0,0,0)],
+        "idle": [(2,0,0),(2,0,0),(3,0,0),(3,0,0),(2,0,0),(2,0,0)],
+        "move": [(2,-1,0),(2,-1,0),(3,-1,-1),(3,0,-1),
+                 (2,1,0),(2,1,0),(3,0,-1),(3,0,-1)],
+        "attack": [(2,-1,0),(3,-2,0),(8,0,-1),(5,2,0),(1,2,0),(2,0,0)],
+        "hurt": [(2,-2,1),(3,-1,1),(2,-1,0),(2,0,0)],
+        "death": [(1,0,1),(0,0,2)],
+    }[st][f]
+    c.x = dx
+    if st not in ("disguise", "death"):
+        # Near and far legs alternate with true heel contact on row 25.
+        step = [(-1,1,0,1),(-1,1,0,1),(0,1,0,1),(1,0,1,0),
+                (1,-1,1,0),(1,-1,1,0),(0,-1,1,0),(-1,0,0,1)]
+        a,b,la,lb = step[f] if st == "move" else (0,0,0,0)
+        c.line([(11,21),(9+a,23-la),(8+a,25-la),(10+a,25-la)],MIMIC_INK,2)
+        c.line([(20,21),(22+b,23-lb),(23+b,25-lb),(25+b,25-lb)],MIMIC_INK,2)
+        c.dot(9+a,24-la,TENDON)
+        c.dot(23+b,24-lb,TENDON)
+    c.y = dy
+    # Bevelled lower box, aged grain, two quiet square metal studs.
+    c.poly([(7,17),(12,14),(24,15),(25,18),(24,22),(21,25),
+            (9,24),(7,21)],MIMIC_INK)
+    c.poly([(8,18),(20,19),(20,24),(9,23),(8,21)],WALNUT)
+    c.poly([(20,19),(24,16),(24,21),(21,24),(20,24)],RETURN)
+    c.line([(9,21),(13,21),(16,22),(20,22)],RETURN)
+    c.line([(11,22),(14,22),(16,23)],GRAIN)
+    c.line([(9,19),(9,22)],BRASS_DARK)
+    c.line([(19,20),(19,23)],BRASS_DARK)
+    c.dot(9,21,BRASS_BRIGHT)
+    c.dot(19,22,BRASS_BRIGHT)
+    c.dot(23,20,GRAIN)
+    if gap:
+        # Gums meet the front wood seam; the pupil is visible inside, never
+        # painted on the metal like a second lock. A single aperture blinks.
+        c.poly([(8,17-gap),(19,19-gap),(24,16-gap//2),(24,18),(20,21),(8,19)],MOUTH,MIMIC_INK)
+        c.line([(9,19),(13,20),(19,20),(23,18)],TENDON)
+        if gap >= 4:
+            for px, py in [(10,17),(13,18),(16,18),(19,19)]:
+                c.poly([(px,py-gap),(px+1,py-gap),(px+1,py+2-gap)],TOOTH)
+            c.dot(11,19,TOOTH)
+            c.dot(17,19,TOOTH)
+        blink = st == "idle" and f == 4
+        if not blink:
+            ey = 17 if gap >= 4 else 18
+            c.dot(16,ey,"#bc885b")
+            c.dot(17,ey,EYE)
+            if gap >= 4:
+                c.dot(16,ey-1,EYE)
+    h = (gap + 1)//2
+    c.poly([(7,17-gap),(11,12-h),(15,11-h),(23,12-h),(25,15-h),
+            (23,17-h),(20,20-gap),(8,19-gap)],MIMIC_INK)
+    c.poly([(8,16-gap),(12,12-h),(16,12-h),(23,13-h),(20,17-gap),(15,17-gap)],GRAIN)
+    c.poly([(8,17-gap),(20,18-gap),(20,19-gap),(8,18-gap)],WALNUT)
+    c.poly([(20,18-gap),(24,14-h),(24,16-h),(21,19-gap)],RETURN)
+    c.line([(9,16-gap),(13,16-gap),(18,17-gap)],"#ad865e")
+    c.line([(11,15-gap),(12,13-h),(13,12-h)],BRASS_DARK)
+    c.line([(19,16-gap),(20,14-h),(22,13-h)],BRASS_DARK)
+    c.dot(12,13-h,BRASS_BRIGHT)
+    c.dot(21,14-h,BRASS_BRIGHT)
+    c.rect((12,17-gap),(14,19-gap),BRASS_DARK)
+    c.dot(13,17-gap,BRASS_BRIGHT)
+    c.dot(13,19-gap,MIMIC_INK)
 
 
 def skull(c,st,f):

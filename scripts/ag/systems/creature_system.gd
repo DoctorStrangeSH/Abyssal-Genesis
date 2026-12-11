@@ -703,7 +703,13 @@ func _timers(u: Dictionary, dt: float) -> void:
 			u["order"] = ""
 	var regen := _own_regeneration(u)
 	if regen > 0.0 and float(u["hp"]) > 0.0:
+		var before := float(u["hp"])
 		_heal_unit(u, regen * dt)
+		if s.phase == "wave" and before < float(u["hp"]):
+			var moss := _gear_effect(u, "item.healing_moss", "regen_flat", 0.0)
+			if moss > 0.0:
+				var without := minf(float(u["max_hp"]), before + (regen - moss) * dt * float(u["heal_mult"]))
+				_emit_gear("item.healing_moss", int(u["uid"]), float(u["hp"]) - without)
 	if u.has("grave_rally_t"):
 		u["grave_rally_t"] = maxf(0.0, float(u["grave_rally_t"]) - dt)
 		if float(u["grave_rally_t"]) == 0.0:
@@ -1487,16 +1493,49 @@ func _in_place(u: Dictionary) -> bool:
 
 # ------------------------------------------------------------------ combat
 
+## Presentation-only contribution: remove the equipped modifier from a copy of the
+## combat roll. The real damage, regeneration and equipment remain unchanged.
+static func _gear_effect(u: Dictionary, item: String, key: String, identity: float) -> float:
+	var count: int = (u.get("items", []) as Array).count(item)
+	if count == 0:
+		return identity
+	var value := float(Defs.ITEMS[item]["effect"][key])
+	return value * count if identity == 0.0 else pow(value, count)
+
+
+func _emit_gear(item: String, uid: int, gain: float) -> void:
+	if gain > 0.00001:
+		s.fx.emit("gear_effect", {"item": item, "uid": uid}, gain)
+
+
+func _strike_gear_feedback(a: Dictionary, victim: Dictionary, raw: float, dealt: float) -> void:
+	if s.phase != "wave" or raw <= 0.0 or dealt <= 0.0:
+		return
+	var scale := dealt / raw
+	var axe := _gear_effect(a, "item.executioner_axe", "atk_mult", 1.0)
+	if axe != 1.0:
+		var unarmed := a.duplicate()
+		unarmed["atk"] = float(a["atk"]) / axe
+		_emit_gear("item.executioner_axe", int(a["uid"]), (raw - float(Rules.unit_vs_unit(unarmed, victim)["amount"])) * scale)
+	var buckler := _gear_effect(victim, "item.bone_buckler", "armor", 0.0)
+	if buckler > 0.0:
+		var exposed := victim.duplicate()
+		exposed["armor"] = maxf(0.0, float(victim["armor"]) - buckler)
+		_emit_gear("item.bone_buckler", int(victim["uid"]), (float(Rules.unit_vs_unit(a, exposed)["amount"]) - raw) * scale)
+
+
 func _strike_unit(att_uid: int, def_uid: int) -> void:
 	var a: Dictionary = s.units[att_uid]
-	var r: Dictionary = Rules.unit_vs_unit(a, s.units[def_uid])
+	var victim: Dictionary = s.units[def_uid]
+	var r: Dictionary = Rules.unit_vs_unit(a, victim)
+	var raw := float(r["amount"])
+	var first_strike := bool(a.get("first_strike_ready", false))
 	var refraction := _consume_prism(a)
 	if refraction < 1.0:
 		r["amount"] = float(r["amount"]) * refraction
 		r["reason"] = "Prism refraction"
 	a["cd"] = ai("attack_period") / float(a.get("rune_speed", 1.0))
 	_reveal(a)
-	var victim: Dictionary = s.units[def_uid]
 	if runes != null:
 		var combo_mult: float = runes.damage_mult(a, victim)
 		if combo_mult > 1.0 and str(a["team"]) == ABYSS and str(victim["team"]) == ORDER:
@@ -1509,6 +1548,11 @@ func _strike_unit(att_uid: int, def_uid: int) -> void:
 		a.erase("grave_rally_t")
 		a.erase("grave_rally_bonus")
 	var strike_damage := float(r["amount"]) * _outpost_strike_mult(a, victim)
+	if s.phase == "wave" and ((a.get("items", []) as Array).has("item.executioner_axe") \
+			or (victim.get("items", []) as Array).has("item.bone_buckler")):
+		var roll_attacker := a.duplicate()
+		roll_attacker["first_strike_ready"] = first_strike
+		_strike_gear_feedback(roll_attacker, victim, raw, strike_damage)
 	var victim_pos := pos_of(victim)
 	if reach(a) > ai("attack_range") + 0.1:
 		s.fx.emit("shot", att_uid, float(def_uid))   # a ranged creature: the view draws the bolt

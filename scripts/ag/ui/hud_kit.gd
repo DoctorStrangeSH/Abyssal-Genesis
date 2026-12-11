@@ -42,6 +42,11 @@ static func tex(id: String) -> Texture2D:
 	return _tex[id]
 
 
+## The same 16 px artwork is used on its equipment card and when it drops.
+static func gear_icon(item_id: String) -> Texture2D:
+	return tex("ui/icon." + item_id)
+
+
 const OUTLINE := Color(0.145, 0.075, 0.10)   # the pack's outline colour
 static var _boxes := {}
 static var _font: FontFile = null
