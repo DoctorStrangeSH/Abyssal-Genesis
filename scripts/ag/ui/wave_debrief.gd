@@ -97,6 +97,16 @@ static func lines(report: Dictionary) -> Array[String]:
 	return out
 
 
+## The final wound is capped to health remaining; use the measured wave tally, not the last hitter.
+static func defeat_line(report: Dictionary) -> String:
+	var hits: Dictionary = report.get("core_hits", {})
+	var sorted := _top(hits)
+	if sorted.is_empty():
+		return ""
+	var source := str(sorted[0])
+	return Loc.t("Most Core damage in the final wave: %s (%s HP).") % [_name(source), _health(float(hits[source]))]
+
+
 ## The advice only refers to a rune actually offered on this reward screen.
 static func hint(report: Dictionary, options: Array) -> String:
 	if report.is_empty():

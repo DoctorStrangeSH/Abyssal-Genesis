@@ -3268,6 +3268,20 @@ func _build_modal() -> void:
 			return
 		var won := ph == "won"
 		box.add_child(UI.label(Loc.t("Expedition complete") if won and not sp.state.expedition.is_empty() else (Loc.t("The sprout has taken root") if won else Loc.t("The Core has shattered")), 22, UI.GOLD if won else Color(1.0, 0.6, 0.5)))
+		if not won:
+			var loss := WaveDebrief.defeat_line(sp.state.wave_report)
+			if not loss.is_empty():
+				var verdict := UI.label(loss, 14, Kit.HUD_AMBER)
+				verdict.name = "FinalDamageSource"
+				verdict.custom_minimum_size.x = 462
+				verdict.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				box.add_child(verdict)
+			if bool(sp.state.wave_report.get("escort_flank", false)):
+				var route_hint := UI.label(Loc.t("The escort split at two entrances. Check both routes in the next run."), 13, Kit.CYAN)
+				route_hint.name = "FinalRouteHint"
+				route_hint.custom_minimum_size.x = 462
+				route_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				box.add_child(route_hint)
 		var st: Dictionary = sp.state.stats
 		var lines := [
 			Kit.run_waves(int(st.get("waves_cleared", 0)), sp.invasions.total_waves(), int(sp.state.mods.get("tutorial", 0)) > 0),

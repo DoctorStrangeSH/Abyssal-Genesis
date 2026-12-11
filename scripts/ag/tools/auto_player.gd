@@ -18,6 +18,8 @@ var army_limit := -1
 var army_override: Array = []
 var expand_ore := true    # disable the generic ore policy for controlled economy comparisons
 
+var core_ring := false   # benchmark: no construction or deliberate posts outside the Core hall
+
 
 ## Story scenes: read through, take the first option of a decision.
 var defence_branch := "branch.bulwark"
@@ -100,7 +102,11 @@ func _linked_spot(sp, def_id: String) -> Vector2i:
 	for y in g.h:
 		for x in g.w:
 			var c := Vector2i(x, y)
-			if Vector2(c).distance_to(Vector2(hc)) > 6.0 or not sp.organs.can_place(def_id, c)["ok"]:
+			if Vector2(c).distance_to(Vector2(hc)) > 6.0:
+				continue
+			if core_ring and not _fits_in_core(sp, def_id, c):
+				continue
+			if not sp.organs.can_place(def_id, c)["ok"]:
 				continue
 			var touches := false
 			for fc in sp.organs.footprint_cells(def_id, c):
@@ -113,13 +119,21 @@ func _linked_spot(sp, def_id: String) -> Vector2i:
 	return best
 
 
+func _fits_in_core(sp, def_id: String, cell: Vector2i) -> bool:
+	var g = sp.state.grid
+	for c in sp.organs.footprint_cells(def_id, cell):
+		if not g.in_bounds(c) or int(g.room[g.idx(c)]) != int(g.heart_room):
+			return false
+	return true
+
+
 ## Places a structure by the network near the Core, or (the Core's hall full) in the nearest other hall,
 ## carving the channel to it like a player does. Returns the uid or -1.
 func _place_smart(sp, def_id: String) -> int:
 	var c := _linked_spot(sp, def_id)
 	if c.x >= 0:
 		return sp.organs.place(def_id, c)
-	if beat % 10 != 0 or sp.organs.heart_uid() < 0:
+	if core_ring or beat % 10 != 0 or sp.organs.heart_uid() < 0:
 		return -1   # the far search (routes) runs once a second
 	var g = sp.state.grid
 	var hc: Vector2i = sp.organs.cells_of(sp.organs.heart_uid())[0]
@@ -150,7 +164,7 @@ func _place_smart(sp, def_id: String) -> int:
 
 ## Design 5.2/5.3: a drill on the seam with the cheapest channel, then ore into the Core, the Gate and the Altar.
 func _expand(sp) -> void:
-	if not expand_ore or OS.get_cmdline_user_args().has("--turtle") or beat % 10 != 5:
+	if core_ring or not expand_ore or OS.get_cmdline_user_args().has("--turtle") or beat % 10 != 5:
 		return
 	if str(sp.state.phase) == "prep" and int(sp.state.wave) >= 2 and _has(sp, "organ.ore_drill") < 0 \
 			and not (sp.state.mods.get("closed", []) as Array).has("organ.ore_drill"):
@@ -243,7 +257,7 @@ func play(sp) -> void:
 				if not placed and sp.organs.can_place("organ.nerve_node", b + Vector2i(dx, dy))["ok"]:
 					placed = sp.organs.place("organ.nerve_node", b + Vector2i(dx, dy)) >= 0
 	# Design 4.3: spread into a useful hall (veins, a crypt, a shrine) with a channel and a Mana Crystal
-	if sp.halls != null and str(sp.state.phase) == "prep" and sp.economy.amount("resource.biomass") > 110.0 and int(sp.state.wave) >= 2 and sp.halls.claimed().size() < 3 and OS.get_cmdline_user_args().has("--claim"):
+	if not core_ring and sp.halls != null and str(sp.state.phase) == "prep" and sp.economy.amount("resource.biomass") > 110.0 and int(sp.state.wave) >= 2 and sp.halls.claimed().size() < 3 and OS.get_cmdline_user_args().has("--claim"):
 		_claim_hall(sp)
 	# Nerve Labyrinth: name the voices in seized structures while mana lasts
 	if sp.chorus != null:
@@ -318,7 +332,8 @@ func _garrisons(sp) -> void:
 	if str(sp.state.phase) == "wave" and sp.creatures.rallied():
 		return
 	var order: Array = [sp.state.grid.heart_room]
-	order.append_array(sp.creatures.route_halls())
+	if not core_ring:
+		order.append_array(sp.creatures.route_halls())
 	var units: Array = []
 	for uid in sp.creatures.team_units("abyss"):
 		var u: Dictionary = sp.state.units[uid]

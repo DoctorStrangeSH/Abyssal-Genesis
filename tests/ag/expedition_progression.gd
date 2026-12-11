@@ -16,11 +16,14 @@ const FORMS := {
 	"species.reaper": "form.cairn_harvester",
 }
 var economy_first := false
+var core_ring := false
 var roster_limit := 8
 var carry_gate := false
 var require_win := false
 var route_iii := ""
 var roster := ""
+
+var leg_initial_structures: Array = []
 
 
 func _ready() -> void:
@@ -42,6 +45,11 @@ func _ready() -> void:
 			roster = arg.trim_prefix("--roster=")
 		if arg == "--outpost":
 			economy_first = true
+		if arg == "--core-ring":
+			core_ring = true
+	if economy_first and core_ring:
+		_end("conflicting policies")
+		return
 	var sp := Run.new()
 	add_child(sp)
 	sp.start_run(seed_value, Expedition.ROUTE[0], Profile.new(), 0, Expedition.new_state(seed_value))
@@ -53,7 +61,7 @@ func _ready() -> void:
 	if sp.state.phase != "won":
 		_end("no crossing")
 		return
-	var hall := _travel_hall(sp)
+	var hall := -1 if core_ring else _travel_hall(sp)
 	var cargo := ORE if sp.economy.amount(ORE) >= 20.0 else ESS
 	var manifest := Expedition.manifest(sp, hall, cargo)
 	var next = Expedition.prepare_leg(sp, hall, cargo)
@@ -61,6 +69,7 @@ func _ready() -> void:
 		_end("crossing failed")
 		return
 	sp.resume(next)
+	leg_initial_structures = sp.state.organs.keys()
 	var carried_gate_ids := {}
 	for organ in manifest["organs"]:
 		var id := int(organ.get("source_uid", -1))
@@ -83,13 +92,14 @@ func _ready() -> void:
 	_play_act(sp, Bot.new())
 	print("EXPEDITION ACT 2 " + JSON.stringify(_measure(sp)))
 	if sp.state.phase == "won" and not route_iii.is_empty():
-		hall = _travel_hall(sp)
+		hall = -1 if core_ring else _travel_hall(sp)
 		cargo = ORE if sp.economy.amount(ORE) >= 20.0 else ESS
 		var candidate = Expedition.prepare_leg(sp, hall, cargo, route_iii)
 		if candidate == null:
 			_end("third-act crossing failed")
 			return
 		sp.resume(candidate)
+		leg_initial_structures = sp.state.organs.keys()
 		if not (sp.fire.active() if route_iii == "biome.ash" else sp.quarantine.active()):
 			_end("selected biome rule inactive")
 			return
@@ -100,8 +110,10 @@ func _ready() -> void:
 
 
 func _play_act(sp, player) -> void:
+	leg_initial_structures = sp.state.organs.keys()
 	player.prefer_reward_rune = "rune.ward"
-	player.expand_ore = not economy_first
+	player.core_ring = core_ring
+	player.expand_ore = not economy_first and not core_ring
 	player.army_limit = roster_limit
 	if economy_first:
 		player.army_override.assign(["species.bone_crawler", "species.blood_tick", "species.bone_crawler",
@@ -132,6 +144,8 @@ func _play_act(sp, player) -> void:
 				_build_drill(sp)
 			else:
 				player.play(sp)
+			if core_ring and sp.state.phase == "prep" and player._has(sp, "organ.bone_turret") < 0:
+				player._place_smart(sp, "organ.bone_turret")
 			if economy_first and sp.state.phase == "prep":
 				_deploy_fortifications(sp, player)
 			for uid in sp.creatures.team_units("abyss"):
@@ -234,7 +248,14 @@ func _measure(sp) -> Dictionary:
 			skeletons.append({"hp": roundi(float(u["max_hp"])), "kills": int(u.get("kills", 0)), "trophies": float(u.get("gorge", -1.0))})
 	var gains: Dictionary = s.ledger.get(ORE, {})
 	var kinds := {}
+	var outside := 0
+	var built_outside := 0
 	for o in s.organs.values():
+		var uid := int(o["uid"])
+		if Expedition.room_of(sp, uid) != int(s.grid.heart_room):
+			outside += 1
+			if not leg_initial_structures.has(uid) and o["def"] != "organ.voss_shard":
+				built_outside += 1
 		var key := "%s %d" % [o["def"], o.get("level", 1)]
 		kinds[key] = int(kinds.get(key, 0)) + 1
 	var runes := {}
@@ -242,7 +263,7 @@ func _measure(sp) -> Dictionary:
 		var key := "%s %d" % [r["rune"], r.get("level", 1)]
 		runes[key] = int(runes.get(key, 0)) + 1
 	return {"biome": s.biome_id, "phase": s.phase, "day": s.wave, "units": units, "runes": runes, "skeletons": skeletons,
-		"ore": roundi(sp.economy.amount(ORE)), "ore_ledger": gains, "buildings": kinds,
+		"ore": roundi(sp.economy.amount(ORE)), "ore_ledger": gains, "buildings": kinds, "outside": outside, "built_outside": built_outside,
 		"essence": roundi(sp.economy.amount(ESS)), "losses": int(s.stats.get("creatures_lost", 0)),
 		"born": int(s.stats.get("creatures_born", 0)), "kills": int(s.stats.get("invaders_killed", 0)),
 		"core_hp": roundi(float(s.organs.get(sp.organs.heart_uid(), {}).get("hp", 0.0)))}

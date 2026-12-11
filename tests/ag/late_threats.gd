@@ -5,6 +5,7 @@ const Run = preload("res://scenes/ag/run.tscn")
 const Defs = preload("res://scripts/ag/data/defs.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
 const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
+const AutoPlayer = preload("res://scripts/ag/tools/auto_player.gd")
 const State = preload("res://scripts/ag/run/sprout_state.gd")
 const Sprout = preload("res://scripts/ag/run/sprout.gd")
 
@@ -68,8 +69,48 @@ func _test() -> void:
 	await _open("biome.drill", 9009)
 	await _drill()
 	run.queue_free()
+	await get_tree().process_frame
+	await _open("biome.mines", 9000)
+	await _defeat_debrief()
+	run.queue_free()
 	print("LATE THREATS: %d failed" % failures)
 	get_tree().quit(1 if failures else 0)
+
+
+func _defeat_debrief() -> void:
+	var state = sp.state
+	var core: int = sp.organs.heart_uid()
+	state.expedition = {"version": 1, "act": 1}
+	state.wave_report = {"wave": state.wave, "escort_flank": true}
+	sp.creatures.spawn_enemy("enemy.knight", sp.creatures.spawn_cell_near(core))
+	var hp: float = float(state.organs[core]["hp"])
+	sp.organs.damage(core, hp - 20.0, "physical", "boss.keeper")
+	sp.organs.damage(core, 9999.0, "physical", "enemy.knight")
+	sp.invasions.tick(0.0)
+	for i in 3:
+		run._refresh_run()
+		AutoPlayer.new().story(sp)
+		await get_tree().process_frame
+	run._refresh_run()
+	await get_tree().process_frame
+	var line: Label = run.modal.find_child("FinalDamageSource", true, false)
+	var tip: Label = run.modal.find_child("FinalRouteHint", true, false)
+	var hits: Dictionary = state.wave_report["core_hits"]
+	var expected := Loc.t("Most Core damage in the final wave: %s (%s HP).") % [
+		Loc.t(str(Defs.BOSSES["boss.keeper"]["name"])), str(roundi(float(hits["boss.keeper"])))]
+	_check(state.phase == "lost" and line != null and line.text == expected and float(hits["boss.keeper"]) > float(hits["enemy.knight"]) and float(hits["enemy.knight"]) < 9999.0,
+		"defeat names the measured largest damage source, excluding overkill")
+	_check(tip != null, "previously recorded two-entrance escort yields an actionable loss hint")
+	_check(get_viewport().get_visible_rect().encloses(run.modal.get_global_rect()), "defeat summary fits the viewport")
+	if not screenshot_prefix.is_empty() and DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		var frame := get_viewport().get_texture().get_image()
+		_check(frame != null and frame.save_png(screenshot_prefix + "-defeat.png") == OK, "actual final-wave defeat summary screenshot")
+	state.wave_report.erase("escort_flank")
+	run.modal_sig = ""
+	run._refresh_run()
+	await get_tree().process_frame
+	_check(run.modal.find_child("FinalRouteHint", true, false) == null, "one-entrance defeat does not claim an escort split")
 
 
 func _check_escort_rules() -> void:
