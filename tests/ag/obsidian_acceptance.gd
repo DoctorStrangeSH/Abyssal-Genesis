@@ -41,6 +41,7 @@ func exercise() -> void:
 	_check_catacomb_reliefs()
 	_check_themed_joinery()
 	_check_cartography()
+	_check_map_pins()
 	_check_lamp_occlusion()
 	_check_inlay_placement()
 	var campaign := Campaign.new()
@@ -138,6 +139,18 @@ func _check_cartography() -> void:
 	_check(closed.get_pixel(15, 15).v < 0.16
 		and closed.get_pixel(9, 15).v < connected.get_pixel(9, 15).v,
 		"changed terrain cuts the passage and casts a border")
+
+
+func _check_map_pins() -> void:
+	var area := Rect2(7.5, 10.0, 100, 100)
+	var pins := [{"at": Vector2(13, 16), "foe": false}, {"at": Vector2(14, 17), "foe": false},
+		{"at": Vector2(16, 19), "foe": true}, {"at": Vector2(23, 17), "foe": true}]
+	var compact := Mini.pin_groups(pins, area, 5.0)
+	var contact: Dictionary = compact[0]
+	_check(contact["ally"] == 2 and contact["foe"] == 1, "crowded map pocket retains both factions")
+	_check(compact.size() == 2 and compact[1]["foe"] == 1, "neighbouring enemy pocket stays separate")
+	pins.reverse()
+	_check(Mini.pin_groups(pins, area, 5.0) == compact, "pin grouping cannot hide the previous team based on draw order")
 
 
 func _check_inlay_placement() -> void:
@@ -324,7 +337,7 @@ func _live_catacomb_battle(run, middle: Vector2i) -> void:
 	sp.invasions.start_wave()
 	var golem: int = sp.creatures.spawn_creature("species.bone_crawler", lane)
 	var slime: int = sp.creatures.spawn_creature("species.blood_tick", lane + Vector2i(1, 0))
-	var knight: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(4, 0))
+	var knight: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(2, 0))
 	var entrance: Array = sp.creatures.paths.stand_cells(sp.organs.cells_of(sp.organs.heart_uid()))
 	if not _check_ready(golem >= 0 and slime >= 0 and knight >= 0 and not entrance.is_empty(), "battle fields allies and an invader"):
 		return
@@ -349,6 +362,7 @@ func _live_catacomb_battle(run, middle: Vector2i) -> void:
 	run.whisper_label.hide()
 	await get_tree().process_frame
 	await _shot("catacombs-battle-lines")
+	var seen_contact := false
 	var struck := false
 	var warned := false
 	for i in 145:
@@ -359,9 +373,22 @@ func _live_catacomb_battle(run, middle: Vector2i) -> void:
 		if log["warn"] and not warned:
 			warned = true
 			await _shot("catacombs-battle-warning")
-		if struck and warned and log["brand_hit"]:
+		if not seen_contact and log["hit"]:
+			var map: Rect2 = run.minimap.map_rect()
+			var scale: float = map.size.x / g.w
+			var pins: Array = []
+			for u in sp.state.units.values():
+				if not bool(u.get("boss", false)):
+					pins.append({"at": run.minimap._point(sp.creatures.pos_of(u), map, scale), "foe": u["team"] == "order"})
+			for group in Mini.pin_groups(pins, map, 5.0):
+				if int(group["ally"]) > 0 and int(group["foe"]) > 0:
+					seen_contact = true
+					await _shot("catacombs-minimap-contact")
+					break
+		if struck and warned and log["brand_hit"] and seen_contact:
 			break
 	_check(struck and warned and log["brand_hit"], "live melee impact and Kassian warning both resolve")
+	_check(seen_contact, "live melee gives the map a mixed contact stamp")
 
 
 func _check_ready(ok: bool, label: String) -> bool:

@@ -70,6 +70,7 @@ jobs:
           test -s "$RUNNER_TEMP/obsidian-hud/catacombs-battle-lines.png"
           test -s "$RUNNER_TEMP/obsidian-hud/catacombs-battle-impact.png"
           test -s "$RUNNER_TEMP/obsidian-hud/catacombs-battle-warning.png"
+          test -s "$RUNNER_TEMP/obsidian-hud/catacombs-minimap-contact.png"
           for biome in catacombs mines labs; do
             test -s "$RUNNER_TEMP/obsidian-hud/$biome-lamplight-1x.png"
             test -s "$RUNNER_TEMP/obsidian-hud/$biome-engraving-1x.png"
@@ -80,6 +81,7 @@ jobs:
           path: |
             ${{ runner.temp }}/obsidian-hud/*-lamplight-1x.png
             ${{ runner.temp }}/obsidian-hud/*-engraving-1x.png
+            ${{ runner.temp }}/obsidian-hud/catacombs-minimap-contact.png
           retention-days: 14
           if-no-files-found: error
       - name: Verify creature evolution ownership and skills
