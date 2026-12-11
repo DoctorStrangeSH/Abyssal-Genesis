@@ -298,27 +298,92 @@ func _draw_support_marks(world: Rect2) -> void:
 			draw_texture_rect_region(SUPPORT_MARKS, Rect2(anchor, frame.size), frame, Color(1.0, 1.0, 1.0, alpha))
 
 
-func _draw_gear_marks(world: Rect2) -> void:
+## Equipment gives way to silhouettes, real hit numbers and mineral contacts.
+## Keep a lane while it's free; don't force a badge over somebody in a packed tile.
+func _gear_clearance(world: Rect2) -> Array[Rect2]:
+	var claims: Array[Rect2] = []
+	for unit in sp.state.units.values():
+		var p := unit_screen_pos(unit).round()
+		if world.grow(20.0).has_point(p):
+			claims.append(Rect2(p - Vector2(7, 15), Vector2(14, 19)))
+	var font := Kit.pixel_font()
+	for floater in floaters:
+		if floater.has("damage_uid"):
+			claims.append(_damage_rect(font, floater).grow(2.0))
+	for impact in _role_beats.values():
+		var kind := str(impact["kind"])
+		var k := (t - float(impact["t0"])) / AlliedArt.LENGTH
+		if kind == "corrosive_bite":
+			var p := _gear_cast_point(impact["at"])
+			claims.append(Rect2(p - Vector2(12, 10), Vector2(24, 19)))
+		elif kind == "storm_arc":
+			var arc: PackedVector2Array = impact["arc_points"]
+			for i in range(1, arc.size()):
+				var cel := AlliedArt.mineral_hop_cel(k, i - 1)
+				if cel < 0:
+					continue
+				var p := _gear_cast_point(arc[i])
+				claims.append(Rect2(p - Vector2(10, 11), Vector2(20, 17)))
+				if cel < 4:
+					var src := _gear_cast_point(arc[i - 1])
+					# Reserve the connector's pixel knots without excluding a whole room.
+					for bend in [0.30, 0.51, 0.70]:
+						claims.append(Rect2(src.lerp(p, bend) - Vector2(6, 6), Vector2(12, 12)))
+	return claims
+
+
+func _gear_cast_point(at: Vector2) -> Vector2:
+	return (ORIGIN + (at + Vector2(0.5, 0.5)) * CS + Vector2(0, 2)).round()
+
+
+func _gear_layout(world: Rect2) -> Array[Dictionary]:
+	var placed: Array[Dictionary] = []
+	var uids: Array = []
 	for uid in _gear_beats:
+		if t - float(_gear_beats[uid]["t0"]) < GEAR_SHOW and sp.state.units.has(uid):
+			uids.append(uid)
+	if uids.is_empty():
+		return placed
+	# Combat actions have first choice of space; repeatable regeneration comes last.
+	uids.sort_custom(func(a, b):
+		var moss_a: bool = _gear_beats[a]["item"] == "item.healing_moss"
+		var moss_b: bool = _gear_beats[b]["item"] == "item.healing_moss"
+		return not moss_a if moss_a != moss_b else int(a) < int(b))
+	var claims := _gear_clearance(world)
+	for uid in uids:
 		var beat: Dictionary = _gear_beats[uid]
-		var age := t - float(beat["t0"])
-		if age >= GEAR_SHOW or not sp.state.units.has(uid):
-			continue
-		var point := unit_screen_pos(sp.state.units[uid])
+		var point := unit_screen_pos(sp.state.units[uid]).round()
 		if not world.grow(20.0).has_point(point):
 			continue
-		var item := str(beat["item"])
+		var side := -1.0 if beat["item"] == "item.bone_buckler" else 1.0
+		var lanes := [Vector2(12 * side, 12), Vector2(-12 * side, 12), Vector2(0, 17),
+			Vector2(15 * side, 19), Vector2(-15 * side, 19), Vector2(0, 26)]
+		if beat.has("lane"):
+			lanes.push_front(beat["lane"])
+		for lane in lanes:
+			var rect := Rect2(point + lane - Vector2(8, 8), Vector2(16, 17))
+			if not world.encloses(rect) or claims.any(func(other): return other.intersects(rect)):
+				continue
+			beat["lane"] = lane
+			placed.append({"uid": uid, "rect": rect, "item": beat["item"], "age": t - float(beat["t0"])})
+			claims.append(rect.grow(1.0))
+			break
+	return placed
+
+
+func _draw_gear_marks(world: Rect2) -> void:
+	for mark in _gear_layout(world):
+		var item := str(mark["item"])
 		var icon := Kit.gear_icon(item)
 		if icon == null:
 			continue
-		# Below and beside the feet: let damage, healing and status marks own the upper lane.
-		var side := -1.0 if item == "item.bone_buckler" else 1.0
-		var alpha := 1.0 - smoothstep(0.22, GEAR_SHOW, age)
-		var pin := (point + Vector2(side * (13.0 + age * 4.0), 9.0)).round()
-		draw_rect(Rect2(pin - Vector2(8, 8), Vector2(16, 16)), Color(0.045, 0.06, 0.082, alpha * 0.86))
-		draw_texture(icon, pin - Vector2(8, 8), Color(1.0, 1.0, 1.0, alpha))
+		var alpha := 1.0 - smoothstep(0.22, GEAR_SHOW, float(mark["age"]))
+		var origin: Vector2 = mark["rect"].position
 		var tint: Color = GEAR_TINT[item]
-		draw_rect(Rect2(pin + Vector2(-4, 8), Vector2(8, 1)), Color(tint, alpha))
+		# Same ink backing as damage, with sand, jade, or oxidized silver accents.
+		draw_rect(Rect2(origin, Vector2(16, 16)), Color("161821", alpha * 0.84))
+		draw_texture(icon, origin, Color(1.0, 1.0, 1.0, alpha))
+		draw_rect(Rect2(origin + Vector2(4, 16), Vector2(8, 1)), Color(tint, alpha))
 
 
 func _draw_brann_bows() -> void:
@@ -1095,7 +1160,7 @@ func _draw() -> void:
 	_draw_sunburst_signs()
 	_draw_role_impacts()
 	_draw_support_marks(world_bounds)
-	_draw_gear_marks(world_bounds)
+	_draw_gear_marks(world_bounds.grow(-CS * 3.0))
 	_draw_rewrite_signs()
 	_draw_brann_bows()
 	var font := Kit.pixel_font()   # 8 px grid: crisp at any integer zoom

@@ -502,6 +502,64 @@ func _gear_feedback_frame(run) -> void:
 	_check(run.view._gear_beats.get(wearer[2], {}).get("t0", -2.0) == t0, "healing ticks don't restart the badge")
 	await _frames(2)
 	await _command_shot("combat-gear-feedback")
+	var visible: Rect2 = run.view.get_global_transform_with_canvas().affine_inverse() * run.get_viewport().get_visible_rect()
+	var light_marks: Array = run.view._gear_layout(visible)
+	_check(light_marks.size() == 3, "three ordinary gear marks keep their own lanes")
+	await _crowded_gear_frame(run, lane, wearer, a, b, visible)
+
+
+func _crowded_gear_frame(run, lane: Vector2i, wearer: Array[int], a: int, b: int, visible: Rect2) -> void:
+	var sp = run.sp
+	var view = run.view
+	# A tight melee on the same real floor. Move the fixture actors into reach,
+	# then let the saved combat rules fire the strikes, heal and two evolutions.
+	sp.state.phase = "sandbox"
+	var ooze_a: int = sp.creatures.spawn_creature("species.blood_tick", lane + Vector2i(1, 0))
+	var ooze_b: int = sp.creatures.spawn_creature("species.blood_tick", lane + Vector2i(4, 0))
+	var rear: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(5, 0))
+	_check(mini(mini(ooze_a, ooze_b), rear) >= 0, "two evolutions and the third Knight appear")
+	if mini(mini(ooze_a, ooze_b), rear) < 0:
+		return
+	var uids := [wearer[0], a, ooze_a, wearer[1], b, ooze_b, rear, wearer[2]]
+	var offsets := [Vector2(1.0, 0.75), Vector2(1.8, 0.0), Vector2(0.75, -0.5), Vector2(2.95, 0.6),
+		Vector2(3.35, -0.5), Vector2(2.6, -0.8), Vector2(4.6, -0.25), Vector2(4.6, 1.25)]
+	for i in uids.size():
+		var p: Vector2 = Vector2(lane) + offsets[i]
+		sp.state.units[uids[i]]["pos"] = [p.x, p.y]
+	sp.state.units[b]["hp"] = 100.0
+	sp.state.units[b]["max_hp"] = 100.0
+	sp.state.units[b]["burn_t"] = 2.0
+	for trip in [[ooze_a, "form.corrosive_ooze", a], [ooze_b, "form.storm_ooze", b]]:
+		var unit: Dictionary = sp.state.units[trip[0]]
+		unit["xp"] = 6
+		_check(sp.creatures.choose_evolution(trip[0], trip[1]), "earned the intended test evolution")
+		unit["skill_cd"] = 0.0
+		sp.creatures._set_target(unit, trip[2], "unit", "engage")
+	view.previous_unit_positions.clear()
+	view.ritual_motion.beats.clear()
+	view._gear_beats.clear()
+	view.floaters.clear()
+	sp.state.phase = "wave"
+	sp.creatures._strike_unit(a, wearer[0])
+	sp.creatures._strike_unit(wearer[1], b)
+	sp.creatures._timers(sp.state.units[wearer[2]], 0.1)
+	_check(sp.creatures.use_skill(sp.state.units[ooze_a]), "corrosion actually lands in the crowded scene")
+	_check(sp.creatures.use_skill(sp.state.units[ooze_b]), "storm actually lands in the crowded scene")
+	var chain: PackedVector2Array = view._role_beats.get(ooze_b, {}).get("arc_points", PackedVector2Array())
+	_check(chain.size() >= 3, "storm includes an actual second target")
+	await _frames(8)
+	var marks: Array = view._gear_layout(visible)
+	var obstacles: Array = view._gear_clearance(visible)
+	_check(marks.size() >= 2, "at least two equipment cues stay visible in the crowded scene")
+	for i in marks.size():
+		var rect: Rect2 = marks[i]["rect"]
+		_check(not obstacles.any(func(other): return other.intersects(rect)), "equipment leaves bodies, damage and painted impacts unobstructed")
+		for j in range(i):
+			_check(not rect.intersects(marks[j]["rect"]), "equipment marks never cover one another")
+	var lanes: Array = marks.map(func(mark): return mark["rect"])
+	_check(lanes == view._gear_layout(visible).map(func(mark): return mark["rect"]), "the same frame keeps the chosen lanes")
+	await _command_shot("combat-gear-crowded")
+
 
 
 func _want_command_capture() -> bool:
