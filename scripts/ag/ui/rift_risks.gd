@@ -44,17 +44,28 @@ static func advice(data: Dictionary, biome: String) -> Dictionary:
 	if biome == "biome.labs":
 		if int(data["exposed"]) == 0:
 			return {"text": Loc.t("No socketed runes for the Collector to steal on arrival."), "warn": false}
-		return {"text": Loc.t("Socketed runes at risk: %d · spares in bag: %d.") % [data["exposed"], data["spares"]], "warn": true}
+		return {"text": Loc.t("Collector can steal %d installed runes. %d in your bag are safe.") % [data["exposed"], data["spares"]], "warn": true}
 	if biome == "biome.ash":
 		var lines := PackedStringArray()
 		var count := int(data["travellers"])
 		var immune := int(data["immune"])
-		if count > 0:
-			lines.append(Loc.t("Immune to floor fire: %d of %d.") % [immune, count])
-			if int(data["resistant"]) > 0:
-				lines.append(Loc.t("Resist fire attacks: %d of %d.") % [data["resistant"], count])
-		else:
+		var exposed := count - immune
+		if count == 0:
 			lines.append(Loc.t("No surviving fighters to bring."))
+		elif exposed == 0:
+			lines.append(Loc.t("Burning floor will not harm your fighters."))
+		elif count == 1:
+			lines.append(Loc.t("Burning floor harms your only fighter."))
+		elif exposed == count:
+			lines.append(Loc.t("Burning floor harms the entire squad."))
+		else:
+			lines.append(Loc.t("Burning floor harms %d of your %d fighters.") % [exposed, count])
+		var resistant := int(data["resistant"])
+		if resistant > 0:
+			if count == 1:
+				lines.append(Loc.t("Your fighter takes less damage from fire attacks."))
+			else:
+				lines.append(Loc.t("Fire attacks deal less damage to %d of %d fighters.") % [resistant, count])
 		if bool(data["ice_set"]):
 			lines.append(Loc.t("Your socketed Ice rune can quench nearby flames."))
 		elif bool(data["ice_spare"]):
@@ -64,6 +75,6 @@ static func advice(data: Dictionary, biome: String) -> Dictionary:
 		elif bool(data["frost_skill"]):
 			lines.append(Loc.t("Frost Lock slows the Colossus but cannot quench the floor."))
 		else:
-			lines.append(Loc.t("No automatic quench. Save mana for fires."))
+			lines.append(Loc.t("Put out burning tiles manually. This costs mana."))
 		return {"text": "\n".join(lines), "warn": count == 0 or immune < count or not bool(data["ice_set"])}
 	return {}

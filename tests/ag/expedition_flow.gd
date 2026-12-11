@@ -290,6 +290,14 @@ func _check_act_iii(game, sp) -> void:
 	frost_profile["frost_skill"] = true
 	_check(str(game.RiftRisks.advice(frost_profile, "biome.ash")["text"]).contains(Loc.t("Frost Lock slows the Colossus but cannot quench the floor.")),
 		"slowing the boss is not confused with quenching a floor tile")
+	var floor_profile := draft_profile.duplicate()
+	floor_profile["travellers"] = 3
+	floor_profile["immune"] = 1
+	_check(str(game.RiftRisks.advice(floor_profile, "biome.ash")["text"]).contains(Loc.t("Burning floor harms %d of your %d fighters.") % [2, 3]),
+		"mixed squad states how many are vulnerable, not how many are immune")
+	floor_profile["immune"] = 3
+	_check(str(game.RiftRisks.advice(floor_profile, "biome.ash")["text"]).contains(Loc.t("Burning floor will not harm your fighters.")),
+		"fully protected squad does not show a confusing zero count")
 	var before_select_hash: int = mines.state_hash()
 	game.RiftRisks.profile(sp, Rift.pending_hall(sp), Rift.pending_cargo(mines))
 	_check(mines.state_hash() == before_select_hash, "inspecting dangers does not alter the run")
@@ -298,10 +306,10 @@ func _check_act_iii(game, sp) -> void:
 	select_hall.item_selected.emit(core_only)
 	_check(summary.text.contains(Loc.t("Runes: %d travel · %d left behind") % [core_only_count, all_count - core_only_count]),
 		"Core only preview counts the pocket and Core, not the two abandoned sockets")
-	_check(ash_risk.text.contains(Loc.t("Immune to floor fire: %d of %d.") % [0, 1])
-		and ash_risk.text.contains(Loc.t("Resist fire attacks: %d of %d.") % [1, 1]),
+	_check(ash_risk.text.contains(Loc.t("Burning floor harms your only fighter."))
+		and ash_risk.text.contains(Loc.t("Your fighter takes less damage from fire attacks.")),
 		"equipped cloak resists fire attacks but confers no floor immunity")
-	_check(labs_risk.text == Loc.t("Socketed runes at risk: %d · spares in bag: %d.") % [exposed_core, spare_count],
+	_check(labs_risk.text == Loc.t("Collector can steal %d installed runes. %d in your bag are safe.") % [exposed_core, spare_count],
 		"Collector only threatens socketed runes that will cross")
 	var ice_hall: int = Rift.room_of(sp, abandoned_post)
 	var ice_option := select_hall.get_item_index(ice_hall + 1)
@@ -309,7 +317,7 @@ func _check_act_iii(game, sp) -> void:
 	select_hall.item_selected.emit(ice_option)
 	_check(ash_risk.text.contains(Loc.t("Your socketed Ice rune can quench nearby flames.")),
 		"selecting an Ice-socketed hall immediately updates Ash readiness")
-	_check(labs_risk.text.contains(Loc.t("Socketed runes at risk: %d · spares in bag: %d.") % [exposed_core + 1, spare_count]),
+	_check(labs_risk.text.contains(Loc.t("Collector can steal %d installed runes. %d in your bag are safe.") % [exposed_core + 1, spare_count]),
 		"the same Ice socket is exposed to the Collector if that hall travels")
 	var index := select_hall.get_item_index(hall + 1)
 	select_hall.select(index)
@@ -340,6 +348,14 @@ func _check_act_iii(game, sp) -> void:
 	await get_tree().process_frame
 	_check(game.get_viewport().get_visible_rect().encloses(game.modal.get_global_rect()),
 		"the Rift selection with loadout summary fits the viewport")
+	var later: Button = game.modal.find_child("RiftSaveForLater", true, false)
+	_check(is_equal_approx(labs_risk.get_global_rect().position.y, ash_risk.get_global_rect().position.y),
+		"route risks follow the same horizontal baseline")
+	_check(is_equal_approx(ash_risk.get_global_rect().position.x, select_cargo.get_global_rect().position.x)
+		and is_equal_approx(labs_risk.get_global_rect().position.x, select_hall.get_global_rect().position.x)
+		and later != null and is_equal_approx(labs_risk.get_global_rect().position.x, cross.get_global_rect().position.x)
+		and is_equal_approx(ash_risk.get_global_rect().position.x, later.get_global_rect().position.x),
+		"route cards, cargo controls and action buttons share their columns")
 	if not capture.is_empty():
 		await _shot("07-act-three-fork")
 	game = await _resume_from_rift(game)

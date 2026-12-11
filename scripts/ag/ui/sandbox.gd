@@ -3323,18 +3323,24 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 		box.add_child(UI.label(Loc.t("Next: Act II · Flooded Mines"), 16, Kit.CYAN))
 	else:
 		_build_rift_destinations(box, destinations)
-	var note := UI.label(Loc.t("Survivors keep experience, forms and gear. The Core and one hall travel with their runes. Take the Gate to keep its runes on its creatures."), 14, Kit.PAPER)
+	var divider := HSeparator.new()
+	box.add_child(divider)
+	box.add_child(UI.label(Loc.t("What travels with you"), 15, Kit.GOLD))
+	var note := UI.label(Loc.t("Survivors keep experience, forms and gear. A carried Gate keeps its runes and paid summons."), 13, Kit.PAPER)
 	note.custom_minimum_size.x = 530
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(note)
 	for id in ExpeditionLegacy.earned(sp.state):
 		box.add_child(UI.label(Loc.t("Inheritance milestone: %s") % Loc.t(ExpeditionLegacy.PACKS[id]["name"]), 14, Kit.CYAN))
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
 	var rooms := OptionButton.new()
 	rooms.name = "RiftHall"
-	rooms.custom_minimum_size.x = 283
+	rooms.custom_minimum_size.x = 258
+	rooms.fit_to_longest_item = false
+	rooms.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	rooms.tooltip_text = Loc.t("Choose one hall to take through the Rift.")
 	row.add_child(rooms)
 	rooms.add_item(Loc.t("Core only"), 0)
 	var options := Expedition.room_options(sp)
@@ -3345,7 +3351,10 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 	rooms.select(rooms.get_item_index(Expedition.pending_hall(sp) + 1))
 	var cargo := OptionButton.new()
 	cargo.name = "RiftCargo"
-	cargo.custom_minimum_size.x = 215
+	cargo.custom_minimum_size.x = 258
+	cargo.fit_to_longest_item = false
+	cargo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	cargo.tooltip_text = Loc.t("Choose one resource supply to take through the Rift.")
 	row.add_child(cargo)
 	for kind in Expedition.CARGO:
 		var count := floori(minf(float(sp.state.resources.get(kind, 0.0)), float(Expedition.CARGO[kind])))
@@ -3366,13 +3375,14 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 12)
 	box.add_child(buttons)
-	var cross := UI.primary(Loc.t("Open the Rift"), Vector2(220, 44))
+	var cross := UI.primary(Loc.t("Open the Rift"), Vector2(258, 44))
 	cross.name = "OpenRift"
 	cross.focus_mode = Control.FOCUS_ALL
 	cross.disabled = destinations.size() > 1 and not destinations.has(str(sp.state.expedition.get("rift_destination", "")))
 	cross.pressed.connect(_cross_rift)
 	buttons.add_child(cross)
-	var later := Kit.small_button(Loc.t("Save and continue later"), 240, 44)
+	var later := Kit.small_button(Loc.t("Save and continue later"), 258, 44)
+	later.name = "RiftSaveForLater"
 	later.pressed.connect(_save_and_exit)
 	buttons.add_child(later)
 	if not cross.disabled:
@@ -3408,37 +3418,50 @@ func _rift_loading_summary() -> String:
 
 func _build_rift_destinations(box: VBoxContainer, destinations: Array) -> void:
 	var lore := {
-		"biome.labs": "Bulkheads seal halls. Seize a terminal to redirect the lockdown; split your army so the Collector cannot trap it all.",
-		"biome.ash": "Fire spreads and burns both armies. Frost slows the Colossus; fewer heavy hits give it fewer chances to shed Brood.",
+		"biome.labs": "The Collector steals socketed runes. Use terminals to redirect lockdowns.",
+		"biome.ash": "Fire spreads across the floor. Frost slows the Colossus.",
 	}
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	box.add_child(row)
+	box.add_child(UI.label(Loc.t("Choose the next area"), 15, Kit.CYAN))
+	# Both columns share rows: the warning headers do not follow the variable
+	# height of each description independently.
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 5)
+	box.add_child(grid)
 	var group := ButtonGroup.new()
 	for id in destinations:
-		var col := VBoxContainer.new()
-		col.custom_minimum_size.x = 258
-		row.add_child(col)
 		var b := Kit.small_button(Loc.t(str(Defs.BIOMES[id]["name"])), 258, 38)
 		b.name = "RiftLabs" if id == "biome.labs" else "RiftAsh"
 		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_ALL
 		b.button_group = group
 		b.set_pressed_no_signal(str(sp.state.expedition.get("rift_destination", "")) == id)
-		col.add_child(b)
-		var detail := UI.label(Loc.t(lore[id]), 13, Kit.PAPER)
-		detail.custom_minimum_size = Vector2(258, 0)
-		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		col.add_child(detail)
-		var risk := UI.label("", 13, Kit.HUD_AMBER)
-		risk.name = "RiftLabsRisk" if id == "biome.labs" else "RiftAshRisk"
-		risk.custom_minimum_size.x = 258
-		risk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		col.add_child(risk)
+		grid.add_child(b)
 		b.pressed.connect(func():
 			sp.state.expedition["rift_destination"] = id
 			var start: Button = box.find_child("OpenRift", true, false)
 			if start != null:
 				start.disabled = false)
+	for id in destinations:
+		var detail := UI.label(Loc.t(lore[id]), 13, Kit.PAPER)
+		detail.custom_minimum_size.x = 258
+		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		detail.size_flags_vertical = Control.SIZE_FILL
+		detail.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		grid.add_child(detail)
+	for id in destinations:
+		var heading := UI.label(Loc.t("Your loadout here"), 12, Kit.CYAN)
+		heading.custom_minimum_size.x = 258
+		grid.add_child(heading)
+	for id in destinations:
+		var risk := UI.label("", 13, Kit.HUD_AMBER)
+		risk.name = "RiftLabsRisk" if id == "biome.labs" else "RiftAshRisk"
+		risk.custom_minimum_size.x = 258
+		risk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		risk.size_flags_vertical = Control.SIZE_FILL
+		risk.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		grid.add_child(risk)
 
 
 func _refresh_rift_risks(box: VBoxContainer, destinations: Array, hall: int) -> void:
