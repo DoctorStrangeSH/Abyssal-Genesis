@@ -75,6 +75,7 @@ func _play(seed: int, turret_first: bool) -> Dictionary:
 			guide.sp = sp
 			guide.campaign = cp
 			add_child(guide)
+			guide.help_toggle.button_pressed = true
 			guide.refresh(0.0, false)
 			_check(guide.guide_step == "turret" and not guide.guide_action.visible and guide.progress.text.ends_with("2/2"),
 				"seed %d: the guide accepts turret defence without a summon" % seed)

@@ -197,7 +197,7 @@ func forecast() -> Dictionary:
 		counts[item["enemy"]] = int(counts.get(item["enemy"], 0)) + 1
 		ents[Vector2i(int(item["cell"][0]), int(item["cell"][1]))] = true
 	return {"number": int(s.next_wave.get("number", 0)), "size": q.size(), "full": seer, "boss": str(s.next_wave.get("boss", "")),
-		"counts": counts if seer else {}, "entrances": ents.keys() if seer else []}
+		"counts": counts if seer else {}, "entrances": ents.keys() if seer else [], "approach_count": ents.size()}
 
 
 # ------------------------------------------------------------------ flow

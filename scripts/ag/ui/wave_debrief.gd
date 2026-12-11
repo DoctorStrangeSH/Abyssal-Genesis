@@ -105,35 +105,3 @@ static func defeat_line(report: Dictionary) -> String:
 		return ""
 	var source := str(sorted[0])
 	return Loc.t("Most Core damage in the final wave: %s (%s HP).") % [_name(source), _health(float(hits[source]))]
-
-
-## The advice only refers to a rune actually offered on this reward screen.
-static func hint(report: Dictionary, options: Array) -> String:
-	if report.is_empty():
-		return ""
-	var by: Dictionary = report.get("defence", {})
-	var tower := float(by.get("organ.bone_turret", 0.0))
-	var ally := 0.0
-	for key in by:
-		if str(key).begins_with("species."):
-			ally += float(by[key])
-	var took_damage: bool = not (report.get("core_hits", {}) as Dictionary).is_empty()
-	var want: Array[String] = []
-	if took_damage:
-		want = ["rune.ice"]
-	elif tower > ally:
-		want = ["rune.fire", "rune.ice", "rune.lightning"]
-	elif ally > 0.0:
-		want = ["rune.might", "rune.haste", "rune.mending"]
-	for id in want:
-		for option in options:
-			if str(option.get("rune", "")) != id:
-				continue
-			if took_damage:
-				return Loc.t("Try %s in a Gate or turret to slow enemies along the route.") % _name(id)
-			if tower > ally:
-				return Loc.t("Try %s in a turret's free socket to keep that defence working.") % _name(id)
-			return Loc.t("Try %s at the Gate to strengthen the creatures it summons.") % _name(id)
-	if took_damage:
-		return Loc.t("Consider essence: build or summon along the marked route before dawn.")
-	return Loc.t("Defence held. Check the next route before spending your reward.")

@@ -104,7 +104,7 @@ func _test() -> void:
 		"only reachable structures are outlined; Core and remote station are not")
 	_check(_saved_field(uid, "burst") == JSON.parse_string(JSON.stringify(archon["burst"])), "target and timer survive save")
 	_check(Primordial.pose(archon).get("state") == "flare", "stone raised in the real casting pose")
-	await _check_hud("Sunbursts", "Sunburst in %s s · Renew damaged structures after the hit", "sunburst")
+	await _check_hud("Sunbursts", "Sunburst in %s s · Shockwave", "sunburst")
 	run.cam.position = run.view.cell_center(Vector2i(cast["at"])) + Vector2(25, -20)
 	var before: int = sp.state.state_hash()
 	await _shot("02-sunburst")

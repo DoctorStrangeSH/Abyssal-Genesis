@@ -305,6 +305,10 @@ func _starter_guide(run) -> void:
 	take.pressed.emit()
 	await _frames(4)
 	var guide = run.first_steps
+	_check(guide.help_toggle.is_visible_in_tree() and not guide.box.visible and not guide.guide_active(), "first dawn begins without an open walkthrough")
+	_check((run.view.minimap_forecast()["posts"] as Dictionary).is_empty(), "ordinary preview does not recommend an empty garrison")
+	await _click_control(guide.help_toggle)
+	await _frames(4)
 	_check(guide.guide_active() and guide.guide_step == "rune" and guide.rows["rune"].text.ends_with("(0/2)."), "first dawn guide starts with the empty rune pair")
 	_check(not run.howto.visible and not run.task_panel.visible, "the current starter action is not covered or contradicted by other help")
 	_check(run.get_viewport().get_visible_rect().encloses(guide.get_rect()) and not guide.get_rect().intersects(run.phase_pill.get_rect()), "the starter card fits beside the phase HUD")
@@ -490,9 +494,9 @@ func _wave_debrief_ui(run) -> void:
 	var summary := panel.find_child("BattleSummary", true, false) as Control
 	var texts: Array = summary.get_children().map(func(l): return str(l.text))
 	var line := " ".join(texts)
-	_check(texts.size() == 2 and line.contains(Loc.t("Knight")) and line.contains("15"),
-		"collapsed reward shows only the reported Core damage and next decision")
-	_check(line.contains(Loc.t("Next choice: %s").split("%s")[0]), "reward window gives a next-wave choice")
+	_check(texts.size() == 1 and line.contains(Loc.t("Knight")) and line.contains("15"),
+		"collapsed reward shows reported damage without suggesting a purchase")
+	_check(not run.first_steps.visible and not run.first_steps.guide_active(), "the guide stays gone after the first dawn")
 	_check(not details.is_visible_in_tree() and not line.contains(Loc.t("Plasma Storm")), "optional attribution is folded by default")
 	await _click_control(toggle)
 	await _frames(3)
@@ -934,6 +938,13 @@ func _garrison_controls(run) -> void:
 	run.sp.creatures.assign(uid, ri)
 	var target := 0 if ri != 0 else 1
 	var to: Vector2i = g.room_center(target)
+	# Hall centres can contain an auto-posted starter unit on some seeds.
+	# Click unoccupied floor, not another unit (which legally changes the selection).
+	var rect: Rect2i = g.rooms[target]
+	for cell in _floor_in_rect(g, rect):
+		if run._unit_under(run.view.cell_center(cell), true) < 0:
+			to = cell
+			break
 	var transform: Transform2D = run.view.get_global_transform_with_canvas()
 	var unit_pos: Vector2 = transform * run.view.unit_screen_pos(run.sp.state.units[uid])
 	var hall_pos: Vector2 = transform * run.view.cell_center(to)
@@ -986,6 +997,16 @@ func _garrison_controls(run) -> void:
 	run.view._advance_golem_stride(stopped, p, p)
 	run.sp.state.paused = true
 	_check(not run.view._golem_stride.has(uid), "the golem returns to its standing pose off the path")
+
+
+func _floor_in_rect(g, rect: Rect2i) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for y in range(rect.position.y + 1, rect.end.y - 1):
+		for x in range(rect.position.x + 1, rect.end.x - 1):
+			var cell := Vector2i(x, y)
+			if g.is_floor(cell):
+				cells.append(cell)
+	return cells
 
 
 func _hud_network_controls(run) -> void:

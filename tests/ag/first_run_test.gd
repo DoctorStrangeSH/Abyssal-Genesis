@@ -200,8 +200,8 @@ func _boss_forecast(run) -> void:
 	var btn = run.dawn_trial_focus_btn
 	_check(btn.visible and btn.text == Loc.t("Find boss entrance") and bounds.encloses(btn.get_global_rect()),
 		"the map has a visible boss entrance action")
-	_check(btn.tooltip_text.contains(Loc.t("He marks a structure; two seconds later it burns. Renew it, shield it, or draw him away.")),
-		"the entrance action offers a first-phase preparation tip")
+	_check(btn.tooltip_text == Loc.t("Center the map on the marked entrance."),
+		"the entrance action navigates without describing the solution to the fight")
 	run.banner_t = 0.0
 	btn.pressed.emit()
 	await _frames(3)

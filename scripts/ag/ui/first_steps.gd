@@ -1,7 +1,5 @@
 extends PanelContainer
-## Lessons (Design 4.7, onboarding): short checklists that appear one chapter at a time, when the thing they teach
-## is open and needed. Each step is checked against the sprout state; the current step's dock button pulses.
-## A finished chapter sets its campaign flag and never shows again.
+## A short guided first dawn. Later play uses the map and its readouts, not a lesson queue.
 
 signal guide_requested(step: String, uid: int)
 signal post_preview_requested(hall: int)
@@ -18,32 +16,13 @@ const CHAPTERS := [
 		["altar", "Build a Soul Cauldron [1]: remains become essence", "organ.stomach"],
 		["wave", "Hold the first wave", ""],
 	]},
-	{"flag": "lesson_halls", "title": "The halls", "needs": "", "steps": [
-		["look", "Look at the floor plan in the top-right corner: coloured halls give something", ""],
-		["channel", "Lay a rune channel [C] out of the Core's hall", "channel"],
-		["claim", "Claim a hall: a structure in it, joined by the channel", ""],
-	]},
-	{"flag": "lesson_ore", "title": "Deep ore", "needs": "", "steps": [
-		["drill", "Find a copper seam of deep ore in a far hall (the floor plan shows it) and build a Deep Drill [7] on it", "organ.ore_drill"],
-		["strengthen", "Click a structure and strengthen it with ore", ""],
-	]},
-	{"flag": "lesson_network", "title": "The living network", "needs": "organ.hunter_nest", "steps": [
-		["network", "Press [N] to see the network: what each machine makes, which are asleep, where a channel is cut", ""],
-		["nest", "Build a nest: it calls creatures the Gate cannot", "organ.hunter_nest"],
-		["branch", "Let one line of creatures kill six invaders, then choose its evolution branch", ""],
-	]},
-	{"flag": "lesson_tower", "title": "Impulses", "needs": "organ.nerve_node", "steps": [
-		["tower", "Build a Resonance Tower [3]: it gives magic impulses", "organ.nerve_node"],
-		["command", "Use a command (F, Y, T or H) during a wave", ""],
-	]},
-	{"flag": "lesson_merge", "title": "Rune fusion", "needs": "", "steps": [
-		["merge", "Open the rune bag [I] and merge two equal runes into a stronger one", ""],
-	]},
 ]
 
 var sp
 var redirect := {}   # machine id -> its family's dock button (Design 5.10)
 var box: VBoxContainer
+var expanded := false
+var help_toggle: Button
 var built := ""
 var look_t := 0.0
 var net_seen := false   # the sandbox sets it when the network view [N] is opened
@@ -63,28 +42,34 @@ var post_halls := {}
 func _ready() -> void:
 	add_theme_stylebox_override("panel", Kit.box(Kit.INK_SOFT, Color(Kit.GOLD, 0.45), 8, 8))
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var chrome := VBoxContainer.new()
+	chrome.add_theme_constant_override("separation", 5)
+	add_child(chrome)
+	help_toggle = Kit.refine_hud_button(Kit.small_button(Loc.t("First dawn help"), 0, 29))
+	help_toggle.name = "FirstDawnHelpToggle"
+	help_toggle.toggle_mode = true
+	help_toggle.toggled.connect(func(open: bool):
+		expanded = open
+		help_toggle.text = Loc.t("Hide first dawn help" if open else "First dawn help")
+	)
+	chrome.add_child(help_toggle)
 	box = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 3)
-	add_child(box)
+	chrome.add_child(box)
+	box.hide()
+	hide()
 	position = Vector2(10, 46)
 	Kit.animate_open(self)
 
 
-## The chapter to teach now: the first unfinished one whose subject is open ({} when all are done).
+## Instructional markers belong to the first dawn, never a normal run or expedition.
+static func training_dawn(state) -> bool:
+	return state != null and int(state.mods.get("tutorial", 0)) > 0 \
+		and int(state.wave) == 0 and state.expedition.is_empty()
+
+
 func chapter() -> Dictionary:
-	if campaign == null:
-		return {}
-	for ch in CHAPTERS:
-		if campaign.flags.has(str(ch["flag"])):
-			continue
-		if str(ch["flag"]) != "first_steps" and not campaign.flags.has("first_steps"):
-			return {}   # one lesson at a time, in order
-		if str(ch["needs"]) != "" and not campaign.is_open(str(ch["needs"])):
-			continue
-		if str(ch["flag"]) != "first_steps" and int(campaign.sprouts) < 1 and not str(ch["flag"]) in ["lesson_halls", "lesson_ore"]:
-			continue
-		return ch
-	return {}
+	return CHAPTERS[0] if campaign != null and sp != null and not campaign.flags.has("first_steps") and training_dawn(sp.state) else {}
 
 
 func _build(ch: Dictionary) -> void:
@@ -300,11 +285,21 @@ func _has(def_id: String) -> bool:
 
 func refresh(delta: float, blocked: bool, open_uid := -1, carried_uid := -1, posts := {}) -> void:
 	t += delta
+	if campaign != null and sp.state != null and int(sp.state.mods.get("tutorial", 0)) > 0 \
+		and sp.state.expedition.is_empty() and int(sp.state.stats.get("waves_cleared", 0)) > 0:
+		campaign.flags["first_steps"] = true
 	var ch := chapter()
 	guide_step = ""
-	if ch.is_empty() or sp.state == null or str(sp.state.phase) in ["sandbox", "lost", "won"]:
+	if ch.is_empty() or str(sp.state.phase) != "prep":
 		visible = false
+		box.hide()
 		_clear_pulse()
+		return
+	visible = not blocked
+	box.visible = expanded and not blocked
+	if not box.visible:
+		_clear_pulse()
+		reset_size()
 		return
 	if built != str(ch["flag"]):
 		_build(ch)
@@ -313,10 +308,8 @@ func refresh(delta: float, blocked: bool, open_uid := -1, carried_uid := -1, pos
 	look_t += delta
 	var current := ""
 	var done := 0
-	var defended_with_turrets := built == "first_steps" and int(sp.state.mods.get("tutorial", 0)) > 0 \
-		and int(sp.state.stats.get("waves_cleared", 0)) > 0 and _element_turrets() >= 2
 	for s in ch["steps"]:
-		var ok := is_done(str(s[0])) or (defended_with_turrets and str(s[0]) in ["rune", "summon", "garrison"])
+		var ok := is_done(str(s[0]))
 		var l: Label = rows[s[0]]
 		l.visible = not ok and current == ""
 		if l.visible:

@@ -55,6 +55,7 @@ func _test() -> void:
 	_check(Saves.save_campaign(campaign), "isolated late-campaign test profile")
 	_check_escort_rules()
 	await _open("biome.mines", 9000)
+	await _check_mines_intel()
 	_check_keeper_hold_hint()
 	run.queue_free()
 	await get_tree().process_frame
@@ -100,7 +101,7 @@ func _defeat_debrief() -> void:
 		Loc.t(str(Defs.BOSSES["boss.keeper"]["name"])), str(roundi(float(hits["boss.keeper"])))]
 	_check(state.phase == "lost" and line != null and line.text == expected and float(hits["boss.keeper"]) > float(hits["enemy.knight"]) and float(hits["enemy.knight"]) < 9999.0,
 		"defeat names the measured largest damage source, excluding overkill")
-	_check(tip != null, "previously recorded two-entrance escort yields an actionable loss hint")
+	_check(tip != null and tip.text == Loc.t("The escort entered from two sides."), "defeat reports the two-entrance event without prescribing a move")
 	_check(get_viewport().get_visible_rect().encloses(run.modal.get_global_rect()), "defeat summary fits the viewport")
 	if not screenshot_prefix.is_empty() and DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
@@ -173,13 +174,43 @@ func _check_escort_rules() -> void:
 	model.free()
 
 
+func _check_mines_intel() -> void:
+	var state = sp.state
+	state.phase = "prep"
+	state.wave = 2
+	var first: Vector2i = state.grid.entrances[0]
+	var second: Vector2i = state.grid.entrances[1]
+	var queue := [
+		{"enemy": "enemy.pilgrim", "cell": [first.x, first.y]},
+		{"enemy": "enemy.knight", "cell": [second.x, second.y]},
+		{"enemy": "enemy.knight", "cell": [second.x, second.y]},
+	]
+	state.next_wave = {"number": 3, "boss": "", "queue": queue}
+	run._refresh_run()
+	await get_tree().process_frame
+	_check(run.forecast_label.text == Loc.t("Next wave · Approaches: %d") % 2, "Mines preparation shows approaches, not exact force without scouting")
+	var snapshot: Dictionary = run.view.minimap_forecast()
+	_check(snapshot["routes"].size() == 2 and snapshot["posts"].is_empty() and not run.first_steps.visible,
+		"both approaches are visible, with no free tactical solution or lesson panel")
+	var core_hall: int = state.grid.heart_room
+	var brief: String = run.view.hall_route_brief(core_hall)
+	_check(brief.contains(Loc.t("Projected approaches through this hall: %d / %d").split("%d")[0]), "hovering offers approximate map information")
+	sp.relics.add("relic.lantern_eye")
+	run._refresh_run()
+	var sentry := Loc.t("Next wave: %s").split("%s")[0]
+	_check(run.forecast_label.text.begins_with(sentry) and run.forecast_label.text.contains(Loc.t("Knight") + " ×2"),
+		"working scouting reveals the exact force without recommending a counter")
+	_check(sp.invasions.planned_queue() == queue and (run.view.minimap_forecast()["posts"] as Dictionary).is_empty(),
+		"opening intel does not change the encounter or re-enable recommendations")
+
+
 func _check_keeper_hold_hint() -> void:
 	var state = sp.state
 	state.expedition = {"version": 1, "act": 1}
 	state.wave = sp.invasions.total_waves() - 1
 	sp.invasions._prepare_next_day()
 	var flank: int = sp.invasions.keeper_flank_hall()
-	var hint := Loc.t("Assign a defender here: hold both lines for up to 8 extra seconds.")
+	var hint := Loc.t("A manually posted defender here delays the rally by up to 8 seconds.")
 	_check(flank >= 0 and run.view.hall_route_brief(flank).contains(hint), "Keeper flank explains the local manual order in the selected language")
 	_check(not run.view.hall_route_brief(state.grid.heart_room).contains(hint), "Core does not show the flank-only order")
 
@@ -208,7 +239,7 @@ func _check_escort_hud() -> void:
 		for route in map["routes"]:
 			if route[0] == flank:
 				route_count += 1
-		_check(route_count == 1 and map["routes"].size() == 2 and not map["posts"].is_empty(), "minimap shows the two actual approaches and garrison posts")
+		_check(route_count == 1 and map["routes"].size() == 2 and map["posts"].is_empty(), "minimap shows both real approaches without choosing garrisons")
 	state.next_wave = initial
 	state.phase = "wave"
 	state.wave = sp.invasions.total_waves()
@@ -248,7 +279,7 @@ func _archon() -> void:
 	var w: Dictionary = marks[0]
 	_check(w["at"] == Vector2(c) and w["left"] == 2.0, "2.0s and exact target in phase two")
 	_check(_saved_field(a, "burst") == JSON.parse_string(JSON.stringify(u["burst"])), "charge survives the save format")
-	await _check_hud("Sunbursts", "Sunburst in %s s · Renew damaged structures after the hit", "archon")
+	await _check_hud("Sunbursts", "Sunburst in %s s · Shockwave", "archon")
 	_check(sp.bosses.warnings()[0]["left"] == 2.0, "rendered frames do not spend a paused warning")
 	# Resolve in phase 3 so radiance doesn't add damage during this comparison.
 	u["hp"] = float(u["max_hp"]) * 0.3
@@ -283,7 +314,7 @@ func _drill() -> void:
 		return
 	var cells: Array = marks[0]["cells"].duplicate(true)
 	_check(_saved_field(b, "bore_cells") == JSON.parse_string(JSON.stringify(cells)), "locked cells survive the save format")
-	await _check_hud("Boring", "New tunnel in %s s · Seal an open cell to delay attackers", "drill")
+	await _check_hud("Boring", "New tunnel in %s s", "drill")
 	var g = sp.state.grid
 	var other: Vector2i = g.room_center(g.heart_room)
 	u["pos"] = [float(other.x), float(other.y)]
