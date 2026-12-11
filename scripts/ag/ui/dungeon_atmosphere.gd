@@ -59,6 +59,49 @@ static func paint(canvas: Node2D, grid: GRID, biome: String, world_bounds: Rect2
 			canvas.draw_texture_rect(GLOW, box, false, Color(CORAL, 0.16 if quiet else 0.24 + 0.025 * sin(time * 1.5)))
 
 
+## Bake directional colour into the masonry behind the action, not into a round
+## screen-space overlay. Sample a single light mask across the floor seams.
+static func wall_lamp(canvas: Node2D, grid: GRID, lamp: Vector2i, wall: Rect2, tint: Color, strength: float, quiet: bool) -> void:
+	var c := wall.size.x
+	var lip := wall.position + Vector2(c * 0.5, c)
+	var pool := Rect2(lip - Vector2(c * 1.5, c * 1.15), Vector2(c * 3.0, c * 3.1))
+	var intensity := strength * (0.53 if quiet else 1.0)
+	var mask_scale := GLOW.get_size() / pool.size
+	# A weak reflection on the face immediately behind the sconce.
+	var face := Rect2(wall.position + Vector2(0, c * 0.45), Vector2(c, c * 0.55)).intersection(pool)
+	_lamp_sample(canvas, face, pool, mask_scale, Color(tint, intensity * 0.72))
+	for dy in [1, 2]:
+		for dx in [-1, 0, 1]:
+			var offset := Vector2i(dx, dy)
+			if not lamp_reaches(grid, lamp, offset):
+				continue
+			var patch := Rect2(wall.position + Vector2(offset) * c, wall.size).intersection(pool)
+			_lamp_sample(canvas, patch, pool, mask_scale, Color(tint, intensity))
+
+
+static func lamp_reaches(grid: GRID, lamp: Vector2i, offset: Vector2i) -> bool:
+	if absi(offset.x) > 1 or offset.y < 1 or offset.y > 2:
+		return false
+	var mouth := lamp + Vector2i.DOWN
+	var target := lamp + offset
+	if not _light_floor(grid, mouth) or not _light_floor(grid, target):
+		return false
+	# No diagonal leak into a separate room or through a closed corner.
+	return offset.y == 1 or offset.x == 0 \
+		or _light_floor(grid, mouth + Vector2i(offset.x, 0)) \
+		or _light_floor(grid, mouth + Vector2i.DOWN)
+
+
+static func _light_floor(grid: GRID, cell: Vector2i) -> bool:
+	return grid.is_floor(cell) and not grid.is_sealed(cell) and grid.bulkhead[grid.idx(cell)] == 0
+
+
+static func _lamp_sample(canvas: Node2D, patch: Rect2, pool: Rect2, mask_scale: Vector2, tint: Color) -> void:
+	if patch.has_area():
+		var uv := Rect2((patch.position - pool.position) * mask_scale, patch.size * mask_scale)
+		canvas.draw_texture_rect_region(GLOW, patch, uv, tint)
+
+
 static func _core_inlay(canvas: Node2D, world: Rect2, color: Color, cell_size: float, time: float, quiet: bool) -> void:
 	var center := world.get_center()
 	var radius := minf(world.size.x, world.size.y) * 0.35

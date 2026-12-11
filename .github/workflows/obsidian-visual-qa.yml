@@ -70,6 +70,15 @@ jobs:
           test -s "$RUNNER_TEMP/obsidian-hud/catacombs-battle-lines.png"
           test -s "$RUNNER_TEMP/obsidian-hud/catacombs-battle-impact.png"
           test -s "$RUNNER_TEMP/obsidian-hud/catacombs-battle-warning.png"
+          for biome in catacombs mines labs; do
+            test -s "$RUNNER_TEMP/obsidian-hud/$biome-lamplight-1x.png"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: obsidian-native-lamplight
+          path: ${{ runner.temp }}/obsidian-hud/*-lamplight-1x.png
+          retention-days: 14
+          if-no-files-found: error
       - name: Verify creature evolution ownership and skills
         shell: bash
         run: |

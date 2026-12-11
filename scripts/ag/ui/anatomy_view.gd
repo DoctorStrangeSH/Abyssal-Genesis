@@ -1834,6 +1834,7 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 	if _pack_set() == "":
 		return
 	var torch_frame := int(t * 8.0) % 6
+	var quiet := show_network or show_reach
 	var catacombs := str(sp.state.biome_id) == "biome.catacombs"
 	var roots := str(sp.state.biome_id) == "biome.roots"
 	var fungal := str(sp.state.biome_id) == "biome.fungal"
@@ -1853,45 +1854,45 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 				# a torch on every few walls that face a hall
 				if roots and n % 9 == 0 and not _solid(g, c + Vector2i.DOWN):
 					var phase := 0.5 + 0.5 * sin(t * 1.7 + float(n))
-					draw_circle(r.get_center() + Vector2(0, 3), 15.0, Color("a8ca77", 0.05 + phase * 0.04))
+					Atmosphere.wall_lamp(self, g, c, r, Color("a8ca77"), 0.22 + phase * 0.04, quiet)
 					_biome_tile(ROOT_ATLAS, 14 + int(phase > 0.55), r)
 				elif fungal and n % 6 == 0 and not _solid(g, c + Vector2i.DOWN):
 					var light := 0.5 + 0.5 * sin(t * 1.4 + float(n))
-					draw_circle(r.get_center() + Vector2(0, 3), 18.0, Color("ab94f0", 0.05 + light * 0.055))
+					Atmosphere.wall_lamp(self, g, c, r, Color("ab94f0"), 0.24 + light * 0.06, quiet)
 					_biome_tile(FUNGAL_ATLAS, 14 + int(light > 0.53), r)
 				elif mines and n % 8 == 0 and not _solid(g, c + Vector2i.DOWN):
 					var lit := 0.5 + 0.5 * sin(t * 0.7 + float(n))
-					draw_circle(r.get_center() + Vector2(0, 5), 18.0, Color("eeb07a", 0.08 + lit * 0.035))
+					Atmosphere.wall_lamp(self, g, c, r, Color("eeb07a"), 0.30 + lit * 0.05, quiet)
 					_biome_tile(MINES_ATLAS, 14 + int(lit > 0.35), r)
 				elif labs and n % 6 == 0 and not _solid(g, c + Vector2i.DOWN):
 					var lit := 0.5 + 0.5 * sin(t * 0.9 + float(n))
-					draw_circle(r.get_center() + Vector2(0, 5), 18.0, Color("9cdfec", 0.07 + lit * 0.03))
+					Atmosphere.wall_lamp(self, g, c, r, Color("9cdfec"), 0.24 + lit * 0.035, quiet)
 					_biome_tile(LABS_ATLAS, 14 + int(lit > 0.35), r)
 				elif ash and n % 7 == 0 and not _solid(g, c + Vector2i.DOWN):
 					var lit := 0.5 + 0.5 * sin(t * 0.8 + float(n))
-					draw_circle(r.get_center() + Vector2(0, 3), 18.0, Color("f5a273", 0.065 + lit * 0.035))
+					Atmosphere.wall_lamp(self, g, c, r, Color("f5a273"), 0.26 + lit * 0.045, quiet)
 					_biome_tile(ASH_ATLAS, 14 + int(lit > 0.33), r)
 				elif crystal and n % 6 == 0 and not _solid(g, c + Vector2i.DOWN):
 					var lit := 0.5 + 0.5 * sin(t * 0.8 + float(n))
-					draw_circle(r.get_center() + Vector2(0, 4), 20.0, Color("a3d8e8", 0.07 + lit * 0.04))
+					Atmosphere.wall_lamp(self, g, c, r, Color("a3d8e8"), 0.24 + lit * 0.05, quiet)
 					_biome_tile(CRYSTAL_ATLAS, 14 + int(lit > 0.5), r)
 				elif nerve and n % 6 == 0 and not _solid(g, c + Vector2i.DOWN):
 					var lit := 0.5 + 0.5 * sin(t * 0.7 + float(n))
-					draw_circle(r.get_center() + Vector2(0, 4), 18.0, Color("cda5ef", 0.045 + lit * 0.05))
+					Atmosphere.wall_lamp(self, g, c, r, Color("cda5ef"), 0.21 + lit * 0.045, quiet)
 					_biome_tile(NERVE_ATLAS, 14 + int(lit > 0.46), r)
 				elif dawn_drill and n % 6 == 0 and not _solid(g, c + Vector2i.DOWN):
 					var lit := 0.5 + 0.5 * sin(t * 1.2 + float(n))
-					draw_circle(r.get_center() + Vector2(0, 4), 19.0, Color("e6ad82", 0.06 + lit * 0.045))
+					Atmosphere.wall_lamp(self, g, c, r, Color("e6ad82"), 0.27 + lit * 0.045, quiet)
 					_biome_tile(DAWN_DRILL_ATLAS, 14 + int(lit > 0.45), r)
 				elif primordial and n % 6 == 0 and not _solid(g, c + Vector2i.DOWN):
 					var lit := 0.5 + 0.5 * sin(t * 1.2 + float(n))
-					draw_circle(r.get_center() + Vector2(0, 4), 17.0, Color(PrimordialArt.LIGHT, 0.035 + lit * 0.055))
+					Atmosphere.wall_lamp(self, g, c, r, PrimordialArt.LIGHT, 0.21 + lit * 0.05, quiet)
 					_biome_tile(PRIMORDIAL_ATLAS, 17 + int(lit > 0.45), r)
 				elif not roots and not fungal and not mines and not labs and not ash and not crystal and not nerve and not dawn_drill and not primordial and _torch_at(g, c, n):
 					var prefix := "catacombs.torch" if catacombs else "deco.torch"
 					var tx := tex("%s%d" % [prefix, (torch_frame + n) % 6])
 					if tx != null:
-						draw_circle(r.get_center() + Vector2(0, 2), 18.0, Color(1.0, 0.6, 0.3, 0.07 + 0.02 * sin(t * 7.0 + n)))
+						Atmosphere.wall_lamp(self, g, c, r, Color("ffc081"), 0.32 + 0.055 * sin(t * 5.2 + n), quiet)
 						draw_texture_rect(tx, Rect2(r.position + Vector2(0, -12), Vector2(16, 28)), false)
 				continue
 			if g.organ_at(c) >= 0 or g.has_channel(c) or g.is_entrance(c) or g.tissue_at(c) != Grid.T_FLESH or g.room[g.idx(c)] < 0:

@@ -10,6 +10,7 @@ const Bar = preload("res://scripts/ag/ui/resource_bar.gd")
 const View = preload("res://scripts/ag/ui/anatomy_view.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
 const Mini = preload("res://scripts/ag/ui/minimap.gd")
+const Atmosphere = preload("res://scripts/ag/ui/dungeon_atmosphere.gd")
 
 const PALETTE := {
 	"biome.catacombs": "obsidian", "biome.roots": "roots", "biome.fungal": "fungal",
@@ -40,6 +41,7 @@ func exercise() -> void:
 	_check_catacomb_reliefs()
 	_check_themed_joinery()
 	_check_cartography()
+	_check_lamp_occlusion()
 	var campaign := Campaign.new()
 	campaign.rooted = Defs.BIOMES.keys()
 	campaign.sprouts = 9
@@ -135,6 +137,23 @@ func _check_cartography() -> void:
 	_check(closed.get_pixel(15, 15).v < 0.16
 		and closed.get_pixel(9, 15).v < connected.get_pixel(9, 15).v,
 		"changed terrain cuts the passage and casts a border")
+
+
+func _check_lamp_occlusion() -> void:
+	var g := Grid.new(5, 5)
+	var lamp := Vector2i(2, 1)
+	for offset in [Vector2i.DOWN, Vector2i(0, 2), Vector2i.RIGHT + Vector2i.DOWN, Vector2i(1, 2)]:
+		g.floor[g.idx(lamp + offset)] = Grid.FLOOR
+	_check(Atmosphere.lamp_reaches(g, lamp, Vector2i.DOWN), "lamplight reaches the facing flagstone")
+	_check(Atmosphere.lamp_reaches(g, lamp, Vector2i(1, 2)), "light spreads along connected stone")
+	_check(not Atmosphere.lamp_reaches(g, lamp, Vector2i(-1, 1)), "solid rock receives no floor light")
+	g.bulkhead[g.idx(lamp + Vector2i(1, 1))] = 1
+	_check(Atmosphere.lamp_reaches(g, lamp, Vector2i(1, 2)), "open center allows light into the second row")
+	g.sealed[g.idx(lamp + Vector2i(0, 2))] = 1
+	_check(not Atmosphere.lamp_reaches(g, lamp, Vector2i(1, 2)), "closed corner prevents diagonal light leak")
+	g.sealed[g.idx(lamp + Vector2i.DOWN)] = 1
+	_check(not Atmosphere.lamp_reaches(g, lamp, Vector2i.DOWN), "sealed doorway cuts the pool of light")
+	_check(not Atmosphere.lamp_reaches(g, Vector2i(2, 4), Vector2i.DOWN), "map boundary is dark")
 
 
 func _biome(id: String, seed_value: int) -> void:
@@ -235,6 +254,8 @@ func _biome(id: String, seed_value: int) -> void:
 	run.banner.hide()
 	run.whisper_label.hide()
 	await _shot(id.trim_prefix("biome."))
+	if not capture.is_empty() and id in ["biome.catacombs", "biome.mines", "biome.labs"]:
+		await _lamp_shot(run, id, mid)
 	run.minimap.set_detail(false)
 	if id == "biome.catacombs":
 		await _shot("catacombs-compact")
@@ -317,6 +338,44 @@ func _live_catacomb_battle(run, middle: Vector2i) -> void:
 func _check_ready(ok: bool, label: String) -> bool:
 	_check(ok, label)
 	return ok
+
+
+func _lamp_shot(run, biome: String, reference: Vector2i) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var grid: Grid = run.sp.state.grid
+	var best := Vector2i(-1, -1)
+	var distance := INF
+	for y in range(1, grid.h - 2):
+		for x in range(1, grid.w - 1):
+			var cell := Vector2i(x, y)
+			if grid.is_floor(cell) or not grid.is_floor(cell + Vector2i.DOWN):
+				continue
+			var shade := View._shade(cell)
+			var has_lamp: bool = run.view._torch_at(grid, cell, shade) if biome == "biome.catacombs" else shade % (8 if biome == "biome.mines" else 6) == 0
+			if has_lamp and cell.distance_squared_to(reference) < distance:
+				best = cell
+				distance = cell.distance_squared_to(reference)
+	_check(best.x >= 0, "real fixture in " + biome)
+	if best.x < 0:
+		return
+	var prior_position: Vector2 = run.cam.position
+	var prior_zoom: Vector2 = run.cam.zoom
+	run.cam.zoom = Vector2.ONE
+	run.cam.position = run.view.cell_center(best) + Vector2(0, 12)
+	run.cam.reset_smoothing()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	var pos: Vector2 = run.view.get_global_transform_with_canvas() * (run.view.cell_center(best) + Vector2(0, 12))
+	var region := Rect2i(Vector2i(pos.round()) - Vector2i(72, 48), Vector2i(144, 96))
+	_check(Rect2i(Vector2i.ZERO, image.get_size()).encloses(region)
+		and image.get_region(region).save_png(capture.path_join(biome.trim_prefix("biome.") + "-lamplight-1x.png")) == OK,
+		"native light crop: " + biome)
+	run.cam.zoom = prior_zoom
+	run.cam.position = prior_position
+	run.cam.reset_smoothing()
+	await get_tree().process_frame
 
 
 func _shot(id: String) -> void:
