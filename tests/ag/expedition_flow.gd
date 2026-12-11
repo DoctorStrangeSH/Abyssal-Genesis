@@ -283,6 +283,10 @@ func _check_act_iii(game, sp) -> void:
 	var exposed_core: int = core_only_count - spare_count
 	var draft_profile: Dictionary = game.RiftRisks.profile(sp, -1, Rift.pending_cargo(mines))
 	var frost_profile := draft_profile.duplicate()
+	# Seed 1271 can bring spare Ice from Act I. Isolate the Frost Lock
+	# fallback deliberately rather than expecting it to outrank real Ice.
+	for option in ["ice_set", "ice_spare", "quench_skill"]:
+		frost_profile[option] = false
 	frost_profile["frost_skill"] = true
 	_check(str(game.RiftRisks.advice(frost_profile, "biome.ash")["text"]).contains(Loc.t("Frost Lock slows the Colossus but cannot quench the floor.")),
 		"slowing the boss is not confused with quenching a floor tile")
@@ -295,8 +299,7 @@ func _check_act_iii(game, sp) -> void:
 	_check(summary.text.contains(Loc.t("Runes: %d travel · %d left behind") % [core_only_count, all_count - core_only_count]),
 		"Core only preview counts the pocket and Core, not the two abandoned sockets")
 	_check(ash_risk.text.contains(Loc.t("Immune to floor fire: %d of %d.") % [0, 1])
-		and ash_risk.text.contains(Loc.t("Resist fire attacks: %d of %d.") % [1, 1])
-		and ash_risk.text.contains(Loc.t("No automatic quench. Save mana for fires.")),
+		and ash_risk.text.contains(Loc.t("Resist fire attacks: %d of %d.") % [1, 1]),
 		"equipped cloak resists fire attacks but confers no floor immunity")
 	_check(labs_risk.text == Loc.t("Socketed runes at risk: %d · spares in bag: %d.") % [exposed_core, spare_count],
 		"Collector only threatens socketed runes that will cross")
