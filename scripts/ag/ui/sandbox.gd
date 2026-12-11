@@ -622,10 +622,26 @@ func _refresh_creature_card() -> void:
 	var station := Loc.t("Ren") if hero else (_hall_title(hall) if hall >= 0 else Loc.t("Reserve"))
 	if hall >= 0 and bool(u.get("hall_manual", false)):
 		station = Loc.t("%s · manually assigned") % station
-	headline.add_child(_roster_label(station, 12, Kit.CYAN))
-	var role := _role_text(str(defn.get("role", "")))
-	if role != "":
-		headline.add_child(_roster_label(role, 12, UI.MUTED))
+	var facts := HFlowContainer.new()
+	facts.add_theme_constant_override("h_separation", 8)
+	facts.add_theme_constant_override("v_separation", 2)
+	headline.add_child(facts)
+	var role := str(defn.get("role", ""))
+	var role_names := {"hunter": "Hunter", "defender": "Defender", "parasite": "Parasite",
+		"support": "Support", "ambusher": "Ambusher"}
+	if role_names.has(role):
+		var badge := PanelContainer.new()
+		badge.add_theme_stylebox_override("panel", Kit.box(Color("#241e21"), Color("#836849"), 3, 5))
+		badge.mouse_filter = Control.MOUSE_FILTER_STOP
+		badge.tooltip_text = _role_text(role)
+		badge.name = "RosterRole"
+		var badge_label := UI.label(Loc.t(role_names[role]), 12, Kit.GOLD)
+		badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.add_child(badge_label)
+		facts.add_child(badge)
+	var roster_station := UI.label(station, 12, Kit.CYAN)
+	roster_station.name = "RosterStation"
+	facts.add_child(roster_station)
 	var locate := Kit.small_button(Loc.t("Find on map"), 0, 25)
 	locate.pressed.connect(func():
 		if sp.state.units.has(uid):
@@ -709,7 +725,6 @@ func _refresh_creature_card() -> void:
 	_restore_roster_scroll.call_deferred(keep_offset, roster_revision)
 
 func _build_roster_gear(uid: int, u: Dictionary, hero: bool, target: VBoxContainer) -> void:
-	target.add_child(_roster_label(Loc.t("Equipment"), 14, Kit.GOLD))
 	if hero:
 		target.add_child(_roster_label(Loc.t("Ren grows through Minds and does not wear this gear."), 12, UI.MUTED))
 		return
@@ -1900,7 +1915,6 @@ func _build_hud() -> void:
 	close_roster.focus_mode = Control.FOCUS_NONE
 	close_roster.pressed.connect(func(): roster_panel.hide())
 	rt.add_child(close_roster)
-	rv.add_child(_roster_label(Loc.t("Select a creature to inspect its stats, gear and growth."), 13, UI.MUTED))
 	var roster_columns := HBoxContainer.new()
 	roster_columns.add_theme_constant_override("separation", 16)
 	rv.add_child(roster_columns)

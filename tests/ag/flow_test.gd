@@ -1078,6 +1078,11 @@ func _creature_card(run) -> void:
 	await _click_control(run.roster_tabs["overview"])
 	_check(run.roster_sections["overview"].is_visible_in_tree() and not run.roster_sections["gear"].is_visible_in_tree(),
 		"overview shows the stats without gear controls")
+	var role_badge := run.roster_card.find_child("RosterRole", true, false) as Control
+	var station := run.roster_card.find_child("RosterStation", true, false) as Label
+	_check(role_badge != null and not role_badge.tooltip_text.is_empty()
+		and station != null and station.get_parent() == role_badge.get_parent(),
+		"compact unit header preserves its role explanation and assignment")
 	await _command_shot("roster-overview")
 	await _click_control(run.roster_tabs["gear"])
 	_check(run.roster_sections["gear"].is_visible_in_tree() and not run.roster_sections["overview"].is_visible_in_tree(),
