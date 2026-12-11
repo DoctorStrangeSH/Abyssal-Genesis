@@ -22,6 +22,7 @@ on:
       - 'tools/ag_mimic_evolution_art.py'
       - 'tools/ag_golem_evolution_art.py'
       - 'tools/ag_mineral_ooze_art.py'
+      - 'tools/ag_mineral_impact_art.py'
       - 'tools/ag_support_ooze_art.py'
       - 'tools/ag_veiled_ooze_art.py'
       - 'tools/ag_skeleton_evolution_art.py'
@@ -204,21 +205,21 @@ jobs:
             --output "$RUNNER_TEMP/godot.zip"
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
           printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - name: Record both painted impacts in real combat at 1x
+      - name: Record painted Ooze impacts in real combat at 1x
         shell: bash
         run: |
           set -euo pipefail
           export LIBGL_ALWAYS_SOFTWARE=1
           engine=Godot_v4.7.2-stable_linux.x86_64
           "$engine" --headless --editor --import --quit > "$RUNNER_TEMP/fx-import.log" 2>&1
-          for skill in ember frost; do
+          for skill in ember frost corrosion storm; do
             dir="$RUNNER_TEMP/painted-effects/$skill"
             xvfb-run -a -s '-screen 0 1600x900x24' "$engine" \
               --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/animation_test.tscn \
               -- "--$skill-shots" --native-scale --capture="$dir" 2>&1 | tee "$RUNNER_TEMP/$skill-motion.log"
             grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/$skill-motion.log"
             ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/$skill-motion.log"
-            test "$(find "$dir" -name '0-*.png' | wc -l)" -ge 25
+            test "$(find "$dir" -name '[01]-*.png' | wc -l)" -ge 25
           done
       - name: Record both Mimic forms and real skill impacts
         shell: bash

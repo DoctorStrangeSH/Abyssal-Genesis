@@ -55,13 +55,19 @@ func _ready() -> void:
 			painted_skill = "ember_splash"
 		elif arg == "--frost-shots":
 			painted_skill = "frost_lock"
+		elif arg == "--corrosion-shots":
+			painted_skill = "corrosive_bite"
+		elif arg == "--storm-shots":
+			painted_skill = "storm_arc"
 	if not capture.is_empty():
 		if DisplayServer.get_name() == "headless" or DirAccess.make_dir_recursive_absolute(capture) != OK:
 			_check(false, "capture requires a graphical display and writable folder")
 			get_tree().quit(1)
 			return
 	if not painted_skill.is_empty():
-		await _duel("species.blood_tick", 0, "form.frost_ooze" if painted_skill == "frost_lock" else "form.ember_ooze")
+		var forms := {"frost_lock": "form.frost_ooze", "ember_splash": "form.ember_ooze",
+			"corrosive_bite": "form.corrosive_ooze", "storm_arc": "form.storm_ooze"}
+		await _duel("species.blood_tick", 0 if painted_skill != "storm_arc" else 1, str(forms[painted_skill]))
 	elif ren_shots:
 		await _duel("species.zero", 0, "form.threshold_keeper")
 		await _duel("species.zero", 1, "form.broken_vigil")
@@ -547,17 +553,18 @@ func _duel(species: String, index: int, form := "") -> void:
 					_check(kind == ("wisp_vigil" if index == 0 else "wisp_clear"), "cast uses the intended painted skill")
 					if index == 1:
 						_check(beat["arc_points"].size() == 1, "effect marks only the ally whose slow was removed")
-			if form == "form.crypt_duelist" and first_counter < 0 and str(view._role_beats.get(uid, {}).get("kind", "")) == "crypt_counter":
-				first_counter = frame
 				if form == "form.storm_ooze":
 					_check(view._role_beats[uid]["arc_points"].size() >= 3, "the rendered arc includes the first jump")
 				if form == "form.corrosive_ooze":
 					_check(float(sp.state.units.get(foe, {}).get("corrosion_t", 0.0)) > 0.0, "the rendered target is corroded")
+			if form == "form.crypt_duelist" and first_counter < 0 and str(view._role_beats.get(uid, {}).get("kind", "")) == "crypt_counter":
+				first_counter = frame
 			var still := ""
 			if not painted_skill.is_empty() and first_cast >= 0 and frame < first_cast + 40:
 				var beat: Dictionary = view._role_beats.get(uid, {})
 				if not beat.is_empty() and str(beat.get("kind")) == painted_skill:
-					var cel := AlliedArt.painted_cel(painted_skill, (view.t - float(beat["t0"])) / AlliedArt.LENGTH)
+					var age: float = (view.t - float(beat["t0"])) / AlliedArt.LENGTH
+					var cel := AlliedArt.mineral_hop_cel(age, 0) if painted_skill == "storm_arc" else AlliedArt.painted_cel(painted_skill, age)
 					if cel >= 0:
 						splash_cels[cel] = true
 			if keyframes and index < 2:

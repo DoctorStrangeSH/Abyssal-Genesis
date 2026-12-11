@@ -623,7 +623,7 @@ func add_fx(kind: String, target, amount: float) -> void:
 					var col: Color = SKILL_COL.get(str(sk["kind"]), TREASURE)
 					if sk["kind"] in ["frost_lock", "ember_splash"]:
 						col = Color("a6e8f4") if sk["kind"] == "frost_lock" else Color("f6ae66")
-					if sk["kind"] not in ["ember_splash", "frost_lock", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press", "reaper_gather", "reaper_hook", "thrall_anchor", "thrall_flood", "puff_clear", "puff_bloom", "lamp_shutter", "lamp_shutter_hit", "lamp_crossfire", "sal_quench", "sal_dart", "crystal_stitch", "crystal_shatter", "echo_courier", "echo_rank", "ren_guard", "ren_sentence"]:  # Painted clips carry their own debris.
+					if sk["kind"] not in ["ember_splash", "frost_lock", "corrosive_bite", "storm_arc", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press", "reaper_gather", "reaper_hook", "thrall_anchor", "thrall_flood", "puff_clear", "puff_bloom", "lamp_shutter", "lamp_shutter_hit", "lamp_crossfire", "sal_quench", "sal_dart", "crystal_stitch", "crystal_shatter", "echo_courier", "echo_rank", "ren_guard", "ren_sentence"]:  # Painted clips carry their own debris.
 						_burst(p, col, 14)
 					var label_y := -34.0 if _role_beats.has(target) else -18.0
 					floaters.append({"p": p + Vector2(0, label_y), "text": Loc.t(str(sk["name"])), "col": col, "age": 0.0})
