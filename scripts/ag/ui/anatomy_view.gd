@@ -36,6 +36,7 @@ const MinesArt = preload("res://scripts/ag/ui/mines_art.gd")
 const MINES_ATLAS = preload("res://art/ag/obsidian/mines.atlas.png")
 const FungalArt = preload("res://scripts/ag/ui/fungal_art.gd")
 const FUNGAL_ATLAS = preload("res://art/ag/obsidian/fungal.atlas.png")
+const CORE_FRACTURES := preload("res://art/ag/obsidian/organ.heart-fractures.png")
 const CATACOMB_RELIEFS := preload("res://art/ag/obsidian/catacombs.reliefs.png")
 const CATACOMB_WALLS := preload("res://art/ag/obsidian/catacombs.joined-walls.png")
 const CATACOMB_SIGNS := preload("res://art/ag/obsidian/catacombs.floor-signs.png")
@@ -111,6 +112,7 @@ var _ooze_stride := {}      # uid -> distance through a compress-and-glide cycle
 var _golem_stride := {}     # uid -> visual distance along the left/right step cycle
 var _golem_dust: Array[Dictionary] = []
 var previous_unit_positions := {}
+var _visual_separation := {}
 var previous_unit_tick := -1
 var draw_zoom := 1.0
 var last_art := {}           # last visual variant, including Kassian without his helmet
@@ -121,6 +123,14 @@ var discarded_helms: Array[Dictionary] = []
 var _brann_bows: Array[Dictionary] = []
 var _role_beats := {}
 var _support_beats := {}
+var _gear_beats := {}
+const GEAR_SHOW := 0.48
+const GEAR_REPEAT := {
+	"item.bone_buckler": 0.85, "item.executioner_axe": 0.85, "item.healing_moss": 2.4,
+}
+const GEAR_TINT := {
+	"item.bone_buckler": Color("a6cdd1"), "item.executioner_axe": Color("e9bf76"), "item.healing_moss": Color("9bc97c"),
+}
 const SUPPORT_MARKS = preload("res://art/ag/obsidian/fx.support_marks.png")
 const SUPPORT_MARK_TIME := 0.65
 var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
@@ -290,6 +300,116 @@ func _draw_support_marks(world: Rect2) -> void:
 			draw_texture_rect_region(SUPPORT_MARKS, Rect2(anchor, frame.size), frame, Color(1.0, 1.0, 1.0, alpha))
 
 
+## Equipment gives way to silhouettes, real hit numbers and mineral contacts.
+## Keep a lane while it's free; don't force a badge over somebody in a packed tile.
+func _gear_clearance(world: Rect2) -> Array[Rect2]:
+	var claims: Array[Rect2] = []
+	var heart: int = sp.organs.heart_uid()
+	if heart >= 0:
+		claims.append(organ_rect(heart).grow_individual(3.0, 5.0, 3.0, 2.0))
+	for unit in sp.state.units.values():
+		var p := unit_screen_pos(unit).round()
+		if world.grow(20.0).has_point(p):
+			claims.append(Rect2(p - Vector2(7, 15), Vector2(14, 19)))
+	var font := Kit.pixel_font()
+	for floater in floaters:
+		if floater.has("damage_uid"):
+			claims.append(_damage_rect(font, floater).grow(2.0))
+	for impact in _role_beats.values():
+		var kind := str(impact["kind"])
+		var k := (t - float(impact["t0"])) / AlliedArt.LENGTH
+		if kind == "corrosive_bite":
+			var p := _gear_cast_point(impact["at"])
+			claims.append(Rect2(p - Vector2(12, 10), Vector2(24, 19)))
+		elif kind == "storm_arc":
+			var arc: PackedVector2Array = impact["arc_points"]
+			for i in range(1, arc.size()):
+				var cel := AlliedArt.mineral_hop_cel(k, i - 1)
+				if cel < 0:
+					continue
+				var p := _gear_cast_point(arc[i])
+				claims.append(Rect2(p - Vector2(10, 11), Vector2(20, 17)))
+				if cel < 4:
+					var src := _gear_cast_point(arc[i - 1])
+					# Reserve the connector's pixel knots without excluding a whole room.
+					for bend in [0.30, 0.51, 0.70]:
+						claims.append(Rect2(src.lerp(p, bend) - Vector2(6, 6), Vector2(12, 12)))
+	return claims
+
+
+func _mineral_caption_crowded(caster: Dictionary) -> bool:
+	var point: Vector2 = sp.creatures.pos_of(caster)
+	var nearby := 0
+	for unit in sp.state.units.values():
+		if point.distance_squared_to(sp.creatures.pos_of(unit)) <= 9.0:
+			nearby += 1
+			if nearby >= 5:
+				return true
+	return false
+
+
+func _gear_cast_point(at: Vector2) -> Vector2:
+	return (ORIGIN + (at + Vector2(0.5, 0.5)) * CS + Vector2(0, 2)).round()
+
+
+func _gear_layout(world: Rect2) -> Array[Dictionary]:
+	var placed: Array[Dictionary] = []
+	var uids: Array = []
+	for uid in _gear_beats:
+		if t - float(_gear_beats[uid]["t0"]) < GEAR_SHOW and sp.state.units.has(uid):
+			uids.append(uid)
+	if uids.is_empty():
+		return placed
+	# Combat actions have first choice of space; repeatable regeneration comes last.
+	uids.sort_custom(func(a, b):
+		var moss_a: bool = _gear_beats[a]["item"] == "item.healing_moss"
+		var moss_b: bool = _gear_beats[b]["item"] == "item.healing_moss"
+		return not moss_a if moss_a != moss_b else int(a) < int(b))
+	var claims := _gear_clearance(world)
+	for uid in uids:
+		var beat: Dictionary = _gear_beats[uid]
+		var point := unit_screen_pos(sp.state.units[uid]).round()
+		if not world.grow(20.0).has_point(point):
+			continue
+		var side := -1.0 if beat["item"] == "item.bone_buckler" else 1.0
+		var lanes := [Vector2(12 * side, 12), Vector2(-12 * side, 12), Vector2(0, 17),
+			Vector2(15 * side, 19), Vector2(-15 * side, 19), Vector2(0, 26),
+			Vector2(24 * side, 11), Vector2(-24 * side, 11), Vector2(16 * side, -6), Vector2(-16 * side, -6), Vector2(0, -25)]
+		if beat.has("lane"):
+			lanes.push_front(beat["lane"])
+		for lane in lanes:
+			var rect := Rect2(point + lane - Vector2(8, 9), Vector2(16, 18))
+			if not world.encloses(rect) or claims.any(func(other): return other.intersects(rect)):
+				continue
+			beat["lane"] = lane
+			placed.append({"uid": uid, "rect": rect, "item": beat["item"], "age": t - float(beat["t0"])})
+			claims.append(rect.grow(1.0))
+			break
+	return placed
+
+
+func _draw_gear_marks(world: Rect2) -> void:
+	for mark in _gear_layout(world):
+		var item := str(mark["item"])
+		var icon := Kit.gear_icon(item)
+		if icon == null:
+			continue
+		var alpha := 1.0 - smoothstep(0.22, GEAR_SHOW, float(mark["age"]))
+		var origin: Vector2 = mark["rect"].position + Vector2.DOWN
+		var tint: Color = GEAR_TINT[item]
+		_draw_gear_sprite(icon, origin, alpha)
+		draw_rect(Rect2(origin + Vector2(6, 16), Vector2(4, 1)), Color(tint, alpha * 0.72))
+
+
+# Texture alpha makes the outline follow each illustration, not its canvas.
+# Reuse it for drops and combat on both bright and dark floor tiles.
+func _draw_gear_sprite(icon: Texture2D, origin: Vector2, alpha: float) -> void:
+	var ink := Color(0.23, 0.28, 0.36, alpha * 0.92)
+	for edge in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+		draw_texture(icon, origin + edge, ink)
+	draw_texture(icon, origin, Color(1.0, 1.0, 1.0, alpha))
+
+
 func _draw_brann_bows() -> void:
 	for bow in _brann_bows:
 		var age := t - float(bow["t0"])
@@ -375,6 +495,7 @@ func organ_rect(uid: int) -> Rect2:
 func _reset_unit_positions() -> void:
 	_role_beats.clear()
 	_support_beats.clear()
+	_gear_beats.clear()
 	_brann_bows.clear()
 	_chorus_bosses.clear()
 	_echo_links.clear()
@@ -382,6 +503,7 @@ func _reset_unit_positions() -> void:
 	discarded_helms.clear()
 	machine_recoil.clear()
 	previous_unit_positions.clear()
+	_visual_separation.clear()
 	_ooze_stride.clear()
 	_golem_stride.clear()
 	_golem_dust.clear()
@@ -401,7 +523,7 @@ func _unit_world_pos(u: Dictionary) -> Vector2:
 	return ORIGIN + (Vector2(float(u["pos"][0]), float(u["pos"][1])) + Vector2(0.5, 0.5)) * CS
 
 
-func unit_screen_pos(u: Dictionary) -> Vector2:
+func unit_motion_pos(u: Dictionary) -> Vector2:
 	var now := _unit_world_pos(u)
 	if previous_unit_tick + 1 != sp.state.tick or sp.state.time_stopped():
 		return now
@@ -410,8 +532,79 @@ func unit_screen_pos(u: Dictionary) -> Vector2:
 	return before.lerp(now, sp.frame_progress()) if before.distance_squared_to(now) <= CS * CS else now
 
 
+## Pixel-only spacing. The simulation, paths and steps keep the true coordinates.
+func unit_screen_pos(u: Dictionary) -> Vector2:
+	var raw := unit_motion_pos(u)
+	var offset: Vector2 = _visual_separation.get(int(u["uid"]), Vector2.ZERO)
+	if offset != Vector2.ZERO and not sp.state.grid.walkable(cell_at(raw + offset)):
+		return raw
+	return raw + offset
+
+
+func _advance_visual_separation(delta: float) -> void:
+	var centers := {}
+	var pockets := {}
+	for uid in sp.state.units:
+		var u: Dictionary = sp.state.units[uid]
+		# Bosses reserve their space but keep fixed anchors for telegraphs.
+		if bool(u.get("hidden", false)):
+			continue
+		var point := unit_motion_pos(u)
+		var pocket := cell_at(point)
+		centers[uid] = point
+		if not pockets.has(pocket):
+			pockets[pocket] = []
+		pockets[pocket].append(uid)
+	for uid in centers:
+		var u: Dictionary = sp.state.units[uid]
+		var point: Vector2 = centers[uid]
+		var pocket := cell_at(point)
+		var shift := Vector2.ZERO
+		if not bool(u.get("boss", false)) and not bool(u.get("rooted", false)):
+			for dy in [-1, 0, 1]:
+				for dx in [-1, 0, 1]:
+					for other in pockets.get(pocket + Vector2i(dx, dy), []):
+						if other == uid:
+							continue
+						var d: Vector2 = (point - centers[other]) / Vector2(16.0, 11.0)
+						var gap := d.length()
+						if gap >= 1.0:
+							continue
+						# Identical positions otherwise have no direction. Reverse the pair
+						# deterministically without any RNG draws or facing changes.
+						var v := d / gap if gap > 0.035 else Vector2(-1 if int(uid) < int(other) else 1,
+							0.4 if (int(uid) + int(other)) % 2 == 0 else -0.4).normalized()
+						if gap <= 0.035 and int(uid) > int(other):
+							v.y = -v.y
+						shift += v * (1.0 - gap)
+		var target := (shift.limit_length(1.0) * Vector2(7.5, 5.0))
+		if not sp.state.grid.walkable(cell_at(point + target)):
+			target = Vector2(target.x, 0.0) if sp.state.grid.walkable(cell_at(point + Vector2(target.x, 0.0))) else Vector2.ZERO
+		var old: Vector2 = _visual_separation.get(uid, Vector2.ZERO)
+		var next := old.lerp(target, 1.0 - exp(-delta * 14.0))
+		if next.length_squared() > 0.04:
+			_visual_separation[uid] = next
+		else:
+			_visual_separation.erase(uid)
+	for uid in _visual_separation.keys():
+		if not centers.has(uid):
+			_visual_separation.erase(uid)
+
+
 ## Visible feedback for state.fx events.
 func add_fx(kind: String, target, amount: float) -> void:
+	if kind == "gear_effect":
+		var uid := int(target["uid"])
+		var item := str(target["item"])
+		if amount > 0.0 and sp.state.units.has(uid) and GEAR_REPEAT.has(item):
+			var beat: Dictionary = _gear_beats.get(uid, {})
+			var played: Dictionary = beat.get("played", {})
+			var busy := t - float(beat.get("t0", -100.0)) < GEAR_SHOW
+			var combat_priority: bool = item != "item.healing_moss" and beat.get("item") == "item.healing_moss"
+			if t - float(played.get(item, -100.0)) >= float(GEAR_REPEAT[item]) and (not busy or combat_priority):
+				played[item] = t
+				_gear_beats[uid] = {"item": item, "t0": t, "played": played}
+		return
 	if kind in ["support_mend", "support_ward"]:
 		if amount > 0.0 and sp.state.units.has(target):
 			var marks: Dictionary = _support_beats.get(target, {})
@@ -449,7 +642,7 @@ func add_fx(kind: String, target, amount: float) -> void:
 	if target is int and sp.state.units.has(target):
 		p = unit_screen_pos(sp.state.units[target])
 	elif target is int and kind == "unit_died" and last_pos.has(target):
-		p = last_pos[target]   # the unit is already gone from the state
+		p = last_pos[target] + _visual_separation.get(target, Vector2.ZERO)   # already gone from the state
 	elif target is int and sp.state.organs.has(target):
 		p = organ_rect(target).get_center()
 	elif target is Vector2i:
@@ -562,7 +755,11 @@ func add_fx(kind: String, target, amount: float) -> void:
 			if iid != "":
 				var rc: Color = RARITY_COL.get(str(Defs.ITEMS[iid]["rarity"]), Color.WHITE)
 				_burst(p, rc, 16)
-				floaters.append({"p": p + Vector2(0, -14), "text": "+ " + Loc.t(str(Defs.ITEMS[iid]["name"])), "col": rc, "age": 0.0})
+				var drop := {"p": p + Vector2(0, -14), "text": "+ " + Loc.t(str(Defs.ITEMS[iid]["name"])), "col": rc, "age": 0.0}
+				var icon := Kit.gear_icon(iid)
+				if icon != null:
+					drop["loot_icon"] = icon
+				floaters.append(drop)
 		"equip":
 			_burst(p, Color("e7b85f"), 8)
 		"skill":   # Design 6.4: a line's ability fires — its name rises over the creature
@@ -575,8 +772,10 @@ func add_fx(kind: String, target, amount: float) -> void:
 					var col: Color = SKILL_COL.get(str(sk["kind"]), TREASURE)
 					if sk["kind"] in ["frost_lock", "ember_splash"]:
 						col = Color("a6e8f4") if sk["kind"] == "frost_lock" else Color("f6ae66")
-					if sk["kind"] not in ["ember_splash", "frost_lock", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press", "reaper_gather", "reaper_hook", "thrall_anchor", "thrall_flood", "puff_clear", "puff_bloom", "lamp_shutter", "lamp_shutter_hit", "lamp_crossfire", "sal_quench", "sal_dart", "crystal_stitch", "crystal_shatter", "echo_courier", "echo_rank", "ren_guard", "ren_sentence"]:  # Painted clips carry their own debris.
+					if sk["kind"] not in ["ember_splash", "frost_lock", "corrosive_bite", "storm_arc", "mimic_lure", "mimic_snap", "wisp_vigil", "wisp_clear", "skull_far_toll", "skull_break_press", "reaper_gather", "reaper_hook", "thrall_anchor", "thrall_flood", "puff_clear", "puff_bloom", "lamp_shutter", "lamp_shutter_hit", "lamp_crossfire", "sal_quench", "sal_dart", "crystal_stitch", "crystal_shatter", "echo_courier", "echo_rank", "ren_guard", "ren_sentence"]:  # Painted clips carry their own debris.
 						_burst(p, col, 14)
+					if sk["kind"] in ["corrosive_bite", "storm_arc"] and _mineral_caption_crowded(caster):
+						return  # Impact and damage numbers already identify the targets.
 					var label_y := -34.0 if _role_beats.has(target) else -18.0
 					floaters.append({"p": p + Vector2(0, label_y), "text": Loc.t(str(sk["name"])), "col": col, "age": 0.0})
 		"fusion":
@@ -792,6 +991,9 @@ func _process(delta: float) -> void:
 				marks.erase(kind)
 		if marks.is_empty() or not sp.state.units.has(uid):
 			_support_beats.erase(uid)
+	for uid in _gear_beats.keys():
+		if not sp.state.units.has(uid) or t - float(_gear_beats[uid]["t0"]) > 2.5:
+			_gear_beats.erase(uid)
 	for flight in _rune_flights:
 		flight["age"] = float(flight["age"]) + delta
 	_brann_bows = _brann_bows.filter(func(b): return t - float(b["t0"]) < SeekerArt.YIELD_TIME)
@@ -855,8 +1057,9 @@ func _process(delta: float) -> void:
 				var cast: Dictionary = sp.bosses.keeper_warnings(sp.state.units[boss_id])
 				if not cast.is_empty():
 					_keeper_casts[boss_id] = cast
+		_advance_visual_separation(delta)
 		for uid in sp.state.units:
-			var p := unit_screen_pos(sp.state.units[uid])
+			var p := unit_motion_pos(sp.state.units[uid])
 			if last_pos.has(uid):
 				var dx: float = p.x - float(last_pos[uid].x)
 				if absf(dx) > 0.05:
@@ -1044,6 +1247,7 @@ func _draw() -> void:
 	_draw_sunburst_signs()
 	_draw_role_impacts()
 	_draw_support_marks(world_bounds)
+	_draw_gear_marks(world_bounds.grow(-CS * 3.0))
 	_draw_rewrite_signs()
 	_draw_brann_bows()
 	var font := Kit.pixel_font()   # 8 px grid: crisp at any integer zoom
@@ -1074,6 +1278,9 @@ func _draw() -> void:
 			fsz = 16 if float(f["age"]) > 0.08 else 24   # pops in large, settles
 		var rise := 14.0 * float(f["age"]) if not big else 8.0 * float(f["age"])
 		var fp: Vector2 = ((f["p"] as Vector2) + Vector2(-4 - (4 if big else 0), -rise)).floor()
+		if f.has("loot_icon"):
+			# Native pixel size; don't tint the illustration with the rarity colour.
+			_draw_gear_sprite(f["loot_icon"], fp + Vector2(-18, -12), col.a)
 		draw_string(font, fp + Vector2(1, 1), str(f["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color(0, 0, 0, col.a * 0.8))
 		draw_string(font, fp, str(f["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, col)
 
@@ -1628,6 +1835,7 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 	if _pack_set() == "":
 		return
 	var torch_frame := int(t * 8.0) % 6
+	var quiet := show_network or show_reach
 	var catacombs := str(sp.state.biome_id) == "biome.catacombs"
 	var roots := str(sp.state.biome_id) == "biome.roots"
 	var fungal := str(sp.state.biome_id) == "biome.fungal"
@@ -1647,45 +1855,45 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 				# a torch on every few walls that face a hall
 				if roots and n % 9 == 0 and not _solid(g, c + Vector2i.DOWN):
 					var phase := 0.5 + 0.5 * sin(t * 1.7 + float(n))
-					draw_circle(r.get_center() + Vector2(0, 3), 15.0, Color("a8ca77", 0.05 + phase * 0.04))
+					Atmosphere.wall_lamp(self, g, c, r, Color("a8ca77"), 0.22 + phase * 0.04, quiet)
 					_biome_tile(ROOT_ATLAS, 14 + int(phase > 0.55), r)
 				elif fungal and n % 6 == 0 and not _solid(g, c + Vector2i.DOWN):
 					var light := 0.5 + 0.5 * sin(t * 1.4 + float(n))
-					draw_circle(r.get_center() + Vector2(0, 3), 18.0, Color("ab94f0", 0.05 + light * 0.055))
+					Atmosphere.wall_lamp(self, g, c, r, Color("ab94f0"), 0.24 + light * 0.06, quiet)
 					_biome_tile(FUNGAL_ATLAS, 14 + int(light > 0.53), r)
 				elif mines and n % 8 == 0 and not _solid(g, c + Vector2i.DOWN):
 					var lit := 0.5 + 0.5 * sin(t * 0.7 + float(n))
-					draw_circle(r.get_center() + Vector2(0, 5), 18.0, Color("eeb07a", 0.08 + lit * 0.035))
+					Atmosphere.wall_lamp(self, g, c, r, Color("eeb07a"), 0.30 + lit * 0.05, quiet)
 					_biome_tile(MINES_ATLAS, 14 + int(lit > 0.35), r)
 				elif labs and n % 6 == 0 and not _solid(g, c + Vector2i.DOWN):
 					var lit := 0.5 + 0.5 * sin(t * 0.9 + float(n))
-					draw_circle(r.get_center() + Vector2(0, 5), 18.0, Color("9cdfec", 0.07 + lit * 0.03))
+					Atmosphere.wall_lamp(self, g, c, r, Color("9cdfec"), 0.24 + lit * 0.035, quiet)
 					_biome_tile(LABS_ATLAS, 14 + int(lit > 0.35), r)
 				elif ash and n % 7 == 0 and not _solid(g, c + Vector2i.DOWN):
 					var lit := 0.5 + 0.5 * sin(t * 0.8 + float(n))
-					draw_circle(r.get_center() + Vector2(0, 3), 18.0, Color("f5a273", 0.065 + lit * 0.035))
+					Atmosphere.wall_lamp(self, g, c, r, Color("f5a273"), 0.26 + lit * 0.045, quiet)
 					_biome_tile(ASH_ATLAS, 14 + int(lit > 0.33), r)
 				elif crystal and n % 6 == 0 and not _solid(g, c + Vector2i.DOWN):
 					var lit := 0.5 + 0.5 * sin(t * 0.8 + float(n))
-					draw_circle(r.get_center() + Vector2(0, 4), 20.0, Color("a3d8e8", 0.07 + lit * 0.04))
+					Atmosphere.wall_lamp(self, g, c, r, Color("a3d8e8"), 0.24 + lit * 0.05, quiet)
 					_biome_tile(CRYSTAL_ATLAS, 14 + int(lit > 0.5), r)
 				elif nerve and n % 6 == 0 and not _solid(g, c + Vector2i.DOWN):
 					var lit := 0.5 + 0.5 * sin(t * 0.7 + float(n))
-					draw_circle(r.get_center() + Vector2(0, 4), 18.0, Color("cda5ef", 0.045 + lit * 0.05))
+					Atmosphere.wall_lamp(self, g, c, r, Color("cda5ef"), 0.21 + lit * 0.045, quiet)
 					_biome_tile(NERVE_ATLAS, 14 + int(lit > 0.46), r)
 				elif dawn_drill and n % 6 == 0 and not _solid(g, c + Vector2i.DOWN):
 					var lit := 0.5 + 0.5 * sin(t * 1.2 + float(n))
-					draw_circle(r.get_center() + Vector2(0, 4), 19.0, Color("e6ad82", 0.06 + lit * 0.045))
+					Atmosphere.wall_lamp(self, g, c, r, Color("e6ad82"), 0.27 + lit * 0.045, quiet)
 					_biome_tile(DAWN_DRILL_ATLAS, 14 + int(lit > 0.45), r)
 				elif primordial and n % 6 == 0 and not _solid(g, c + Vector2i.DOWN):
 					var lit := 0.5 + 0.5 * sin(t * 1.2 + float(n))
-					draw_circle(r.get_center() + Vector2(0, 4), 17.0, Color(PrimordialArt.LIGHT, 0.035 + lit * 0.055))
+					Atmosphere.wall_lamp(self, g, c, r, PrimordialArt.LIGHT, 0.21 + lit * 0.05, quiet)
 					_biome_tile(PRIMORDIAL_ATLAS, 17 + int(lit > 0.45), r)
 				elif not roots and not fungal and not mines and not labs and not ash and not crystal and not nerve and not dawn_drill and not primordial and _torch_at(g, c, n):
 					var prefix := "catacombs.torch" if catacombs else "deco.torch"
 					var tx := tex("%s%d" % [prefix, (torch_frame + n) % 6])
 					if tx != null:
-						draw_circle(r.get_center() + Vector2(0, 2), 18.0, Color(1.0, 0.6, 0.3, 0.07 + 0.02 * sin(t * 7.0 + n)))
+						Atmosphere.wall_lamp(self, g, c, r, Color("ffc081"), 0.32 + 0.055 * sin(t * 5.2 + n), quiet)
 						draw_texture_rect(tx, Rect2(r.position + Vector2(0, -12), Vector2(16, 28)), false)
 				continue
 			if g.organ_at(c) >= 0 or g.has_channel(c) or g.is_entrance(c) or g.tissue_at(c) != Grid.T_FLESH or g.room[g.idx(c)] < 0:
@@ -1812,6 +2020,14 @@ func _machine_frame(uid: int, id: String) -> int:
 	return 1 + posmod(int(t * 7.0) + uid, 4)
 
 
+## Use the same state as the rest of the HUD; a repaired crystal clears right away.
+static func core_fracture_frame(state: String) -> int:
+	match state:
+		"damaged": return 0
+		"critical": return 1
+	return -1
+
+
 func _draw_organ(uid: int) -> void:
 	var o: Dictionary = sp.state.organs[uid]
 	var def_id := str(o["def"])
@@ -1833,23 +2049,30 @@ func _draw_organ(uid: int) -> void:
 			"organ.regen_tissue": lc = NATURE
 		draw_circle(r.get_center(), r.size.x * 0.9, Color(lc, 0.06 + 0.03 * sin(t * 2.0 + uid)))
 	if def_id == "organ.heart" and tx != null:
-		# Keep the Core's reflected light on its dais rather than washing out the stonework.
-		var reflection := Color("78bfb0", 0.11 + 0.025 * sin(t * 1.6))
+		# Keep the crystal and its fractures in the same aligned floating layer.
+		var fracture := core_fracture_frame(st)
+		var pulse := 0.5 + 0.5 * sin(t * 3.4)
+		var light := Color("78bfb0") if fracture < 1 else Color("d99568")
+		var reflection := Color(light, 0.10 + pulse * 0.035)
 		var foot := r.position + Vector2(16, 24)
 		draw_colored_polygon(PackedVector2Array([foot + Vector2(-13, 1),
 			foot + Vector2(-6, -4), foot + Vector2(6, -4), foot + Vector2(13, 1),
 			foot + Vector2(8, 6), foot + Vector2(-8, 6)]), reflection)
-		var bob := roundf(sin(t * 1.6) * 1.5)
+		var float_slice := Rect2(r.position + Vector2(0, roundf(sin(t * 1.6) * 1.5) - 4), Vector2(32, 23))
+		var core_mod := _impact_color(uid, Color.WHITE) if fracture >= 0 else mod
 		if not rift_room_capture:
-			draw_texture_rect_region(tx, Rect2(r.position + Vector2(0, bob - 4), Vector2(32, 23)), Rect2(0, 0, 32, 23), mod)
-		draw_texture_rect_region(tx, Rect2(r.position + Vector2(0, 19), Vector2(32, 9)), Rect2(0, 23, 32, 9), mod)
+			draw_texture_rect_region(tx, float_slice, Rect2(0, 0, 32, 23), core_mod)
+			if fracture >= 0:
+				draw_texture_rect_region(CORE_FRACTURES, float_slice, Rect2(fracture * 32, 0, 32, 23),
+					Color(1, 1, 1, 0.92 if fracture == 0 else 0.76 + pulse * 0.24))
+		draw_texture_rect_region(tx, Rect2(r.position + Vector2(0, 19), Vector2(32, 9)), Rect2(0, 23, 32, 9), core_mod)
 		if rift_room_capture:
 			return
-		# orbiting motes
+		# The amber points stay small; this warning never flashes the whole crystal red.
 		for k in 3:
 			var a := t * 1.2 + TAU * k / 3.0
 			var mp := r.get_center() + Vector2(cos(a) * 15.0, sin(a) * 5.0 - 6.0)
-			draw_rect(Rect2(mp.floor(), Vector2(1, 1)), SOULS if sin(a) > 0.0 else Color(SOULS, 0.4))
+			draw_rect(Rect2(mp.floor(), Vector2.ONE), Color(light, 1.0 if sin(a) > 0.0 else 0.4))
 	elif gate != null:
 		var frame := 1 + posmod(int(t * 7.0) + uid, 3) if machine_in_motion(uid) else 0
 		draw_texture_rect_region(gate, Rect2(r.position + Vector2(0, r.size.y - 24), Vector2(32, 24)), Rect2(frame * 32, 0, 32, 24), mod)
@@ -1901,7 +2124,10 @@ func _draw_organ(uid: int) -> void:
 		draw_line(bp + Vector2(1, 0), bp + Vector2(3, 2), Color(FIRE, a), 1.0)
 	var ratio := float(o["hp"]) / maxf(1.0, float(o["max_hp"]))
 	if ratio < 1.0:
+		# Core health sits in the pedestal rim instead of cutting through the gem.
 		var bar := Rect2(r.position + Vector2(2, -3), Vector2(r.size.x - 4, 2))
+		if def_id == "organ.heart":
+			bar = Rect2(r.position + Vector2(5, r.size.y - 3), Vector2(r.size.x - 10, 2))
 		draw_rect(bar, Color(0, 0, 0, 0.75))
 		draw_rect(Rect2(bar.position, Vector2(floorf(bar.size.x * ratio), 2)), MAGIC if ratio > 0.25 else FIRE)
 	var om := 0
@@ -2115,11 +2341,6 @@ func _draw_unit(u: Dictionary) -> void:
 			glint + Vector2(-3, 0), glint + Vector2(0, -3)]), Color("bde9dc", 0.87), 1.0)
 	if float(u.get("jelly_guard_t", 0.0)) > 0.0:
 		draw_arc(p + Vector2(0, -4), 10.0, PI * 1.11, PI * 1.89, 8, Color("a6c1ba", 0.80), 1.0)
-	if float(u.get("corrosion_t", 0.0)) > 0.0:
-		# A broken green chevron marks a vulnerable armoured target.
-		var mark := (p + Vector2(-7, -6)).floor()
-		draw_line(mark, mark + Vector2(2, 3), Color("bee391", 0.90), 1.0)
-		draw_line(mark + Vector2(3, 3), mark + Vector2(5, 0), Color("bee391", 0.90), 1.0)
 	if float(u.get("rampart_hp", 0.0)) > 0.0:
 		var ward_center := p + Vector2(0, -4)
 		var shield_rim := PackedVector2Array([ward_center + Vector2(-9, 3), ward_center + Vector2(-8, -3),
@@ -2324,16 +2545,10 @@ func _draw_unit(u: Dictionary) -> void:
 	for x in u.get("defects", []):
 		draw_rect(Rect2((p + Vector2(-6 + mk * 3, 6)).floor(), Vector2(2, 2)), FIRE)
 		mk += 1
-	if float(u.get("slow_t", 0.0)) > 0.0:
-		draw_arc(p, 7.0, 0.0, TAU, 10, Color(SOULS, 0.5), 1.0)
 	if SecretArt.rewritten(u):
 		SecretArt.sigil(self, (p + Vector2(7, -13)).round(), 2.8, SecretArt.INFECT, true)
 	elif float(u.get("infect_t", 0.0)) > 0.0:
 		draw_rect(Rect2((p + Vector2(5, -12)).floor(), Vector2(2, 2)), NATURE)
-	if float(u.get("burn_t", 0.0)) > 0.0:
-		for k in 3:
-			var fp2 := (p + Vector2(-4 + k * 4, -6 - fmod(t * 20.0 + k * 3.0, 6.0))).floor()
-			draw_rect(Rect2(fp2, Vector2(1, 2)), FIRE if k % 2 == 0 else Color("ffc08a"))
 	if float(u.get("stun_t", 0.0)) > 0.0:
 		var sa := t * 8.0
 		draw_rect(Rect2((p + Vector2(cos(sa) * 5.0, -14 + sin(sa) * 2.0)).floor(), Vector2(1, 1)), TREASURE)
@@ -2344,10 +2559,58 @@ func _draw_unit(u: Dictionary) -> void:
 	for k in rn:
 		draw_rect(Rect2((p + Vector2(-6 + pk * 3, 9)).floor(), Vector2(2, 1)), RUNE_COL.get(k, MAGIC))
 		pk += 1
+	if not hidden:
+		_draw_condition_marks(u, ground)
 	if str(u["state"]) == "retreat" or str(u["state"]) == "recover":
 		draw_arc(p, 9.0, 0.0, TAU * fmod(t, 1.0), 10, Color(NATURE, 0.6), 1.0)
 	if def_id == "species.zero" and int(u.get("level", 1)) > 1:
 		draw_string(Kit.pixel_font(), (p + Vector2(6, -10)).floor(), str(int(u["level"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SOULS)
+
+
+## Persistent conditions read distinctly at 1× even without their hue or a looping aura.
+## Row order is fixed; two independent sources of burning share one mark.
+const CONDITION_ART := [
+	[[".#...", ".##..", "##.#.", "####.", ".##.."], Color("ffc483")], # flame
+	[["#.#.#", "#####", ".###.", "..#..", "....."], Color("bde7f5")], # hoarfrost
+	[["###.#", "##.##", "#..##", ".#.#.", "..#.."], Color("bfdb91")], # cracked shield
+]
+
+
+var _condition_textures: Array[ImageTexture] = []
+
+
+static func condition_marks(u: Dictionary) -> Array[int]:
+	var active: Array[int] = []
+	if float(u.get("burn_t", 0.0)) > 0.0 or float(u.get("ember_t", 0.0)) > 0.0:
+		active.append(0)
+	if float(u.get("slow_t", 0.0)) > 0.0:
+		active.append(1)
+	if float(u.get("corrosion_t", 0.0)) > 0.0:
+		active.append(2)
+	return active
+
+
+func _draw_condition_marks(u: Dictionary, feet: Vector2) -> void:
+	var active := condition_marks(u)
+	if active.is_empty():
+		return
+	if _condition_textures.is_empty():
+		for art in CONDITION_ART:
+			var pixels: Array = art[0]
+			var icon := Image.create_empty(7, 7, false, Image.FORMAT_RGBA8)
+			var points: Array[Vector2i] = []
+			for y in pixels.size():
+				for x in pixels[y].length():
+					if pixels[y][x] == "#":
+						points.append(Vector2i(x + 1, y + 1))
+			for point in points:
+				icon.fill_rect(Rect2i(point - Vector2i.ONE, Vector2i(3, 3)), Color("1e1b25"))
+			for point in points:
+				icon.set_pixelv(point, art[1])
+			_condition_textures.append(ImageTexture.create_from_image(icon))
+	var origin := (feet + Vector2(1 - active.size() * 4, 10)).floor()
+	for i in active.size():
+		draw_texture(_condition_textures[active[i]], origin + Vector2(i * 8, 0))
 
 
 ## Same live fire and vent footprint for the arena and the tactical map.
@@ -2753,22 +3016,13 @@ func _draw_hall_decor(g) -> void:
 		_layout_decor(g)
 	for e in _decor:
 		var c: Vector2i = e[0]
+		var id: String = e[1]
+		if id == "circle":
+			_draw_shrine_inlay(g, c, int(e[2]))
+			continue
 		if g.organ_at(c) >= 0:
 			continue
 		var r := Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS))
-		var id: String = e[1]
-		if id == "circle":   # the shrine's rune circle, slowly turning
-			if str(sp.state.biome_id) == "biome.catacombs":
-				_draw_catacomb_shrine(g, c, int(e[2]))
-				continue
-			var col: Color = HALL_COL.get("shrine", MAGIC)
-			var cp := r.get_center()
-			draw_arc(cp, 20.0, 0.0, TAU, 40, Color(col, 0.35), 1.0)
-			draw_arc(cp, 14.0, 0.0, TAU, 32, Color(col, 0.25), 1.0)
-			for i in 6:
-				var a := t * 0.3 + TAU * i / 6.0
-				draw_rect(Rect2(cp + Vector2(cos(a), sin(a)) * 17.0 - Vector2(1, 1), Vector2(2, 2)), Color(col, 0.6))
-			continue
 		var tx := tex(id)
 		if tx == null:
 			continue
@@ -2778,34 +3032,59 @@ func _draw_hall_decor(g) -> void:
 		draw_texture_rect(tx, r, false, mod)
 
 
-## Keep the inlay on that hall's floor and off channels, buildings and deposits.
+## Keep the inlay on that hall's floor and off barricades, channels, buildings and deposits.
 static func catacomb_inlay_spot(g: Grid, center: Vector2i, ri: int, radius: int) -> bool:
 	for dy in range(-radius, radius + 1):
 		for dx in range(-radius, radius + 1):
 			var c := center + Vector2i(dx, dy)
-			if not g.is_floor(c) or g.is_sealed(c) or g.room[g.idx(c)] != ri 				or g.organ_at(c) >= 0 or g.has_channel(c) or g.is_entrance(c) or g.tissue_at(c) != Grid.T_FLESH:
+			if not g.is_floor(c) or g.is_sealed(c):
+				return false
+			var index := g.idx(c)
+			if g.bulkhead[index] != 0 or g.room[index] != ri or g.organ_at(c) >= 0 \
+					or g.has_channel(c) or g.is_entrance(c) or g.tissue_at(c) != Grid.T_FLESH:
 				return false
 	return true
 
 
-func _draw_catacomb_shrine(g: Grid, center: Vector2i, ri: int) -> void:
-	var anchor := center
-	var span := 40.0
-	if not catacomb_inlay_spot(g, anchor, ri, 1):
-		var found := false
-		for off in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN,
+## Keep plaques in the north-west margin without crossing a cell seam. If
+## builders fill the corner, move to the nearest unoccupied stone in the margin.
+static func hall_sign_cell(g: Grid, ri: int, reserved := Vector2i(-1, -1)) -> Vector2i:
+	if ri < 0 or ri >= g.rooms.size():
+		return Vector2i(-1, -1)
+	var room: Rect2i = g.rooms[ri]
+	for offset in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN, Vector2i(1, 1),
+			Vector2i(2, 0), Vector2i(0, 2), Vector2i(2, 1), Vector2i(1, 2)]:
+		var cell: Vector2i = room.position + offset
+		if cell != reserved and room.has_point(cell) and catacomb_inlay_spot(g, cell, ri, 0):
+			return cell
+	return Vector2i(-1, -1)
+
+
+func _inlay_tint() -> Color:
+	var diffuse: Color = Atmosphere.BIOME_LIGHTS.get(str(sp.state.biome_id), Color.WHITE)
+	return Color.WHITE.lerp(diffuse, 0.26)
+
+
+static func shrine_inlay_layout(g: Grid, center: Vector2i, ri: int) -> Rect2i:
+	var sign := hall_sign_cell(g, ri, center)
+	for offset in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN,
 			Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]:
-			if catacomb_inlay_spot(g, center + off, ri, 1):
-				anchor = center + off
-				found = true
-				break
-		if not found:
-			if not catacomb_inlay_spot(g, center, ri, 0):
-				return
-			span = 16.0
+		var candidate: Vector2i = center + offset
+		var area := Rect2i(candidate - Vector2i.ONE, Vector2i(3, 3))
+		if not area.has_point(sign) and catacomb_inlay_spot(g, candidate, ri, 1):
+			return area
+	return Rect2i(center, Vector2i.ONE) if catacomb_inlay_spot(g, center, ri, 0) else Rect2i()
+
+
+func _draw_shrine_inlay(g: Grid, center: Vector2i, ri: int) -> void:
+	var layout := shrine_inlay_layout(g, center, ri)
+	if not layout.has_area():
+		return
+	var anchor := layout.get_center()
+	var span := 40.0 if layout.size.x == 3 else 16.0
 	var p := cell_center(anchor).floor()
-	draw_texture_rect(CATACOMB_SHRINE, Rect2(p - Vector2.ONE * (span * 0.5), Vector2.ONE * span), false)
-	if span >= 32.0:
+	draw_texture_rect(CATACOMB_SHRINE, Rect2(p - Vector2.ONE * (span * 0.5), Vector2.ONE * span), false, _inlay_tint())
+	if span >= 32.0 and not sp.state.halls_used.has(str(ri)) and not (show_network or show_reach):
 		var j := int(t * 0.8) % 4
 		var offset: Vector2 = [Vector2(-1, -15), Vector2(14, -1), Vector2(-1, 14), Vector2(-15, -1)][j]
 		var point := p + offset
@@ -2870,42 +3149,15 @@ func _draw_halls(g) -> void:
 	_draw_hall_decor(g)
 	for ri in g.rooms.size():
 		var k: String = sp.halls.kind(ri)
-		if not HALL_COL.has(k):
+		if not CATACOMB_SIGN_FRAMES.has(k):
 			continue
-		var col: Color = HALL_COL[k]
-		var mine: bool = sp.halls.is_claimed(ri)
-		var rect: Rect2i = g.rooms[ri]
-		var rr := Rect2(ORIGIN + Vector2(rect.position) * CS, Vector2(rect.size) * CS)
-		var p := rr.position + Vector2(11, 11)
-		var a := 1.0 if mine else 0.79
-		if str(sp.state.biome_id) == "biome.catacombs":
-			var mark := Rect2((p - Vector2(8, 8)).floor(), Vector2(16, 16))
-			var frame: int = CATACOMB_SIGN_FRAMES[k]
-			draw_texture_rect_region(CATACOMB_SIGNS, mark, Rect2(frame * 16, 0, 16, 16), Color(1, 1, 1, 0.88 if not mine else 1.0))
+		var cell := hall_sign_cell(g, ri, g.room_center(ri) if k in ["vault", "shrine"] else Vector2i(-1, -1))
+		if cell.x < 0:
 			continue
-		draw_rect(Rect2(p - Vector2(8, 8), Vector2(16, 16)), Color("15101e", 0.92))
-		draw_rect(Rect2(p - Vector2(8, 8), Vector2(16, 16)), Color(col, 0.78 * a), false, 1.0)
-		match k:
-			"vein":
-				draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(4, 0), p + Vector2(0, 5), p + Vector2(-4, 0)]), Color(col, a))
-			"crypt":
-				draw_circle(p + Vector2(0, -1), 4.0, Color(col, a))
-				draw_rect(Rect2(p + Vector2(-2, 2), Vector2(4, 3)), Color(col, a))
-				draw_rect(Rect2(p + Vector2(-2, -2), Vector2(1, 2)), Color("15101e"))
-				draw_rect(Rect2(p + Vector2(1, -2), Vector2(1, 2)), Color("15101e"))
-			"shrine":
-				draw_arc(p, 4.5, 0.0, TAU, 16, Color(col, a), 1.5)
-				draw_circle(p, 1.5 + (0.0 if sp.state.halls_used.has(str(ri)) else 0.8 * absf(sin(t * 3.0))), Color(col, a))
-			"vault":
-				draw_rect(Rect2(p + Vector2(-4, -2), Vector2(8, 6)), Color(col, a))
-				draw_rect(Rect2(p + Vector2(-4, -4), Vector2(8, 2)), Color(col, a * 0.7))
-				draw_rect(Rect2(p + Vector2(-1, 0), Vector2(2, 2)), Color("15101e"))
-			"trap":
-				draw_circle(p, 3.0, Color(col, a))
-				for i in 4:
-					var dv := Vector2.RIGHT.rotated(PI * 0.5 * i + (t * 1.5 if mine and str(sp.state.phase) == "wave" else 0.0)) * 4.5
-					draw_rect(Rect2(p + dv - Vector2(1, 1), Vector2(2, 2)), Color(col, a))
-				draw_circle(p, 1.0, Color("15101e"))
+		var top_left := ORIGIN + Vector2(cell) * CS
+		var frame: int = CATACOMB_SIGN_FRAMES[k]
+		var tint := Color(_inlay_tint(), 1.0 if sp.halls.is_claimed(ri) else 0.84)
+		draw_texture_rect_region(CATACOMB_SIGNS, Rect2(top_left, Vector2(CS, CS)), Rect2(frame * 16, 0, 16, 16), tint)
 
 
 func _draw_discarded_helms() -> void:

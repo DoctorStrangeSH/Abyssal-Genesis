@@ -22,6 +22,7 @@ on:
       - 'tools/ag_mimic_evolution_art.py'
       - 'tools/ag_golem_evolution_art.py'
       - 'tools/ag_mineral_ooze_art.py'
+      - 'tools/ag_mineral_impact_art.py'
       - 'tools/ag_support_ooze_art.py'
       - 'tools/ag_veiled_ooze_art.py'
       - 'tools/ag_skeleton_evolution_art.py'
@@ -69,6 +70,20 @@ jobs:
           test -s "$RUNNER_TEMP/obsidian-hud/catacombs-battle-lines.png"
           test -s "$RUNNER_TEMP/obsidian-hud/catacombs-battle-impact.png"
           test -s "$RUNNER_TEMP/obsidian-hud/catacombs-battle-warning.png"
+          test -s "$RUNNER_TEMP/obsidian-hud/catacombs-minimap-contact.png"
+          for biome in catacombs mines labs; do
+            test -s "$RUNNER_TEMP/obsidian-hud/$biome-lamplight-1x.png"
+            test -s "$RUNNER_TEMP/obsidian-hud/$biome-engraving-1x.png"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: obsidian-native-dungeon-details
+          path: |
+            ${{ runner.temp }}/obsidian-hud/*-lamplight-1x.png
+            ${{ runner.temp }}/obsidian-hud/*-engraving-1x.png
+            ${{ runner.temp }}/obsidian-hud/catacombs-minimap-contact.png
+          retention-days: 14
+          if-no-files-found: error
       - name: Verify creature evolution ownership and skills
         shell: bash
         run: |
@@ -204,21 +219,21 @@ jobs:
             --output "$RUNNER_TEMP/godot.zip"
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
           printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - name: Record both painted impacts in real combat at 1x
+      - name: Record painted Ooze impacts in real combat at 1x
         shell: bash
         run: |
           set -euo pipefail
           export LIBGL_ALWAYS_SOFTWARE=1
           engine=Godot_v4.7.2-stable_linux.x86_64
           "$engine" --headless --editor --import --quit > "$RUNNER_TEMP/fx-import.log" 2>&1
-          for skill in ember frost; do
+          for skill in ember frost corrosion storm; do
             dir="$RUNNER_TEMP/painted-effects/$skill"
             xvfb-run -a -s '-screen 0 1600x900x24' "$engine" \
               --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/animation_test.tscn \
               -- "--$skill-shots" --native-scale --capture="$dir" 2>&1 | tee "$RUNNER_TEMP/$skill-motion.log"
             grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/$skill-motion.log"
             ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/$skill-motion.log"
-            test "$(find "$dir" -name '0-*.png' | wc -l)" -ge 25
+            test "$(find "$dir" -name '[01]-*.png' | wc -l)" -ge 25
           done
       - name: Record both Mimic forms and real skill impacts
         shell: bash
@@ -412,7 +427,7 @@ jobs:
               -- --seed=41839 --polish-russian --expect-window="$size" --command-capture="$dir" 2>&1 | tee "$RUNNER_TEMP/new-roster-$size.log"
             grep -F 'FLOW TEST: 0 failed' "$RUNNER_TEMP/new-roster-$size.log"
             ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/new-roster-$size.log"
-            for shot in roster-overview roster-gear roster-evolution roster-awaken; do
+            for shot in roster-overview roster-gear roster-gear-comparison roster-evolution roster-awaken combat-gear-feedback combat-gear-crowded; do
               test -s "$dir/command-$shot.png"
             done
             xvfb-run -a -s '-screen 0 2240x1320x24' "$engine" \
@@ -421,7 +436,36 @@ jobs:
             grep -F 'DRILL PLACEMENT UI: 0 failed' "$RUNNER_TEMP/new-drill-$size.log"
             ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/new-drill-$size.log"
             test -s "$dir/drill-placement.png"
+            test -s "$dir/command-core-damage.png"
+            test -s "$dir/command-title-saved.png"
           done
+          dir="$RUNNER_TEMP/roster-drill/native-spacing"
+          xvfb-run -a -s '-screen 0 1600x900x24' "$engine" \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/animation_test.tscn \
+            -- --spacing-shots --native-scale --capture="$dir" 2>&1 | tee "$RUNNER_TEMP/spacing-motion.log"
+          grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/spacing-motion.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/spacing-motion.log"
+          test -s "$dir/before.png" && test -s "$dir/after.png"
+          xvfb-run -a -s '-screen 0 1600x900x24' "$engine" \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/animation_test.tscn \
+            -- --condition-shots --native-scale --capture="$dir" 2>&1 | tee "$RUNNER_TEMP/conditions.log"
+          grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/conditions.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/conditions.log"
+          test -s "$dir/conditions.png"
+          dir="$RUNNER_TEMP/roster-drill/native-mimic"
+          xvfb-run -a -s '-screen 0 1600x900x24' "$engine" \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/catacomb_cast.tscn \
+            -- --mimic-base-frames="$dir" 2>&1 | tee "$RUNNER_TEMP/mimic-base.log"
+          grep -F 'CATACOMB CAST: 0 failed' "$RUNNER_TEMP/mimic-base.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/mimic-base.log"
+          test -s "$dir/mimic-closed-1x.png" && test -s "$dir/mimic-bite-1x.png"
+          dir="$RUNNER_TEMP/roster-drill/native-core"
+          xvfb-run -a -s '-screen 0 1600x900x24' "$engine" \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/obsidian_machines.tscn \
+            -- --native-core="$dir" 2>&1 | tee "$RUNNER_TEMP/core-fractures.log"
+          grep -F 'OBSIDIAN MACHINES: 0 failed' "$RUNNER_TEMP/core-fractures.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/core-fractures.log"
+          for stage in normal damaged critical repaired; do test -s "$dir/core-$stage-1x.png"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

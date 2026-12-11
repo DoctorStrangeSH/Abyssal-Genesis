@@ -11,6 +11,8 @@ const MinesArt = preload("res://scripts/ag/ui/mines_art.gd")
 const FungalArt = preload("res://scripts/ag/ui/fungal_art.gd")
 const Expedition = preload("res://scripts/ag/run/expedition.gd")
 const ExpeditionLegacy = preload("res://scripts/ag/run/expedition_legacy.gd")
+const RiftLoadout = preload("res://scripts/ag/ui/rift_loadout.gd")
+const RiftRisks = preload("res://scripts/ag/ui/rift_risks.gd")
 const RiftSequence = preload("res://scripts/ag/ui/rift_sequence.gd")
 var rift_playing := false
 var rift_error := ""
@@ -627,10 +629,26 @@ func _refresh_creature_card() -> void:
 	var station := Loc.t("Ren") if hero else (_hall_title(hall) if hall >= 0 else Loc.t("Reserve"))
 	if hall >= 0 and bool(u.get("hall_manual", false)):
 		station = Loc.t("%s · manually assigned") % station
-	headline.add_child(_roster_label(station, 12, Kit.CYAN))
-	var role := _role_text(str(defn.get("role", "")))
-	if role != "":
-		headline.add_child(_roster_label(role, 12, UI.MUTED))
+	var facts := HFlowContainer.new()
+	facts.add_theme_constant_override("h_separation", 8)
+	facts.add_theme_constant_override("v_separation", 2)
+	headline.add_child(facts)
+	var role := str(defn.get("role", ""))
+	var role_names := {"hunter": "Hunter", "defender": "Defender", "parasite": "Parasite",
+		"support": "Support", "ambusher": "Ambusher"}
+	if role_names.has(role):
+		var badge := PanelContainer.new()
+		badge.add_theme_stylebox_override("panel", Kit.box(Color("#241e21"), Color("#836849"), 3, 5))
+		badge.mouse_filter = Control.MOUSE_FILTER_STOP
+		badge.tooltip_text = _role_text(role)
+		badge.name = "RosterRole"
+		var badge_label := UI.label(Loc.t(role_names[role]), 12, Kit.GOLD)
+		badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.add_child(badge_label)
+		facts.add_child(badge)
+	var roster_station := UI.label(station, 12, Kit.CYAN)
+	roster_station.name = "RosterStation"
+	facts.add_child(roster_station)
 	var locate := Kit.small_button(Loc.t("Find on map"), 0, 25)
 	locate.pressed.connect(func():
 		if sp.state.units.has(uid):
@@ -714,7 +732,6 @@ func _refresh_creature_card() -> void:
 	_restore_roster_scroll.call_deferred(keep_offset, roster_revision)
 
 func _build_roster_gear(uid: int, u: Dictionary, hero: bool, target: VBoxContainer) -> void:
-	target.add_child(_roster_label(Loc.t("Equipment"), 14, Kit.GOLD))
 	if hero:
 		target.add_child(_roster_label(Loc.t("Ren grows through Minds and does not wear this gear."), 12, UI.MUTED))
 		return
@@ -729,10 +746,13 @@ func _build_roster_gear(uid: int, u: Dictionary, hero: bool, target: VBoxContain
 			blank.disabled = true
 			row.add_child(blank)
 			continue
-		var item: Dictionary = Defs.ITEMS[str(equipped[i])]
+		var id := str(equipped[i])
+		var item: Dictionary = Defs.ITEMS[id]
 		var take_off := Kit.small_button(Loc.t("Unequip: %s") % Loc.t(str(item["name"])), 0, 28)
 		take_off.add_theme_color_override("font_color", RARITY_COL[str(item["rarity"])])
 		take_off.tooltip_text = Loc.t(str(item["desc"]))
+		take_off.icon = Kit.gear_icon(id)
+		take_off.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		take_off.pressed.connect(func(): sp.creatures.unequip(uid, i))
 		row.add_child(take_off)
 	if sp.state.items.is_empty():
@@ -742,10 +762,16 @@ func _build_roster_gear(uid: int, u: Dictionary, hero: bool, target: VBoxContain
 		target.add_child(_roster_label(Loc.t("Both slots are full. Unequip an item before giving another."), 12, UI.MUTED))
 		return
 	var bag := OptionButton.new()
+	bag.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	bag.add_item(Loc.t("Choose gear from loot…"))
 	bag.set_item_disabled(0, true)
 	for id in sp.state.items:
-		bag.add_item(Loc.t(str(Defs.ITEMS[str(id)]["name"])))
+		var title := Loc.t(str(Defs.ITEMS[str(id)]["name"]))
+		var icon := Kit.gear_icon(str(id))
+		if icon != null:
+			bag.add_icon_item(icon, title)
+		else:
+			bag.add_item(title)
 	var pool: Array = sp.state.items.duplicate()
 	var give := Kit.small_button(Loc.t("Equip"), 76, 28)
 	var controls := HBoxContainer.new()
@@ -785,8 +811,22 @@ func _show_gear_preview(uid: int, id: String, preview: Control, lines: VBoxConta
 	preview.visible = not compare.is_empty()
 	if compare.is_empty():
 		return
-	lines.add_child(_roster_label(Loc.t("If equipped"), 14, Kit.GOLD))
-	lines.add_child(_roster_label(Loc.t(str(Defs.ITEMS[id]["desc"])), 13, Kit.PAPER))
+	var head := HBoxContainer.new()
+	var icon := Kit.gear_icon(id)
+	if icon != null:
+		var swatch := TextureRect.new()
+		swatch.name = "GearIcon"
+		swatch.texture = icon
+		swatch.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		head.add_child(swatch)
+	var item: Dictionary = Defs.ITEMS[id]
+	var item_name := _roster_label(Loc.t(str(item["name"])), 14, Kit.GOLD)
+	item_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	item_name.mouse_filter = Control.MOUSE_FILTER_STOP
+	item_name.tooltip_text = Loc.t(str(item["desc"]))
+	head.add_child(item_name)
+	lines.add_child(head)
 	var before: Dictionary = compare["before"]
 	var after: Dictionary = compare["after"]
 	var labels := {
@@ -807,9 +847,19 @@ func _show_gear_preview(uid: int, id: String, preview: Control, lines: VBoxConta
 		if from == to:
 			continue
 		var better := (float(after[key]) < float(before[key])) if key == "recharge" else (float(after[key]) > float(before[key]))
-		var label := UI.label("%s: %s → %s" % [Loc.t(labels[key]), from, to], 13, Kit.CYAN if better else Kit.HUD_AMBER)
-		label.name = "Change_" + key
-		changes.add_child(label)
+		var effect := VBoxContainer.new()
+		effect.name = "Change_" + key
+		effect.add_theme_constant_override("separation", 1)
+		effect.add_child(UI.label(Loc.t(labels[key]), 12, Kit.PAPER))
+		var delta: float = float(after[key]) - float(before[key])
+		var amount := ("%+.2f" % delta) if key in ["speed", "recharge", "regen"] else (
+			("%+d" % (int(to) - int(from))) if key == "hp" else ("%+.1f" % delta))
+		var value := UI.label(amount, 16, Kit.CYAN if better else Kit.HUD_AMBER)
+		value.name = "GearDelta"
+		value.mouse_filter = Control.MOUSE_FILTER_STOP
+		value.tooltip_text = "%s: %s → %s" % [Loc.t(labels[key]), from, to]
+		effect.add_child(value)
+		changes.add_child(effect)
 	if changes.get_child_count() > 0:
 		lines.add_child(changes)
 	else:
@@ -1866,7 +1916,10 @@ func _build_hud() -> void:
 	archive_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	archive_label.custom_minimum_size = Vector2(480, 0)
 	archive_panel.add_child(archive_label)
-	roster_panel = Kit.ornate_panel(16)
+	# A tactical panel can be read on its first frame, even over an active battle.
+	# Keep its ink and text opaque; only its independently animated portraits move.
+	roster_panel = PanelContainer.new()
+	roster_panel.add_theme_stylebox_override("panel", Kit.ornate(Color("#12101e"), Color("#735c94"), 16))
 	roster_panel.position = Vector2(154, 113)
 	roster_panel.visible = false
 	layer.add_child(roster_panel)
@@ -1882,7 +1935,6 @@ func _build_hud() -> void:
 	close_roster.focus_mode = Control.FOCUS_NONE
 	close_roster.pressed.connect(func(): roster_panel.hide())
 	rt.add_child(close_roster)
-	rv.add_child(_roster_label(Loc.t("Select a creature to inspect its stats, gear and growth."), 13, UI.MUTED))
 	var roster_columns := HBoxContainer.new()
 	roster_columns.add_theme_constant_override("separation", 16)
 	rv.add_child(roster_columns)
@@ -2712,7 +2764,12 @@ func _refresh_commands() -> void:
 
 
 ## Design 6.1: the Core's health is always on screen, under the phase pill: it is the one thing to protect.
+const CORE_HUD_SIZE := Vector2(220, 18)
+const CORE_HUD_FILL := [Color("85d4c3"), Color("e1b36c"), Color("f48875")]
 var core_bar: Control
+var core_name_text := ""
+var core_hp_text := ""
+var core_meter_frame: StyleBoxTexture
 var day_dial: Control
 
 
@@ -2741,17 +2798,27 @@ func _draw_day_dial() -> void:
 func _refresh_core_bar() -> void:
 	if core_bar == null:
 		core_bar = Control.new()
-		core_bar.custom_minimum_size = Vector2(220, 18)
-		core_bar.size = Vector2(220, 18)
+		core_bar.custom_minimum_size = CORE_HUD_SIZE
+		core_bar.size = CORE_HUD_SIZE
 		core_bar.mouse_filter = Control.MOUSE_FILTER_PASS
-		core_bar.tooltip_text = ""
+		core_meter_frame = Kit.hud_frame(4)
 		core_bar.draw.connect(_draw_core_bar)
 		core_bar.mouse_entered.connect(func(): hover_text = Loc.t("The Core. If it shatters, the run is lost. Every other structure can be rebuilt."))
 		core_bar.mouse_exited.connect(func(): hover_text = "")
 		phase_pill.get_parent().add_child(core_bar)
-	core_bar.visible = phase_pill.visible and sp.organs.heart_uid() >= 0
-	core_bar.position = Vector2(floorf((1280.0 - 220.0) * 0.5), phase_pill.position.y + phase_pill.size.y + 4.0)
+	var hu: int = sp.organs.heart_uid()
+	core_bar.visible = phase_pill.visible and hu >= 0
+	core_bar.position = Vector2(floorf((1280.0 - CORE_HUD_SIZE.x) * 0.5), phase_pill.position.y + phase_pill.size.y + 4.0)
+	if hu >= 0:
+		var o: Dictionary = sp.state.organs[hu]
+		core_name_text = Loc.t("Core")
+		core_hp_text = "%d / %d" % [roundi(float(o["hp"])), roundi(float(o["max_hp"]))]
 	core_bar.queue_redraw()
+
+
+static func core_health_band(f: float) -> int:
+	# Use the same boundaries as the crystal's damaged and critical states.
+	return 2 if f < 0.25 else (1 if f < 0.6 else 0)
 
 
 func _draw_core_bar() -> void:
@@ -2760,15 +2827,24 @@ func _draw_core_bar() -> void:
 		return
 	var o: Dictionary = sp.state.organs[hu]
 	var f := clampf(float(o["hp"]) / maxf(1.0, float(o["max_hp"])), 0.0, 1.0)
-	var col := Color("a75348") if f < 0.35 else (Color("917440") if f < 0.6 else Color("38766c"))
-	core_bar.draw_rect(Rect2(0, 0, 220, 18), Kit.HUD_INK)
-	core_bar.draw_rect(Rect2(2, 2, 216.0 * f, 14), col)
-	core_bar.draw_rect(Rect2(0, 0, 220, 18), Kit.HUD_EDGE, false, 1.0)
+	var col: Color = CORE_HUD_FILL[core_health_band(f)]
+	core_bar.draw_style_box(core_meter_frame, Rect2(Vector2.ZERO, CORE_HUD_SIZE))
+	# A faceted crystal and a separate solid, untextured row for the numbers.
+	var art := PackedVector2Array([Vector2(12, 2), Vector2(16, 6), Vector2(16, 9),
+		Vector2(12, 13), Vector2(8, 9), Vector2(8, 6)])
+	core_bar.draw_colored_polygon(art, col.darkened(0.31))
+	core_bar.draw_colored_polygon(PackedVector2Array([Vector2(12, 2), Vector2(14, 6),
+		Vector2(12, 9), Vector2(9, 6)]), col.lightened(0.25))
 	var font := ThemeDB.fallback_font
-	var txt := Loc.t("Core %d / %d") % [roundi(float(o["hp"])), roundi(float(o["max_hp"]))]
-	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-	core_bar.draw_string(font, Vector2((220.0 - w) * 0.5 + 1, 14), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0, 0, 0, 0.8))
-	core_bar.draw_string(font, Vector2((220.0 - w) * 0.5, 13), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+	var hp_width := font.get_string_size(core_hp_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	core_bar.draw_string(font, Vector2(22, 12), core_name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Kit.PAPER)
+	core_bar.draw_string(font, Vector2(floorf(211 - hp_width), 12), core_hp_text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col.lightened(0.22))
+	core_bar.draw_rect(Rect2(7, 14, 206, 2), Color("25323b"))
+	var filled := clampf(floorf(206 * f), 1.0, 206.0) if f > 0.0 else 0.0
+	if filled > 0.0:
+		core_bar.draw_rect(Rect2(7, 14, filled, 2), col.darkened(0.12))
+		core_bar.draw_rect(Rect2(7, 14, filled, 1), col)
 
 
 func _refresh_minds() -> void:
@@ -3360,54 +3436,50 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 		box.add_child(UI.label(Loc.t("Next: Act II · Flooded Mines"), 16, Kit.CYAN))
 	else:
 		_build_rift_destinations(box, destinations)
-	var note := UI.label(Loc.t("Survivors keep experience, forms and gear. The Core and one hall travel with their runes. Take the Gate to keep its runes on its creatures."), 14, Kit.PAPER)
-	note.custom_minimum_size.x = 530
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(note)
-	for id in ExpeditionLegacy.earned(sp.state):
-		box.add_child(UI.label(Loc.t("Inheritance milestone: %s") % Loc.t(ExpeditionLegacy.PACKS[id]["name"]), 14, Kit.CYAN))
+	var divider := HSeparator.new()
+	box.add_child(divider)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
-	var rooms := OptionButton.new()
-	rooms.name = "RiftHall"
-	rooms.custom_minimum_size.x = 283
-	row.add_child(rooms)
-	rooms.add_item(Loc.t("Core only"), 0)
-	var options := Expedition.room_options(sp)
-	var ids := options.keys()
-	ids.sort()
-	for hall in ids:
-		rooms.add_item(Loc.t("%s · structures: %d") % [_hall_title(int(hall)).get_slice(" · ", 0), int(options[hall])], int(hall) + 1)
-	rooms.select(rooms.get_item_index(Expedition.pending_hall(sp) + 1))
-	var cargo := OptionButton.new()
-	cargo.name = "RiftCargo"
-	cargo.custom_minimum_size.x = 215
-	row.add_child(cargo)
-	for kind in Expedition.CARGO:
-		var count := floori(minf(float(sp.state.resources.get(kind, 0.0)), float(Expedition.CARGO[kind])))
-		cargo.add_item(Loc.t(str(Defs.RESOURCES[kind]["name"])) + " · +" + str(count))
-	cargo.select(Expedition.CARGO.keys().find(Expedition.pending_cargo(sp.state)))
-	cargo.item_selected.connect(func(index: int):
-		sp.state.expedition["rift_cargo"] = Expedition.CARGO.keys()[index])
+	var hall_column := VBoxContainer.new()
+	hall_column.name = "RiftHall"
+	hall_column.custom_minimum_size.x = 258
+	hall_column.add_theme_constant_override("separation", 5)
+	row.add_child(hall_column)
+	hall_column.add_child(UI.label(Loc.t("Pick a hall on the map"), 14, Kit.GOLD))
+	var cargo_column := VBoxContainer.new()
+	cargo_column.name = "RiftCargo"
+	cargo_column.custom_minimum_size.x = 258
+	cargo_column.add_theme_constant_override("separation", 5)
+	row.add_child(cargo_column)
+	cargo_column.add_child(UI.label(Loc.t("Supplies to carry"), 14, Kit.GOLD))
 	var summary := UI.label(_rift_loading_summary(), 13, Kit.CYAN)
 	summary.name = "RiftLoadout"
 	summary.custom_minimum_size.x = 530
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary.mouse_filter = Control.MOUSE_FILTER_STOP
+	summary.tooltip_text = Loc.t("Survivors keep experience, forms and gear. A carried Gate keeps its runes and paid summons.")
+	for id in ExpeditionLegacy.earned(sp.state):
+		summary.tooltip_text += "\n" + Loc.t("Inheritance milestone: %s") % Loc.t(ExpeditionLegacy.PACKS[id]["name"])
 	box.add_child(summary)
-	rooms.item_selected.connect(func(index: int):
-		sp.state.expedition["rift_hall"] = rooms.get_item_id(index) - 1
-		summary.text = _rift_loading_summary())
+	RiftLoadout.halls(hall_column, sp, func(hall: int):
+		sp.state.expedition["rift_hall"] = hall
+		summary.text = _rift_loading_summary()
+		_refresh_rift_risks(box, destinations, hall))
+	RiftLoadout.supplies(cargo_column, sp.state, func(kind: String):
+		sp.state.expedition["rift_cargo"] = kind)
+	_refresh_rift_risks(box, destinations, Expedition.pending_hall(sp))
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 12)
 	box.add_child(buttons)
-	var cross := UI.primary(Loc.t("Open the Rift"), Vector2(220, 44))
+	var cross := UI.primary(Loc.t("Open the Rift"), Vector2(258, 44))
 	cross.name = "OpenRift"
 	cross.focus_mode = Control.FOCUS_ALL
 	cross.disabled = destinations.size() > 1 and not destinations.has(str(sp.state.expedition.get("rift_destination", "")))
 	cross.pressed.connect(_cross_rift)
 	buttons.add_child(cross)
-	var later := Kit.small_button(Loc.t("Save and continue later"), 240, 44)
+	var later := Kit.small_button(Loc.t("Save and continue later"), 258, 44)
+	later.name = "RiftSaveForLater"
 	later.pressed.connect(_save_and_exit)
 	buttons.add_child(later)
 	if not cross.disabled:
@@ -3426,49 +3498,74 @@ func _rift_loading_summary() -> String:
 		return ""
 	var carried: Array = draft["organs"]
 	var runes := (draft["runes"] as Array).size() + (draft["core"]["runes"] as Array).size()
-	var names: Array[String] = []
+	var orders := 0
 	for building in carried:
 		runes += (building["runes"] as Array).size()
-		if names.size() < 2:
-			var title := Loc.t(str(Reg.get_def(str(building["def"]))["name"]))
-			names.append(title + " " + ROMAN[int(building["level"])])
-	if carried.size() > names.size():
-		names.append(Loc.t("and %d more") % (carried.size() - names.size()))
+		orders += (building.get("breeding", {}).get("queue", []) as Array).size()
 	var roster := Loc.t("Travellers: %d") % (draft["units"] as Array).size()
 	var abandoned: int = sp.state.runes.size() - runes
 	var stones := Loc.t("Runes: %d travel") % runes if abandoned == 0 else Loc.t("Runes: %d travel · %d left behind") % [runes, abandoned]
-	var machines := Loc.t("Machines towed: %s") % (" · ".join(names) if not names.is_empty() else Loc.t("none"))
-	return roster + "   |   " + stones + "\n" + machines
+	return roster + "   |   " + stones + ("   |   " + (Loc.t("Paid summons: %d") % orders) if orders > 0 else "")
 
 
 func _build_rift_destinations(box: VBoxContainer, destinations: Array) -> void:
-	var lore := {
-		"biome.labs": "Bulkheads seal halls. Seize a terminal to redirect the lockdown; split your army so the Collector cannot trap it all.",
-		"biome.ash": "Fire spreads and burns both armies. Frost slows the Colossus; fewer heavy hits give it fewer chances to shed Brood.",
-	}
+	box.add_child(UI.label(Loc.t("Choose the next area"), 15, Kit.CYAN))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
 	var group := ButtonGroup.new()
 	for id in destinations:
-		var col := VBoxContainer.new()
-		col.custom_minimum_size.x = 258
-		row.add_child(col)
-		var b := Kit.small_button(Loc.t(str(Defs.BIOMES[id]["name"])), 258, 38)
-		b.name = "RiftLabs" if id == "biome.labs" else "RiftAsh"
+		var labs: bool = id == "biome.labs"
+		var accent: Color = Kit.CYAN if labs else Kit.HUD_AMBER
+		var card := VBoxContainer.new()
+		card.custom_minimum_size.x = 258
+		card.add_theme_constant_override("separation", 3)
+		row.add_child(card)
+		var b := Kit.small_button(Loc.t(str(Defs.BIOMES[id]["name"])), 258, 58)
+		b.name = "RiftLabs" if labs else "RiftAsh"
+		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_stylebox_override("normal", Kit.box(Color("#111b22") if labs else Color("#211619"), accent.darkened(0.54), 6, 8))
+		b.add_theme_stylebox_override("hover", Kit.box(Color("#18272c") if labs else Color("#312123"), accent, 6, 8))
+		b.add_theme_stylebox_override("pressed", Kit.box(Color("#243235") if labs else Color("#3d2c24"), Kit.GOLD, 6, 8, 2))
+		var emblem := Kit.tex("tile.terminal" if labs else "icon.rune.fire").get_image()
+		emblem.resize(emblem.get_width() * 2, emblem.get_height() * 2, Image.INTERPOLATE_NEAREST)
+		b.icon = ImageTexture.create_from_image(emblem)
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		b.add_theme_constant_override("icon_max_width", 32)
+		b.add_theme_constant_override("h_separation", 8)
 		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_ALL
 		b.button_group = group
 		b.set_pressed_no_signal(str(sp.state.expedition.get("rift_destination", "")) == id)
-		col.add_child(b)
-		var detail := UI.label(Loc.t(lore[id]), 13, Kit.PAPER)
-		detail.custom_minimum_size = Vector2(258, 0)
-		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		col.add_child(detail)
+		card.add_child(b)
+		var risk := UI.label("", 13, Kit.HUD_AMBER)
+		risk.name = "RiftLabsRisk" if labs else "RiftAshRisk"
+		risk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		risk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		risk.mouse_filter = Control.MOUSE_FILTER_STOP
+		card.add_child(risk)
 		b.pressed.connect(func():
 			sp.state.expedition["rift_destination"] = id
 			var start: Button = box.find_child("OpenRift", true, false)
 			if start != null:
 				start.disabled = false)
+
+
+func _refresh_rift_risks(box: VBoxContainer, destinations: Array, hall: int) -> void:
+	if destinations.size() < 2:
+		return
+	var profile := RiftRisks.profile(sp, hall, Expedition.pending_cargo(sp.state))
+	for id in destinations:
+		var risk: Label = box.find_child("RiftLabsRisk" if id == "biome.labs" else "RiftAshRisk", true, false)
+		if risk == null:
+			continue
+		var advice := RiftRisks.advice(profile, id)
+		risk.text = str(advice.get("headline", ""))
+		risk.tooltip_text = str(advice.get("text", ""))
+		var route: Button = box.find_child("RiftLabs" if id == "biome.labs" else "RiftAsh", true, false)
+		var lore := "The Collector steals socketed runes. Use terminals to redirect lockdowns." if id == "biome.labs" else "Fire spreads across the floor. Frost slows the Colossus."
+		route.tooltip_text = Loc.t(lore) + "\n\n" + risk.tooltip_text
+		risk.add_theme_color_override("font_color", Kit.HUD_AMBER if bool(advice.get("warn", false)) else Kit.CYAN)
 
 
 func _cross_rift() -> void:
@@ -3637,7 +3734,7 @@ func _close_fight() -> int:
 	for uid in sp.state.units:
 		var u: Dictionary = sp.state.units[uid]
 		if str(u["target_kind"]) == "unit" and sp.state.units.has(int(u["target"])) \
-				and view.unit_screen_pos(u).distance_to(view.unit_screen_pos(sp.state.units[int(u["target"])])) < 24.0:
+				and view.unit_motion_pos(u).distance_to(view.unit_motion_pos(sp.state.units[int(u["target"])])) < 24.0:
 			return int(uid)
 	return -1
 
@@ -3726,7 +3823,7 @@ func _autoplay_shot() -> void:
 		for uid in sp.state.units:   # follow a fight: a unit hitting someone right next to it
 			var u: Dictionary = sp.state.units[uid]
 			if str(u["target_kind"]) == "unit" and sp.state.units.has(int(u["target"])) \
-					and view.unit_screen_pos(u).distance_to(view.unit_screen_pos(sp.state.units[int(u["target"])])) < 24.0:
+					and view.unit_motion_pos(u).distance_to(view.unit_motion_pos(sp.state.units[int(u["target"])])) < 24.0:
 				cam.position = view.unit_screen_pos(u)
 				_clamp_cam()
 				break

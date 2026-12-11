@@ -214,6 +214,32 @@ def core():
     return c.img
 
 
+def core_fractures():
+    """Two hand-keyed damage overlays, clipped to occupied crystal pixels."""
+    base = core().crop((0, 0, 32, 23))
+    atlas = Image.new("RGBA", (64, 23))
+    for stage in range(2):
+        c = Canvas((32, 23))
+        crack = [(19,5),(17,8),(18,10),(15,12),(16,14),(14,17),(15,19)]
+        c.line(crack, "#183e4c", 2)
+        c.line([(19,6),(17,8),(18,10),(15,12),(16,14)], "#d0cc9d" if stage == 0 else "#fdc487")
+        c.line([(16,11),(13,11),(11,9)], "#295968" if stage == 0 else "#8c4751")
+        if stage:
+            c.line([(19,6),(21,8),(21,11),(19,13),(20,16),(18,19)], "#2b243b", 2)
+            c.line([(19,6),(21,8),(21,11),(19,13),(20,16),(18,19)], "#ea986b")
+            c.line([(15,12),(12,14),(12,17)], "#a86364")
+            c.dot(17,8,"#ffe2a6")
+            c.dot(20,11,"#ffe2a6")
+            c.dot(15,13,"#fff0c1")
+            c.dot(16,15,"#f6bb85")
+        for y in range(base.height):
+            for x in range(base.width):
+                if base.getpixel((x, y))[3] == 0:
+                    c.img.putpixel((x, y), (0, 0, 0, 0))
+        atlas.paste(c.img, (32 * stage, 0))
+    return atlas
+
+
 def machine(tag, frame=0):
     w = 32 if tag in ("stomach","incubator","rune_forge","bone_cradle") else 16
     h = 24
@@ -360,6 +386,7 @@ def main():
         return
     altar = core()
     altar.save(OUT/"organ.heart.png")
+    core_fractures().save(OUT/"organ.heart-fractures.png")
     from ag_logo import hexc, shade_word, word_mask
     top = shade_word(word_mask("ABYSSAL", 3, 3), hexc("e2fff4"), hexc("6da6a6"), hexc("f5fff4"), hexc("3f6572"))
     bottom = shade_word(word_mask("GENESIS", 2, 4), hexc("eac99e"), hexc("9d7456"), hexc("fff1d2"), hexc("6d4a3d"))

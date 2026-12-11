@@ -6,6 +6,8 @@ on:
       - 'scripts/ag/**'
       - 'scripts/autoload/save_manager.gd'
       - 'tests/ag/expedition_flow.*'
+      - 'tests/ag/flow_test.*'
+      - 'tests/ag/unit/test_rift_breeding.*'
       - 'tests/ag/expedition_legacy.*'
       - 'tests/ag/unit/test_fortified_halls.gd'
       - 'tests/ag/unit/test_loadout_combos.gd'
@@ -82,6 +84,17 @@ jobs:
             2>&1 | tee "$RUNNER_TEMP/expedition/role-balance.log"
           grep -E '^UNIT: 4 tests, [1-9][0-9]* checks, 0 failed' "$RUNNER_TEMP/expedition/role-balance.log"
           ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/role-balance.log"
+          "$game" --headless res://tests/ag/unit_runner.tscn -- --only=rift_breeding \
+            2>&1 | tee "$RUNNER_TEMP/expedition/rift-breeding.log"
+          grep -E '^UNIT: 2 tests, [1-9][0-9]* checks, 0 failed' "$RUNNER_TEMP/expedition/rift-breeding.log"
+          ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/rift-breeding.log"
+          profile_args=(--polish-russian)
+          if [[ "$SIZE" == 1920x1080 ]]; then profile_args=(); fi
+          xvfb-run -a -s "-screen 0 ${SIZE%x*}x${SIZE##*x}x24" "$game" --audio-driver Dummy --resolution "$SIZE" --fixed-fps 60 \
+            res://tests/ag/flow_test.tscn -- --seed=41839 --expect-window="$SIZE" "${profile_args[@]}" \
+            2>&1 | tee "$RUNNER_TEMP/expedition/save-guard.log"
+          grep -Fx 'FLOW TEST: 0 failed' "$RUNNER_TEMP/expedition/save-guard.log"
+          ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/save-guard.log"
           route=labs
           if [[ "$SIZE" == 1920x1080 ]]; then route=ash; fi
           "$game" --headless res://tests/ag/expedition_progression.tscn -- --seed=1271 --act-three="$route" --require-win \

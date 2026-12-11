@@ -183,6 +183,80 @@ func _get_tooltip(at: Vector2) -> String:
 	return title + ("\n" + brief if not brief.is_empty() else "")
 
 
+## Pins that land in the same tiny map pocket keep both factions visible.
+## Only ordinary units fold together; bosses, clones, cargo and warnings stay exact.
+static func pin_groups(pins: Array, area: Rect2, step: float) -> Array:
+	var ordered := pins.duplicate()
+	ordered.sort_custom(func(a, b):
+		var ap: Vector2 = a["at"]
+		var bp: Vector2 = b["at"]
+		return ap.x < bp.x or (ap.x == bp.x and ap.y < bp.y))
+	var groups: Array = []
+	var pockets := {}
+	for pin in ordered:
+		var at: Vector2 = pin["at"]
+		var key := Vector2i(((at - area.position) / step).floor())
+		var index := -1
+		var distance := step * step
+		for y in range(-1, 2):
+			for x in range(-1, 2):
+				for candidate in pockets.get(key + Vector2i(x, y), []):
+					var d: float = at.distance_squared_to(groups[candidate]["anchor"])
+					if d < distance:
+						distance = d
+						index = candidate
+		if index < 0:
+			index = groups.size()
+			if not pockets.has(key):
+				pockets[key] = []
+			pockets[key].append(index)
+			groups.append({"anchor": at, "ally": 0, "foe": 0, "last": at})
+		var group: Dictionary = groups[index]
+		group["last"] = at
+		group["foe" if bool(pin["foe"]) else "ally"] += 1
+	return groups
+
+
+func _draw_unit_pin(at: Vector2, foe: bool) -> void:
+	var p := at.round()
+	var col := FOE if foe else ALLY
+	# Stamped silhouettes stay legible on dark stone and on bright hazard tiles.
+	draw_rect(Rect2(p - Vector2(2, 1), Vector2(5, 3)), INK)
+	draw_rect(Rect2(p - Vector2(1, 2), Vector2(3, 5)), INK)
+	if foe:
+		for sign in [-1, 1]:
+			draw_rect(Rect2(p + Vector2(-1, sign), Vector2.ONE), col)
+			draw_rect(Rect2(p + Vector2(1, sign), Vector2.ONE), col)
+		draw_rect(Rect2(p, Vector2.ONE), col)
+	else:
+		draw_rect(Rect2(p + Vector2(-1, 0), Vector2(3, 1)), col)
+		draw_rect(Rect2(p + Vector2(0, -1), Vector2(1, 3)), col)
+		draw_rect(Rect2(p, Vector2.ONE), Color("cff9e7"))
+
+
+func _draw_unit_clusters(pins: Array, area: Rect2) -> void:
+	var step := 6.0 if detailed else 5.0
+	var groups := pin_groups(pins, area, step)
+	# Paint mixed skirmishes last so a neighbouring lone mark cannot cover one.
+	for group in groups:
+		var ally := int(group["ally"])
+		var foe := int(group["foe"])
+		if ally == 0 or foe == 0:
+			_draw_unit_pin(group["anchor"].lerp(group["last"], 0.5), foe > 0)
+	for group in groups:
+		var ally := int(group["ally"])
+		var foe := int(group["foe"])
+		var at: Vector2 = group["anchor"].lerp(group["last"], 0.5).round()
+		if ally > 0 and foe > 0:
+			# One split stamp, not a wider label that might cover a neighbouring pocket.
+			draw_rect(Rect2(at - Vector2(2, 2), Vector2(5, 5)), INK)
+			draw_rect(Rect2(at - Vector2(1, 1), Vector2(1, 3)), ALLY)
+			draw_rect(Rect2(at + Vector2(0, 0), Vector2.ONE), Color("cff9e7"))
+			draw_rect(Rect2(at + Vector2(1, -1), Vector2.ONE), FOE)
+			draw_rect(Rect2(at + Vector2(2, 0), Vector2.ONE), FOE)
+			draw_rect(Rect2(at + Vector2(1, 1), Vector2.ONE), FOE)
+
+
 func _draw() -> void:
 	if sp == null or sp.state == null or sp.state.grid == null:
 		return
@@ -423,20 +497,36 @@ func _draw() -> void:
 		var p := _point(Vector2(g.room_center(int(ri))), r, cell)
 		var staffed: bool = not sp.creatures.garrison(int(ri)).is_empty()
 		_post(p, ALLY if staffed else CORE, staffed)
+	var pins: Array = []
+	var special: Array = []
 	for u in sp.state.units.values():
 		var p := _point(sp.creatures.pos_of(u), r, cell)
 		var foe: bool = str(u["team"]) == "order"
-		var radius := 3.0 if bool(u.get("boss", false)) else (2.1 if detailed else 1.6)
-		draw_circle(p, radius + 0.8, Color(INK, 0.95))
-		if SecretArt.mirror(u):
-			SecretArt.sigil(self, p, 3.0 if detailed else 2.45, SecretArt.COPY)
-		elif SecretArt.child(u):
-			draw_circle(p, 1.65, SecretArt.COPY)
+		var mirrored := SecretArt.mirror(u)
+		var child := SecretArt.child(u)
+		var boss := bool(u.get("boss", false))
+		var rewriting := rewrite_units.has(int(u["uid"]))
+		var cargo := SeekerArt.cargo(u) > 0.0
+		if mirrored or child or boss or rewriting or cargo:
+			special.append({"p": p, "foe": foe, "mirrored": mirrored, "child": child, "boss": boss, "rewrite": rewriting, "cargo": cargo})
 		else:
-			draw_circle(p, radius, FOE if foe else ALLY)
-		if SeekerArt.cargo(u) > 0.0:
+			pins.append({"at": p, "foe": foe})
+	_draw_unit_clusters(pins, r)
+	for u in special:
+		var p: Vector2 = u["p"]
+		var radius := 3.0 if bool(u["boss"]) else 2.1
+		draw_circle(p, radius + 0.8, Color(INK, 0.95))
+		if bool(u["mirrored"]):
+			SecretArt.sigil(self, p, 3.0 if detailed else 2.45, SecretArt.COPY)
+		elif bool(u["child"]):
+			draw_circle(p, 1.65, SecretArt.COPY)
+		elif bool(u["boss"]):
+			_diamond(p, 3.4, FOE if bool(u["foe"]) else ALLY)
+		else:
+			_draw_unit_pin(p, bool(u["foe"]))
+		if bool(u["cargo"]):
 			SeekerArt.bag(self, p + Vector2(0, -3), 2.7 if detailed else 2.2)
-		if rewrite_units.has(int(u["uid"])):
+		if bool(u["rewrite"]):
 			draw_arc(p, radius + 1.1, 0.0, TAU, 12, SecretArt.REWRITE, 1.1)
 	# Carriers are marked afresh after any successful theft, including saved encounters.
 	for u in sp.state.units.values():
@@ -457,7 +547,7 @@ func _draw() -> void:
 				GuardianArt.gem(self, q, 2.8 if detailed else 2.1)
 	var heart: int = sp.organs.heart_uid()
 	if heart >= 0:
-		var heart_pos := _point(Vector2(sp.organs.cells_of(heart)[0]), r, cell)
+		var heart_pos := _point(view.organ_rect(heart).get_center() / float(view.CS) - Vector2(0.5, 0.5), r, cell)
 		_diamond(heart_pos, 8.0 if detailed else 5.8, INK)
 		_diamond(heart_pos, 6.4 if detailed else 4.8, CORE.darkened(0.30))
 		_diamond(heart_pos, 4.1 if detailed else 3.1, CORE)
@@ -598,8 +688,8 @@ func _draw_legend() -> void:
 			0: _diamond(p, 4, CORE)
 			1: _triangle(p, 3, FOE)
 			2: _post(p, CORE, false)
-			3: draw_circle(p, 2, ALLY)
-			4: draw_circle(p, 2, FOE)
+			3: _draw_unit_pin(p, false)
+			4: _draw_unit_pin(p, true)
 		var text := Loc.t(["Core", "Entrance", "Post", "Allies", "Invaders"][i])
 		var font := ThemeDB.fallback_font
 		draw_string(font, p + Vector2(9, 4), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, MUTED)

@@ -10,6 +10,7 @@ const Bar = preload("res://scripts/ag/ui/resource_bar.gd")
 const View = preload("res://scripts/ag/ui/anatomy_view.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
 const Mini = preload("res://scripts/ag/ui/minimap.gd")
+const Atmosphere = preload("res://scripts/ag/ui/dungeon_atmosphere.gd")
 
 const PALETTE := {
 	"biome.catacombs": "obsidian", "biome.roots": "roots", "biome.fungal": "fungal",
@@ -40,6 +41,9 @@ func exercise() -> void:
 	_check_catacomb_reliefs()
 	_check_themed_joinery()
 	_check_cartography()
+	_check_map_pins()
+	_check_lamp_occlusion()
+	_check_inlay_placement()
 	var campaign := Campaign.new()
 	campaign.rooted = Defs.BIOMES.keys()
 	campaign.sprouts = 9
@@ -135,6 +139,61 @@ func _check_cartography() -> void:
 	_check(closed.get_pixel(15, 15).v < 0.16
 		and closed.get_pixel(9, 15).v < connected.get_pixel(9, 15).v,
 		"changed terrain cuts the passage and casts a border")
+
+
+func _check_map_pins() -> void:
+	var area := Rect2(7.5, 10.0, 100, 100)
+	var pins := [{"at": Vector2(13, 16), "foe": false}, {"at": Vector2(14, 17), "foe": false},
+		{"at": Vector2(16, 19), "foe": true}, {"at": Vector2(23, 17), "foe": true}]
+	var compact := Mini.pin_groups(pins, area, 5.0)
+	var contact: Dictionary = compact[0]
+	_check(contact["ally"] == 2 and contact["foe"] == 1, "crowded map pocket retains both factions")
+	_check(compact.size() == 2 and compact[1]["foe"] == 1, "neighbouring enemy pocket stays separate")
+	pins.reverse()
+	_check(Mini.pin_groups(pins, area, 5.0) == compact, "pin grouping cannot hide the previous team based on draw order")
+
+
+func _check_inlay_placement() -> void:
+	var g := Grid.new(8, 8)
+	var room := Rect2i(1, 1, 5, 5)
+	g.rooms.append(room)
+	for y in range(room.position.y, room.end.y):
+		for x in range(room.position.x, room.end.x):
+			var cell := Vector2i(x, y)
+			g.floor[g.idx(cell)] = Grid.FLOOR
+			g.room[g.idx(cell)] = 0
+	var corner := room.position
+	_check(View.hall_sign_cell(g, 0) == corner, "plaque sits entirely inside the north-west flagstone")
+	g.organ[g.idx(corner)] = 8
+	g.channel[g.idx(corner + Vector2i.RIGHT)] = 1
+	_check(View.hall_sign_cell(g, 0) == corner + Vector2i.DOWN, "sign moves away from buildings and channels")
+	g.bulkhead[g.idx(corner + Vector2i.DOWN)] = 1
+	g.tissue[g.idx(corner + Vector2i.ONE)] = Grid.T_ORE
+	var sign := View.hall_sign_cell(g, 0)
+	_check(sign == corner + Vector2i(2, 0), "doors and ore deposits stay free of decoration")
+	var center := room.get_center()
+	var inlay := View.shrine_inlay_layout(g, center, 0)
+	_check(inlay.has_area() and not inlay.has_point(sign), "central shrine and margin plaque cannot overlap")
+	g.floor.fill(Grid.ROCK)
+	_check(View.hall_sign_cell(g, 0).x < 0 and not View.shrine_inlay_layout(g, center, 0).has_area(),
+		"no floating plaques or mosaics when no hall floor is valid")
+
+
+func _check_lamp_occlusion() -> void:
+	var g := Grid.new(5, 5)
+	var lamp := Vector2i(2, 1)
+	for offset in [Vector2i.DOWN, Vector2i(0, 2), Vector2i.RIGHT + Vector2i.DOWN, Vector2i(1, 2)]:
+		g.floor[g.idx(lamp + offset)] = Grid.FLOOR
+	_check(Atmosphere.lamp_reaches(g, lamp, Vector2i.DOWN), "lamplight reaches the facing flagstone")
+	_check(Atmosphere.lamp_reaches(g, lamp, Vector2i(1, 2)), "light spreads along connected stone")
+	_check(not Atmosphere.lamp_reaches(g, lamp, Vector2i(-1, 1)), "solid rock receives no floor light")
+	g.bulkhead[g.idx(lamp + Vector2i(1, 1))] = 1
+	_check(Atmosphere.lamp_reaches(g, lamp, Vector2i(1, 2)), "open center allows light into the second row")
+	g.sealed[g.idx(lamp + Vector2i(0, 2))] = 1
+	_check(not Atmosphere.lamp_reaches(g, lamp, Vector2i(1, 2)), "closed corner prevents diagonal light leak")
+	g.sealed[g.idx(lamp + Vector2i.DOWN)] = 1
+	_check(not Atmosphere.lamp_reaches(g, lamp, Vector2i.DOWN), "sealed doorway cuts the pool of light")
+	_check(not Atmosphere.lamp_reaches(g, Vector2i(2, 4), Vector2i.DOWN), "map boundary is dark")
 
 
 func _biome(id: String, seed_value: int) -> void:
@@ -235,6 +294,10 @@ func _biome(id: String, seed_value: int) -> void:
 	run.banner.hide()
 	run.whisper_label.hide()
 	await _shot(id.trim_prefix("biome."))
+	if not capture.is_empty() and id in ["biome.catacombs", "biome.mines", "biome.labs"]:
+		await _lamp_shot(run, id, mid)
+	if id in ["biome.catacombs", "biome.mines", "biome.labs"]:
+		await _engraving_shot(run, id)
 	run.minimap.set_detail(false)
 	if id == "biome.catacombs":
 		await _shot("catacombs-compact")
@@ -274,7 +337,7 @@ func _live_catacomb_battle(run, middle: Vector2i) -> void:
 	sp.invasions.start_wave()
 	var golem: int = sp.creatures.spawn_creature("species.bone_crawler", lane)
 	var slime: int = sp.creatures.spawn_creature("species.blood_tick", lane + Vector2i(1, 0))
-	var knight: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(4, 0))
+	var knight: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(2, 0))
 	var entrance: Array = sp.creatures.paths.stand_cells(sp.organs.cells_of(sp.organs.heart_uid()))
 	if not _check_ready(golem >= 0 and slime >= 0 and knight >= 0 and not entrance.is_empty(), "battle fields allies and an invader"):
 		return
@@ -299,6 +362,7 @@ func _live_catacomb_battle(run, middle: Vector2i) -> void:
 	run.whisper_label.hide()
 	await get_tree().process_frame
 	await _shot("catacombs-battle-lines")
+	var seen_contact := false
 	var struck := false
 	var warned := false
 	for i in 145:
@@ -309,14 +373,86 @@ func _live_catacomb_battle(run, middle: Vector2i) -> void:
 		if log["warn"] and not warned:
 			warned = true
 			await _shot("catacombs-battle-warning")
-		if struck and warned and log["brand_hit"]:
+		if not seen_contact and log["hit"]:
+			var map: Rect2 = run.minimap.map_rect()
+			var scale: float = map.size.x / g.w
+			var pins: Array = []
+			for u in sp.state.units.values():
+				if not bool(u.get("boss", false)):
+					pins.append({"at": run.minimap._point(sp.creatures.pos_of(u), map, scale), "foe": u["team"] == "order"})
+			for group in Mini.pin_groups(pins, map, 5.0):
+				if int(group["ally"]) > 0 and int(group["foe"]) > 0:
+					seen_contact = true
+					await _shot("catacombs-minimap-contact")
+					break
+		if struck and warned and log["brand_hit"] and seen_contact:
 			break
 	_check(struck and warned and log["brand_hit"], "live melee impact and Kassian warning both resolve")
+	_check(seen_contact, "live melee gives the map a mixed contact stamp")
 
 
 func _check_ready(ok: bool, label: String) -> bool:
 	_check(ok, label)
 	return ok
+
+
+func _lamp_shot(run, biome: String, reference: Vector2i) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var grid: Grid = run.sp.state.grid
+	var best := Vector2i(-1, -1)
+	var distance := INF
+	for y in range(1, grid.h - 2):
+		for x in range(1, grid.w - 1):
+			var cell := Vector2i(x, y)
+			if grid.is_floor(cell) or not grid.is_floor(cell + Vector2i.DOWN):
+				continue
+			var shade := View._shade(cell)
+			var has_lamp: bool = run.view._torch_at(grid, cell, shade) if biome == "biome.catacombs" else shade % (8 if biome == "biome.mines" else 6) == 0
+			if has_lamp and cell.distance_squared_to(reference) < distance:
+				best = cell
+				distance = cell.distance_squared_to(reference)
+	_check(best.x >= 0, "real fixture in " + biome)
+	if best.x < 0:
+		return
+	await _native_crop(run, run.view.cell_center(best) + Vector2(0, 12), biome.trim_prefix("biome.") + "-lamplight-1x")
+
+
+func _engraving_shot(run, biome: String) -> void:
+	var grid: Grid = run.sp.state.grid
+	var mark := Vector2i(-1, -1)
+	for kind in ["shrine", "crypt", "vault", "vein", "trap"]:
+		for ri in grid.rooms.size():
+			if run.sp.halls.kind(ri) != kind:
+				continue
+			mark = View.hall_sign_cell(grid, ri, grid.room_center(ri) if kind in ["shrine", "vault"] else Vector2i(-1, -1))
+			if mark.x >= 0:
+				break
+		if mark.x >= 0:
+			break
+	_check(mark.x >= 0, "real marked hall in " + biome)
+	if mark.x >= 0 and not capture.is_empty() and DisplayServer.get_name() != "headless":
+		await _native_crop(run, run.view.cell_center(mark) + Vector2(24, 21), biome.trim_prefix("biome.") + "-engraving-1x")
+
+
+func _native_crop(run, focus: Vector2, filename: String) -> void:
+	var prior_position: Vector2 = run.cam.position
+	var prior_zoom: Vector2 = run.cam.zoom
+	run.cam.zoom = Vector2.ONE
+	run.cam.position = focus
+	run.cam.reset_smoothing()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	var pos: Vector2 = run.view.get_global_transform_with_canvas() * focus
+	var region := Rect2i(Vector2i(pos.round()) - Vector2i(72, 48), Vector2i(144, 96))
+	_check(Rect2i(Vector2i.ZERO, image.get_size()).encloses(region)
+		and image.get_region(region).save_png(capture.path_join(filename + ".png")) == OK,
+		"native environment crop: " + filename)
+	run.cam.zoom = prior_zoom
+	run.cam.position = prior_position
+	run.cam.reset_smoothing()
+	await get_tree().process_frame
 
 
 func _shot(id: String) -> void:

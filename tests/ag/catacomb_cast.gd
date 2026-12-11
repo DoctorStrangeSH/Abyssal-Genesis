@@ -28,6 +28,7 @@ func _ready() -> void:
 			var n := int(info["states"][state]["frames"])
 			_check(tex != null and tex.get_size() == Vector2(32 * n, 32), id + " " + str(state))
 		_check(Kit.tex(id) == view.tex(id), "portrait matches: " + id)
+	_check_mimic_art(view)
 	for id in Defs.BOSSES[Art.KASSIAN]["escort"]:
 		_check(not view.anim_info(id).is_empty() and id in Art.CAST, "escort original: " + id)
 	for id in Defs.WAVES["cost"]:
@@ -57,13 +58,77 @@ func _ready() -> void:
 	var m: Dictionary = sp.state.units[mimic]
 	m["hidden"] = true
 	_check(View.catacomb_pose(m) == "disguise", "same chest pose the hidden flag asks for")
-	sp.creatures._strike_unit(mimic, victim)
+	var base_shots := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--mimic-base-frames="):
+			base_shots = arg.trim_prefix("--mimic-base-frames=")
+	if not base_shots.is_empty() and DisplayServer.get_name() != "headless":
+		await _mimic_frames(sp, view, mimic, victim, base_shots)
+	else:
+		_mimic_strike(sp, view, mimic, victim)
 	_check(not bool(m["hidden"]) and View.catacomb_pose(m) == "", "a real attack reveals the mimic")
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--cast-shot=") and DisplayServer.get_name() != "headless":
 			await _showcase(sp, view, arg.trim_prefix("--cast-shot="))
 	print("CATACOMB CAST: %d failed" % failed)
 	get_tree().quit(1 if failed else 0)
+
+
+func _check_mimic_art(view) -> void:
+	var prefix := "anim.species.nerve_stalker."
+	var idle: Image = view.tex(prefix + "idle").get_image()
+	var disguise: Image = view.tex(prefix + "disguise").get_image()
+	var clip := idle.get_region(Rect2i(0, 0, 32, 32))
+	var eye := Color("f4ce81")
+	_check(clip.get_used_rect().size.x <= 20 and clip.get_used_rect().end.y == 27, "revealed Mimic keeps a low anchored silhouette")
+	_check(disguise.get_used_rect().size.x <= 19 and disguise.get_used_rect().end.y == 26, "closed coffer has neither protruding limbs nor a jump")
+	_check(clip.get_pixel(17, 18).is_equal_approx(eye) and not disguise.get_pixel(17, 18).is_equal_approx(eye),
+		"the eye is visible inside the open seam, not on the locked chest")
+	var attack: Image = view.tex(prefix + "attack").get_image()
+	var opens := attack.get_region(Rect2i(64, 0, 32, 32))
+	_check(opens.get_used_rect().position.y + 3 < clip.get_used_rect().position.y,
+		"bite lifts the lid visibly without making the coffer wider than a tile and a quarter")
+	_check(opens.get_used_rect().size.x <= 20 and opens.get_pixel(0, 0).a == 0.0, "bite is compact with transparent corners")
+	var walk: Image = view.tex(prefix + "move").get_image()
+	_check(walk.get_region(Rect2i(0, 0, 32, 32)).get_data() != walk.get_region(Rect2i(128, 0, 32, 32)).get_data(),
+		"walking has different planted feet")
+
+
+func _mimic_frames(sp, view, uid: int, victim: int, folder: String) -> void:
+	_check(DirAccess.make_dir_recursive_absolute(folder) == OK, "native Mimic capture folder")
+	var camera := Camera2D.new()
+	add_child(camera)
+	camera.position = view.unit_screen_pos(sp.state.units[uid]) + Vector2(0, -4)
+	camera.zoom = Vector2.ONE
+	camera.make_current()
+	view.set_process(false)
+	sp.state.fx.connect(view.add_fx)
+	view.facing[uid] = 1
+	await _crop_mimic(view, folder.path_join("mimic-closed-1x.png"))
+	_mimic_strike(sp, view, uid, victim)
+	view.t += 2.3 / 18.0
+	view.floaters.clear()
+	await _crop_mimic(view, folder.path_join("mimic-bite-1x.png"))
+	sp.state.fx.disconnect(view.add_fx)
+	camera.queue_free()
+	view.set_process(true)
+
+
+func _mimic_strike(sp, view, uid: int, victim: int) -> void:
+	view._process(0.0)
+	sp.creatures._strike_unit(uid, victim)
+	view._process(0.0)
+	_check(view.acts.has(uid) and str(view.acts[uid]["k"]) == "attack", "real strike drives the painted bite")
+
+
+func _crop_mimic(view, path: String) -> void:
+	view.queue_redraw()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	var bounds := Vector2i(104, 72)
+	var crop := image.get_region(Rect2i((image.get_size() - bounds) / 2, bounds))
+	_check(crop.save_png(path) == OK, "saved a real native-scale Mimic frame")
 
 
 func _showcase(sp, view, output: String) -> void:
