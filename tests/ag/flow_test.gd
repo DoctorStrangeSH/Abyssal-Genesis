@@ -95,6 +95,7 @@ func _ready() -> void:
 	await _changed_entrance_ui(run)
 	await _crowded_reward_ui(run)
 	await _ren_evolution_card(run)
+	await _core_meter_readout(run)
 	await _gear_feedback_frame(run)
 	run.sp.state.phase = "lost"
 	run.sp.state.lost = true
@@ -697,6 +698,33 @@ func _hud_layout(run) -> void:
 	economy_button.pressed.emit()
 	_check(run.open_family == "economy" and run.flyouts["economy"].get_parent().visible, "the labeled dock still opens construction groups")
 	economy_button.pressed.emit()
+
+
+func _core_meter_readout(run) -> void:
+	var uid: int = run.sp.organs.heart_uid()
+	var o: Dictionary = run.sp.state.organs[uid]
+	var hp_max := float(o["max_hp"])
+	run.sp.organs.heal(uid, hp_max)
+	run._refresh_core_bar()
+	await _frames(2)
+	_check(run.core_name_text == Loc.t("Core") and run.core_hp_text == "%d / %d" % [roundi(hp_max), roundi(hp_max)],
+		"Core name and numbers have separate readable positions")
+	var font := ThemeDB.fallback_font
+	var hp_width := font.get_string_size(run.core_hp_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	var title_width := font.get_string_size(run.core_name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	_check(22.0 + title_width + 12.0 < 211.0 - hp_width and run.core_bar.size.y == 18.0,
+		"localized Core labels remain separate without enlarging the meter")
+	run.sp.organs.damage(uid, hp_max * 0.53)
+	run._refresh_core_bar()
+	_check(str(o["state"]) == "damaged" and run.core_health_band(float(o["hp"]) / hp_max) == 1, "damaged world crystal and HUD agree")
+	run.sp.organs.damage(uid, hp_max * 0.31)
+	run._refresh_core_bar()
+	_check(str(o["state"]) == "critical" and run.core_health_band(float(o["hp"]) / hp_max) == 2, "critical world crystal and HUD agree")
+	_check(run.core_hp_text == "%d / %d" % [roundi(float(o["hp"])), roundi(hp_max)], "the numbers show the exact remaining health")
+	await _command_shot("core-damage")
+	run.sp.organs.heal(uid, hp_max)
+	run._refresh_core_bar()
+	_check(run.core_hp_text == "%d / %d" % [roundi(hp_max), roundi(hp_max)], "repair restores the readable total immediately")
 
 
 func _garrison_controls(run) -> void:
