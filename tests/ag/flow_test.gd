@@ -95,6 +95,7 @@ func _ready() -> void:
 	await _changed_entrance_ui(run)
 	await _crowded_reward_ui(run)
 	await _ren_evolution_card(run)
+	await _gear_feedback_frame(run)
 	run.sp.state.phase = "lost"
 	run.sp.state.lost = true
 	await _frames(3)
@@ -440,6 +441,65 @@ func _command_menu() -> void:
 	else:
 		menu._show_main()
 	await _frames(3)
+
+
+func _gear_feedback_frame(run) -> void:
+	var sp = run.sp
+	sp.state.phase = "sandbox"
+	sp.state.paused = true
+	sp.set_process(false)
+	var grid = sp.state.grid
+	var room: Rect2i = grid.rooms[grid.heart_room]
+	var lane := Vector2i(-1, -1)
+	for y in range(room.position.y + 1, room.end.y - 1):
+		for x in range(room.position.x + 1, room.end.x - 6):
+			var start := Vector2i(x, y)
+			if [0, 1, 3, 4, 6].all(func(offset): return grid.walkable(start + Vector2i(offset, 0))):
+				lane = start
+				break
+		if lane.x >= 0:
+			break
+	_check(lane.x >= 0, "a combat lane fits three separate wearers")
+	if lane.x < 0:
+		return
+	var wearer: Array[int] = []
+	var gear := ["item.bone_buckler", "item.executioner_axe", "item.healing_moss"]
+	for i in 3:
+		var uid: int = sp.creatures.spawn_creature("species.bone_crawler", lane + Vector2i(i * 3, 0))
+		_check(uid >= 0, "gear wearer spawns")
+		if uid < 0:
+			return
+		wearer.append(uid)
+		sp.state.items.append(gear[i])
+		_check(sp.creatures.equip(sp.state.items.size() - 1, uid), "combat test equips " + gear[i])
+	var a: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(1, 0))
+	var b: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(4, 0))
+	_check(a >= 0 and b >= 0, "real raiders spawn alongside wearers")
+	if a < 0 or b < 0:
+		return
+	run.view.ritual_motion.beats.clear()
+	run.view._gear_beats.clear()
+	run.roster_panel.hide()
+	run.cam.zoom = Vector2(2, 2)
+	run.cam.position = run.view.cell_center(lane + Vector2i(3, 0))
+	run.cam.offset = Vector2.ZERO
+	run._clamp_cam()
+	sp.state.phase = "wave"
+	await _frames(3)
+	sp.state.units[a]["atk"] = 14.0
+	sp.creatures._strike_unit(a, wearer[0])
+	sp.creatures._strike_unit(wearer[1], b)
+	var wounded: Dictionary = sp.state.units[wearer[2]]
+	wounded["hp"] = float(wounded["max_hp"]) - 4.0
+	sp.creatures._timers(wounded, 0.1)
+	for i in 3:
+		var beat: Dictionary = run.view._gear_beats.get(wearer[i], {})
+		_check(beat.get("item") == gear[i], "real combat event reaches the battlefield badge")
+	var t0: float = run.view._gear_beats.get(wearer[2], {}).get("t0", -1.0)
+	sp.creatures._timers(wounded, 0.1)
+	_check(run.view._gear_beats.get(wearer[2], {}).get("t0", -2.0) == t0, "healing ticks don't restart the badge")
+	await _frames(2)
+	await _command_shot("combat-gear-feedback")
 
 
 func _want_command_capture() -> bool:

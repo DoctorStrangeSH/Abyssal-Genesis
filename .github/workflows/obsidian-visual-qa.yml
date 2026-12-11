@@ -412,7 +412,7 @@ jobs:
               -- --seed=41839 --polish-russian --expect-window="$size" --command-capture="$dir" 2>&1 | tee "$RUNNER_TEMP/new-roster-$size.log"
             grep -F 'FLOW TEST: 0 failed' "$RUNNER_TEMP/new-roster-$size.log"
             ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/new-roster-$size.log"
-            for shot in roster-overview roster-gear roster-gear-comparison roster-evolution roster-awaken; do
+            for shot in roster-overview roster-gear roster-gear-comparison roster-evolution roster-awaken combat-gear-feedback; do
               test -s "$dir/command-$shot.png"
             done
             xvfb-run -a -s '-screen 0 2240x1320x24' "$engine" \

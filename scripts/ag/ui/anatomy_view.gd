@@ -121,6 +121,14 @@ var discarded_helms: Array[Dictionary] = []
 var _brann_bows: Array[Dictionary] = []
 var _role_beats := {}
 var _support_beats := {}
+var _gear_beats := {}
+const GEAR_SHOW := 0.48
+const GEAR_REPEAT := {
+	"item.bone_buckler": 0.85, "item.executioner_axe": 0.85, "item.healing_moss": 2.4,
+}
+const GEAR_TINT := {
+	"item.bone_buckler": Color("a6cdd1"), "item.executioner_axe": Color("e9bf76"), "item.healing_moss": Color("9bc97c"),
+}
 const SUPPORT_MARKS = preload("res://art/ag/obsidian/fx.support_marks.png")
 const SUPPORT_MARK_TIME := 0.65
 var corpses: Array = []      # {"def", "p", "face", "t0"}: death animations
@@ -290,6 +298,29 @@ func _draw_support_marks(world: Rect2) -> void:
 			draw_texture_rect_region(SUPPORT_MARKS, Rect2(anchor, frame.size), frame, Color(1.0, 1.0, 1.0, alpha))
 
 
+func _draw_gear_marks(world: Rect2) -> void:
+	for uid in _gear_beats:
+		var beat: Dictionary = _gear_beats[uid]
+		var age := t - float(beat["t0"])
+		if age >= GEAR_SHOW or not sp.state.units.has(uid):
+			continue
+		var point := unit_screen_pos(sp.state.units[uid])
+		if not world.grow(20.0).has_point(point):
+			continue
+		var item := str(beat["item"])
+		var icon := Kit.gear_icon(item)
+		if icon == null:
+			continue
+		# Below and beside the feet: let damage, healing and status marks own the upper lane.
+		var side := -1.0 if item == "item.bone_buckler" else 1.0
+		var alpha := 1.0 - smoothstep(0.22, GEAR_SHOW, age)
+		var pin := (point + Vector2(side * (13.0 + age * 4.0), 9.0)).round()
+		draw_rect(Rect2(pin - Vector2(8, 8), Vector2(16, 16)), Color(0.045, 0.06, 0.082, alpha * 0.86))
+		draw_texture(icon, pin - Vector2(8, 8), Color(1.0, 1.0, 1.0, alpha))
+		var tint: Color = GEAR_TINT[item]
+		draw_rect(Rect2(pin + Vector2(-4, 8), Vector2(8, 1)), Color(tint, alpha))
+
+
 func _draw_brann_bows() -> void:
 	for bow in _brann_bows:
 		var age := t - float(bow["t0"])
@@ -375,6 +406,7 @@ func organ_rect(uid: int) -> Rect2:
 func _reset_unit_positions() -> void:
 	_role_beats.clear()
 	_support_beats.clear()
+	_gear_beats.clear()
 	_brann_bows.clear()
 	_chorus_bosses.clear()
 	_echo_links.clear()
@@ -412,6 +444,18 @@ func unit_screen_pos(u: Dictionary) -> Vector2:
 
 ## Visible feedback for state.fx events.
 func add_fx(kind: String, target, amount: float) -> void:
+	if kind == "gear_effect":
+		var uid := int(target["uid"])
+		var item := str(target["item"])
+		if amount > 0.0 and sp.state.units.has(uid) and GEAR_REPEAT.has(item):
+			var beat: Dictionary = _gear_beats.get(uid, {})
+			var played: Dictionary = beat.get("played", {})
+			var busy := t - float(beat.get("t0", -100.0)) < GEAR_SHOW
+			var combat_priority: bool = item != "item.healing_moss" and beat.get("item") == "item.healing_moss"
+			if t - float(played.get(item, -100.0)) >= float(GEAR_REPEAT[item]) and (not busy or combat_priority):
+				played[item] = t
+				_gear_beats[uid] = {"item": item, "t0": t, "played": played}
+		return
 	if kind in ["support_mend", "support_ward"]:
 		if amount > 0.0 and sp.state.units.has(target):
 			var marks: Dictionary = _support_beats.get(target, {})
@@ -796,6 +840,9 @@ func _process(delta: float) -> void:
 				marks.erase(kind)
 		if marks.is_empty() or not sp.state.units.has(uid):
 			_support_beats.erase(uid)
+	for uid in _gear_beats.keys():
+		if not sp.state.units.has(uid) or t - float(_gear_beats[uid]["t0"]) > 2.5:
+			_gear_beats.erase(uid)
 	for flight in _rune_flights:
 		flight["age"] = float(flight["age"]) + delta
 	_brann_bows = _brann_bows.filter(func(b): return t - float(b["t0"]) < SeekerArt.YIELD_TIME)
@@ -1048,6 +1095,7 @@ func _draw() -> void:
 	_draw_sunburst_signs()
 	_draw_role_impacts()
 	_draw_support_marks(world_bounds)
+	_draw_gear_marks(world_bounds)
 	_draw_rewrite_signs()
 	_draw_brann_bows()
 	var font := Kit.pixel_font()   # 8 px grid: crisp at any integer zoom
