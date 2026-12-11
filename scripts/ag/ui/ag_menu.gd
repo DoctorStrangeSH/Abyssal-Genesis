@@ -292,6 +292,7 @@ func _show_main() -> void:
 	var v := VBoxContainer.new()
 	v.name = "CommandColumn"
 	v.position = Vector2(86, 56)
+	v.custom_minimum_size.x = 440
 	v.add_theme_constant_override("separation", 7)
 	screen.add_child(v)
 	if logo_tex != null:
@@ -305,37 +306,39 @@ func _show_main() -> void:
 	else:
 		v.add_child(Kit.title("Abyssal Genesis", 46))
 	v.add_child(UI.label(Loc.t(str(Story.STAGES[Narrative.menu_stage(campaign)]["title"])), 16, Kit.HUD_TEAL))
-	v.add_child(_gap(10))
+	v.add_child(_gap(3))
 	if Saves.has_sprout():
-		var cb := Kit.menu_button(Loc.t("Continue the sprout"), "continue", true)
+		var cb := _title_button(Loc.t("Continue the sprout"), "continue", true)
 		cb.pressed.connect(_start.bind("continue"))
 		v.add_child(cb)
-	var nb := Kit.menu_button(Loc.t("Grow a new sprout"), "new", not Saves.has_sprout())
+	var nb := _title_button(Loc.t("Grow a new sprout"), "new", not Saves.has_sprout())
 	nb.pressed.connect(_start.bind("new"))
 	v.add_child(nb)
 	if not Saves.has_sprout() and not OS.has_feature("ag_demo"):
-		var expedition := Kit.menu_button(Loc.t("Wandering Core · three-act expedition"), "new", false)
+		var expedition := _title_button(Loc.t("Wandering Core · three-act expedition"), "new", false)
 		expedition.name = "Expedition"
 		expedition.pressed.connect(_show_expedition_legacy)
 		v.add_child(expedition)
 	if Saves.has_sprout():
 		v.add_child(UI.label(Loc.t("A new sprout abandons the one in progress."), 12, UI.MUTED))
 	if campaign.flags.has("ending"):   # Echoes of Genesis opens after any ending
-		var eb := Kit.menu_button(Loc.t("Echoes of Genesis"), "echoes", false)
+		var eb := _title_button(Loc.t("Echoes of Genesis"), "echoes", false)
 		eb.pressed.connect(_show_echoes)
 		v.add_child(eb)
-	var sb := Kit.menu_button(Loc.t("The Sleep · memory %d") % campaign.memory, "sleep", false)
+	v.add_child(_gap(5))
+	var shelf := _title_shelf(v)
+	var sb := _title_button(Loc.t("The Sleep · memory %d") % campaign.memory, "sleep", false, true)
 	sb.pressed.connect(_show_sleep.bind({}))
-	v.add_child(sb)
-	var ab := Kit.menu_button(Loc.t("Memory Archive"), "archive", false)
+	shelf.add_child(sb)
+	var ab := _title_button(Loc.t("Memory Archive"), "archive", false, true)
 	ab.pressed.connect(_show_archive)
-	v.add_child(ab)
-	var stb := Kit.menu_button(Loc.t("Settings"), "settings", false)
+	shelf.add_child(ab)
+	var stb := _title_button(Loc.t("Settings"), "settings", false, true)
 	stb.pressed.connect(_open_settings)
-	v.add_child(stb)
-	var qb := Kit.menu_button(Loc.t("Exit"), "exit", false)
+	shelf.add_child(stb)
+	var qb := _title_button(Loc.t("Exit"), "exit", false, true)
 	qb.pressed.connect(func(): get_tree().quit())
-	v.add_child(qb)
+	shelf.add_child(qb)
 	if Saves.last_notice != "":
 		v.add_child(UI.label(Loc.t(Saves.last_notice), 13, Color(1.0, 0.7, 0.5)))
 	if Saves.expedition_notice != "":
@@ -347,6 +350,38 @@ func _show_main() -> void:
 	var ver := UI.label(Loc.t("Prototype · vertical slice") + credit, 12, UI.MUTED)
 	ver.position = Vector2(86, 678)
 	screen.add_child(ver)
+
+
+## Keep entry actions full width, with non-run actions in a compact shelf below.
+func _title_button(text: String, key: String, primary: bool, utility := false) -> Button:
+	var b := Kit.menu_button(text, key, primary)
+	b.custom_minimum_size.x = 214 if utility else 440
+	if utility:
+		b.custom_minimum_size.y = 36
+		b.add_theme_font_size_override("font_size", 15)
+	return b
+
+
+func _title_shelf(parent: VBoxContainer) -> GridContainer:
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 10)
+	var title := UI.label(Loc.t("Between runs").to_upper(), 12, Kit.HUD_TEAL)
+	header.add_child(title)
+	var rule := ColorRect.new()
+	rule.color = Color("527275", 0.6)
+	rule.custom_minimum_size.y = 1
+	rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_child(rule)
+	parent.add_child(header)
+	var shelf := GridContainer.new()
+	shelf.name = "CommandShelf"
+	shelf.columns = 2
+	shelf.add_theme_constant_override("h_separation", 12)
+	shelf.add_theme_constant_override("v_separation", 6)
+	parent.add_child(shelf)
+	return shelf
 
 
 func _show_expedition_legacy() -> void:

@@ -23,6 +23,7 @@ func _ready() -> void:
 	get_tree().change_scene_to_file("res://scenes/ag/menu.tscn")
 	await _frames(5)
 	_check(get_tree().current_scene.name == "Menu", "menu opens")
+	await _title_layout(false)
 	await _obsidian_title_shot()
 	await _command_menu()
 	await _display_settings()
@@ -64,6 +65,8 @@ func _ready() -> void:
 	await _frames(5)
 	_check(Saves.has_sprout(), "sprout saved")
 	_check(get_tree().current_scene.name == "Menu", "back in the menu")
+	await _title_layout(true)
+	await _command_shot("title-saved")
 	get_tree().current_scene._start("continue")
 	await _frames(10)
 	run = get_tree().current_scene
@@ -1159,6 +1162,32 @@ func _check(ok: bool, what: String) -> void:
 
 
 ## Optional acceptance capture; ordinary flow assertions remain unchanged.
+func _title_layout(saved: bool) -> void:
+	var menu := get_tree().current_scene
+	var column := menu.find_child("CommandColumn", true, false) as VBoxContainer
+	var shelf := menu.find_child("CommandShelf", true, false) as GridContainer
+	var start := menu.find_child("Menu_new", true, false) as Button
+	var resume := menu.find_child("Menu_continue", true, false) as Button
+	if column == null or shelf == null or start == null:
+		_check(false, "title keeps its clear action groups")
+		return
+	await _frames(2)
+	_check(get_viewport().get_visible_rect().encloses(column.get_global_rect())
+		and column.get_global_rect().end.y < 678.0, "title actions fit above the footer")
+	_check((resume != null) == saved, "Continue appears only with a saved run")
+	var primary := resume if saved else start
+	_check(primary != null and primary.size.x >= 440 and primary.get_global_rect().end.y < shelf.get_global_rect().position.y,
+		"the run action is full width and above utility actions")
+	_check(shelf.columns == 2 and shelf.get_child_count() == 4, "utility shelf has four actions in two columns")
+	var left := shelf.get_child(0) as Button
+	var right := shelf.get_child(1) as Button
+	_check(is_equal_approx(left.get_global_rect().position.y, right.get_global_rect().position.y)
+		and left.get_global_rect().end.x < right.get_global_rect().position.x
+		and right.get_global_rect().end.x <= column.get_global_rect().end.x + 0.1, "utility cells stay aligned and inside the left column")
+	for b in shelf.get_children():
+		_check(b is Button and b.size.x >= 214 and b.focus_mode == Control.FOCUS_ALL, "utility action is full-sized and keyboard reachable")
+
+
 func _obsidian_title_shot() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if not arg.begins_with("--title-screenshot="):

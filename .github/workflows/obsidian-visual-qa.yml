@@ -437,6 +437,7 @@ jobs:
             ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/new-drill-$size.log"
             test -s "$dir/drill-placement.png"
             test -s "$dir/command-core-damage.png"
+            test -s "$dir/command-title-saved.png"
           done
           dir="$RUNNER_TEMP/roster-drill/native-spacing"
           xvfb-run -a -s '-screen 0 1600x900x24' "$engine" \
