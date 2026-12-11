@@ -192,11 +192,13 @@ func rates(dt: float = 0.0) -> Array:
 			break
 		var body: Dictionary = s.bodies[k]
 		var bd := Reg.get_def(str(body["id"]))
-		var speed: float = _digest_speed(body, dt) * (halls.digest_mult(uid) if halls != null else 1.0) \
-			* (1.5 if relics != null and relics.has("relic.hungry_altar") else 1.0) * level_mult(uid)
+		var speed := _digest_speed(uid, body, dt)
+		# The crypt's processing bonus changes elapsed time, not the yield of a
+		# corpse. Keep the existing affinities, level, rune and relic yield modifiers.
+		var yield_mult := (1.5 if relics != null and relics.has("relic.hungry_altar") else 1.0) * level_mult(uid)
 		var y: Dictionary = bd.get("yield", {})
 		for r in y:
-			out.append({"res": str(r), "amount": float(y[r]) / float(bd["mass"]) * speed, "source": "Transmutation"})
+			out.append({"res": str(r), "amount": float(y[r]) / float(bd["mass"]) * speed * yield_mult, "source": "Transmutation"})
 		k += 1
 	# regeneration: biomass spent on healing organs in range
 	var heal := regen_plan()
@@ -599,8 +601,8 @@ func _forge(dt: float) -> void:
 		s.fx.emit("rune_forged", rv, 0.0)
 
 
-func _digest_speed(body: Dictionary, dt: float) -> float:
-	var speed := float(eco("digest_speed"))
+func _digest_speed(uid: int, body: Dictionary, dt: float) -> float:
+	var speed := float(eco("digest_speed")) * (float(halls.digest_mult(uid)) if halls != null else 1.0)
 	if dt > 0.0:
 		speed = minf(speed, float(body["left"]) / dt)
 	return speed
@@ -615,7 +617,7 @@ func _advance_digestion(dt: float) -> void:
 		if k >= s.bodies.size():
 			break
 		var body: Dictionary = s.bodies[k]
-		body["left"] = float(body["left"]) - _digest_speed(body, dt) * dt
+		body["left"] = float(body["left"]) - _digest_speed(uid, body, dt) * dt
 		if float(body["left"]) <= 0.0001:
 			done.append(body)
 		k += 1

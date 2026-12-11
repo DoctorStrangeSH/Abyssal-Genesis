@@ -2,6 +2,7 @@ extends Node
 ## Exercise the same hotkey, toolbar shortcut and map click as a player.
 
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
+const Defs = preload("res://scripts/ag/data/defs.gd")
 const Drill := "organ.ore_drill"
 
 var failures := 0
@@ -50,8 +51,22 @@ func _exercise() -> void:
 		game.cam.position = game.view.cell_center(build)
 		game.cam.force_update_scroll()
 		var at: Vector2 = game.view.get_global_transform_with_canvas() * game.view.cell_center(build)
+		var route: Array = game.sp.organs.join_info(Drill, build)["route"]
+		var essence := "resource.biomass"
+		var total := float(Defs.ORGANS[Drill]["cost"][essence]) + float(game.sp.organs.route_cost(route).get(essence, 0.0))
+		_check(route.size() > 0, "drill fixture requires a new channel")
+		if route.size() > 0:
+			game.sp.economy.apply(essence, total - 2.0 - game.sp.economy.amount(essence), "test")
+			var hash_before: int = game.sp.state.state_hash()
+			await _click(at)
+			_check(g.organ_at(build) < 0 and game.sp.state.state_hash() == hash_before,
+				"an underfunded real build click spends nothing and lays no partial channel")
+			game.sp.economy.apply(essence, total - game.sp.economy.amount(essence), "test")
 		await _click(at)
 		var uid: int = g.organ_at(build)
+		_check(uid >= 0 and bool(game.sp.state.organs[uid]["connected"]),
+			"an exactly funded click places and powers the drill together")
+		_check(is_zero_approx(game.sp.economy.amount(essence)), "only the quoted total was spent")
 		_check(uid >= 0 and str(game.sp.state.organs[uid]["def"]) == Drill, "clicking a marked tile really places a drill")
 		_check(not sites.has(build), "marker disappears on the click that occupies its tile")
 		_key(KEY_ESCAPE)
@@ -77,6 +92,18 @@ func _production_panel(game, uid: int) -> void:
 	var next: float = sp.economy.drill_capacity(uid, 2)
 	var expected: String = "%s%s → %s%s" % [game._drill_rate_string(before), Loc.t("/s"), game._drill_rate_string(next), Loc.t("/s")]
 	_check(game.drill_details.text.contains(Loc.t("Ore production: %s") % expected), "actual and next-level ore production appear together")
+	var original_phase: String = sp.state.phase
+	sp.state.phase = "prep"
+	sp.state.phase_t = 20.0
+	game._refresh_drill_details()
+	var dawn: String = Loc.t("This drill by dawn, if powered: %s → %s ore")
+	_check(game.drill_details.text.contains(dawn % ["10", "15"]), "20 simulation seconds forecast 10 ore now or 15 with the upgrade")
+	var original_stock: float = sp.economy.seam_left(uid)
+	sp.state.ore_left[key] = 4.0
+	game._refresh_drill_details()
+	_check(game.drill_details.text.contains(dawn % ["4", "4"]), "forecast caps both outputs at the ore left in the seam")
+	sp.state.ore_left[key] = original_stock
+	sp.state.phase = original_phase
 	sp.organs.set_dormant(uid, true)
 	for i in 2:
 		await get_tree().process_frame

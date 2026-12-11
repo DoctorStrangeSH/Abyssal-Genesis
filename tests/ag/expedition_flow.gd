@@ -85,6 +85,13 @@ func exercise() -> void:
 	s.resources["resource.ore"] = 58.0
 	s.resources["resource.energy"] = 82.0
 	s.wave = 7
+	s.stats["waves_cleared"] = 2
+	s.stats["tasks_done"] = 1
+	s.stats["bosses_slain"] = 1
+	for _i in 6:
+		sp.creatures._count_line_kill("species.blood_tick")
+	_check(sp.creatures.choose_branch("species.blood_tick", "branch.swift"), "line evolves before its later Act I/II/III kills")
+	sp.creatures._count_line_kill("species.blood_tick")
 	s.story["current"] = {}
 	s.story["queue"] = []
 	sp.invasions._wave_cleared()
@@ -233,7 +240,11 @@ func _check_act_iii(game, sp) -> void:
 	mines.story["queue"] = []
 	mines.story["active"] = ""
 	mines.wave = 7
+	mines.stats["waves_cleared"] = 3
+	mines.stats["tasks_done"] = 2
 	mines.stats["bosses_slain"] = 1
+	for _i in 3:
+		sp.creatures._count_line_kill("species.blood_tick")
 	var before: int = sp.campaign.sprouts
 	sp.invasions._wave_cleared()
 	sp.story._end_sprout(true)
@@ -341,6 +352,55 @@ func _check_act_iii(game, sp) -> void:
 			"the next act has no stale choices from the previous map")
 		var loaded = Saves.load_sprout()
 		_check(loaded != null and loaded.state_hash() == sp.state.state_hash(), "selected hall and loadout survive a real Act III save")
+		await _check_final_rewards(game, sp)
+
+
+func _check_final_rewards(game, sp) -> void:
+	var s = sp.state
+	var profile = Saves.load_campaign()
+	profile.memory = 100
+	profile.line_kills["species.blood_tick"] = 22
+	profile.rooted.append("biome.roots")
+	_check(Saves.save_campaign(profile), "real profile saved separately from the isolated expedition")
+	var before := s.expedition["previous_stats"] as Dictionary
+	_check(int(before.get("waves_cleared", 0)) == 7 and int(before.get("bosses_slain", 0)) == 2,
+		"both earlier acts survive the real Act II save / exit / continue")
+	s.stats["waves_cleared"] = 5
+	s.stats["tasks_done"] = 3
+	s.stats["bosses_slain"] = 1
+	for _i in 5:
+		sp.creatures._count_line_kill("species.blood_tick")
+	s.phase = "lost" if "--rift-progress-loss" in OS.get_cmdline_user_args() else "won"
+	s.lost = s.phase == "lost"
+	s.story["current"] = {}
+	s.story["queue"] = []
+	sp.story._end_sprout(not s.lost)
+	var credited: int = 18 if s.lost else 28
+	_check(s.story["memory_parts"] == ([6, 0, 6, 6] if s.lost else [12, 4, 6, 6]),
+		"final breakdown counts all three acts; only the wave share is halved on a loss")
+	_check(int(s.story["memory"]) == credited and int(s.line_kills["species.blood_tick"]) == 15,
+		"full-run kills include contributions after choosing the branch")
+	sp.story._end_sprout(not s.lost)
+	_check(int(sp.campaign.memory) == credited and int(Saves.load_campaign().memory) == 100,
+		"repeat of the terminal event does not pay twice or overwrite the live profile")
+	s.story["current"] = {}
+	s.story["queue"] = []
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var finish: Button = game.modal.find_child("FinalSettlement", true, false)
+	var payout: Label = game.modal.find_child("FinalMemory", true, false)
+	var detail: Label = game.modal.find_child("FinalMemoryBreakdown", true, false)
+	if not _check(finish != null and payout != null and detail != null and payout.text.ends_with(str(credited)),
+		"the real end screen shows the expedition payout and its breakdown"):
+		return
+	await _click(finish.get_global_rect().get_center())
+	profile = Saves.load_campaign()
+	_check(int(profile.memory) == 100 + credited and int(profile.line_kills["species.blood_tick"]) == 37,
+		"clicking View inheritances credits only the expedition reward to the real profile")
+	_check(profile.rooted == ["biome.roots"] and profile.flags.has("gated") and profile.sprouts == 0,
+		"ordinary unlocks and story state remain untouched")
+	_check(not Saves.has_sprout() and Saves.record_expedition_progress(s) and int(Saves.load_campaign().memory) == 100 + credited,
+		"the checkpoint is discarded only after a committed award; replay cannot pay again")
 
 
 func _resume_from_rift(game):

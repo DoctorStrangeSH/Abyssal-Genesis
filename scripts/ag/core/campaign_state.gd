@@ -33,6 +33,7 @@ var minds_to_zero: int = 0
 var memory: int = 0         # earned by sprouts, spent on gifts
 var gifts := {}             # gift id -> level
 var line_kills := {}        # Design 6.9: species id -> kills by that line across the campaign
+var expedition_receipts := {} # settled Rift run ids; save atomically with the awarded totals
 var bestiary := {}          # Design 6.9: species id -> rank bought (1..3)
 
 # --- stats
@@ -173,7 +174,7 @@ func to_dict() -> Dictionary:
 		"canon_ending": canon_ending, "echo_depth_max": echo_depth_max,
 		"minds": {"digested": minds_digested, "archived": minds_archived, "zero": minds_to_zero},
 		"sprouts": sprouts, "sprouts_rooted": sprouts_rooted, "veteran": veteran,
-		"memory": memory, "gifts": gifts, "loadout": loadout, "line_kills": line_kills, "bestiary": bestiary,
+		"memory": memory, "expedition_receipts": expedition_receipts, "gifts": gifts, "loadout": loadout, "line_kills": line_kills, "bestiary": bestiary,
 	}
 
 
@@ -204,6 +205,7 @@ static func from_dict(d: Dictionary):
 	c.sprouts_rooted = int(d.get("sprouts_rooted", 0))
 	c.veteran = bool(d.get("veteran", false))
 	c.memory = maxi(0, int(d.get("memory", 0)))
+	c.expedition_receipts = _dict(d.get("expedition_receipts", {}))
 	c.loadout = _strings(d.get("loadout", []))
 	for key in ["line_kills", "bestiary"]:
 		var bd = d.get(key, {})

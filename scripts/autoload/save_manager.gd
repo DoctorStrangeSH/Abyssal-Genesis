@@ -209,6 +209,28 @@ func record_expedition_victory(s) -> bool:
 	return not added or write_json_atomic(expedition_path(), {"version": 1, "unlocked": unlocked})
 
 
+## Merge the terminal run reward into the real profile, never the isolated
+## ungated expedition's story, unlocks, gifts, or absolute balances.
+func record_expedition_progress(s) -> bool:
+	var run_id := str(s.expedition.get("run_id", ""))
+	if s.expedition.is_empty() or not str(s.story.get("ended", "")) in ["won", "lost"]:
+		return true
+	if run_id.is_empty() or disabled:
+		return false
+	var record := read_json_with_backup(campaign_path())
+	if str(record["source"]) == "none" and not str(record["error"]).is_empty():
+		return false
+	var c = Campaign.from_dict(record["data"]) if str(record["source"]) != "none" else migrate_legacy()
+	if c.expedition_receipts.has(run_id):
+		return true
+	c.memory += maxi(0, int(s.story.get("memory", 0)))
+	for line in s.line_kills:
+		if Campaign.Reg.has(str(line)):
+			c.line_kills[str(line)] = int(c.line_kills.get(str(line), 0)) + maxi(0, int(s.line_kills[line]))
+	c.expedition_receipts[run_id] = true
+	return save_campaign(c)
+
+
 # ------------------------------------------------------------------ sprout (run in progress)
 
 func save_sprout(s) -> bool:

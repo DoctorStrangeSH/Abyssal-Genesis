@@ -1804,6 +1804,8 @@
  "Order Sapper": "Сапёр Ордена",
  "Order of Dawn": "Орден Рассвета",
  "Order's attention (champion at 100%)": "Внимание Ордена (чемпион на 100%)",
+ "Upgrade: +%d max HP · +%s mana/s": "Улучшение: +%d макс. ОЗ · +%s маны/с",
+ "This drill by dawn, if powered: %s → %s ore": "Этот бур к рассвету, если запитан: %s → %s руды",
  "Mines faster but does not add ore to the vein. Health ×%s.": "Добывает быстрее, но запас жилы не растёт. Прочность ×%s.",
  "Vein depleted · no ore": "Жила иссякла · добычи нет",
  "Ore production: %s": "Добыча руды: %s",
