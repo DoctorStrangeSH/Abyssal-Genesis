@@ -985,7 +985,10 @@ func _refresh_story() -> void:
 	else:
 		var wd: Dictionary = Story.WHISPERS[str(w["id"])]
 		whisper_label.text = "%s: %s" % [Loc.t(str(Story.SPEAKERS[str(wd["who"])]["name"])), Loc.t(str(wd["text"]))]
-	whisper_label.position.y = 556.0 if open_family != "" else 600.0   # above an open machine row
+	whisper_label.position.y = 600.0
+	if not open_family.is_empty() and flyouts.has(open_family):
+		var shelf: Control = (flyouts[open_family] as Control).get_parent()
+		whisper_label.position.y = shelf.position.y - whisper_label.size.y - 5.0
 	var on: bool = sp.story.active()
 	story_layer.visible = on
 	if not on:
@@ -1636,7 +1639,7 @@ func _build_hud() -> void:
 	layer.add_child(hud_actions)
 	_build_roster_shortcut(layer)
 	relic_row = HBoxContainer.new()
-	relic_row.position = Vector2(647, 8)
+	relic_row.position = Vector2(686, 6)
 	relic_row.add_theme_constant_override("separation", 4)
 	layer.add_child(relic_row)
 	var right := HBoxContainer.new()
@@ -1693,8 +1696,10 @@ func _build_hud() -> void:
 		fly.add_theme_stylebox_override("panel", Kit.hud_frame())
 		fly.visible = false
 		layer.add_child(fly)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 4)
+		var row := GridContainer.new()
+		row.columns = 5
+		row.add_theme_constant_override("h_separation", 4)
+		row.add_theme_constant_override("v_separation", 4)
 		fly.add_child(row)
 		flyouts[fid] = row
 		for mid in fam[3]:
@@ -1715,19 +1720,21 @@ func _build_hud() -> void:
 		var aff: Dictionary = Defs.HALL_AFFINITY.get(id, {})
 		for hk in aff:
 			desc_s += "\n" + Loc.t("Better in a %s: +%d%%") % [Loc.t(str(HALL_KIND_NAMES.get(hk, hk))), int(round((float(aff[hk]) - 1.0) * 100.0))]
-		var b := Kit.refine_hud_button(Kit.icon_button(icon_id, str(TOOL_KEYS.get(id, "")), 48))
+		var key := str(TOOL_KEYS.get(id, ""))
+		var b := Kit.build_card(icon_id, key, Loc.t(str(d.get("name", id))), _cost_text(d.get("cost", {}))) if fam_of.has(id) \
+			else Kit.refine_hud_button(Kit.icon_button(icon_id, key, 48))
 		b.toggle_mode = true
 		b.pressed.connect(_select.bind(id))
 		var tip_t := name_s + "\n" + desc_s
 		if _closed(id):   # Design 4.2: a silhouette that says what opens it
 			b.disabled = true
-			b.modulate = Color(0.32, 0.3, 0.4)
+			Kit.build_card_lock(b, true)
 			tip_t = Loc.t(str(Reg.get_def(id).get("name", id))) + "\n" + _open_hint(id)
 		var tid: String = id
 		b.mouse_entered.connect(func(): hover_text = (Loc.t(str(Reg.get_def(tid).get("name", tid))) + "\n" + _open_hint(tid)) if _benched(tid) else tip_t)
 		b.mouse_exited.connect(func(): hover_text = "")
 		if fam_of.has(id):
-			(flyouts[fam_of[id]] as HBoxContainer).add_child(b)
+			(flyouts[fam_of[id]] as GridContainer).add_child(b)
 		else:
 			tools.add_child(b)
 		buttons[id] = b
@@ -1831,7 +1838,7 @@ func _build_hud() -> void:
 	dawn_trial_btn.mouse_entered.connect(func():
 		hover_text = Loc.t("An optional risk before dawn. The elite invader has 75% more health. Win to add one level to the offered runes (max III).")
 		if sp.invasions.dawn_trial_flanks():
-			hover_text += "\n" + Loc.t("The elite takes a separate route. Split your garrison and use the map marker to find its post.")
+			hover_text += "\n" + Loc.t("The elite takes a separate route, marked on the map.")
 		else:
 			hover_text += "\n" + Loc.t("No separate route here: the elite stays with the main wave."))
 	dawn_trial_btn.mouse_exited.connect(func(): hover_text = "")
@@ -2380,7 +2387,7 @@ func _refresh_relics() -> void:
 	for i in (sp.state.relics as Array).size():
 		var rid: String = str(sp.state.relics[i])
 		var rd: Dictionary = Defs.RELICS[str(rid)]
-		if i >= 5:
+		if i >= 4:
 			more_lines.append(Loc.t("Relic: %s") % Loc.t(str(rd["name"])) + "\n" + Loc.t(str(rd["desc"])))
 			continue
 		var tr := TextureRect.new()
@@ -2449,7 +2456,7 @@ func _refresh_bench() -> void:
 		var b: Button = buttons[id]
 		var off := _benched(str(id))
 		b.disabled = off
-		b.modulate = Color(0.32, 0.3, 0.4) if off else Color.WHITE
+		Kit.build_card_lock(b, off)
 
 
 func _closed(id: String) -> bool:
@@ -2748,13 +2755,11 @@ func _refresh_commands() -> void:
 	if open_family != "" and flyouts.has(open_family):
 		var fly: Control = (flyouts[open_family] as Control).get_parent()
 		fly.reset_size()
-		var fb: Control = family_buttons[open_family]
-		var fx := clampf(fb.global_position.x + fb.size.x * 0.5 - fly.size.x * 0.5, 8.0, 1272.0 - fly.size.x)
-		fly.position = Vector2(floorf(fx), dock.position.y - fly.size.y - 4.0)
+		fly.position = Vector2(floorf((1280.0 - fly.size.x) * 0.5), dock.position.y - fly.size.y - 4.0)
 	phase_pill.reset_size()
 	phase_pill.position = Vector2(floorf((1280.0 - phase_pill.size.x) * 0.5), 47.0)
 	_refresh_core_bar()
-	var status_y := core_bar.position.y + core_bar.size.y + 4.0
+	var status_y := phase_pill.position.y + phase_pill.size.y + 5.0
 	forecast_label.position.y = status_y
 	boss_label.position.y = status_y
 	boss_bar.position.y = status_y + 20.0
@@ -2763,8 +2768,9 @@ func _refresh_commands() -> void:
 	view.modulate = view.modulate.lerp(Color(0.72, 0.76, 0.98) if sp.state.phase == "prep" else Color.WHITE, 0.05)   # night tint
 
 
-## Design 6.1: the Core's health is always on screen, under the phase pill: it is the one thing to protect.
-const CORE_HUD_SIZE := Vector2(220, 18)
+## Design 6.1: the Core's health stays in the ledger: it is the one thing to protect.
+const CORE_HUD_SIZE := Vector2(193, 36)
+const CORE_HUD_ICON := preload("res://art/ag/obsidian/organ.heart.png")
 const CORE_HUD_FILL := [Color("85d4c3"), Color("e1b36c"), Color("f48875")]
 var core_bar: Control
 var core_name_text := ""
@@ -2798,6 +2804,8 @@ func _draw_day_dial() -> void:
 func _refresh_core_bar() -> void:
 	if core_bar == null:
 		core_bar = Control.new()
+		core_bar.name = "CoreLedger"
+		core_bar.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		core_bar.custom_minimum_size = CORE_HUD_SIZE
 		core_bar.size = CORE_HUD_SIZE
 		core_bar.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -2808,7 +2816,7 @@ func _refresh_core_bar() -> void:
 		phase_pill.get_parent().add_child(core_bar)
 	var hu: int = sp.organs.heart_uid()
 	core_bar.visible = phase_pill.visible and hu >= 0
-	core_bar.position = Vector2(floorf((1280.0 - CORE_HUD_SIZE.x) * 0.5), phase_pill.position.y + phase_pill.size.y + 4.0)
+	core_bar.position = Vector2(bar.position.x + bar.size.x + 8.0, bar.position.y)
 	if hu >= 0:
 		var o: Dictionary = sp.state.organs[hu]
 		core_name_text = Loc.t("Core")
@@ -2829,22 +2837,19 @@ func _draw_core_bar() -> void:
 	var f := clampf(float(o["hp"]) / maxf(1.0, float(o["max_hp"])), 0.0, 1.0)
 	var col: Color = CORE_HUD_FILL[core_health_band(f)]
 	core_bar.draw_style_box(core_meter_frame, Rect2(Vector2.ZERO, CORE_HUD_SIZE))
-	# A faceted crystal and a separate solid, untextured row for the numbers.
-	var art := PackedVector2Array([Vector2(12, 2), Vector2(16, 6), Vector2(16, 9),
-		Vector2(12, 13), Vector2(8, 9), Vector2(8, 6)])
-	core_bar.draw_colored_polygon(art, col.darkened(0.31))
-	core_bar.draw_colored_polygon(PackedVector2Array([Vector2(12, 2), Vector2(14, 6),
-		Vector2(12, 9), Vector2(9, 6)]), col.lightened(0.25))
+	# Use the in-world crystal inside the same engraved frame as the resources.
+	core_bar.draw_texture_rect_region(CORE_HUD_ICON, Rect2(6, 3, 24, 30), Rect2(4, 1, 24, 30))
 	var font := ThemeDB.fallback_font
-	var hp_width := font.get_string_size(core_hp_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-	core_bar.draw_string(font, Vector2(22, 12), core_name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Kit.PAPER)
-	core_bar.draw_string(font, Vector2(floorf(211 - hp_width), 12), core_hp_text,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col.lightened(0.22))
-	core_bar.draw_rect(Rect2(7, 14, 206, 2), Color("25323b"))
-	var filled := clampf(floorf(206 * f), 1.0, 206.0) if f > 0.0 else 0.0
+	var hp_width := font.get_string_size(core_hp_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	core_bar.draw_string(font, Vector2(34, 15), core_name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Kit.PAPER)
+	core_bar.draw_string(font, Vector2(floorf(184 - hp_width), 22), core_hp_text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col.lightened(0.18))
+	var width := CORE_HUD_SIZE.x - 43.0
+	core_bar.draw_rect(Rect2(34, 28, width, 3), Color("302731"))
+	var filled := clampf(floorf(width * f), 1.0, width) if f > 0.0 else 0.0
 	if filled > 0.0:
-		core_bar.draw_rect(Rect2(7, 14, filled, 2), col.darkened(0.12))
-		core_bar.draw_rect(Rect2(7, 14, filled, 1), col)
+		core_bar.draw_rect(Rect2(34, 28, filled, 3), col.darkened(0.24))
+		core_bar.draw_rect(Rect2(34, 28, filled, 1), col)
 
 
 func _refresh_minds() -> void:
@@ -4651,6 +4656,10 @@ func _update_map_tip(text: String, mouse: Vector2) -> void:
 		tp.y = mouse.y - tip.size.y - 12.0
 	if dock != null and mouse.y > dock.position.y - 10.0:
 		tp.y = dock.position.y - tip.size.y - 8.0
+	if not open_family.is_empty() and flyouts.has(open_family):
+		var shelf: Control = (flyouts[open_family] as Control).get_parent()
+		if mouse.y >= shelf.position.y:
+			tp.y = shelf.position.y - tip.size.y - 8.0
 	# Keep long guidance out of the phase, Core and forecast row.
 	var lower := Vector2.ZERO
 	if run_mode:

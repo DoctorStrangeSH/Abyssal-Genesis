@@ -9,7 +9,7 @@ var sfx_volume := 0.8
 var auto_pause := true
 var fullscreen := false
 var window_preset := Vector2i.ZERO
-var compact_tasks := false
+var compact_tasks := true
 var keymap := {}
 var language := ""
 var no_save := false
@@ -52,7 +52,7 @@ func load_game() -> void:
 	sfx_volume = clampf(float(d.get("sfx_volume", 0.8)), 0.0, 1.0)
 	auto_pause = bool(d.get("auto_pause", true))
 	fullscreen = bool(d.get("fullscreen", false))
-	compact_tasks = bool(d.get("compact_tasks", false))
+	compact_tasks = bool(d.get("compact_tasks", true))
 	var window_data: Variant = d.get("window_preset")
 	window_preset = Vector2i.ZERO
 	if window_data is Array and window_data.size() == 2:

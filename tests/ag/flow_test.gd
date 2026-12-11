@@ -786,15 +786,11 @@ func _command_shot(label: String) -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--command-capture="):
 			var dir := arg.trim_prefix("--command-capture=")
-			if label.begins_with("roster-"):
-				# Keep screenshot cursor changes in the same viewport input queue
-				# as the next synthetic click, rather than warping the OS mouse.
-				var hover := InputEventMouseMotion.new()
-				hover.position = Vector2(16, 95)
-				hover.global_position = hover.position
-				get_viewport().push_input(hover, true)
-			else:
-				get_viewport().warp_mouse(Vector2(15, 20))
+			# Queue the capture pointer in the same viewport as the next synthetic click.
+			var hover := InputEventMouseMotion.new()
+			hover.position = Vector2(804, 21)
+			hover.global_position = hover.position
+			get_viewport().push_input(hover, true)
 			await RenderingServer.frame_post_draw
 			var image := get_viewport().get_texture().get_image() as Image
 			_check(image != null and image.save_png(dir.path_join("command-" + label + ".png")) == OK, "actual " + label + " frame")
@@ -871,11 +867,16 @@ func _hud_layout(run) -> void:
 	var core: Rect2 = run.core_bar.get_rect()
 	var forecast: Rect2 = run.forecast_label.get_rect()
 	_check(screen.encloses(phase) and screen.encloses(core) and screen.encloses(forecast), "phase, Core and forecast fit the map viewport")
-	_check(phase.end.y <= core.position.y and core.end.y <= forecast.position.y, "Core health and forecast no longer overlap the phase")
+	var ledger: Rect2 = run.bar.get_rect()
+	_check(core.position.y == ledger.position.y and core.end.y <= phase.position.y and phase.end.y <= forecast.position.y,
+		"the health ledger frees vertical space and does not overlap the map phase")
+	_check(ledger.end.x < core.position.x and core.end.x < run.relic_row.position.x, "economy, Core and relics have non-overlapping lanes")
 	_check(run.phase_metric.text.contains(":") and run.phase_btn.visible, "planning time and the early-dawn action are both present")
 	_check(run.bar.get_rect().end.x + 24.0 < run.hud_actions.position.x and not run.bar.get_rect().intersects(run.count_label.get_rect()), "the resource ledger is distinct from the controls group")
 	_check(run.hud_actions.get_rect().encloses(run.count_label.get_rect()), "creature roster belongs to the right-hand controls group")
-	_check(run.bar.labels.size() == 5 and run.bar.fractions.size() == 5 and run.bar.labels["resource.energy"].text.contains("/"), "five grouped gauges report current stock and capacity")
+	_check(run.bar.labels.size() == 5 and run.bar.fractions.size() == 5 and run.bar.labels["resource.energy"].text.is_valid_int(), "five grouped gauges show current stock without repeated denominators")
+	var cap: String = Loc.t("Stock: %d / %d") % [floori(run.sp.economy.amount("resource.energy")), int(run.sp.economy.cap("resource.energy"))]
+	_check(run.bar._tooltip("resource.energy").contains(cap), "resource hover keeps an exact capacity and current count")
 	_check(run.count_label.get_rect().encloses(run.roster_keycap.get_global_rect()) and run.roster_keycap.text == "U", "the quick-key badge is inside the roster action")
 	_check(run.count_label.get_rect().encloses(run.roster_count.get_global_rect()) and run.roster_count.text.is_valid_int(), "the roster count shares the same action without clipping")
 	for family in run.family_buttons:
@@ -885,6 +886,34 @@ func _hud_layout(run) -> void:
 	var economy_button: Button = run.family_buttons["economy"]
 	economy_button.pressed.emit()
 	_check(run.open_family == "economy" and run.flyouts["economy"].get_parent().visible, "the labeled dock still opens construction groups")
+	await _frames(3)
+	var shelf: Control = run.flyouts["economy"].get_parent()
+	var drill: Button = run.buttons["organ.ore_drill"]
+	var title: Label = drill.get_node("MachineTitle")
+	var price: Label = drill.get_node("MachinePrice")
+	_check(screen.encloses(shelf.get_rect()) and shelf.get_rect().end.y < run.dock.get_rect().position.y, "two-row building shelf fits above the dock")
+	_check(drill.get_global_rect().encloses(title.get_global_rect()) and drill.get_global_rect().encloses(price.get_global_rect()),
+		"structure name and cost fit on the card")
+	_check(title.text == Loc.t("Deep Drill") and price.text == (Loc.t("Unavailable") if drill.disabled else run._cost_text({"resource.biomass": 30})),
+		"the drill card shows its base price or explicit locked state without a hover")
+	if not drill.disabled:
+		await _click_control(drill)
+		_check(run.tool == "organ.ore_drill", "clicking the named construction card enters placement")
+		run._select("")
+	var help_was_open: bool = run.first_steps.expanded
+	if help_was_open:
+		run.first_steps.help_toggle.button_pressed = false
+	run.banner_t = 0.0
+	run.banner.visible = false
+	run.whisper_label.visible = false
+	run.tip.visible = false
+	if DisplayServer.get_name() != "headless":
+		run.get_viewport().warp_mouse(Vector2(804, 21))
+	await _frames(3)
+	await _command_shot("construction")
+	run.whisper_label.visible = true
+	if help_was_open:
+		run.first_steps.help_toggle.button_pressed = true
 	economy_button.pressed.emit()
 
 
@@ -901,9 +930,9 @@ func _core_meter_readout(run) -> void:
 	_check(run.core_name_text == Loc.t("Core") and run.core_hp_text == "%d / %d" % [roundi(hp_max), roundi(hp_max)],
 		"Core name and numbers have separate readable positions")
 	var font := ThemeDB.fallback_font
-	var hp_width := font.get_string_size(run.core_hp_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-	var title_width := font.get_string_size(run.core_name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-	_check(22.0 + title_width + 12.0 < 211.0 - hp_width and run.core_bar.size.y == 18.0,
+	var hp_width := font.get_string_size(run.core_hp_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	var title_width := font.get_string_size(run.core_name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	_check(34.0 + title_width + 12.0 < 184.0 - hp_width and run.core_bar.size.y == 36.0,
 		"localized Core labels remain separate without enlarging the meter")
 	run.sp.organs.damage(uid, hp_max * 0.53)
 	run._refresh_core_bar()
