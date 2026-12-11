@@ -30,7 +30,3 @@ godot --headless res://tests/ag/unit_runner.tscn
 ```
 
 Пресет для экспорта полной тестовой версии: **Windows ABYSSAL GENESIS prototype**. Платные пакеты не нужны для запуска. Чтобы подключить их в локальной копии, установи Pillow и запусти `python tools/ag_import_pack.py "<путь к Abyssal-Genesis-Art>/packs"`. Godot загрузит дополнительные PNG из `art/ag/ext/` (включая оформительские ассеты pixel_poem).
-
-## Прежний режим
-
-**Fallen Below** остаётся доступен через `res://scenes/main_menu.tscn` (**F6**). Его правила, управление и тесты вынесены в [архивное руководство](docs/archive/FALLEN_BELOW_PLAY_GUIDE_RU.md).
