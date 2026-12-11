@@ -448,6 +448,13 @@ jobs:
           grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/conditions.log"
           ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/conditions.log"
           test -s "$dir/conditions.png"
+          dir="$RUNNER_TEMP/roster-drill/native-mimic"
+          xvfb-run -a -s '-screen 0 1600x900x24' "$engine" \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/catacomb_cast.tscn \
+            -- --mimic-base-frames="$dir" 2>&1 | tee "$RUNNER_TEMP/mimic-base.log"
+          grep -F 'CATACOMB CAST: 0 failed' "$RUNNER_TEMP/mimic-base.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/mimic-base.log"
+          test -s "$dir/mimic-closed-1x.png" && test -s "$dir/mimic-bite-1x.png"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
