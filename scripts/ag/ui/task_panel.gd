@@ -1,6 +1,5 @@
 extends PanelContainer
-## Design 6.7: the left column under the lessons. "Tasks of the day" (task_system.gd: one for the night,
-## one for the day, each with a small reward) and the advisor: one line that says what is worth doing now.
+## Optional day and night objectives; never tells the player how to position the army.
 
 const UI = preload("res://scripts/ui/ui_style.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
@@ -14,17 +13,16 @@ var box: VBoxContainer
 var content: VBoxContainer
 var collapse_button: Button
 var rows: Array = []
-var advice: Label
 var flash_t := 0.0
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", Kit.box(Kit.INK_SOFT, Color(Kit.GOLD, 0.35), 8, 8))
+	add_theme_stylebox_override("panel", Kit.hud_frame(6))
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 3)
 	add_child(box)
-	collapse_button = Kit.refine_hud_button(Kit.small_button("", 290, 28))
+	collapse_button = Kit.refine_hud_button(Kit.small_button("", 163, 28))
 	collapse_button.pressed.connect(func():
 		Meta.compact_tasks = not Meta.compact_tasks
 		_sync_compact()
@@ -40,10 +38,6 @@ func _ready() -> void:
 		l.custom_minimum_size = Vector2(290, 0)
 		content.add_child(l)
 		rows.append(l)
-	advice = UI.label("", 12, Color(0.95, 0.82, 0.5))
-	advice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	advice.custom_minimum_size = Vector2(290, 0)
-	content.add_child(advice)
 	_sync_compact()
 
 
@@ -83,36 +77,6 @@ func task_text(t: Dictionary) -> String:
 	return "%s%s · %s: %s%s — %s" % [mark, when, Loc.t(str(d["name"])), desc, tail, reward_text(d.get("reward", {}))]
 
 
-## The advisor: the most useful next step, by priority. "" when nothing stands out.
-func advise() -> String:
-	var s = sp.state
-	var cr = sp.creatures
-	var night: bool = s.phase == "prep"
-	if night and not cr.reserve().is_empty():
-		return Loc.t("%d creatures wait in reserve: drag them into a hall on the Order's road.") % cr.reserve().size()
-	if night:
-		for ri in cr.route_halls():
-			if cr.garrison(int(ri)).is_empty() and cr.capacity(int(ri)) > 0:
-				return Loc.t("A hall on the Order's road stands empty: move creatures there.")
-	if not cr.branch_ready().is_empty():
-		return Loc.t("A line of creatures can evolve: choose its branch on the right.")
-	if night and not sp.runes.free_runes().is_empty():
-		for ou in s.organs:
-			if sp.runes.socketed(int(ou)).size() < sp.runes.slots(int(ou)):
-				for rid in sp.runes.free_runes():
-					if bool(sp.runes.can_socket(int(rid), int(ou)).get("ok", false)):
-						return Loc.t("A free rune fits an empty socket: click a structure and set it.")
-	if night and not (s.items as Array).is_empty():
-		return Loc.t("Loot lies in the bag: open the roster [U] and give it to a creature.")
-	if sp.economy.net("resource.energy") < -0.05:
-		return Loc.t("Mana is falling: build a Mana Crystal or put some structures to sleep.")
-	if night and sp.economy.amount("resource.biomass") >= sp.economy.cap("resource.biomass") * 0.9:
-		return Loc.t("Essence is nearly full: spend it on structures or creatures.")
-	if night:
-		return Loc.t("All set? Press «Meet the dawn» to begin the day.")
-	return ""
-
-
 func refresh(delta: float, blocked: bool, top: float) -> void:
 	var s = sp.state
 	if s == null or s.phase in ["sandbox", "won", "lost"] or blocked or (s.tasks as Array).is_empty():
@@ -120,6 +84,8 @@ func refresh(delta: float, blocked: bool, top: float) -> void:
 		return
 	visible = true
 	position = Vector2(10, top)
+	flash_t = maxf(0.0, flash_t - delta)
+	self_modulate = Color.WHITE.lerp(Color(1.5, 1.3, 0.8), flash_t)
 	if not content.visible:
 		return
 	for i in rows.size():
@@ -136,12 +102,6 @@ func refresh(delta: float, blocked: bool, top: float) -> void:
 		elif bool(t["failed"]):
 			col = Color(0.75, 0.5, 0.5, 0.7)
 		l.add_theme_color_override("font_color", col)
-	var a := advise()
-	advice.visible = a != ""
-	advice.text = "➤ " + a
-	flash_t = maxf(0.0, flash_t - delta)
-	self_modulate = Color.WHITE.lerp(Color(1.5, 1.3, 0.8), flash_t)
-
 
 func flash() -> void:
 	flash_t = 1.0

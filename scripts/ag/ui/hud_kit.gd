@@ -280,6 +280,46 @@ static func icon_button(icon_id: String, key: String, side: int = 46) -> Button:
 	return b
 
 
+## One decision per construction card: an original machine sprite, a name and a base price.
+static func build_card(icon_id: String, key: String, title: String, price: String) -> Button:
+	var b := refine_hud_button(icon_button(icon_id, key, 56))
+	b.custom_minimum_size = Vector2(181, 59)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_constant_override("icon_max_width", 30)
+	b.focus_mode = Control.FOCUS_ALL
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var name_label := UI.label(title, 12, PAPER)
+	name_label.name = "MachineTitle"
+	name_label.position = Vector2(43, 4)
+	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_label.max_lines_visible = 2
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.size = Vector2(132, 31)
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(name_label)
+	var cost := UI.label(price, 11, HUD_AMBER)
+	cost.name = "MachinePrice"
+	cost.set_meta("base_price", price)
+	cost.position = Vector2(43, 35)
+	cost.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	cost.size = Vector2(132, 17)
+	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(cost)
+	return b
+
+
+static func build_card_lock(b: Button, locked: bool) -> void:
+	var title := b.get_node_or_null("MachineTitle") as Label
+	var cost := b.get_node_or_null("MachinePrice") as Label
+	if title == null or cost == null:
+		b.modulate = Color(0.55, 0.53, 0.60) if locked else Color.WHITE
+		return
+	title.add_theme_color_override("font_color", Color("9a9297") if locked else PAPER)
+	cost.add_theme_color_override("font_color", Color("8c8389") if locked else HUD_AMBER)
+	cost.text = Loc.t("Unavailable") if locked else str(cost.get_meta("base_price"))
+
+
 static func set_sub(b: Button, text: String, color: Color = PAPER) -> void:
 	var l: Label = b.get_meta("sub")
 	l.text = text
