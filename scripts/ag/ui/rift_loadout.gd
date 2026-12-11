@@ -1,14 +1,14 @@
 extends RefCounted
 ## A small, selectable portrait of the floor the player actually built.
 const Expedition = preload("res://scripts/ag/run/expedition.gd")
-const Engraving = preload("res://scripts/ag/ui/minimap_engraving.gd")
+const MapArt = preload("res://scripts/ag/ui/rift_map_art.gd")
 const Mini = preload("res://scripts/ag/ui/minimap.gd")
 const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const UI = preload("res://scripts/ui/ui_style.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
 const Reg = preload("res://scripts/ag/core/registry.gd")
 const Resources = preload("res://scripts/ag/ui/resource_bar.gd")
-const MAP_SIZE := Vector2(258, 136)
+const MAP_SIZE := Vector2(258, 152)
 const TIERS := ["", "I", "II", "III", "IV"]
 const SUPPLY_USE := {
 	"resource.biomass": "Build and summon",
@@ -23,17 +23,28 @@ static func halls(parent: Control, sp, on_select: Callable) -> void:
 	area.custom_minimum_size = MAP_SIZE
 	parent.add_child(area)
 	var g = sp.state.grid
-	var fitted: Rect2 = Mini.fit_map(Vector2i(g.w, g.h), Rect2(Vector2(4, 4), MAP_SIZE - Vector2(8, 8)))
-	var board := TextureRect.new()
-	board.texture = ImageTexture.create_from_image(Engraving.bake(g, Vector2i(fitted.size.round()), false))
-	board.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	board.position = fitted.position.round()
-	board.size = fitted.size.round()
-	area.add_child(board)
+	var fitted: Rect2 = Mini.fit_map(Vector2i(g.w, g.h), Rect2(Vector2(6, 6), MAP_SIZE - Vector2(12, 12)))
 	var zoom: Vector2 = fitted.size / Vector2(g.w, g.h)
 	var selected: int = Expedition.pending_hall(sp)
 	var choices := Expedition.room_options(sp)
+	var board := TextureRect.new()
+	board.name = "RiftFloorRelief"
+	board.texture = ImageTexture.create_from_image(MapArt.plate(g, Vector2i(MAP_SIZE), str(sp.state.biome_id), choices))
+	board.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	board.size = MAP_SIZE
+	area.add_child(board)
+	if g.heart_room >= 0:
+		var heart := TextureRect.new()
+		heart.name = "RiftCorePin"
+		heart.texture = Kit.tex("organ.heart")
+		heart.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		heart.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		heart.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		heart.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		heart.size = Vector2(26, 26)
+		heart.position = (fitted.position + (Vector2(g.room_center(g.heart_room)) + Vector2(0.5, 0.5)) * zoom - heart.size / 2.0).round()
+		area.add_child(heart)
 	var ids := choices.keys()
 	ids.sort()
 	var group := ButtonGroup.new()
@@ -44,6 +55,9 @@ static func halls(parent: Control, sp, on_select: Callable) -> void:
 		var footprint: Rect2i = g.rooms[hall]
 		var buildings := _hall_buildings(sp, hall)
 		var button := _pick("", group, hall == selected)
+		button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+		button.add_theme_stylebox_override("hover", Kit.box(Color(0.10, 0.53, 0.51, 0.25), Kit.CYAN, 3, 3))
+		button.add_theme_stylebox_override("pressed", Kit.box(Color(0.43, 0.26, 0.12, 0.48), Kit.GOLD, 3, 3, 2))
 		button.name = "RiftHall_%d" % hall
 		button.icon = Kit.tex(str(buildings[0]["def"]))
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -52,7 +66,7 @@ static func halls(parent: Control, sp, on_select: Callable) -> void:
 		var target := (Vector2(footprint.size) * zoom).round()
 		button.custom_minimum_size = Vector2.ZERO
 		button.size = Vector2(maxf(target.x, 25), maxf(target.y, 23))
-		button.position = (fitted.position + Vector2(footprint.get_center()) * zoom - button.size * 0.5).round()
+		button.position = (fitted.position + (Vector2(footprint.position) + Vector2(footprint.size) * 0.5) * zoom - button.size * 0.5).round()
 		var machine: Dictionary = Reg.get_def(str(buildings[0]["def"]))
 		button.accessibility_name = _hall_text(sp, hall)
 		button.tooltip_text = button.accessibility_name + "\n" + Loc.t(str(machine.get("desc", "")))

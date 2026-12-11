@@ -106,6 +106,10 @@ func exercise() -> void:
 		return
 	_check(Rift.pending_hall(sp) == slot and Rift.pending_cargo(s) == "resource.ore",
 		"clicking an actual room and supply card updates the manifest inputs")
+	var relief: TextureRect = select_hall.find_child("RiftFloorRelief", true, false)
+	var pin: TextureRect = select_hall.find_child("RiftCorePin", true, false)
+	_check(relief != null and relief.texture != null and pin != null and pin.texture != null,
+		"the relief shows the actual layout and has a distinct Core marker")
 	var hall_note: Label = select_hall.find_child("RiftHallPreview", true, false)
 	_check(hall_note != null and hall_note.text.contains(Loc.t("Deep Drill") + " II"),
 		"selected hall identifies the carried building and level before crossing")
