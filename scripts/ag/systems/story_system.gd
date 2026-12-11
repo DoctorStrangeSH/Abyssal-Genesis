@@ -380,7 +380,10 @@ func _triggers() -> void:
 
 
 func _end_sprout(won: bool) -> void:
-	if won and not preload("res://scripts/ag/run/expedition.gd").destinations(s).is_empty():
+	if not str(s.story.get("ended", "")).is_empty():
+		return
+	var rift = preload("res://scripts/ag/run/expedition.gd")
+	if won and not rift.destinations(s).is_empty():
 		# A boss clears this leg, not the expedition. Save the choice point without campaign rewards.
 		s.story["ended"] = "rift"
 		campaign_changed.emit()
@@ -388,14 +391,15 @@ func _end_sprout(won: bool) -> void:
 	s.story["ended"] = "won" if won else "lost"
 	var closed_before: Array = c.closed_ids()
 	c.sprouts += 1
-	var wave_mem := int(s.stats.get("waves_cleared", 0)) * int(Defs.SLEEP["memory_per_wave"])
+	var stats: Dictionary = s.stats if s.expedition.is_empty() else rift.progress_stats(s)
+	var wave_mem := int(stats.get("waves_cleared", 0)) * int(Defs.SLEEP["memory_per_wave"])
 	if not won:
 		wave_mem = int(floor(float(wave_mem) * float(Defs.SLEEP["memory_lost_share"])))
 	var gain := wave_mem + (int(Defs.SLEEP["memory_rooted"]) if won else 0)
 	gain += int(Defs.SLEEP["gifts"]["sleep.deep_memory"]["memory"]) * c.gift_level("sleep.deep_memory")
 	# Design 6.9: tasks done and bosses slain are remembered too; every line's kills go to the Bestiary
-	var task_mem := int(s.stats.get("tasks_done", 0)) * int(Defs.BESTIARY["memory_per_task"])
-	var boss_mem := int(s.stats.get("bosses_slain", 0)) * int(Defs.BESTIARY["memory_per_boss"])
+	var task_mem := int(stats.get("tasks_done", 0)) * int(Defs.BESTIARY["memory_per_task"])
+	var boss_mem := int(stats.get("bosses_slain", 0)) * int(Defs.BESTIARY["memory_per_boss"])
 	gain += task_mem + boss_mem
 	s.story["memory_parts"] = [wave_mem, int(Defs.SLEEP["memory_rooted"]) if won else 0, task_mem, boss_mem]
 	for line in s.line_kills:

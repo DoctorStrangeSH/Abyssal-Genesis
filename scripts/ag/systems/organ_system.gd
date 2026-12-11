@@ -293,16 +293,45 @@ func route_cost(route: Array) -> Dictionary:
 	return cost
 
 
-## Places a structure and carves the channel it needs to join the network (what the player means by "build here").
-## Channels are carved only while they can be paid for; returns the uid or -1.
-func place_joined(def_id: String, at: Vector2i) -> int:
+## Price of a joined placement, including the floor cells that need new channels.
+func joined_cost(def_id: String, route: Array) -> Dictionary:
+	var total: Dictionary = Reg.get_def(def_id).get("cost", {}).duplicate()
+	var link := route_cost(route)
+	for r in link:
+		total[r] = float(total.get(r, 0.0)) + float(link[r])
+	return total
+
+
+func can_place_joined(def_id: String, at: Vector2i) -> Dictionary:
+	var place_check := can_place(def_id, at)
+	if not place_check["ok"]:
+		return place_check
 	var info := join_info(def_id, at)
+	if not info["reachable"]:
+		return {"ok": false, "reason": "No floor path leads to the Core's network from here: the structure would stand asleep."}
+	var route: Array = info["route"]
+	var price_check := _afford(joined_cost(def_id, route))
+	if not price_check["ok"]:
+		return price_check
+	# All route cells are outside the future footprint. Validate them before either
+	# the structure or any channel is bought.
+	for cell in route:
+		var link_check := can_lay_channel(cell)
+		if not link_check["ok"]:
+			return link_check
+	return {"ok": true, "route": route}
+
+
+## Build and connect in one action. Unpowered placement is not an implicit fallback.
+func place_joined(def_id: String, at: Vector2i) -> int:
+	var quote := can_place_joined(def_id, at)
+	if not quote["ok"]:
+		return -1
 	var uid := place(def_id, at)
 	if uid < 0:
 		return -1
-	for p in info["route"]:
-		if not lay_channel(p):
-			break
+	for cell in quote["route"]:
+		lay_channel(cell)
 	return uid
 
 

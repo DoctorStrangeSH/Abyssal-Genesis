@@ -56,3 +56,22 @@ func test_tasks_and_bosses_add_memory() -> void:
 	eq(int(parts[3]), 2, "boss remembered")
 	eq(int(c.line_kills["species.devourer"]), 5, "kills go to the Bestiary")
 	sp.free()
+
+
+func test_bestiary_keeps_counting_after_a_line_evolves() -> void:
+	var c = Campaign.new()
+	c.flags["prologue"] = true
+	var sp = SproutRoot.new()
+	sp.start_run(9, "biome.catacombs", c)
+	var line := "species.blood_tick"
+	for _i in int(Defs.BRANCHES["kills"]):
+		sp.creatures._count_line_kill(line)
+	check(sp.creatures.branch_ready().has(line), "the six kills unlock the branch")
+	var form: String = Defs.BRANCHES["options"].keys()[0]
+	check(sp.creatures.choose_branch(line, form), "the player chooses the line branch")
+	for _i in 11:
+		sp.creatures._count_line_kill(line)
+	check(not sp.creatures.branch_ready().has(line), "counting remains active without offering another branch")
+	sp.story._end_sprout(false)
+	eq(int(c.line_kills[line]), int(Defs.BRANCHES["kills"]) + 11, "later kills count for the Bestiary")
+	sp.free()

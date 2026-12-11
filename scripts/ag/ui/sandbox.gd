@@ -285,6 +285,10 @@ func _ready() -> void:
 			sp.resume(loaded, campaign)
 			sp.night_scale = float(Defs.WAVES["night_scale"])
 			_after_start()
+			if not loaded.expedition.is_empty() and str(loaded.expedition.get("run_id", "")).is_empty():
+				# Upgrade older in-progress saves before the next checkpoint rollover.
+				loaded.expedition["run_id"] = Crypto.new().generate_random_bytes(16).hex_encode()
+				_autosave()
 			resumed = true
 	var expedition_start := Saves.next_run == "expedition"
 	Saves.next_run = ""
@@ -293,6 +297,7 @@ func _ready() -> void:
 			campaign = Campaign.from_dict(campaign.to_dict())
 			campaign.flags.erase("gated")
 			var expedition := Expedition.new_state(seed_value)
+			expedition["run_id"] = Crypto.new().generate_random_bytes(16).hex_encode()
 			expedition["pack"] = ExpeditionLegacy.valid_pack(Saves.next_expedition_pack, Saves.expedition_inheritances())
 			Saves.next_expedition_pack = "standard"
 			sp.start_run(seed_value, Expedition.ROUTE[0], campaign, 0, expedition)
@@ -1280,7 +1285,17 @@ func _restart() -> void:
 ## The sprout ended: remember the summary and go to the Sleep.
 func _finish_expedition() -> void:
 	if save_campaign:
-		if not Saves.record_expedition_victory(sp.state):
+		var s = sp.state
+		var terminal: bool = s.phase in ["won", "lost"] and not Expedition.can_cross(s)
+		var settled := true
+		if terminal:
+			if str(s.expedition.get("run_id", "")).is_empty():
+				s.expedition["run_id"] = Crypto.new().generate_random_bytes(16).hex_encode()
+			s.expedition["profile"] = campaign.to_dict()
+			# Commit the terminal checkpoint with its receipt before the profile.
+			# Retrying after a crash can then never credit the same result twice.
+			settled = Saves.save_sprout(s) and Saves.record_expedition_progress(s)
+		if not settled or not Saves.record_expedition_victory(s):
 			Saves.expedition_notice = Loc.t("Could not save your inheritance. The expedition checkpoint was kept.")
 			_autosave()
 			Saves.next_screen = ""
@@ -2074,6 +2089,11 @@ func _strengthen_rows(uid: int) -> void:
 		var next: float = sp.economy.turret_damage(uid, lv + 1)
 		var shot := "%.2f" % current if lv == 3 else "%.2f → %.2f" % [current, next]
 		info += "\n" + Loc.t("Damage per shot: %s") % shot
+	if str(o["def"]) == "organ.heart" and lv < 3:
+		var hp_factor: float = float(Defs.ORE["level_hp"][lv]) / float(Defs.ORE["level_hp"][lv - 1])
+		var health_delta := roundi(float(o["max_hp"]) * (hp_factor - 1.0))
+		var mana_delta: float = float(d.get("produces", {}).get("resource.energy", 0.0)) * (float(Defs.ORE["level_mult"][lv]) - float(Defs.ORE["level_mult"][lv - 1]))
+		info += "\n" + Loc.t("Upgrade: +%d max HP · +%s mana/s") % [health_delta, _drill_rate_string(mana_delta)]
 	if post:
 		var ri: int = sp.creatures.hall_at(sp.organs.cells_of(uid)[0])
 		if ri < 0 or ri == sp.state.grid.heart_room:
@@ -2429,6 +2449,13 @@ func _refresh_drill_details() -> void:
 			issue = Loc.t("Stockpile full · mined ore is lost")
 		if issue.is_empty():
 			message += "\n" + Loc.t("Ore production: %s") % rated
+			if sp.state.phase == "prep" and lv < 3:
+				var available: float = maxf(0.0, sp.economy.cap("resource.ore") - sp.economy.amount("resource.ore"))
+				var horizon: float = maxf(0.0, float(sp.state.phase_t))
+				var ceiling: float = minf(available, left)
+				var now: float = minf(current * horizon, ceiling)
+				var after: float = minf(sp.economy.drill_capacity(uid, lv + 1) * horizon, ceiling)
+				message += "\n" + Loc.t("This drill by dawn, if powered: %s → %s ore") % [_drill_rate_string(now), _drill_rate_string(after)]
 		else:
 			message += "\n" + issue + "\n" + Loc.t("When working: %s") % rated
 	if drill_details.text != message:
@@ -3298,15 +3325,26 @@ func _build_modal() -> void:
 		var salvage := WaveDebrief.outpost_line(sp.state.wave_report)
 		if not salvage.is_empty():
 			box.add_child(UI.label(salvage, 14, Kit.CYAN))
-		if sp.state.expedition.is_empty():
-			box.add_child(UI.label(Loc.t("Memory gained: +%d") % int(sp.state.story.get("memory", 0)), 15, Color("51c8d6")))
-		else:
+		var earned_memory := UI.label(Loc.t("Memory gained: +%d") % int(sp.state.story.get("memory", 0)), 15, Color("51c8d6"))
+		earned_memory.name = "FinalMemory"
+		box.add_child(earned_memory)
+		if not sp.state.expedition.is_empty():
+			var parts: Array = sp.state.story.get("memory_parts", [])
+			if parts.size() >= 4:
+				var memory_parts := PackedStringArray()
+				for part in [[0, "days %d"], [1, "rooting %d"], [2, "tasks %d"], [3, "bosses %d"]]:
+					if int(parts[part[0]]) > 0:
+						memory_parts.append(Loc.t(part[1]) % int(parts[part[0]]))
+				var detail := UI.label(" · ".join(memory_parts), 12, UI.MUTED)
+				detail.name = "FinalMemoryBreakdown"
+				box.add_child(detail)
 			for id in ExpeditionLegacy.earned(sp.state):
 				box.add_child(UI.label(Loc.t("Inheritance milestone: %s") % Loc.t(ExpeditionLegacy.PACKS[id]["name"]), 14, Kit.CYAN))
 		var brow := HBoxContainer.new()
 		brow.add_theme_constant_override("separation", 10)
 		box.add_child(brow)
 		var nb := UI.primary(Loc.t("Fall asleep") if sp.state.expedition.is_empty() else Loc.t("View inheritances"), Vector2(220, 44))
+		nb.name = "FinalSettlement"
 		nb.pressed.connect(_fall_asleep)
 		brow.add_child(nb)
 		var rb := Kit.small_button(Loc.t("Play again"), 200, 44)
@@ -3820,22 +3858,12 @@ func _refresh_drill_sites() -> void:
 		if _drill_ore_left(cell) <= 0.0 or not sp.organs.can_place(tool, cell)["ok"]:
 			continue
 		var join: Dictionary = sp.organs.join_info(tool, cell)
-		# Amber is useful too: the player can build, but not mine without a route.
-		view.drill_sites[cell] = bool(join["reachable"]) and _drill_can_pay_route(join["route"])
+		# Amber locates the seam even when the complete placement is not yet possible.
+		view.drill_sites[cell] = bool(join["reachable"]) and sp.economy.can_afford(sp.organs.joined_cost(tool, join["route"]))
 
 
 func _drill_ore_left(cell: Vector2i) -> float:
 	return float(sp.state.ore_left.get("%d,%d" % [cell.x, cell.y], Defs.ORE["stock"]))
-
-
-func _drill_can_pay_route(route: Array) -> bool:
-	var drill_cost: Dictionary = Defs.ORGANS["organ.ore_drill"]["cost"]
-	var cost: Dictionary = sp.organs.route_cost(route)
-	for resource in cost:
-		if sp.economy.amount(resource) + 0.0001 < float(cost[resource]) + float(drill_cost.get(resource, 0.0)):
-			return false
-	return true
-
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -4192,7 +4220,10 @@ func _apply(c: Vector2i, shift: bool) -> void:
 			if sp.commands.issue("command.seal", c):
 				_select("")
 		_:
-			sp.organs.place_joined(tool, c)
+			if sp.organs.place_joined(tool, c) < 0:
+				var quote: Dictionary = sp.organs.can_place_joined(tool, c)
+				if not quote["ok"]:
+					_show_banner(_reason(quote))
 			if tool == "organ.ore_drill":
 				_refresh_drill_sites()
 
@@ -4266,7 +4297,12 @@ func _process(delta: float) -> void:
 			view.ghost_route = join["route"]
 			if not bool(join["joined"]):
 				if bool(join["reachable"]):
-					text += "\n" + Loc.t("Far from the Core's network: a rune channel of %d cells (%s) will be carved to it, so it works at once.") % [(join["route"] as Array).size(), _cost_text(sp.organs.route_cost(join["route"]))]
+					var cost: Dictionary = sp.organs.joined_cost(tool, join["route"])
+					view.ghost_ok = sp.economy.can_afford(cost)
+					if view.ghost_ok:
+						text += "\n" + Loc.t("Far from the Core's network: a rune channel of %d cells (%s) will be carved to it, so it works at once.") % [(join["route"] as Array).size(), _cost_text(sp.organs.route_cost(join["route"]))]
+					else:
+						text += "\n" + Loc.t("Not enough %s.") % Loc.t(str(Reg.get_def(sp.economy.missing(cost))["name"]))
 				else:
 					view.ghost_ok = false
 					text += "\n" + Loc.t("No floor path leads to the Core's network from here: the structure would stand asleep.")
@@ -4276,9 +4312,6 @@ func _process(delta: float) -> void:
 				else Loc.t("This seam has run dry. Look for another one in the far halls.")) + "\n" + text
 			if ok["ok"] and ore <= 0.0:
 				view.ghost_ok = false
-			elif ok["ok"] and not view.ghost_route.is_empty() and not _drill_can_pay_route(view.ghost_route):
-				view.ghost_ok = false
-				text += "\n" + Loc.t("Not enough resources to build and connect here.")
 		if ok["ok"] and d.has("vein_bonus"):
 			var vraw = d.get("vein_tissue", 1)
 			var vts: Array = vraw if vraw is Array else [int(vraw)]

@@ -183,6 +183,36 @@ func test_digestion_yields_exactly() -> void:
 	sp.free()
 
 
+func test_crypt_digestion_doubles_rate_not_yield() -> void:
+	for kind in ["plain", "crypt"]:
+		var sp = _sprout(8)
+		var uid := _grow(sp, "organ.stomach")
+		check(uid >= 0, "test Cauldron placed")
+		if uid < 0:
+			sp.free()
+			continue
+		var cell: Vector2i = sp.organs.cells_of(uid)[0]
+		var room: int = sp.state.grid.room[sp.state.grid.idx(cell)]
+		check(room >= 0, "test Cauldron is in an actual chamber")
+		if room < 0:
+			sp.free()
+			continue
+		sp.state.grid.room_kind[room] = kind
+		_settle(sp)
+		sp.economy.add_body("body.burner")
+		var elapsed := 0
+		while not sp.state.bodies.is_empty() and elapsed < 140:
+			sp.step()
+			elapsed += 1
+		var affinity := 1.25 if kind == "crypt" else 1.0
+		eq(elapsed, 59 if kind == "crypt" else 117, "%s: one body spends the correct number of ticks in the Cauldron" % kind)
+		check(is_equal_approx(float(sp.state.ledger[B].get("Transmutation", 0.0)), 28.0 * affinity),
+			"%s: Essence yield preserves the hall affinity, not the processing speed" % kind)
+		check(is_equal_approx(float(sp.state.ledger[GN].get("Transmutation", 0.0)), 10.0 * affinity),
+			"%s: shard yield preserves the hall affinity, not the processing speed" % kind)
+		sp.free()
+
+
 func test_regeneration_costs_biomass() -> void:
 	var sp = _sprout(9)
 	sp.economy.apply(B, 100.0, "Test")

@@ -1929,10 +1929,11 @@ func void_pull(wave: int) -> void:
 # ------------------------------------------------------------------ Design 5.13: evolution branches
 
 func _count_line_kill(line: String) -> void:
-	if line == "species.zero" or s.branches.has(line):
+	if line == "species.zero":
 		return
+	# Bestiary tracks the whole run even when the line no longer needs branch XP.
 	s.line_kills[line] = int(s.line_kills.get(line, 0)) + 1
-	if int(s.line_kills[line]) == int(Defs.BRANCHES["kills"]):
+	if not s.branches.has(line) and int(s.line_kills[line]) == int(Defs.BRANCHES["kills"]):
 		s.fx.emit("branch_ready", -1, 0.0)
 
 

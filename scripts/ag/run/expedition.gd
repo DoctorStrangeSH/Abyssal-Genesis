@@ -84,6 +84,16 @@ static func _structure(sp, uid: int, relative: Vector2i) -> Dictionary:
 		"mutations": _copy(o.get("mutations", [])), "dormant": bool(o.get("dormant", false)),
 		"runes": stones}
 
+## Only reward-bearing stats cross acts. The active act keeps its own counters
+## for objectives and boss logic; preparing or previewing a Rift never mutates them.
+static func progress_stats(s) -> Dictionary:
+	var before: Dictionary = s.expedition.get("previous_stats", {})
+	var totals := {}
+	for key in ["waves_cleared", "tasks_done", "bosses_slain"]:
+		totals[key] = maxi(0, int(before.get(key, 0))) + maxi(0, int(s.stats.get(key, 0)))
+	return totals
+
+
 static func manifest(sp, hall: int, cargo: String) -> Dictionary:
 	if not can_cross(sp.state) or (hall != -1 and not room_options(sp).has(hall)) or not CARGO.has(cargo):
 		return {}
@@ -118,7 +128,7 @@ static func manifest(sp, hall: int, cargo: String) -> Dictionary:
 		"items": s.items.duplicate(), "runes": bag, "relics": s.relics.duplicate(), "book": s.book.duplicate(),
 		"strains": s.strains.duplicate(true), "branches": s.branches.duplicate(), "recipes": s.recipes.duplicate(),
 		"kills": s.line_kills.duplicate(), "cargo": res, "elapsed": float(s.live_seconds),
-		"zero_dead": bool(s.zero_dead), "previous_stats": s.stats.duplicate(true)}
+		"zero_dead": bool(s.zero_dead), "previous_stats": progress_stats(s)}
 
 ## Generate a true new map, reserving overflow space for the transplanted structure layout.
 ## All original biome rooms, resource tiles, hazards and entrances remain intact.

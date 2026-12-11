@@ -11,6 +11,10 @@ on:
       - 'tests/ag/unit/test_loadout_combos.gd'
       - 'tests/ag/unit/test_role_balance.gd'
       - 'tests/ag/frontline_balance.*'
+      - 'tests/ag/investment_comparison.*'
+      - 'tests/ag/drill_placement_ui.*'
+      - 'tests/ag/unit/test_economy.gd'
+      - 'tests/ag/unit/test_bestiary.gd'
       - 'tests/ag/keeper_balance.*'
       - 'tests/ag/keeper_loadouts.*'
       - 'tests/ag/expedition_progression.*'
@@ -84,7 +88,25 @@ jobs:
             2>&1 | tee "$RUNNER_TEMP/expedition/fork-$route.log"
           grep -Fx 'EXPEDITION PROGRESSION: victory' "$RUNNER_TEMP/expedition/fork-$route.log"
           ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/fork-$route.log"
+          drill_args=()
+          if [[ "$SIZE" == 1366x768 ]]; then drill_args+=(--drill-ru); fi
+          "$game" --headless --resolution "$SIZE" res://tests/ag/drill_placement_ui.tscn -- "${drill_args[@]}" \
+            2>&1 | tee "$RUNNER_TEMP/expedition/drill.log"
+          grep -Fx 'DRILL PLACEMENT UI: 0 failed' "$RUNNER_TEMP/expedition/drill.log"
+          ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/drill.log"
           if [[ "$SIZE" == 1920x1080 ]]; then
+            "$game" --headless --resolution "$SIZE" --fixed-fps 60 res://tests/ag/expedition_flow.tscn -- --seed=41839 --rift-progress-loss --rift-labs \
+              2>&1 | tee "$RUNNER_TEMP/expedition/settlement-loss.log"
+            grep -Fx 'EXPEDITION: 0 failed' "$RUNNER_TEMP/expedition/settlement-loss.log"
+            ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/settlement-loss.log"
+            for variant in standard reserve; do
+              investment_args=()
+              if [[ "$variant" == reserve ]]; then investment_args+=(--reserve); fi
+              "$game" --headless res://tests/ag/investment_comparison.tscn -- "${investment_args[@]}" \
+                2>&1 | tee "$RUNNER_TEMP/expedition/investment-$variant.log"
+              grep -Fx 'INVESTMENT COMPARISON: 0 failed' "$RUNNER_TEMP/expedition/investment-$variant.log"
+              ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/investment-$variant.log"
+            done
             "$game" --headless res://tests/ag/frontline_balance.tscn 2>&1 | tee "$RUNNER_TEMP/expedition/frontline.log"
             grep -Fx 'FRONTLINE BALANCE: 24 completed, 0 failed' "$RUNNER_TEMP/expedition/frontline.log"
             ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/frontline.log"
