@@ -3102,12 +3102,12 @@
   "Choose one resource supply to take through the Rift.": "Выберите один запас ресурсов для перехода.",
   "The Collector steals socketed runes. Use terminals to redirect lockdowns.": "Коллекционер крадёт установленные руны. Терминалы меняют, какие залы перекроет карантин.",
   "Fire spreads across the floor. Frost slows the Colossus.": "Огонь расползается по полу. Мороз замедляет Колосса.",
-  "Collector can steal %d installed runes. %d in your bag are safe.": "Под угрозой кражи установленные руны: %d. Руны в сумке не пострадают: %d.",
+  "Collector can steal %d installed runes. %d in your bag are safe.": "Руны под угрозой: %d.\nРуны в сумке защищены: %d.",
   "Burning floor will not harm your fighters.": "Горящий пол не ранит ваш отряд.",
-  "Burning floor harms your only fighter.": "Горящий пол ранит вашего единственного бойца.",
+  "Burning floor harms your only fighter.": "Горящий пол ранит бойца.",
   "Burning floor harms the entire squad.": "Горящий пол ранит весь отряд.",
   "Burning floor harms %d of your %d fighters.": "Горящий пол ранит %d бойцов из %d.",
   "Your fighter takes less damage from fire attacks.": "Огненные атаки наносят бойцу меньше урона.",
   "Fire attacks deal less damage to %d of %d fighters.": "Огненные атаки наносят меньше урона %d бойцам из %d.",
-  "Put out burning tiles manually. This costs mana.": "Тушите горящие клетки вручную за ману."
+  "Put out burning tiles manually. This costs mana.": "Тушение вручную стоит ману."
 }
