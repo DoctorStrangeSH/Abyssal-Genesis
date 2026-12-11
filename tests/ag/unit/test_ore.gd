@@ -127,3 +127,38 @@ func test_seams_and_levels_survive_a_save() -> void:
 	eq(back.ore_left, sp.state.ore_left, "seams")
 	eq(int(back.organs[uid]["level"]), 2, "level")
 	sp.free()
+
+
+func test_drill_upgrade_preview_matches_mined_ore() -> void:
+	var sp = _run()
+	var uid := _drill(sp)
+	check(uid >= 0, "place and connect drill")
+	sp.economy.apply("resource.ore", 20.0, "test")
+	var predicted: float = sp.economy.drill_capacity(uid, 2)
+	var baseline: float = sp.economy.drill_capacity(uid)
+	var reserve: float = sp.economy.seam_left(uid)
+	check(predicted > baseline, "upgrade increases rated output")
+	check(sp.organs.upgrade(uid), "buy actual upgrade")
+	eq(sp.economy.seam_left(uid), reserve, "capacity does not change the remaining ore")
+	var before: float = sp.economy.amount("resource.ore")
+	sp.economy.tick(1.0)
+	check(absf(sp.economy.amount("resource.ore") - before - predicted) < 0.0001, "actual one-second yield matches the preview")
+	sp.organs.set_dormant(uid, true)
+	check(sp.economy.organ_output(uid).is_empty(), "a paused Drill has no actual output")
+	eq(sp.economy.drill_capacity(uid), predicted, "rated capacity is still available for the preview")
+	sp.free()
+
+
+func test_drill_cannot_make_more_ore_than_remains_in_the_seam() -> void:
+	var sp = _run()
+	var uid := _drill(sp)
+	check(uid >= 0, "place and connect drill")
+	var key: String = sp.economy.seam_key(uid)
+	sp.state.ore_left[key] = 0.125
+	var before: float = sp.economy.amount("resource.ore")
+	sp.economy.tick(1.0)
+	check(absf(sp.economy.amount("resource.ore") - before - 0.125) < 0.0001, "the last tick yields only the remaining ore")
+	eq(sp.economy.seam_left(uid), 0.0, "the seam is empty")
+	sp.economy.tick(1.0)
+	check(absf(sp.economy.amount("resource.ore") - before - 0.125) < 0.0001, "no more ore after depletion")
+	sp.free()

@@ -101,6 +101,7 @@ var bar: ResourceBar
 var breed_panel: PanelContainer
 var breed_box: VBoxContainer
 var summon_eta: Label
+var drill_details: Label
 var invader_i := 0
 var gene_panel: PanelContainer
 var gene_box: VBoxContainer
@@ -2068,7 +2069,8 @@ func _strengthen_rows(uid: int) -> void:
 	var d := Reg.get_def(str(o["def"]))
 	var lv: int = int(o.get("level", 1))
 	var post: bool = str(o["def"]) == "organ.guard_post"
-	var info := Loc.t("Level %d of 3") % lv if post else Loc.t("Level %d of 3 · output ×%s") % [lv, str(Defs.ORE["level_mult"][lv - 1])]
+	var drill := bool(d.get("ore_drill", false))
+	var info := Loc.t("Level %d of 3") % lv if post or drill else Loc.t("Level %d of 3 · output ×%s") % [lv, str(Defs.ORE["level_mult"][lv - 1])]
 	if d.has("turret"):
 		var current: float = sp.economy.turret_damage(uid)
 		var next: float = sp.economy.turret_damage(uid, lv + 1)
@@ -2088,11 +2090,13 @@ func _strengthen_rows(uid: int) -> void:
 			info += "\n" + Loc.t("Only the strongest active post counts.")
 			if sp.halls.salvage_enabled():
 				info += "\n" + Loc.t("Level II+: ore for garrison kills.")
-	if bool(d.get("ore_drill", false)):
-		info += "\n" + Loc.t("Ore left in the seam: %d") % int(sp.economy.seam_left(uid))
 	if bool(d.get("rune_forge", false)):
 		info += "\n" + Loc.t("Next rune: %d%% · costs %s") % [int(100.0 * float(o.get("forge_t", 0.0)) / float(Defs.ORE["forge_period"])), _cost_text(Defs.ORE["forge_cost"])]
 	breed_box.add_child(UI.label(info, 12, UI.MUTED))
+	if drill:
+		drill_details = UI.label("", 12, Kit.CYAN)
+		breed_box.add_child(drill_details)
+		_refresh_drill_details()
 	var chk: Dictionary = sp.organs.can_upgrade(uid)
 	if str(chk["reason"]) == "max":
 		return
@@ -2103,7 +2107,9 @@ func _strengthen_rows(uid: int) -> void:
 		if sp.organs.upgrade(uid):
 			_open_structure(uid))
 	var tip := Loc.t("Output ×%s, health ×%s. Deep ore comes from Deep Drills on the seams in the far halls.") % [str(Defs.ORE["level_mult"][lv]), str(Defs.ORE["level_hp"][lv])]
-	if post:
+	if drill:
+		tip = Loc.t("Mines faster but does not add ore to the vein. Health ×%s.") % str(Defs.ORE["level_hp"][lv])
+	elif post:
 		tip = Loc.t("Health ×%s. Ore comes from Deep Drills in the far halls.") % str(Defs.ORE["level_hp"][lv])
 	ub.mouse_entered.connect(func(): hover_text = tip)
 	ub.mouse_exited.connect(func(): hover_text = "")
@@ -2113,6 +2119,7 @@ func _strengthen_rows(uid: int) -> void:
 func _open_structure(uid: int) -> void:
 	view.selected_uid = uid
 	summon_eta = null
+	drill_details = null
 	breed_panel.visible = uid >= 0
 	for ch in breed_box.get_children():
 		ch.queue_free()
@@ -2389,6 +2396,45 @@ func _open_hint(id: String) -> String:
 	if rule.has("rooted"):
 		parts.append(Loc.t("when a sprout takes root in %s") % Loc.t(str(Defs.BIOMES[str(rule["rooted"])]["name"])))
 	return Loc.t("Not opened yet. Opens %s.") % (" " + Loc.t("or") + " ").join(parts)
+
+
+func _drill_rate_string(value: float) -> String:
+	return str(snappedf(value, 0.01)).trim_suffix(".0").replace(".", Loc.t("."))
+
+
+func _refresh_drill_details() -> void:
+	if not is_instance_valid(drill_details) or not breed_panel.visible:
+		return
+	var uid: int = view.selected_uid
+	if not sp.state.organs.has(uid):
+		return
+	var left: float = sp.economy.seam_left(uid)
+	var sec := Loc.t("/s")
+	var message: String = Loc.t("Ore left in the seam: %d") % ceili(left)
+	if left <= 0.0:
+		message += "\n" + Loc.t("Vein depleted · no ore")
+	else:
+		var o: Dictionary = sp.state.organs[uid]
+		var lv: int = int(o.get("level", 1))
+		var current: float = sp.economy.drill_capacity(uid)
+		var rated := _drill_rate_string(current) + sec
+		if lv < 3:
+			rated += " → " + _drill_rate_string(sp.economy.drill_capacity(uid, lv + 1)) + sec
+		var issue := ""
+		if not bool(o["connected"]):
+			issue = Loc.t("No ore · connect to the Core")
+		elif str(o["state"]) == "asleep":
+			issue = Loc.t("No ore · not enough mana")
+		elif not sp.economy.is_working(uid):
+			issue = Loc.t("No ore · Drill paused")
+		elif sp.economy.amount("resource.ore") >= sp.economy.cap("resource.ore"):
+			issue = Loc.t("Stockpile full · mined ore is lost")
+		if issue.is_empty():
+			message += "\n" + Loc.t("Ore production: %s") % rated
+		else:
+			message += "\n" + issue + "\n" + Loc.t("When working: %s") % rated
+	if drill_details.text != message:
+		drill_details.text = message
 
 
 func _refresh_summon_eta() -> void:
@@ -4392,6 +4438,7 @@ func _process(delta: float) -> void:
 	_refresh_bag()
 	_refresh_run()
 	_refresh_summon_eta()
+	_refresh_drill_details()
 	breed_panel.reset_size()
 	var bx := 1270.0 - breed_panel.size.x
 	# a wide panel would slide under the day pill and the Core bar: then it starts below them
@@ -4402,7 +4449,7 @@ func _process(delta: float) -> void:
 	if view.selected_uid >= 0 and sp.state.organs.has(view.selected_uid):
 		var so: Dictionary = sp.state.organs[view.selected_uid]
 		var ssig := str(so.get("runes", [])) + str(sp.runes.free_runes().size()) + str(so.get("level", 1)) + str(so["connected"]) \
-			+ str(sp.organs.can_upgrade(view.selected_uid)["ok"]) + str(int(sp.economy.seam_left(view.selected_uid)) / 10) + str(int(float(so.get("forge_t", 0.0)) / 4.0)) \
+			+ str(sp.organs.can_upgrade(view.selected_uid)["ok"]) + str(int(float(so.get("forge_t", 0.0)) / 4.0)) \
 			+ str(sp.creatures.sacrifice_target(view.selected_uid))
 		for rid in sp.state.organs[view.selected_uid].get("runes", []):
 			ssig += str(sp.state.runes[rid]["active"])

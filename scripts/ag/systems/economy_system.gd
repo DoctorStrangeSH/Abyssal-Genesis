@@ -124,7 +124,7 @@ func organ_name(uid: int) -> String:
 
 
 ## Flows per second at this moment: [{"res", "amount", "source"}], deterministic order.
-## With dt > 0 (inside a tick) digestion is limited to the mass that is actually left.
+## With dt > 0, finite sources can only produce what actually remains.
 func rates(dt: float = 0.0) -> Array:
 	var out: Array = []
 	for uid in _uids():
@@ -136,8 +136,13 @@ func rates(dt: float = 0.0) -> Array:
 		var name := organ_name(uid)
 		var prod: Dictionary = d.get("produces", {})
 		var lm := level_mult(uid)
-		if bool(d.get("ore_drill", false)) and seam_left(uid) > 0.0:
-			out.append({"res": "resource.ore", "amount": float(Defs.ORE["drill_rate"]) * lm, "source": name})
+		if bool(d.get("ore_drill", false)):
+			var left := seam_left(uid)
+			if left > 0.0:
+				var mining := float(Defs.ORE["drill_rate"]) * lm
+				if dt > 0.0:
+					mining = minf(mining, left / dt)
+				out.append({"res": "resource.ore", "amount": mining, "source": name})
 		for r in prod:
 			if RESOURCES.has(str(r)):
 				out.append({"res": str(r), "amount": float(prod[r]) * lm, "source": "Roots" if str(r) == "resource.biomass" and str(o["def"]) == "organ.heart" else name})
@@ -378,7 +383,7 @@ func organ_output(uid: int) -> Dictionary:
 		for r in d.get("vein_bonus", {}):
 			out[str(r)] = float(out.get(str(r), 0.0)) + float(d["vein_bonus"][r]) * lm
 	if bool(d.get("ore_drill", false)) and seam_left(uid) > 0.0:
-		out["resource.ore"] = float(Defs.ORE["drill_rate"]) * lm
+		out["resource.ore"] = drill_capacity(uid)
 	var sw: Dictionary = d.get("soul_well", {})
 	if not sw.is_empty():
 		var souls := mini(souls_near(uid, float(sw["radius"])), int(sw["cap"]))
@@ -427,8 +432,8 @@ func parasite_copy(uid: int) -> Dictionary:
 # ------------------------------------------------------------------ Design 5.2: ore, levels, the Rune Forge
 
 ## Output multiplier of a strengthened structure (level 1..3), its hall and an Ancient Symbiont beside it.
-func level_mult(uid: int) -> float:
-	var lv: int = clampi(int(s.organs[uid].get("level", 1)), 1, 3)
+func level_mult(uid: int, preview_level: int = -1) -> float:
+	var lv := clampi(preview_level if preview_level > 0 else int(s.organs[uid].get("level", 1)), 1, 3)
 	var ab: float = runes.craft_value(uid, "rune.abundance") if runes != null else 0.0   # Design 6.6
 	return float(Defs.ORE["level_mult"][lv - 1]) * hall_mult(uid) * symbiont_mult(uid) * (1.0 + ab / 100.0)
 
@@ -545,6 +550,11 @@ func seam_left(uid: int) -> float:
 	return float(s.ore_left.get(k, Defs.ORE["stock"]))
 
 
+## Rated extraction at this site, if powered and the seam is not empty.
+func drill_capacity(uid: int, preview_level: int = -1) -> float:
+	return float(Defs.ORE["drill_rate"]) * level_mult(uid, preview_level)
+
+
 func _advance_seams(dt: float) -> void:
 	for uid in _uids():
 		var d := Reg.get_def(str(s.organs[uid]["def"]))
@@ -556,7 +566,7 @@ func _advance_seams(dt: float) -> void:
 		var left: float = seam_left(uid)
 		if left <= 0.0:
 			continue
-		left = maxf(0.0, left - float(Defs.ORE["drill_rate"]) * level_mult(uid) * dt)
+		left = maxf(0.0, left - drill_capacity(uid) * dt)
 		s.ore_left[k] = left
 		if left <= 0.0:
 			s.fx.emit("seam_dry", uid, 0.0)
