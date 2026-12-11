@@ -1,0 +1,1087 @@
+extends Node
+## Stage 11 flow: menu -> new sprout (prologue) -> autosave -> continue (ironman) -> end -> the Sleep.
+## xvfb-run godot --rendering-driver opengl3 res://tests/ag/flow_test.tscn   (prints FLOW TEST: N failed)
+
+var driver := false
+var fails := 0
+
+
+func _ready() -> void:
+	if not driver:
+		var d = load("res://tests/ag/flow_test.gd").new()
+		d.driver = true
+		get_tree().root.add_child.call_deferred(d)
+		return
+	Saves.dir = "user://ag_flowtest_%d/" % OS.get_process_id()
+	Achievements.disabled = true
+	Meta.no_save = true
+	if "--polish-russian" in OS.get_cmdline_user_args():
+		Loc.set_language("ru", false)
+	for f in ["campaign.json", "campaign.json.bak", "sprout.json", "sprout.json.bak"]:
+		DirAccess.remove_absolute(Saves.dir + f)
+	await _frames(2)
+	get_tree().change_scene_to_file("res://scenes/ag/menu.tscn")
+	await _frames(5)
+	_check(get_tree().current_scene.name == "Menu", "menu opens")
+	await _obsidian_title_shot()
+	await _command_menu()
+	await _display_settings()
+	var start := get_tree().current_scene.find_child("Menu_new", true, false) as Button
+	_check(start != null, "the fresh profile offers the New Run button")
+	if start == null:
+		get_tree().quit(1)
+		return
+	await _click_control(start)
+	await _frames(10)
+	var run = get_tree().current_scene
+	_check(run.run_mode, "run scene")
+	_check(run.sp.story.active() and str(run.sp.state.story["current"]["id"]) == "scene.prologue", "prologue at the first sprout")
+	run.sp.story.skip()
+	run._refresh_run()
+	var benchmark := ""
+	var baseline := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--art-benchmark="):
+			benchmark = arg.trim_prefix("--art-benchmark=")
+		if arg.begins_with("--art-baseline="):
+			baseline = arg.trim_prefix("--art-baseline=")
+	if benchmark != "":
+		await _catacombs_art_benchmark(run, benchmark, baseline)
+		print("CATACOMBS ART BENCHMARK: %d failed" % fails)
+		get_tree().quit(1 if fails > 0 else 0)
+		return
+	await _starter_guide(run)
+	await _hud_layout(run)
+	await _command_shot("planning")
+	_check(run.dawn_trial_btn.visible and not run.dawn_trial_btn.button_pressed, "the first dawn offers an optional trial")
+	run.dawn_trial_btn.button_pressed = true
+	_check(run.sp.invasions.dawn_trial_selected(), "the HUD arms the trial")
+	for i in 300:
+		run.sp.step()
+	var tick: int = run.sp.state.tick
+	var h: int = run.sp.state.state_hash()
+	run._save_and_exit()
+	await _frames(5)
+	_check(Saves.has_sprout(), "sprout saved")
+	_check(get_tree().current_scene.name == "Menu", "back in the menu")
+	get_tree().current_scene._start("continue")
+	await _frames(10)
+	run = get_tree().current_scene
+	_check(run.sp.state.tick >= tick and run.sp.state.tick - tick < 20, "continued where it stopped (%d -> %d)" % [tick, run.sp.state.tick])
+	_check(h != 0, "state hash")
+	_check(run.sp.invasions.dawn_trial_selected(), "first dawn trial survives continue")
+	run._refresh_run()
+	_check(run.dawn_trial_btn.button_pressed, "the HUD restores the selected trial")
+	run.dawn_trial_btn.button_pressed = false
+	_check(not run.sp.invasions.dawn_trial_selected(), "the HUD can cancel the trial before dawn")
+	_check(not Saves.has_sprout(), "ironman: the file is consumed")
+	_check(run.sp.campaign.act == 1, "campaign loaded (Act I)")
+	await _garrison_controls(run)
+	await _hud_network_controls(run)
+	await _minimap_controls(run)
+	await _task_collapse(run)
+	await _presentation(run)
+	await _creature_card(run)
+	await _ooze_evolution_card(run)
+	run._update_map_tip("Gate", Vector2(1270, 695))
+	run._update_map_tip("Summoning Gate\n" + "This structure gives the garrison the power of the equipped runes. ".repeat(3), Vector2(1270, 695))
+	var bounds: Rect2 = run.get_viewport().get_visible_rect()
+	var tooltip: Rect2 = run.tip.get_rect()
+	_check(tooltip.size.y < 160 and bounds.encloses(tooltip), "a wrapped tooltip stays compact and on the map")
+	run._update_map_tip("Gate", Vector2(590, 80))
+	_check(run.tip.position.y >= 152.0, "a tooltip near the top leaves the phase and Core HUD clear")
+	await _first_dawn_music_and_route(run)
+	await _wave_debrief_ui(run)
+	await _changed_entrance_ui(run)
+	await _crowded_reward_ui(run)
+	await _ren_evolution_card(run)
+	run.sp.state.phase = "lost"
+	run.sp.state.lost = true
+	await _frames(3)
+	run.sp.story.skip()
+	await _frames(3)
+	run._fall_asleep()
+	await _frames(5)
+	var menu = get_tree().current_scene
+	_check(menu.name == "Menu", "the Sleep is in the menu")
+	_check(menu.campaign.sprouts == 1, "the sprout is counted")
+	_check(not menu.sleep_lines.is_empty(), "while you slept")
+	print("FLOW TEST: %d failed" % fails)
+	get_tree().quit(1 if fails > 0 else 0)
+
+
+func _starter_guide(run) -> void:
+	var take := _find_button(run.modal, "", null, Loc.t("Take both runes"))
+	_check(is_instance_valid(take) and run.modal.visible, "a clean profile offers a real starter rune pair")
+	if take == null:
+		run.sp.invasions.choose(0)
+		return
+	take.pressed.emit()
+	await _frames(4)
+	var guide = run.first_steps
+	_check(guide.guide_active() and guide.guide_step == "rune" and guide.rows["rune"].text.ends_with("(0/2)."), "first dawn guide starts with the empty rune pair")
+	_check(not run.howto.visible and not run.task_panel.visible, "the current starter action is not covered or contradicted by other help")
+	_check(run.get_viewport().get_visible_rect().encloses(guide.get_rect()) and not guide.get_rect().intersects(run.phase_pill.get_rect()), "the starter card fits beside the phase HUD")
+	if not guide.guide_active():
+		return
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--guide-screenshot=") and DisplayServer.get_name() != "headless":
+			run.banner_t = 0.0
+			run.banner.hide()
+			run.get_viewport().warp_mouse(Vector2(15, 20))
+			await _frames(3)
+			await RenderingServer.frame_post_draw
+			var image := run.get_viewport().get_texture().get_image() as Image
+			_check(image != null and image.save_png(arg.trim_prefix("--guide-screenshot=")) == OK, "rendered the clean first-action HUD")
+	var gate: int = guide.guide_uid
+	_check(gate >= 0 and run.view.lesson_gate == gate, "the guide marks the starter Gate on the map")
+	await _press_guide_button(guide.guide_action)
+	await _frames(4)
+	_check(run.breed_panel.visible and run.view.selected_uid == gate and not guide.guide_action.visible and run.view.lesson_gate < 0, "Open the Gate focuses and opens the correct map structure")
+	for i in 2:
+		var socket_button := _find_button(run.breed_box, "socket_rune")
+		_check(socket_button != null and not socket_button.disabled, "a starter rune can be fitted using the Gate button")
+		if socket_button == null or socket_button.disabled:
+			return
+		socket_button.pressed.emit()
+		await _frames(4)
+		if i == 0:
+			_check(guide.guide_step == "rune" and guide.rows["rune"].text.ends_with("(1/2)."), "one socket updates the count but keeps the same task")
+	_check(run.sp.runes.socketed(gate).size() == 2 and guide.guide_step == "summon", "two fitted runes reveal the summon action")
+	var summon := _find_button(run.breed_box, "summon_species", "species.bone_crawler")
+	_check(summon != null and not summon.disabled, "the Stone Golem has an available summon control")
+	if summon == null or summon.disabled:
+		return
+	summon.pressed.emit()
+	await _frames(4)
+	_check(guide.guide_step == "summon" and guide.rows["summon"].text == Loc.t("Summoning underway. The creature will appear beside the Gate."), "a queued summon does not count as a finished summon")
+	for i in 260:
+		if not run.sp.creatures.team_units("abyss").is_empty():
+			break
+		run.sp.step()
+	await _frames(4)
+	_check(guide.guide_step == "garrison" and guide.guide_action.visible, "a born ally reveals the post action")
+	if guide.guide_step != "garrison":
+		return
+	var uid: int = guide.guide_uid
+	await _press_guide_button(guide.guide_action)
+	await _frames(4)
+	_check(run.view.carry_uid == uid and not run.breed_panel.visible, "Find a creature selects the ally and makes the map available")
+	var u: Dictionary = run.sp.state.units[uid]
+	var g = run.sp.state.grid
+	var posts: Dictionary = run.view.lesson_posts(uid)
+	var front_button := guide.find_child("Preview_front", true, false) as Button
+	var core_button := guide.find_child("Preview_core", true, false) as Button
+	_check(front_button != null and front_button.is_visible_in_tree() and posts.has("front"),
+		"the first assignment offers a reachable front post on this route")
+	_check(core_button != null and core_button.is_visible_in_tree() and posts.get("core") == g.heart_room,
+		"the player can instead inspect the Core hall")
+	var hall_before := int(u.get("hall", -1))
+	if front_button != null and posts.has("front"):
+		await _click_control(front_button)
+		_check(run.view.lesson_preview_hall == posts["front"] and run.view.carry_uid == uid and int(u.get("hall", -1)) == hall_before and not bool(u.get("hall_manual", false)),
+			"previewing an intercept does not issue a movement order")
+		_check(run.get_viewport().get_visible_rect().encloses(guide.get_rect()),
+			"the two first-post choices fit the first night HUD")
+		await _command_shot("roster-first-post")
+	if core_button != null and posts.has("core"):
+		await _click_control(core_button)
+		_check(run.view.lesson_preview_hall == g.heart_room and int(u.get("hall", -1)) == hall_before,
+			"inspecting the Core highlights it without moving the fighter")
+	var target: int = hall_before if hall_before >= 0 else int(posts.get("front", -1))
+	_check(target >= 0, "the current post is a legal option")
+	if target >= 0:
+		run.cam.position = run.view.cell_center(g.room_center(target))
+		run._clamp_cam()
+		run.cam.force_update_scroll()
+		var pos: Vector2 = run.view.get_global_transform_with_canvas() * run.view.cell_center(g.room_center(target))
+		_mouse(run, pos, true)
+		_mouse(run, pos, false)
+		await _frames(4)
+		_check(int(u["hall"]) == target and bool(u.get("hall_manual", false)) and not guide.guide_active() and run.task_panel.visible and run.view.lesson_preview_hall < 0,
+			"confirming the current good post completes onboarding without forcing a move")
+	run.cam.position = run.view.cell_center(g.room_center(g.heart_room))
+	run._clamp_cam()
+
+
+func _press_guide_button(button: Button) -> void:
+	var pos := button.get_global_rect().get_center()
+	for down in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		click.position = pos
+		click.global_position = pos
+		button.get_viewport().push_input(click, true)
+		await _frames(2)
+
+
+func _find_button(node: Node, key: String, value = null, title := "") -> Button:
+	if node is Button:
+		if (key.is_empty() and node.text == title) or (not key.is_empty() and node.has_meta(key) and (value == null or node.get_meta(key) == value)):
+			return node
+	for child in node.get_children():
+		var b := _find_button(child, key, value, title)
+		if b != null:
+			return b
+	return null
+
+
+func _first_dawn_music_and_route(run) -> void:
+	await _frames(3)
+	_check(Music.suite == "ag" and Music.current == "run" and Music.target_intensity < 0.15, "night uses the quiet Abyssal Genesis score")
+	var calm := Music.players.get("run_calm") as AudioStreamPlayer
+	var combat := Music.players.get("run_combat") as AudioStreamPlayer
+	_check(calm != null and combat != null and calm.stream != null and combat.stream != null, "both music layers load in the run")
+	if calm != null and combat != null and calm.stream != null and combat.stream != null:
+		var a := calm.stream as AudioStreamOggVorbis
+		var b := combat.stream as AudioStreamOggVorbis
+		_check(a != null and b != null and a.loop and b.loop and absf(a.get_length() - b.get_length()) < 0.025, "the looping layers have matching durations")
+	run.dawn_trial_btn.button_pressed = true
+	var focus: Button = run.dawn_trial_focus_btn
+	_check(focus.visible and run.get_viewport().get_visible_rect().encloses(focus.get_rect()), "the trial exposes a reachable map focus button")
+	focus.pressed.emit()
+	run.cam.force_update_scroll()
+	var landing: Vector2i = run.sp.invasions.dawn_trial_entry()
+	var post: int = run.sp.invasions.dawn_trial_post()
+	if post >= 0:
+		landing = run.sp.state.grid.room_center(post)
+	var landing_screen: Vector2 = run.view.get_global_transform_with_canvas() * run.view.cell_center(landing)
+	_check(run.get_viewport().get_visible_rect().has_point(landing_screen), "the focus button brings the interception point into view")
+	var preview: Array = run.sp.invasions.planned_queue()
+	_check(not preview.is_empty() and float(preview[0].get("elite", 0.0)) > 1.0, "the trial forecasts its elite leader")
+	run.sp.state.phase_t = 0.05
+	await _click_control(run.phase_btn)
+	await _frames(4)
+	_check(run.sp.state.phase == "wave" and Music.current == "run" and Music.target_intensity > 0.9, "actual dawn raises the combat layer without changing the base track")
+	_check(Music.players.get("run_calm") == calm and Music.players.get("run_combat") == combat, "the night-to-battle mix keeps the same players")
+	_check(not run.sp.state.spawn_queue.is_empty() and not preview.is_empty() and run.sp.state.spawn_queue[0]["cell"] == preview[0]["cell"], "the elite uses the live forecast entrance")
+	run.sp.step()
+	var born: Array = run.sp.creatures.team_units("order")
+	_check(not born.is_empty() and bool(run.sp.state.units[int(born[0])].get("elite", false)), "the first invader arrives as the trial elite")
+
+	if not _want_command_capture():
+		return
+	# Combat evidence uses the same run and the real incoming formation. No
+	# direct enemy spawn, phase assignment or skip-to-combat scene.
+	run.banner_t = 0.0
+	run.banner.hide()
+	run.minimap.set_detail(true)
+	run._refresh_run()
+	await _frames(5)
+	var mini: Control = run.minimap
+	var mini_box := mini.get_global_rect()
+	var forecast: Control = run.forecast_label
+	var screen := get_viewport().get_visible_rect()
+	_check(mini.detailed and screen.encloses(mini_box)
+		and not mini_box.intersects(run.rule_chip.get_global_rect())
+		and (not forecast.visible or not mini_box.intersects(forecast.get_global_rect())),
+		"expanded tactical map stays within the actual combat layout")
+	await _command_shot("combat")
+	run.minimap.set_detail(false)
+
+
+func _wave_debrief_ui(run) -> void:
+	# Battle attribution is checked against live fights by opening_tactics.
+	# Here, ensure a known damage source and observed combo fit the real reward screen.
+	var core: int = run.sp.organs.heart_uid()
+	run.sp.organs.damage(core, 12.0, "holy", "enemy.knight")
+	run.sp.state.note_wave("defence", "species.bone_crawler", 20.0)
+	run.sp.state.note_wave("recipes", "recipe.plasma", 2.0)
+	run.sp.story.skip()
+	run.sp.invasions._wave_cleared()
+	run._refresh_run()
+	await _frames(3)
+	var panel := run.modal.find_child("WaveDebrief", true, false) as Control
+	_check(panel != null and panel.is_visible_in_tree(), "real reward panel includes a debrief after a wave")
+	if panel == null:
+		return
+	var toggle := panel.find_child("BattleDetailsToggle", true, false) as Button
+	var details := panel.find_child("BattleDetails", true, false) as ScrollContainer
+	if toggle == null or details == null:
+		_check(false, "reward can disclose the detailed report")
+		return
+	var summary := panel.find_child("BattleSummary", true, false) as Control
+	var texts: Array = summary.get_children().map(func(l): return str(l.text))
+	var line := " ".join(texts)
+	_check(texts.size() == 2 and line.contains(Loc.t("Knight")) and line.contains("15"),
+		"collapsed reward shows only the reported Core damage and next decision")
+	_check(line.contains(Loc.t("Next choice: %s").split("%s")[0]), "reward window gives a next-wave choice")
+	_check(not details.is_visible_in_tree() and not line.contains(Loc.t("Plasma Storm")), "optional attribution is folded by default")
+	await _click_control(toggle)
+	await _frames(3)
+	var extended := " ".join(details.get_child(0).get_children().map(func(l): return str(l.text)))
+	_check(details.is_visible_in_tree() and not summary.is_visible_in_tree() and extended.contains(Loc.t("Plasma Storm")) and extended.contains("×2"),
+		"clicking Details reveals the combo that actually triggered")
+	await _click_control(toggle)
+	await _frames(3)
+	_check(not details.is_visible_in_tree() and summary.is_visible_in_tree() and run.sp.state.phase == "reward", "closing details does not spend the reward")
+	_check(run.get_viewport().get_visible_rect().encloses(run.modal.get_rect()), "debrief and reward cards fit inside the viewport")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--debrief-screenshot=") and DisplayServer.get_name() != "headless":
+			run.get_viewport().warp_mouse(Vector2(15, 20))
+			await _frames(2)
+			await RenderingServer.frame_post_draw
+			var screen := run.get_viewport().get_texture().get_image() as Image
+			_check(screen != null and screen.save_png(arg.trim_prefix("--debrief-screenshot=")) == OK, "rendered the debrief on the reward screen")
+
+
+## Wave five can offer four runes, a relic and a blueprint under Blood Moon.
+func _crowded_reward_ui(run) -> void:
+	var sp = run.sp
+	sp.story.skip()
+	sp.state.wave = 5
+	sp.state.omen = "omen.blood_moon"
+	sp.state.mods["reward_extra"] = 1
+	# Restrict the fixture's pools to stable, eligible rewards. The real system rolls and grants them.
+	sp.state.mods["relic_pool"] = ["relic.iron_will"]
+	sp.state.mods["benched"] = ["organ.nerve_node"]
+	sp.state.mods["closed"] = ["organ.nerve_node"]
+	sp.state.wave_report = {
+		"wave": 5, "defence": {"species.bone_crawler": 20.0},
+		"core_hits": {"enemy.knight": 20.0, "enemy.pilgrim": 6.0},
+		"recipes": {"recipe.plasma": 2.0},
+		"build_combos": {"storm_fire": 3, "bulwark_shield": 11.0},
+		"spoils": {"bodies": 4, "outpost_ore": 6.0},
+	}
+	var core: int = sp.organs.heart_uid()
+	var hp: float = sp.state.organs[core]["max_hp"]
+	sp.invasions._offer_reward()
+	await _frames(4)
+	_check(sp.state.reward.get("options", []).size() == 6, "Blood Moon offers four runes, a relic and a blueprint")
+	var bounds: Rect2 = run.get_viewport().get_visible_rect()
+	_check(run.modal.visible and bounds.grow(-12.0).encloses(run.modal.get_rect()), "six real rewards fit with margins in the viewport")
+	for label in ["Take", "Take the blueprint"]:
+		var button := _find_button(run.modal, "", null, Loc.t(label))
+		_check(button != null and bounds.encloses(button.get_global_rect()), "reward button stays reachable: " + label)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--rare-screenshot=") and DisplayServer.get_name() != "headless":
+			run.get_viewport().warp_mouse(Vector2(15, 20))
+			await _frames(2)
+			await RenderingServer.frame_post_draw
+			var screen := run.get_viewport().get_texture().get_image() as Image
+			_check(screen != null and screen.save_png(arg.trim_prefix("--rare-screenshot=")) == OK, "rendered all six reward choices")
+	var toggle := run.modal.find_child("BattleDetailsToggle", true, false) as Button
+	var details := run.modal.find_child("BattleDetails", true, false) as ScrollContainer
+	_check(toggle != null and details != null and not details.visible, "next reward begins with details closed")
+	if toggle != null and details != null:
+		await _click_control(toggle)
+		await _frames(3)
+		var bar := details.get_v_scroll_bar()
+		_check(details.visible and bounds.grow(-12.0).encloses(run.modal.get_rect()),
+			"dense expanded report still leaves all six reward cards onscreen: %s" % str(run.modal.get_rect()))
+		_check(bar.max_value > bar.page, "long report scrolls independently of the cards")
+		details.scroll_vertical = int(bar.max_value)
+		await _frames(2)
+		_check(details.scroll_vertical > 0, "the last lines of the report can be reached")
+	var relic_btn := _find_button(run.modal, "reward_relic", "relic.iron_will")
+	_check(relic_btn != null and bounds.encloses(relic_btn.get_global_rect()), "rare relic has a reachable action")
+	if relic_btn != null:
+		relic_btn.pressed.emit()
+		_check(sp.relics.has("relic.iron_will") and is_equal_approx(float(sp.state.organs[core]["max_hp"]), hp * 1.4),
+			"choosing Iron Will from the reward cards grants the full Core bonus")
+
+
+func _changed_entrance_ui(run) -> void:
+	if not run.sp.invasions.choose(-1):
+		_check(false, "reward can advance to the next preparation")
+		return
+	var entries: Array = run.sp.invasions.new_wave_entries()
+	if entries.is_empty():
+		# Random maps can reuse the previous entrance. Supply an alternate real cell solely for the HUD assertion.
+		var old: Array = run.sp.state.wave_report.get("entries", [])
+		for c in run.sp.state.grid.entrances:
+			if not old.has([c.x, c.y]):
+				run.sp.state.next_wave["queue"] = [{"enemy": "enemy.pilgrim", "cell": [c.x, c.y]}]
+				break
+		entries = run.sp.invasions.new_wave_entries()
+	run.minimap.set_detail(true)
+	await _frames(3)
+	_check(not entries.is_empty() and run.view.minimap_forecast().get("new_entries", []) == entries, "the map receives the newly used entrances")
+	_check(run.forecast_label.text.contains(Loc.t("New entrance marked on the map") if entries.size() == 1 else Loc.t("New entrances marked: %d") % entries.size()),
+		"the forecast points the player to the changed approach")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--changed-entrance-screenshot=") and DisplayServer.get_name() != "headless":
+			run.banner_t = 0.0
+			run.get_viewport().warp_mouse(Vector2(15, 20))
+			await _frames(2)
+			await RenderingServer.frame_post_draw
+			var screen := run.get_viewport().get_texture().get_image() as Image
+			_check(screen != null and screen.save_png(arg.trim_prefix("--changed-entrance-screenshot=")) == OK, "rendered the new entrance marker")
+
+
+func _command_menu() -> void:
+	var menu := get_tree().current_scene
+	var content := menu.find_child("CommandColumn", true, false) as Control
+	var button := menu.find_child("Menu_new", true, false) as Button
+	var archive := menu.find_child("Menu_archive", true, false) as Button
+	var viewport := get_viewport().get_visible_rect()
+	_check(content != null and viewport.encloses(content.get_global_rect()), "the translated action column fits the title screen")
+	_check(button != null and button.icon != null and not button.text.is_empty()
+		and button.focus_mode == Control.FOCUS_ALL, "New Run has a raster emblem, translated text and keyboard focus")
+	if archive == null:
+		_check(false, "menu exposes Archive action")
+		return
+	await _command_shot("title")
+	archive.pressed.emit()
+	await _frames(3)
+	var panel := menu.find_child("CommandArchive", true, false) as PanelContainer
+	_check(panel != null and viewport.encloses(panel.get_global_rect()), "the Archive and its buttons fit the title screen")
+	if panel != null:
+		var frame := panel.get_theme_stylebox("panel") as StyleBoxTexture
+		_check(frame != null and frame.texture != null, "Archive uses the same cut-corner raster frame as the HUD")
+		await _command_shot("archive")
+		var back := _find_button(panel, "", null, Loc.t("Back"))
+		if back != null:
+			back.pressed.emit()
+		else:
+			_check(false, "Archive has a real Back action")
+			menu._show_main()
+	else:
+		menu._show_main()
+	await _frames(3)
+
+
+func _want_command_capture() -> bool:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--command-capture="):
+			return true
+	return false
+
+
+func _click_control(control: Control) -> void:
+	var viewport := control.get_viewport()
+	var point := control.get_global_transform_with_canvas() * (control.size * 0.5)
+	var hover := InputEventMouseMotion.new()
+	hover.position = point
+	hover.global_position = point
+	viewport.push_input(hover, true)
+	for down in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.position = point
+		click.global_position = point
+		click.pressed = down
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		viewport.push_input(click, true)
+		await _frames(1)
+
+
+func _command_shot(label: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--command-capture="):
+			var dir := arg.trim_prefix("--command-capture=")
+			if label.begins_with("roster-"):
+				# Keep screenshot cursor changes in the same viewport input queue
+				# as the next synthetic click, rather than warping the OS mouse.
+				var hover := InputEventMouseMotion.new()
+				hover.position = Vector2(16, 95)
+				hover.global_position = hover.position
+				get_viewport().push_input(hover, true)
+			else:
+				get_viewport().warp_mouse(Vector2(15, 20))
+			await RenderingServer.frame_post_draw
+			var image := get_viewport().get_texture().get_image() as Image
+			_check(image != null and image.save_png(dir.path_join("command-" + label + ".png")) == OK, "actual " + label + " frame")
+			for size_arg in OS.get_cmdline_user_args():
+				if size_arg.begins_with("--expect-window=") and image != null:
+					var parts := size_arg.trim_prefix("--expect-window=").split("x")
+					var client := DisplayServer.window_get_size()
+					var expected := Vector2i(int(parts[0]), int(parts[1]))
+					var pixels := image.get_size()
+					# 1366x768 is not exactly 16:9; the engine's keep-aspect canvas
+					# can have a sub-two-pixel gutter on this odd-width client.
+					_check(client == expected and client.x - pixels.x in [0, 1, 2]
+						and client.y - pixels.y in [0, 1, 2],
+						"%s real client %s renders %s with only aspect gutters" % [label, client, pixels])
+
+
+func _display_settings() -> void:
+	var layout = preload("res://scripts/ui/display_layout.gd")
+	_check(layout.window_target(Vector2i(1920, 1080), Vector2i(2560, 1440)) == Vector2i(1920, 1080), "Full HD preset fits a larger monitor unchanged")
+	var small: Vector2i = layout.window_target(Vector2i(1920, 1080), Vector2i(1366, 768))
+	_check(small.x <= 1342 and small.y <= 720 and absf(float(small.x) / float(small.y) - 16.0 / 9.0) < 0.01, "a large preset fits a small work area without changing its aspect")
+	_check(layout.centered_in(Rect2i(1920, 0, 1920, 1080), Vector2i(1280, 720)) == Vector2i(2240, 180), "window centers on the selected monitor")
+	var menu := get_tree().current_scene
+	menu._open_settings()
+	var settings: Control = menu.settings_open
+	await _frames(3)
+	_check(settings.get_global_rect().is_equal_approx(settings.get_viewport_rect()), "settings shade fills the playable canvas")
+	var picker := settings.find_child("WindowSize", true, false) as OptionButton
+	_check(picker != null and picker.item_count == 7 and picker.get_item_text(5) == "1920 × 1080", "graphics settings offer Full HD and other desktop presets")
+	if picker != null:
+		var panel := picker.get_parent().get_parent().get_parent() as Control
+		_check(settings.get_viewport().get_visible_rect().encloses(panel.get_global_rect()), "the complete settings dialog fits the logical screen")
+		if "--display-preset-probe" in OS.get_cmdline_user_args():
+			Meta.no_save = true
+			picker.select(5)
+			picker.item_selected.emit(5)
+			await _frames(5)
+			_check(Meta.window_preset == Vector2i(1920, 1080) and DisplayServer.window_get_size() == Vector2i(1920, 1080), "changing resolution in settings resizes the real desktop window")
+	await _command_shot("settings")
+	settings._close()
+	await _frames(2)
+	_check(menu.settings_open == null, "closing settings returns to the menu")
+
+
+func _task_collapse(run) -> void:
+	var tasks: Control = run.task_panel
+	var toggle: Button = tasks.collapse_button
+	var was_compact: bool = Meta.compact_tasks
+	Meta.no_save = true
+	if was_compact:
+		toggle.pressed.emit()
+	await _frames(2)
+	var expanded_h: float = tasks.size.y
+	toggle.pressed.emit()
+	await _frames(3)
+	_check(Meta.compact_tasks and not tasks.content.visible and tasks.size.y < expanded_h, "collapsing objectives frees map space")
+	toggle.pressed.emit()
+	await _frames(2)
+	_check(not Meta.compact_tasks and tasks.content.visible, "expanding objectives restores their contents")
+	Meta.compact_tasks = was_compact
+	tasks._sync_compact()
+
+
+func _hud_layout(run) -> void:
+	await _frames(2)
+	var screen: Rect2 = run.get_viewport().get_visible_rect()
+	if DisplayServer.get_name() != "headless":
+		var actual := DisplayServer.window_get_size()
+		print("  screen: %dx%d" % [actual.x, actual.y])
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--expect-window="):
+				_check("%dx%d" % [actual.x, actual.y] == arg.trim_prefix("--expect-window="), "actual client window matches the requested mode")
+	var phase: Rect2 = run.phase_pill.get_rect()
+	var core: Rect2 = run.core_bar.get_rect()
+	var forecast: Rect2 = run.forecast_label.get_rect()
+	_check(screen.encloses(phase) and screen.encloses(core) and screen.encloses(forecast), "phase, Core and forecast fit the map viewport")
+	_check(phase.end.y <= core.position.y and core.end.y <= forecast.position.y, "Core health and forecast no longer overlap the phase")
+	_check(run.phase_metric.text.contains(":") and run.phase_btn.visible, "planning time and the early-dawn action are both present")
+	_check(run.bar.get_rect().end.x + 24.0 < run.hud_actions.position.x and not run.bar.get_rect().intersects(run.count_label.get_rect()), "the resource ledger is distinct from the controls group")
+	_check(run.hud_actions.get_rect().encloses(run.count_label.get_rect()), "creature roster belongs to the right-hand controls group")
+	_check(run.bar.labels.size() == 5 and run.bar.fractions.size() == 5 and run.bar.labels["resource.energy"].text.contains("/"), "five grouped gauges report current stock and capacity")
+	_check(run.count_label.get_rect().encloses(run.roster_keycap.get_global_rect()) and run.roster_keycap.text == "U", "the quick-key badge is inside the roster action")
+	_check(run.count_label.get_rect().encloses(run.roster_count.get_global_rect()) and run.roster_count.text.is_valid_int(), "the roster count shares the same action without clipping")
+	for family in run.family_buttons:
+		var button: Button = run.family_buttons[family]
+		_check(not button.text.is_empty() and screen.encloses(button.get_global_rect()), "the " + str(family) + " dock family is labeled and reachable")
+	_check(screen.encloses(run.dock.get_rect()), "construction dock fits the 1280x720 layout")
+	var economy_button: Button = run.family_buttons["economy"]
+	economy_button.pressed.emit()
+	_check(run.open_family == "economy" and run.flyouts["economy"].get_parent().visible, "the labeled dock still opens construction groups")
+	economy_button.pressed.emit()
+
+
+func _garrison_controls(run) -> void:
+	run.sp.story.skip()
+	run.sp.state.paused = true
+	run.sp.campaign.flags["howto"] = true
+	run.howto.hide()
+	run.modal.hide()
+	var g = run.sp.state.grid
+	var ri: int = g.heart_room
+	var at: Vector2i = run.sp.creatures.spawn_cell_near(run.sp.organs.heart_uid())
+	var uid: int = run.sp.creatures.spawn_creature("species.bone_crawler", at)
+	if uid < 0:
+		_check(false, "a creature is available to select")
+		return
+	run.sp.creatures.assign(uid, ri)
+	var target := 0 if ri != 0 else 1
+	var to: Vector2i = g.room_center(target)
+	var transform: Transform2D = run.view.get_global_transform_with_canvas()
+	var unit_pos: Vector2 = transform * run.view.unit_screen_pos(run.sp.state.units[uid])
+	var hall_pos: Vector2 = transform * run.view.cell_center(to)
+	_mouse(run, unit_pos, true)
+	_mouse(run, unit_pos, false)
+	_check(run.view.carry_uid == uid, "click selects a creature")
+	var text: String = run._creature_order_tooltip(target)
+	var preview: Dictionary = run.view.carry_preview
+	_check(preview.get("ok", false) and not preview.get("route", []).is_empty() and text.contains("→"), "hover previews the path, destination and order")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--orders-screenshot=") and DisplayServer.get_name() != "headless" and run.get_viewport().get_visible_rect().has_point(hall_pos):
+			run.get_viewport().warp_mouse(hall_pos)
+			await _frames(2)
+			await RenderingServer.frame_post_draw
+			var frame := run.get_viewport().get_texture().get_image() as Image
+			_check(frame != null and frame.save_png(arg.trim_prefix("--orders-screenshot=")) == OK, "rendered the assignment preview")
+	_mouse(run, hall_pos, true)
+	_mouse(run, hall_pos, false)
+	_check(int(run.sp.state.units[uid]["hall"]) == target, "a second click assigns it to another hall")
+	_check(run.view.order_ping == run.view.cell_center(preview.get("cell")), "the issued order marks the exact previewed post")
+	run.sp.creatures.assign(uid, ri)
+	_mouse(run, unit_pos, true)
+	_mouse(run, hall_pos, false)
+	_check(int(run.sp.state.units[uid]["hall"]) == target, "dragging assigns it too")
+	_mouse(run, unit_pos, true)
+	_mouse(run, hall_pos, false, true)
+	await _frames(1)
+	_check(run.view.carry_uid == -1, "release captured by the HUD clears the drag")
+	# Watch a real garrison order on the live map, without simulating extra units or combat.
+	run.sp.state.paused = false
+	var touched_floor := false
+	var walked := false
+	# At fixed FPS the render backend can be slower than real time. Wait
+	# for simulation progress, not the runner's wall clock.
+	for frame in 420:
+		await get_tree().process_frame
+		walked = walked or run.view._golem_stride.has(uid)
+		touched_floor = not run.view._golem_dust.is_empty()
+		if touched_floor:
+			break
+	_check(walked and touched_floor, "a live golem order advances the gait and makes a foot contact")
+	run.sp.state.paused = true
+	var held: float = run.view._golem_stride.get(uid, -1.0)
+	await _frames(4)
+	_check(held >= 0.0 and is_equal_approx(held, float(run.view._golem_stride.get(uid, -1.0))), "the gait does not advance on pause")
+	var stopped: Dictionary = run.sp.state.units[uid].duplicate()
+	stopped["path"] = []
+	run.sp.state.paused = false
+	var p: Vector2 = run.view.unit_screen_pos(stopped)
+	run.view._advance_golem_stride(stopped, p, p)
+	run.sp.state.paused = true
+	_check(not run.view._golem_stride.has(uid), "the golem returns to its standing pose off the path")
+
+
+func _hud_network_controls(run) -> void:
+	var g = run.sp.state.grid
+	var at := Vector2i(-1, -1)
+	for i in g.channel.size():
+		if g.channel[i] == 1:
+			at = Vector2i(i % g.w, i / g.w)
+			break
+	_check(at.x >= 0, "the fixture includes a rune channel")
+	if at.x < 0:
+		return
+	_check(not run.buttons.has("cut") and not run.network_actions.visible and run.network_actions.is_ancestor_of(run.lay_channel_button), "channel actions stay out of the normal build dock")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--grouped-hud-screenshot=") and DisplayServer.get_name() != "headless":
+			run.banner_t = 0.0
+			run.banner.hide()
+			run.get_viewport().warp_mouse(Vector2(840, 20))
+			await _frames(2)
+			await RenderingServer.frame_post_draw
+			var frame := run.get_viewport().get_texture().get_image() as Image
+			_check(frame != null and frame.save_png(arg.trim_prefix("--grouped-hud-screenshot=")) == OK, "rendered the ledger and separate roster")
+	run._press_key(KEY_U)
+	_check(run.roster_open(), "the in-button U shortcut opens the roster")
+	run._press_key(KEY_U)
+	await _frames(2)
+	var click := InputEventMouseButton.new()
+	click.pressed = true
+	click.button_index = MOUSE_BUTTON_RIGHT
+	click.position = run.view.get_global_transform_with_canvas() * run.view.cell_center(at)
+	run._unhandled_input(click)
+	_check(g.has_channel(at), "right-click on a channel never deletes it")
+	run._press_key(KEY_C)
+	_check(run.tool == "channel" and run.network_actions.visible, "C opens the network tray and selects channel placement")
+	run.lay_channel_button.pressed.emit()
+	_check(run.tool == "" and run.network_actions.visible, "the placement tool toggles without hiding the network")
+	await _frames(3)
+	_check(run.view.show_network and run.network_actions.visible and run.network_actions.get_rect().end.y <= run.minimap.position.y, "network tools open under the utility icons without covering the minimap")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--ux-screenshot=") and DisplayServer.get_name() != "headless":
+			run.banner_t = 0.0
+			run.banner.hide()
+			run.get_viewport().warp_mouse(Vector2(810, 20))
+			await _frames(2)
+			await RenderingServer.frame_post_draw
+			var frame := run.get_viewport().get_texture().get_image() as Image
+			_check(frame != null and frame.save_png(arg.trim_prefix("--ux-screenshot=")) == OK, "rendered the unified HUD and contextual network action")
+	run.remove_channel_button.pressed.emit()
+	_check(run.tool == "cut", "context action deliberately arms channel removal")
+	run._unhandled_input(click)
+	_check(run.tool == "" and g.has_channel(at), "right-click cancels an armed removal")
+	run.remove_channel_button.pressed.emit()
+	var cell_pos: Vector2 = run.view.get_global_transform_with_canvas() * run.view.cell_center(at)
+	_mouse(run, cell_pos, true)
+	_mouse(run, cell_pos, false)
+	_check(not g.has_channel(at) and run.tool == "", "one explicit left click removes one channel and exits removal mode")
+	g.channel[g.idx(at)] = 1
+	run.sp.organs.recompute()
+	run.network_button.pressed.emit()
+	_check(not run.view.show_network and not run.network_actions.visible, "leaving the network hides its commands")
+	run.banner_t = 0.0
+
+
+func _minimap_controls(run) -> void:
+	var mini: Control = run.minimap
+	var g = run.sp.state.grid
+	var small: Rect2 = mini.map_rect()
+	var tall := preload("res://scripts/ag/ui/minimap.gd").fit_map(Vector2i(36, 60), Rect2(8, 25, 200, 110))
+	_check(absf(tall.size.x / tall.size.y - 0.6) < 0.001, "a tall minimap fits its real aspect instead of clipping")
+	_check(mini.point_to_cell(small.position + Vector2(0.1, 0.1)) == Vector2i.ZERO, "the first tile maps to the correct world cell")
+	_check(mini.point_to_cell(small.end - Vector2(0.1, 0.1)) == Vector2i(g.w - 1, g.h - 1), "the last tile maps to the correct world cell")
+	_check(mini.point_to_cell(Vector2(2, 5)).x < 0, "the title and padding do not move the camera")
+	run.dawn_trial_btn.button_pressed = true
+	var forecast: Dictionary = run.view.minimap_forecast()
+	_check(not forecast.get("routes", []).is_empty() and forecast.get("elite") == run.sp.invasions.dawn_trial_entry(), "minimap shares the dungeon forecast and elite entrance")
+	mini.size_button.pressed.emit()
+	await _frames(2)
+	var expanded: Rect2 = mini.map_rect()
+	var screen := mini.get_viewport_rect()
+	_check(mini.detailed and expanded.size.x > small.size.x and screen.encloses(mini.get_rect()), "the detail toggle grows the map without cropping")
+	_check(run.dawn_trial_focus_btn.position.y >= mini.get_rect().end.y, "the elite focus button stays below the enlarged map")
+	_check(not run.forecast_label.get_rect().intersects(run.task_panel.get_rect()) and not run.forecast_label.get_rect().intersects(mini.get_rect()), "the active wave forecast does not overlap objectives or the enlarged map")
+	var click := InputEventMouseButton.new()
+	click.pressed = true
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = expanded.position + expanded.size * 0.33
+	mini._gui_input(click)
+	_check(mini.drag, "a click inside the plan starts camera navigation")
+	var motion := InputEventMouseMotion.new()
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	motion.position = expanded.position + expanded.size * 0.72
+	mini._gui_input(motion)
+	click.pressed = false
+	mini._gui_input(click)
+	_check(not mini.drag, "releasing the drag ends map navigation")
+	run._focus_dawn_trial()
+	run.cam.force_update_scroll()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--minimap-screenshot=") and DisplayServer.get_name() != "headless":
+			run.banner_t = 0.0
+			run.banner.hide()
+			run.get_viewport().warp_mouse(Vector2(825, 20))
+			await _frames(2)
+			await RenderingServer.frame_post_draw
+			var frame := run.get_viewport().get_texture().get_image() as Image
+			_check(frame != null and frame.save_png(arg.trim_prefix("--minimap-screenshot=")) == OK, "rendered the expanded tactical view")
+	mini.size_button.pressed.emit()
+	run.dawn_trial_btn.button_pressed = false
+	await _frames(2)
+	_check(not mini.detailed and mini.map_rect().size.is_equal_approx(small.size), "collapsing restores the compact overview")
+
+
+func _presentation(run) -> void:
+	var motion = run.view.ritual_motion
+	var home: Vector2i = run.sp.creatures.spawn_cell_near(run.sp.organs.heart_uid())
+	var births: int = motion.beats.size()
+	var newborn: int = run.sp.creatures.spawn_creature("species.bone_crawler", home)
+	_check(newborn >= 0 and motion.beats.size() == births + 1 and motion.beats.back()["birth"], "a summon creates a presentation beat")
+	var before: int = motion.beats.size()
+	var allies: Array = run.sp.creatures.team_units("abyss")
+	if not allies.is_empty():
+		var target := int(allies[0])
+		run.view.add_fx("unit_hit", target, 35.0)
+		var hits: Array = run.view.floaters.filter(func(f): return f.get("damage_uid") == target)
+		_check(hits.size() == 1 and bool(hits[0].get("big", false)) and hits[0].get("text") == "35",
+			"heavy hit has one distinct side tag belonging to the struck creature")
+		if str(run.sp.state.biome_id) == "biome.catacombs":
+			_check(motion.beats.size() == before, "Catacombs does not add a redundant ritual beat")
+		else:
+			_check(motion.beats.size() == before + 1 and not motion.beats.back()["birth"], "a heavy hit gets a distinct beat")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--polish-screenshot=") and DisplayServer.get_name() != "headless":
+			run.banner_t = 0.0
+			run.banner.hide()
+			run.get_viewport().warp_mouse(Vector2(1258, 47))
+			await _frames(2)
+			run.view.add_fx("creature_born", home, 0.0)
+			await RenderingServer.frame_post_draw
+			var screen := run.get_viewport().get_texture().get_image() as Image
+			_check(screen != null and screen.save_png(arg.trim_prefix("--polish-screenshot=")) == OK, "rendered the live dungeon and HUD")
+			if "--display-preset-probe" in OS.get_cmdline_user_args():
+				_check(screen != null and screen.get_size() == Vector2i(1920, 1080), "the rendered game fills the resized Full HD window")
+	motion.advance(run.view.t + 1.0)
+	_check(motion.beats.is_empty(), "short-lived world effects expire")
+
+
+func _ooze_evolution_card(run) -> void:
+	var home: Vector2i = run.sp.creatures.spawn_cell_near(run.sp.organs.heart_uid())
+	var ooze: int = run.sp.creatures.spawn_creature("species.blood_tick", home)
+	_check(ooze >= 0, "an Ooze is available for the evolution card")
+	if ooze < 0:
+		return
+	if not run.roster_open():
+		run.count_label.pressed.emit()
+	run.roster_selected = ooze
+	run._refresh_roster()
+	await _click_control(run.roster_tabs["evolution"])
+	await _frames(3)
+	var ember := run.roster_card.find_child("Form_ember_ooze", true, false) as Button
+	var frost := run.roster_card.find_child("Form_frost_ooze", true, false) as Button
+	_check(ember != null and frost != null and ember.disabled and frost.disabled, "both evolution buttons wait for individual experience")
+	for i in 2:
+		var invader: int = run.sp.creatures.spawn_enemy("enemy.pilgrim", home)
+		run.sp.creatures.hurt(ooze, invader, 1000, "test kill")
+	run._refresh_roster()
+	await _frames(3)
+	ember = run.roster_card.find_child("Form_ember_ooze", true, false) as Button
+	frost = run.roster_card.find_child("Form_frost_ooze", true, false) as Button
+	_check(ember != null and frost != null and not ember.disabled and not frost.disabled, "kill XP enables two distinct actions in the actual card")
+	var choices := run.roster_card.find_children("Form_*", "Button", true, false) as Array[Node]
+	_check(choices.size() == 8, "all eight Ooze choices render in the actual roster")
+	if choices.size() == 8:
+		var last := choices.back() as Button
+		run.roster_card_scroll.ensure_control_visible(last)
+		await _frames(3)
+		_check(not last.disabled and run.roster_card_scroll.get_global_rect().intersects(last.get_global_rect()),
+			"the final evolution remains accessible by scrolling")
+	if choices.size() == 8:
+		var scrolled: int = run.roster_card_scroll.scroll_vertical
+		run.sp.state.units[ooze]["hp"] -= 1.0
+		run._refresh_roster()
+		await _frames(3)
+		_check(scrolled > 0 and run.roster_card_scroll.scroll_vertical == scrolled,
+			"damage does not reset the evolution scroll position")
+		frost = run.roster_card.find_child("Form_frost_ooze", true, false) as Button
+	run.roster_card_scroll.scroll_vertical = 0
+	await _frames(3)
+	await _command_shot("roster-evolution")
+	if frost != null and not frost.disabled:
+		frost.pressed.emit()
+	await _frames(3)
+	_check(str(run.sp.state.units[ooze].get("evolution", "")) == "form.frost_ooze", "the Frost card action evolves the individual Ooze")
+	_check(run.roster_card.find_child("Form_ember_ooze", true, false) == null, "selection is replaced by the chosen form")
+	_check(run.roster_card.find_child("RosterAwaken", true, false) is TextureRect, "committing a personal choice plays a local raster confirmation")
+	await _frames(8)
+	await _command_shot("roster-awaken")
+	run.roster_panel.hide()
+
+
+func _ren_evolution_card(run) -> void:
+	var sp = run.sp
+	sp.story.skip()
+	sp.state.phase = "sandbox"
+	sp.state.paused = true
+	var ren: int = sp.creatures.zero_uid()
+	if ren < 0:
+		ren = sp.creatures.embody_zero()
+	_check(ren >= 0, "Ren can be called from the Core")
+	if ren < 0:
+		return
+	if not run.roster_open():
+		run._press_key(KEY_U)
+	run.roster_selected = ren
+	var u: Dictionary = sp.state.units[ren]
+	sp.creatures.feed_zero(u, 40, 0.0)
+	run._refresh_roster()
+	await _click_control(run.roster_tabs["evolution"])
+	await _frames(3)
+	var before := run.roster_card.find_child("Form_broken_vigil", true, false) as Button
+	_check(before != null and before.disabled, "Ren's roster stays locked after receiving Minds")
+	var spot: Vector2i = sp.creatures.cell_of(u)
+	for i in 2:
+		var invader: int = sp.creatures.spawn_enemy("enemy.offshoot", spot)
+		sp.creatures.hurt(ren, invader, 1000.0, "fixture kill")
+	run._refresh_roster()
+	await _frames(3)
+	var choice := run.roster_card.find_child("Form_broken_vigil", true, false) as Button
+	_check(choice != null and not choice.disabled, "two personal finishes unlock Ren's actual choice")
+	if choice != null and not choice.disabled:
+		choice.pressed.emit()
+	await _frames(3)
+	_check(run._zero_tip().contains(Loc.t("Sentence of Bone")), "Ren's tooltip names the chosen Q")
+	run.roster_panel.hide()
+	spot = sp.creatures.cell_of(u)
+	var foe: int = sp.creatures.spawn_enemy("enemy.knight", spot)
+	var prior := float(sp.state.units[foe]["hp"])
+	run._press_key(KEY_Q)
+	_check(float(sp.state.units.get(foe, {}).get("hp", 0.0)) < prior and float(u["storm_cd"]) > 0.0,
+		"the Q keyboard path uses the chosen skill in the game")
+	sp.creatures.hurt(-1, foe, 1000.0, "fixture cleanup")
+	await _frames(3)
+
+
+func _creature_card(run) -> void:
+	var allies: Array = run.sp.creatures.team_units("abyss")
+	_check(not allies.is_empty(), "there is an allied creature for the creature card")
+	if allies.is_empty():
+		return
+	var uid := int(allies[0])
+	var unit: Dictionary = run.sp.state.units[uid]
+	var defs = load("res://scripts/ag/data/defs.gd")
+	var item := "item.executioner_axe"
+	run.sp.state.items.append(item)
+	run.count_label.pressed.emit()
+	await _frames(3)
+	_check(run.roster_open() and run.roster_selected == uid, "roster selects an ally and opens its card")
+	_check(run.get_viewport().get_visible_rect().encloses(run.roster_panel.get_rect()), "roster stays inside the 1280x720 layout")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--roster-screenshot=") and DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			var screen := run.get_viewport().get_texture().get_image() as Image
+			_check(screen != null and screen.save_png(arg.trim_prefix("--roster-screenshot=")) == OK, "rendered roster screenshot")
+	await _click_control(run.roster_tabs["overview"])
+	_check(run.roster_sections["overview"].is_visible_in_tree() and not run.roster_sections["gear"].is_visible_in_tree(),
+		"overview shows the stats without gear controls")
+	await _command_shot("roster-overview")
+	await _click_control(run.roster_tabs["gear"])
+	_check(run.roster_sections["gear"].is_visible_in_tree() and not run.roster_sections["overview"].is_visible_in_tree(),
+		"gear has its own focused tab")
+	await _command_shot("roster-gear")
+	var chooser := _find_card_control(run.roster_card, "OptionButton") as OptionButton
+	_check(chooser != null, "loot selector appears for a creature with room")
+	if chooser != null:
+		var option: int = run.sp.state.items.find(item) + 1
+		chooser.select(option)
+		chooser.item_selected.emit(option)
+		var gear_row: Node = chooser.get_parent()
+		var equip := gear_row.get_child(1) as Button
+		var preview := run.roster_card.find_child("GearPreview", true, false) as Control
+		await _frames(3)
+		_check(not equip.disabled, "selecting gear enables the equip action")
+		_check(not (unit.get("items", []) as Array).has(item) and run.sp.state.items.has(item),
+			"preview does not take the selected item out of inventory")
+		_check(preview != null and preview.is_visible_in_tree() and preview.find_child("Change_attack", true, false) != null
+			and preview.find_child("Change_speed", true, false) != null,
+			"the axe preview shows its attack gain and movement penalty together")
+		if preview != null:
+			_check(run.roster_card_scroll.get_global_rect().encloses(preview.get_global_rect()),
+				"the comparison is visible immediately in the gear tab")
+		await _command_shot("roster-gear-comparison")
+		await _click_control(equip)
+		_check((unit.get("items", []) as Array).has(item), "selected creature receives the gear")
+	run.sp.state.line_kills[str(unit["def"])] = int(defs.BRANCHES["kills"])
+	run._refresh_roster()
+	await _click_control(run.roster_tabs["evolution"])
+	var branch_panel: Node = run.roster_card.find_child("RosterLineBranch", true, false)
+	_check(branch_panel != null, "lineage choice stays available in Evolution")
+	if branch_panel == null:
+		return
+	var branch_controls := branch_panel.get_child(0) as VBoxContainer
+	var branch := branch_controls.get_child(1).get_child(0) as Button
+	branch.pressed.emit()
+	_check(run.sp.state.branches.has(str(unit["def"])), "the creature card can activate a real unlocked evolution")
+	var assign_post := run.roster_card.find_child("AssignPost", true, false) as Button
+	_check(assign_post != null, "the creature card can begin a post assignment")
+	if assign_post != null:
+		assign_post.pressed.emit()
+		_check(not run.roster_open() and run.view.carry_uid == uid, "issuing an order from the roster selects the creature on the map")
+		run._clear_creature_selection()
+
+
+func _find_card_control(root: Node, type_name: String) -> Node:
+	if root.is_class(type_name):
+		return root
+	for child in root.get_children():
+		var found := _find_card_control(child, type_name)
+		if found != null:
+			return found
+	return null
+
+
+func _mouse(run, pos: Vector2, pressed: bool, over_hud := false) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	event.position = pos
+	run._input(event)
+	if not over_hud:
+		run._unhandled_input(event)
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func _check(ok: bool, what: String) -> void:
+	print(("  ok    " if ok else "  FAIL  ") + what)
+	if not ok:
+		fails += 1
+
+
+## Optional acceptance capture; ordinary flow assertions remain unchanged.
+func _obsidian_title_shot() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if not arg.begins_with("--title-screenshot="):
+			continue
+		var menu = get_tree().current_scene
+		_check(menu.title_hall != null and menu.logo_tex != null, "original Obsidian menu background and logo are loaded")
+		var rows := menu.screen.get_child(0) as Control
+		_check(rows != null and get_viewport().get_visible_rect().encloses(rows.get_rect()), "actual main-menu actions fit the viewport")
+		if DisplayServer.get_name() != "headless":
+			menu.get_viewport().warp_mouse(Vector2(15, 20))
+			await RenderingServer.frame_post_draw
+			var screen := get_viewport().get_texture().get_image() as Image
+			_check(screen != null and screen.save_png(arg.trim_prefix("--title-screenshot=")) == OK, "rendered original title art")
+
+
+func _catacombs_art_benchmark(run, dir: String, baseline: String) -> void:
+	var sp = run.sp
+	var g = sp.state.grid
+	var heart: Vector2i = g.room_center(g.heart_room)
+	var lane := Vector2i(-1, -1)
+	for y in [-3, 3, -2, 2, -4, 4]:
+		var start := heart + Vector2i(-3, y)
+		var clear := true
+		for i in 7:
+			var spot := start + Vector2i(i, 0)
+			if not g.walkable(spot) or int(g.room[g.idx(spot)]) != g.heart_room:
+				clear = false
+				break
+		if clear:
+			lane = start
+			break
+	_check(lane.x >= 0, "a real Catacombs floor fits all test actors")
+	if lane.x < 0:
+		return
+	sp.state.phase = "sandbox"
+	var mimic: int = sp.creatures.spawn_creature("species.nerve_stalker", lane + Vector2i(1, 0))
+	var lamp: int = sp.creatures.spawn_creature("species.lantern", lane + Vector2i(4, 0))
+	var front: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(2, 0))
+	var rear: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(5, 0))
+	if mini(mini(mimic, lamp), mini(front, rear)) < 0:
+		_check(false, "real combat units spawned")
+		return
+	# QA-only setup of two already-earned forms. The redrawn atlases, not the
+	# combat state, are the variable across each pair of screenshots.
+	sp.state.units[mimic]["xp"] = 6
+	sp.state.units[lamp]["xp"] = 6
+	# Ignore the fixture birth flare; these creatures were summoned before combat.
+	run.view.ritual_motion.beats.clear()
+	_check(sp.creatures.choose_evolution(mimic, "form.iron_snapper"), "Mimic chose physical chest form")
+	_check(sp.creatures.choose_evolution(lamp, "form.shutter_lamp"), "Lantern chose the brass form")
+	sp.state.phase = "wave"
+	sp.state.wave = 1
+	sp.state.paused = true
+	sp.set_process(false)
+	run.cam.zoom = Vector2(2, 2)   # normal gameplay zoom, do not zoom in for the full frame
+	run.cam.position = run.view.cell_center(lane + Vector2i(3, 0))
+	run.cam.offset = Vector2.ZERO
+	run._clamp_cam()
+	run.roster_panel.hide()
+	run._refresh_run()
+	await _frames(3)
+	var before := {}
+	var after := {}
+	for form in ["form.iron_snapper", "form.shutter_lamp"]:
+		var id: String = form + ".atlas"
+		after[id] = run.view.tex(id)
+		if baseline != "":
+			var old := Image.load_from_file(baseline.path_join(id + ".png"))
+			_check(not old.is_empty(), "found earlier reference " + id)
+			if not old.is_empty():
+				before[id] = ImageTexture.create_from_image(old)
+	_check(run.view.catacomb_pose(sp.state.units[mimic]) == "disguise", "compare the closed strongbox before attacking")
+	sp.creatures._set_target(sp.state.units[rear], lamp, "unit", "engage")
+	get_viewport().warp_mouse(Vector2(15, 20))
+	for pose in ["idle", "impact"]:
+		if pose == "impact":
+			sp.creatures._strike_unit(mimic, front)
+			sp.state.units[lamp]["skill_cd"] = 0.0
+			_check(sp.creatures.use_skill(sp.state.units[lamp]), "the Lantern really shutters against its attacker")
+			_check(not bool(sp.state.units[mimic]["hidden"]), "a real strike opens the Mimic chest")
+			await _frames(8)
+		var stamp: int = sp.state.state_hash()
+		var t: float = run.view.t
+		for state in ["after", "before"]:
+			if state == "before" and before.size() != after.size():
+				continue
+			for id in after:
+				run.view._tex[id] = after[id] if state == "after" else before[id]
+			run.view.t = t
+			run.view.set_process(false)
+			run.view.queue_redraw()
+			if DisplayServer.get_name() != "headless":
+				await RenderingServer.frame_post_draw
+				var img := get_viewport().get_texture().get_image() as Image
+				_check(img != null and img.save_png(dir.path_join("%s-%s.png" % [state, pose])) == OK, "saved full %s %s combat frame" % [state, pose])
+			_check(sp.state.state_hash() == stamp, "art comparison leaves combat state identical")
+		for id in after:
+			run.view._tex[id] = after[id]
+		run.view.set_process(true)

@@ -1,0 +1,116 @@
+name: Wandering Core QA
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/expedition-qa.yml'
+      - 'scripts/ag/**'
+      - 'scripts/autoload/save_manager.gd'
+      - 'tests/ag/expedition_flow.*'
+      - 'tests/ag/expedition_legacy.*'
+      - 'tests/ag/unit/test_fortified_halls.gd'
+      - 'tests/ag/unit/test_loadout_combos.gd'
+      - 'tests/ag/unit/test_role_balance.gd'
+      - 'tests/ag/frontline_balance.*'
+      - 'tests/ag/keeper_balance.*'
+      - 'tests/ag/keeper_loadouts.*'
+      - 'tests/ag/expedition_progression.*'
+      - 'tests/ag/unit/test_raids.gd'
+      - 'tests/ag/unit/test_interception.gd'
+      - 'locale/ru.json'
+permissions:
+  contents: read
+jobs:
+  rift:
+    name: Godot Rift · ${{ matrix.size }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [1366x768, 1920x1080]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Godot and virtual display
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth libgl1-mesa-dri ffmpeg
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+      - name: Check placement, animation and checkpoint
+        env:
+          SIZE: ${{ matrix.size }}
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          game="$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64"
+          "$game" --headless --editor --import --quit > "$RUNNER_TEMP/import.log" 2>&1
+          mkdir -p "$RUNNER_TEMP/expedition"
+          capture_args=()
+          if [[ "$SIZE" == 1920x1080 ]]; then capture_args+=(--capture-motion); fi
+          xvfb-run -a -s "-screen 0 ${SIZE%x*}x${SIZE##*x}x24" "$game" --audio-driver Dummy --resolution "$SIZE" --fixed-fps 60 \
+            res://tests/ag/expedition_flow.tscn -- --seed=41839 --capture="$RUNNER_TEMP/expedition" "${capture_args[@]}" 2>&1 | tee "$RUNNER_TEMP/expedition/full.log"
+          grep -Fx 'EXPEDITION: 0 failed' "$RUNNER_TEMP/expedition/full.log"
+          ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/full.log"
+          "$game" --headless --fixed-fps 60 res://tests/ag/expedition_flow.tscn -- --seed=1271 --skip-rift \
+            2>&1 | tee "$RUNNER_TEMP/expedition/skip.log"
+          grep -Fx 'EXPEDITION: 0 failed' "$RUNNER_TEMP/expedition/skip.log"
+          ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/skip.log"
+          "$game" --headless res://tests/ag/expedition_legacy.tscn 2>&1 | tee "$RUNNER_TEMP/expedition/legacy.log"
+          grep -Fx 'EXPEDITION LEGACY: 0 failed' "$RUNNER_TEMP/expedition/legacy.log"
+          ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/legacy.log"
+          "$game" --headless res://tests/ag/late_threats.tscn 2>&1 | tee "$RUNNER_TEMP/expedition/late-threats.log"
+          grep -E '^LATE THREATS: .*0 failed' "$RUNNER_TEMP/expedition/late-threats.log"
+          ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/late-threats.log"
+          "$game" --headless res://tests/ag/unit_runner.tscn -- --only=fortified_halls             2>&1 | tee "$RUNNER_TEMP/expedition/fortifications.log"
+          grep -E '^UNIT: [1-9][0-9]* tests, [1-9][0-9]* checks, 0 failed' "$RUNNER_TEMP/expedition/fortifications.log"
+          ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/fortifications.log"
+          "$game" --headless res://tests/ag/unit_runner.tscn -- --only=loadout_combos \
+            2>&1 | tee "$RUNNER_TEMP/expedition/loadout-combos.log"
+          grep -E '^UNIT: [1-9][0-9]* tests, [1-9][0-9]* checks, 0 failed' "$RUNNER_TEMP/expedition/loadout-combos.log"
+          ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/loadout-combos.log"
+          "$game" --headless res://tests/ag/unit_runner.tscn -- --only=interception 2>&1 | tee "$RUNNER_TEMP/expedition/route-brief.log"
+          grep -E '^UNIT: [1-9][0-9]* tests, [1-9][0-9]* checks, 0 failed' "$RUNNER_TEMP/expedition/route-brief.log"
+          ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/route-brief.log"
+          "$game" --headless res://tests/ag/unit_runner.tscn -- --only=role_balance \
+            2>&1 | tee "$RUNNER_TEMP/expedition/role-balance.log"
+          grep -E '^UNIT: 4 tests, [1-9][0-9]* checks, 0 failed' "$RUNNER_TEMP/expedition/role-balance.log"
+          ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/role-balance.log"
+          route=labs
+          if [[ "$SIZE" == 1920x1080 ]]; then route=ash; fi
+          "$game" --headless res://tests/ag/expedition_progression.tscn -- --seed=1271 --act-three="$route" --require-win \
+            2>&1 | tee "$RUNNER_TEMP/expedition/fork-$route.log"
+          grep -Fx 'EXPEDITION PROGRESSION: victory' "$RUNNER_TEMP/expedition/fork-$route.log"
+          ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/fork-$route.log"
+          if [[ "$SIZE" == 1920x1080 ]]; then
+            "$game" --headless res://tests/ag/frontline_balance.tscn 2>&1 | tee "$RUNNER_TEMP/expedition/frontline.log"
+            grep -Fx 'FRONTLINE BALANCE: 24 completed, 0 failed' "$RUNNER_TEMP/expedition/frontline.log"
+            ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/frontline.log"
+            "$game" --headless res://tests/ag/frontline_balance.tscn -- --salvage 2>&1 | tee "$RUNNER_TEMP/expedition/outpost-salvage.log"
+            grep -Fx 'FRONTLINE BALANCE: 12 completed, 0 failed' "$RUNNER_TEMP/expedition/outpost-salvage.log"
+            ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/outpost-salvage.log"
+            "$game" --headless res://tests/ag/frontline_balance.tscn -- --investment 2>&1 | tee "$RUNNER_TEMP/expedition/outpost-investment.log"
+            grep -Fx 'FRONTLINE BALANCE: 24 completed, 0 failed' "$RUNNER_TEMP/expedition/outpost-investment.log"
+            ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/outpost-investment.log"
+            "$game" --headless res://tests/ag/keeper_balance.tscn 2>&1 | tee "$RUNNER_TEMP/expedition/keeper.log"
+            grep -Fx 'KEEPER BALANCE: 24 completed, 0 failed' "$RUNNER_TEMP/expedition/keeper.log"
+            ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/keeper.log"
+            "$game" --headless res://tests/ag/keeper_loadouts.tscn -- --ci 2>&1 | tee "$RUNNER_TEMP/expedition/keeper-loadouts.log"
+            grep -Fx 'KEEPER LOADOUTS: 12 completed, 0 failed' "$RUNNER_TEMP/expedition/keeper-loadouts.log"
+            ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/keeper-loadouts.log"
+            "$game" --headless res://tests/ag/expedition_progression.tscn -- --seed=1271 --carry-gate --require-win 2>&1 | tee "$RUNNER_TEMP/expedition/progression.log"
+            grep -Fx 'EXPEDITION PROGRESSION: victory' "$RUNNER_TEMP/expedition/progression.log"
+            ! grep -F 'SCRIPT ERROR:' "$RUNNER_TEMP/expedition/progression.log"
+            ffmpeg -hide_banner -loglevel error -framerate 20 -start_number 0 \
+              -i "$RUNNER_TEMP/expedition/motion/%04d.png" -vf 'tpad=stop_mode=clone:stop_duration=0.35' \
+              -c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p -movflags +faststart "$RUNNER_TEMP/expedition/rift.mp4"
+            rm -r "$RUNNER_TEMP/expedition/motion"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rift-${{ matrix.size }}
+          path: ${{ runner.temp }}/expedition/
+          if-no-files-found: error

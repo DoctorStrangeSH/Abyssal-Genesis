@@ -5,25 +5,31 @@ config_version=5
 
 [application]
 
-config/name="Fallen Below"
+config/name="Abyssal Genesis"
 config/icon="res://icon.png"
 config/windows_native_icon="res://icon.ico"
-config/description="Loop Hero in reverse: you are the dungeon."
-run/main_scene="res://scenes/main_menu.tscn"
+config/description="You are the Abyss under the mountain: grow, summon, fuse runes and remember."
+run/main_scene="res://scenes/ag/menu.tscn"
+run/main_scene.fallen_below="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [autoload]
 
+UserDirMigration="*res://scripts/autoload/user_dir_migration.gd"
 Meta="*res://scripts/autoload/meta.gd"
 Music="*res://scripts/autoload/music.gd"
 Loc="*res://scripts/autoload/loc.gd"
 Sfx="*res://scripts/autoload/sfx.gd"
+Bus="*res://scripts/autoload/bus.gd"
+Saves="*res://scripts/autoload/save_manager.gd"
+Achievements="*res://scripts/autoload/achievements.gd"
 
 [display]
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
 
 [rendering]
 

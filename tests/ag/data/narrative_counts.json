@@ -1,0 +1,172 @@
+{
+ "archetypes": {
+  "Ren's keeper": {
+   "decisions": {
+    "A1": "use",
+    "A2": "show",
+    "A3": "gentle",
+    "A5": "spare",
+    "E1": "devour",
+    "E2": "archive",
+    "E3": "spare",
+    "H": "mid",
+    "V1": "refuse",
+    "V2": "abandon",
+    "V3": "archive",
+    "Z1": "let_speak",
+    "Z2": "ren",
+    "Z3": "door",
+    "ZF": "gorged"
+   },
+   "endings": [
+    "perfect_organism",
+    "last_humanity",
+    "eternal_cycle",
+    "lullaby"
+   ]
+  },
+  "does nothing special": {
+   "decisions": {
+    "A1": "spare",
+    "A2": "hide",
+    "A3": "gentle",
+    "A5": "spare",
+    "E1": "devour",
+    "E2": "digest",
+    "E3": "kill",
+    "H": "mid",
+    "V1": "refuse",
+    "V2": "protect",
+    "V3": "archive",
+    "Z1": "let_speak",
+    "Z2": "own",
+    "Z3": "door",
+    "ZF": "balanced"
+   },
+   "endings": [
+    "perfect_organism",
+    "last_humanity",
+    "second_heart",
+    "lullaby"
+   ]
+  },
+  "keeper of promises": {
+   "decisions": {
+    "A1": "spare",
+    "A2": "show",
+    "A3": "gentle",
+    "A5": "spare",
+    "E1": "spare",
+    "E2": "archive",
+    "E3": "spare",
+    "H": "high",
+    "V1": "accept",
+    "V2": "protect",
+    "V3": "archive",
+    "Z1": "let_speak",
+    "Z2": "own",
+    "Z3": "door",
+    "ZF": "balanced"
+   },
+   "endings": [
+    "perfect_organism",
+    "last_humanity",
+    "eternal_cycle",
+    "second_heart",
+    "lullaby"
+   ]
+  },
+  "predator": {
+   "decisions": {
+    "A1": "use",
+    "A2": "hide",
+    "A3": "hide",
+    "A5": "kill",
+    "E1": "devour",
+    "E2": "digest",
+    "E3": "kill",
+    "H": "low",
+    "V1": "refuse",
+    "V2": "abandon",
+    "V3": "erase",
+    "Z1": "silence",
+    "Z2": "own",
+    "Z3": "lie",
+    "ZF": "starved"
+   },
+   "endings": [
+    "perfect_organism",
+    "last_humanity"
+   ]
+  },
+  "scientist": {
+   "decisions": {
+    "A1": "spare",
+    "A2": "hide",
+    "A3": "crystal",
+    "A5": "spare",
+    "E1": "spare",
+    "E2": "archive",
+    "E3": "kill",
+    "H": "mid",
+    "V1": "accept",
+    "V2": "protect",
+    "V3": "body",
+    "Z1": "silence",
+    "Z2": "voss",
+    "Z3": "recording",
+    "ZF": "balanced"
+   },
+   "endings": [
+    "perfect_organism",
+    "last_humanity",
+    "original_sin",
+    "lullaby"
+   ]
+  }
+ },
+ "endings": {
+  "eternal_cycle": 15120,
+  "last_humanity": 279936,
+  "lullaby": 186624,
+  "original_sin": 46656,
+  "perfect_organism": 279936,
+  "second_heart": 13824
+ },
+ "options": {
+  "2": 73920,
+  "3": 154824,
+  "4": 46368,
+  "5": 4632,
+  "6": 192
+ },
+ "states": {
+  "archon_exposed": {
+   "False": 139968,
+   "True": 139968
+  },
+  "aurelia": {
+   "ally": 46656,
+   "archon_daughter": 93312,
+   "dead": 93312,
+   "estranged": 46656
+  },
+  "form": {
+   "devourer": 93312,
+   "echo": 41472,
+   "shepherd": 62208,
+   "vessel": 82944
+  },
+  "voss": {
+   "claimant": 46656,
+   "erased": 93312,
+   "keeper": 139968
+  },
+  "zero": {
+   "brother": 41472,
+   "rival": 98496,
+   "stranger": 139968
+  }
+ },
+ "total": 279936
+}

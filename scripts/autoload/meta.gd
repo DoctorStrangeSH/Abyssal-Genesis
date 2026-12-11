@@ -28,7 +28,11 @@ var music_volume := 0.7
 var sfx_volume := 0.8
 var lure_level := 0      # last loudness used (0 Whisper, 1 Call, 2 Feast)
 var auto_pause := true   # planning mode: time stops while holding a card or an item
+const DisplayLayout = preload("res://scripts/ui/display_layout.gd")
 var fullscreen := false
+var window_preset := Vector2i.ZERO
+var compact_tasks := false
+var keymap := {}   # Abyssal Genesis run: action -> keycode (scripts/ag/ui/keys.gd)
 var language := ""
 var no_save := false     # set by the test bot so it never touches the real save
 
@@ -430,7 +434,7 @@ func save_game() -> void:
 		"version": SAVE_VERSION, "res": res, "buildings": buildings, "relics": relics,
 		"deck": deck, "loadout": loadout, "runs": runs, "wins": wins, "best_day": best_day,
 		"total_kills": total_kills, "discovered": discovered, "seen_intro": seen_intro,
-		"acts_cleared": acts_cleared, "lure": lure, "warden": warden_id, "act": selected_act, "music_volume": music_volume, "sfx_volume": sfx_volume, "auto_pause": auto_pause, "lure_level": lure_level, "fullscreen": fullscreen, "language": language, "fragments": fragments, "seen": seen,
+		"acts_cleared": acts_cleared, "lure": lure, "warden": warden_id, "act": selected_act, "music_volume": music_volume, "sfx_volume": sfx_volume, "auto_pause": auto_pause, "lure_level": lure_level, "fullscreen": fullscreen, "window_preset": [window_preset.x, window_preset.y], "compact_tasks": compact_tasks, "keymap": keymap, "language": language, "fragments": fragments, "seen": seen,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f == null:
@@ -485,6 +489,18 @@ func load_game() -> void:
 	auto_pause = bool(d.get("auto_pause", true))
 	lure_level = int(d.get("lure_level", 0))
 	fullscreen = bool(d.get("fullscreen", false))
+	compact_tasks = bool(d.get("compact_tasks", false))
+	var window_data: Variant = d.get("window_preset")
+	window_preset = Vector2i.ZERO
+	if window_data is Array and window_data.size() == 2:
+		var saved_size := Vector2i(int(window_data[0]), int(window_data[1]))
+		if saved_size in DisplayLayout.WINDOW_PRESETS:
+			window_preset = saved_size
+	keymap = {}
+	var km = d.get("keymap", {})
+	if km is Dictionary:
+		for a in km:
+			keymap[str(a)] = int(km[a])
 	apply_window()
 	language = str(d.get("language", ""))
 	fragments = {}
@@ -525,10 +541,26 @@ func reset_save() -> void:
 	save_game()
 
 
-func apply_window() -> void:
+func apply_window(resize_automatic := false) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+	var screen := DisplayServer.window_get_current_screen()
+	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+	if DisplayServer.window_get_mode() != mode:
+		DisplayServer.window_set_mode(mode)
+	if not fullscreen and (window_preset != Vector2i.ZERO or resize_automatic):
+		_resize_window.call_deferred(screen)
+
+
+func _resize_window(screen: int) -> void:
+	if fullscreen or DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
+		return
+	var work := DisplayServer.screen_get_usable_rect(screen)
+	var target := DisplayLayout.window_target(window_preset, work.size)
+	var root := get_tree().root
+	root.size = target
+	if work.has_area():
+		root.position = DisplayLayout.centered_in(work, target)
 
 
 ## Whisper and Call are always there; the Feast needs the Bait Workshop at level 2.

@@ -1,7 +1,8 @@
 extends SceneTree
 ## Dumps every player-facing string from game_data.gd to stdout as JSON (for translation).
 const D = preload("res://scripts/data/game_data.gd")
-const KEYS := ["name", "desc", "title", "style", "passive", "passive_desc", "active", "active_desc",
+const AG = preload("res://scripts/ag/data/defs.gd")
+const KEYS := ["name", "desc", "drawback", "organ_desc", "organ_drawback", "title", "style", "passive", "passive_desc", "active", "active_desc",
 	"hint", "xp_source", "boss", "boss_title", "dark"]
 var out := {}
 
@@ -19,6 +20,16 @@ func _walk(v) -> void:
 		for x in v:
 			_walk(x)
 
+func _walk_story(v) -> void:
+	if v is Dictionary:
+		for k in v:
+			if k is String and k in ["text", "label", "hint", "name", "title", "why"]:
+				_add(v[k])
+			_walk_story(v[k])
+	elif v is Array:
+		for x in v:
+			_walk_story(x)
+
 func _init() -> void:
 	for c in ["CARDS", "HERO_CLASSES", "LURES", "MONSTERS", "TRAITS", "BUILDINGS", "RELICS", "WARDENS", "ABILITIES",
 			"COMBOS", "ACTS", "RESOURCES", "STATS", "RARITIES", "ITEM_TYPES", "AFFIXES"]:
@@ -35,5 +46,10 @@ func _init() -> void:
 	_add(D.WARDEN_TRUE_NAME)
 	for s in D.GEAR_SLOTS:
 		_add(str(s).capitalize())
+	for c in ["RESOURCES", "ORGANS", "SPECIES", "TRAITS", "MUTATIONS", "FACTIONS", "ENEMIES", "BOSSES", "BIOMES", "DECISIONS", "BODIES", "ZERO", "DEFECTS", "COMMANDS", "RUNES", "RECIPES", "SLEEP"]:
+		_walk(AG.new().get(c))
+	var story = load("res://scripts/ag/data/story.gd").new()
+	for c in ["SPEAKERS", "STAGES", "SCENES", "WHISPERS", "CHARACTERS", "DEEDS", "SLEEP_LINES", "FINDS"]:
+		_walk_story(story.get(c))
 	print("JSONSTART" + JSON.stringify(out.keys()) + "JSONEND")
 	quit()

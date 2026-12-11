@@ -1,4 +1,4 @@
-"""Narrative logic check for ABYSSAL GENESIS (Narrative Bible 1.1, sections 11-12).
+"""Narrative logic check for Abyssal Genesis (Narrative Bible 1.1, sections 11-12).
 
 Enumerates every combination of the player's key decisions, derives the relationship
 states and the endings offered at the Heart, and checks the invariants:
@@ -13,7 +13,7 @@ The rules here are the single source of truth mirrored in the Bible; the game's
 EndingEvaluator (TECH_SPEC.md, NARR-04) must implement the same rules and is tested
 against this script's table.
 
-Run: python3 tools/narrative_check.py [--table]
+Run: python3 tools/narrative_check.py [--table] [--json tests/ag/data/narrative_counts.json]
 """
 import itertools
 import sys
@@ -42,6 +42,19 @@ DECISIONS = {
     "E3": ["spare", "kill"],                # Magister Tessen after the White Labs boss
     # Humanity tendency: share of minds kept in the Archive
     "H": ["low", "mid", "high"],
+}
+
+# Decisions that shape allies in Act V but do not open or close endings (not enumerated below).
+ALLIES = {
+    "IV": ["ally", "refuse"],               # Ivara's people (Act II): the Children of the Spore defend the Core in Act V
+    "CH": ["voice", "suppress"],            # the Chorus (Act IV): a named Chorus is weaker as a boss and stands by the Core in Act V
+    "VA": ["deal", "refuse"],               # Vael (Act V): with a deal she breaks the Great Drill from inside; refused, she pilots it
+}
+
+
+# The final choice at the Heart (Bible 15): one of the endings offered by endings(d); decided once per campaign.
+FINALE = {
+    "END": ["perfect_organism", "last_humanity", "eternal_cycle", "original_sin", "second_heart", "lullaby"],
 }
 
 
@@ -202,6 +215,16 @@ def main():
         if need not in endings(ARCHETYPES[name]):
             print(f"FAIL: archetype '{name}' should be offered {need}")
             ok = False
+    if "--json" in sys.argv:
+        import json
+        path = sys.argv[sys.argv.index("--json") + 1]
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"total": total, "endings": {k: reach[k] for k in all_endings},
+                       "options": {str(k): v for k, v in option_counts.items()},
+                       "states": {k: {str(s): n for s, n in c.items()} for k, c in states.items()},
+                       "archetypes": {n: {"decisions": d, "endings": endings(d)} for n, d in ARCHETYPES.items()}},
+                      f, indent=1, sort_keys=True)
+        print("wrote", path)
     print("\nRESULT:", "OK" if ok else "FAILED")
     return 0 if ok else 1
 
