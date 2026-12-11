@@ -1103,6 +1103,14 @@ func _creature_card(run) -> void:
 			and preview.find_child("Change_speed", true, false) != null,
 			"the axe preview shows its attack gain and movement penalty together")
 		if preview != null:
+			var attack := preview.find_child("Change_attack", true, false)
+			var speed := preview.find_child("Change_speed", true, false)
+			if attack != null and speed != null:
+				var gain := attack.get_node_or_null("GearDelta") as Label
+				var loss := speed.get_node_or_null("GearDelta") as Label
+				_check(gain != null and loss != null and gain.text.begins_with("+") and loss.text.begins_with("-")
+					and gain.tooltip_text.contains("→") and loss.tooltip_text.contains("→"),
+					"sheet shows signed changes first and full before-and-after values on hover")
 			var preview_icon := preview.find_child("GearIcon", true, false) as TextureRect
 			_check(preview_icon != null and preview_icon.texture == kit.gear_icon(item),
 				"the equipment preview shows the selected item artwork")

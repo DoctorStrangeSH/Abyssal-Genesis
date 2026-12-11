@@ -798,9 +798,13 @@ func _show_gear_preview(uid: int, id: String, preview: Control, lines: VBoxConta
 		swatch.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		head.add_child(swatch)
-	head.add_child(UI.label(Loc.t("If equipped"), 14, Kit.GOLD))
+	var item: Dictionary = Defs.ITEMS[id]
+	var item_name := _roster_label(Loc.t(str(item["name"])), 14, Kit.GOLD)
+	item_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	item_name.mouse_filter = Control.MOUSE_FILTER_STOP
+	item_name.tooltip_text = Loc.t(str(item["desc"]))
+	head.add_child(item_name)
 	lines.add_child(head)
-	lines.add_child(_roster_label(Loc.t(str(Defs.ITEMS[id]["desc"])), 13, Kit.PAPER))
 	var before: Dictionary = compare["before"]
 	var after: Dictionary = compare["after"]
 	var labels := {
@@ -821,9 +825,19 @@ func _show_gear_preview(uid: int, id: String, preview: Control, lines: VBoxConta
 		if from == to:
 			continue
 		var better := (float(after[key]) < float(before[key])) if key == "recharge" else (float(after[key]) > float(before[key]))
-		var label := UI.label("%s: %s → %s" % [Loc.t(labels[key]), from, to], 13, Kit.CYAN if better else Kit.HUD_AMBER)
-		label.name = "Change_" + key
-		changes.add_child(label)
+		var effect := VBoxContainer.new()
+		effect.name = "Change_" + key
+		effect.add_theme_constant_override("separation", 1)
+		effect.add_child(UI.label(Loc.t(labels[key]), 12, Kit.PAPER))
+		var delta: float = float(after[key]) - float(before[key])
+		var amount := ("%+.2f" % delta) if key in ["speed", "recharge", "regen"] else (
+			("%+d" % (int(to) - int(from))) if key == "hp" else ("%+.1f" % delta))
+		var value := UI.label(amount, 16, Kit.CYAN if better else Kit.HUD_AMBER)
+		value.name = "GearDelta"
+		value.mouse_filter = Control.MOUSE_FILTER_STOP
+		value.tooltip_text = "%s: %s → %s" % [Loc.t(labels[key]), from, to]
+		effect.add_child(value)
+		changes.add_child(effect)
 	if changes.get_child_count() > 0:
 		lines.add_child(changes)
 	else:
