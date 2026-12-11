@@ -1,4 +1,12 @@
 {
+  "Hall to carry": "Зал",
+  "Supplies to carry": "Припасы",
+  "No installed runes at risk": "Нет рун под угрозой",
+  "Runes at risk: %d": "Руны под угрозой: %d",
+  "No surviving fighters": "Нет выживших бойцов",
+  "Squad is safe from burning floor": "Отряд неуязвим к огню на полу",
+  "Burning floor harms the squad": "Горящий пол ранит весь отряд",
+  "Burning floor harms %d fighters": "Горящий пол ранит бойцов: %d",
   "Outpost idle: reconnect or power the upgraded Guard Post.": "Аванпост не работает: проверь связь с Ядром и ману.",
   "Outpost salvage: assign a fighter manually to earn ore here.": "Трофеи аванпоста: назначь бойца вручную, чтобы получать здесь руду.",
   "Outpost salvage: fighters on their way (%d assigned).": "Трофеи аванпоста: бойцы ещё в пути (назначено %d).",

@@ -43,8 +43,8 @@ static func advice(data: Dictionary, biome: String) -> Dictionary:
 		return {}
 	if biome == "biome.labs":
 		if int(data["exposed"]) == 0:
-			return {"text": Loc.t("No socketed runes for the Collector to steal on arrival."), "warn": false}
-		return {"text": Loc.t("Collector can steal %d installed runes. %d in your bag are safe.") % [data["exposed"], data["spares"]], "warn": true}
+			return {"headline": Loc.t("No installed runes at risk"), "text": Loc.t("No socketed runes for the Collector to steal on arrival."), "warn": false}
+		return {"headline": Loc.t("Runes at risk: %d") % data["exposed"], "text": Loc.t("Collector can steal %d installed runes. %d in your bag are safe.") % [data["exposed"], data["spares"]], "warn": true}
 	if biome == "biome.ash":
 		var lines := PackedStringArray()
 		var count := int(data["travellers"])
@@ -76,5 +76,8 @@ static func advice(data: Dictionary, biome: String) -> Dictionary:
 			lines.append(Loc.t("Frost Lock slows the Colossus but cannot quench the floor."))
 		else:
 			lines.append(Loc.t("Put out burning tiles manually. This costs mana."))
-		return {"text": "\n".join(lines), "warn": count == 0 or immune < count or not bool(data["ice_set"])}
+		var headline := Loc.t("No surviving fighters") if count == 0 else Loc.t("Squad is safe from burning floor")
+		if exposed > 0:
+			headline = Loc.t("Burning floor harms the squad") if exposed == count else Loc.t("Burning floor harms %d fighters") % exposed
+		return {"headline": headline, "text": "\n".join(lines), "warn": count == 0 or immune < count or not bool(data["ice_set"])}
 	return {}

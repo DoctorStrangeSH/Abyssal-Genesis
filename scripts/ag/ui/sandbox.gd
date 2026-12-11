@@ -3325,13 +3325,13 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 		_build_rift_destinations(box, destinations)
 	var divider := HSeparator.new()
 	box.add_child(divider)
-	box.add_child(UI.label(Loc.t("What travels with you"), 15, Kit.GOLD))
-	var note := UI.label(Loc.t("Survivors keep experience, forms and gear. A carried Gate keeps its runes and paid summons."), 13, Kit.PAPER)
-	note.custom_minimum_size.x = 530
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(note)
-	for id in ExpeditionLegacy.earned(sp.state):
-		box.add_child(UI.label(Loc.t("Inheritance milestone: %s") % Loc.t(ExpeditionLegacy.PACKS[id]["name"]), 14, Kit.CYAN))
+	var headings := HBoxContainer.new()
+	headings.add_theme_constant_override("separation", 12)
+	for key in ["Hall to carry", "Supplies to carry"]:
+		var title := UI.label(Loc.t(key), 14, Kit.GOLD)
+		title.custom_minimum_size.x = 258
+		headings.add_child(title)
+	box.add_child(headings)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
@@ -3366,6 +3366,10 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 	summary.name = "RiftLoadout"
 	summary.custom_minimum_size.x = 530
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary.mouse_filter = Control.MOUSE_FILTER_STOP
+	summary.tooltip_text = Loc.t("Survivors keep experience, forms and gear. A carried Gate keeps its runes and paid summons.")
+	for id in ExpeditionLegacy.earned(sp.state):
+		summary.tooltip_text += "\n" + Loc.t("Inheritance milestone: %s") % Loc.t(ExpeditionLegacy.PACKS[id]["name"])
 	box.add_child(summary)
 	_refresh_rift_risks(box, destinations, Expedition.pending_hall(sp))
 	rooms.item_selected.connect(func(index: int):
@@ -3417,51 +3421,44 @@ func _rift_loading_summary() -> String:
 
 
 func _build_rift_destinations(box: VBoxContainer, destinations: Array) -> void:
-	var lore := {
-		"biome.labs": "The Collector steals socketed runes. Use terminals to redirect lockdowns.",
-		"biome.ash": "Fire spreads across the floor. Frost slows the Colossus.",
-	}
 	box.add_child(UI.label(Loc.t("Choose the next area"), 15, Kit.CYAN))
-	# Both columns share rows: the warning headers do not follow the variable
-	# height of each description independently.
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 5)
-	box.add_child(grid)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	box.add_child(row)
 	var group := ButtonGroup.new()
 	for id in destinations:
-		var b := Kit.small_button(Loc.t(str(Defs.BIOMES[id]["name"])), 258, 38)
-		b.name = "RiftLabs" if id == "biome.labs" else "RiftAsh"
+		var labs: bool = id == "biome.labs"
+		var accent: Color = Kit.CYAN if labs else Kit.HUD_AMBER
+		var card := VBoxContainer.new()
+		card.custom_minimum_size.x = 258
+		card.add_theme_constant_override("separation", 3)
+		row.add_child(card)
+		var b := Kit.small_button(Loc.t(str(Defs.BIOMES[id]["name"])), 258, 58)
+		b.name = "RiftLabs" if labs else "RiftAsh"
+		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_stylebox_override("normal", Kit.box(Color("#111b22") if labs else Color("#211619"), accent.darkened(0.54), 6, 8))
+		b.add_theme_stylebox_override("hover", Kit.box(Color("#18272c") if labs else Color("#312123"), accent, 6, 8))
+		b.add_theme_stylebox_override("pressed", Kit.box(Color("#243235") if labs else Color("#3d2c24"), Kit.GOLD, 6, 8, 2))
+		b.icon = Kit.tex("tile.labs.floor3" if labs else "tile.ash.floor3")
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		b.add_theme_constant_override("icon_max_width", 32)
+		b.add_theme_constant_override("h_separation", 8)
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_ALL
 		b.button_group = group
 		b.set_pressed_no_signal(str(sp.state.expedition.get("rift_destination", "")) == id)
-		grid.add_child(b)
+		card.add_child(b)
+		var risk := UI.label("", 13, Kit.HUD_AMBER)
+		risk.name = "RiftLabsRisk" if labs else "RiftAshRisk"
+		risk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		risk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		risk.mouse_filter = Control.MOUSE_FILTER_STOP
+		card.add_child(risk)
 		b.pressed.connect(func():
 			sp.state.expedition["rift_destination"] = id
 			var start: Button = box.find_child("OpenRift", true, false)
 			if start != null:
 				start.disabled = false)
-	for id in destinations:
-		var detail := UI.label(Loc.t(lore[id]), 13, Kit.PAPER)
-		detail.custom_minimum_size.x = 258
-		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		detail.size_flags_vertical = Control.SIZE_FILL
-		detail.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-		grid.add_child(detail)
-	for id in destinations:
-		var heading := UI.label(Loc.t("Your loadout here"), 12, Kit.CYAN)
-		heading.custom_minimum_size.x = 258
-		grid.add_child(heading)
-	for id in destinations:
-		var risk := UI.label("", 13, Kit.HUD_AMBER)
-		risk.name = "RiftLabsRisk" if id == "biome.labs" else "RiftAshRisk"
-		risk.custom_minimum_size.x = 258
-		risk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		risk.size_flags_vertical = Control.SIZE_FILL
-		risk.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-		grid.add_child(risk)
 
 
 func _refresh_rift_risks(box: VBoxContainer, destinations: Array, hall: int) -> void:
@@ -3473,7 +3470,11 @@ func _refresh_rift_risks(box: VBoxContainer, destinations: Array, hall: int) -> 
 		if risk == null:
 			continue
 		var advice := RiftRisks.advice(profile, id)
-		risk.text = str(advice.get("text", ""))
+		risk.text = str(advice.get("headline", ""))
+		risk.tooltip_text = str(advice.get("text", ""))
+		var route: Button = box.find_child("RiftLabs" if id == "biome.labs" else "RiftAsh", true, false)
+		var lore := "The Collector steals socketed runes. Use terminals to redirect lockdowns." if id == "biome.labs" else "Fire spreads across the floor. Frost slows the Colossus."
+		route.tooltip_text = Loc.t(lore) + "\n\n" + risk.tooltip_text
 		risk.add_theme_color_override("font_color", Kit.HUD_AMBER if bool(advice.get("warn", false)) else Kit.CYAN)
 
 
