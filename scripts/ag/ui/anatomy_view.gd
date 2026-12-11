@@ -376,7 +376,7 @@ func _gear_layout(world: Rect2) -> Array[Dictionary]:
 		if beat.has("lane"):
 			lanes.push_front(beat["lane"])
 		for lane in lanes:
-			var rect := Rect2(point + lane - Vector2(8, 8), Vector2(16, 17))
+			var rect := Rect2(point + lane - Vector2(8, 9), Vector2(16, 18))
 			if not world.encloses(rect) or claims.any(func(other): return other.intersects(rect)):
 				continue
 			beat["lane"] = lane
@@ -393,12 +393,19 @@ func _draw_gear_marks(world: Rect2) -> void:
 		if icon == null:
 			continue
 		var alpha := 1.0 - smoothstep(0.22, GEAR_SHOW, float(mark["age"]))
-		var origin: Vector2 = mark["rect"].position
+		var origin: Vector2 = mark["rect"].position + Vector2.DOWN
 		var tint: Color = GEAR_TINT[item]
-		# Same ink backing as damage, with sand, jade, or oxidized silver accents.
-		draw_rect(Rect2(origin, Vector2(16, 16)), Color("161821", alpha * 0.84))
-		draw_texture(icon, origin, Color(1.0, 1.0, 1.0, alpha))
-		draw_rect(Rect2(origin + Vector2(4, 16), Vector2(8, 1)), Color(tint, alpha))
+		_draw_gear_sprite(icon, origin, alpha)
+		draw_rect(Rect2(origin + Vector2(6, 16), Vector2(4, 1)), Color(tint, alpha * 0.72))
+
+
+# Texture alpha makes the outline follow each illustration, not its canvas.
+# Reuse it for drops and combat on both bright and dark floor tiles.
+func _draw_gear_sprite(icon: Texture2D, origin: Vector2, alpha: float) -> void:
+	var ink := Color(0.23, 0.28, 0.36, alpha * 0.92)
+	for edge in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+		draw_texture(icon, origin + edge, ink)
+	draw_texture(icon, origin, Color(1.0, 1.0, 1.0, alpha))
 
 
 func _draw_brann_bows() -> void:
@@ -1210,7 +1217,7 @@ func _draw() -> void:
 		var fp: Vector2 = ((f["p"] as Vector2) + Vector2(-4 - (4 if big else 0), -rise)).floor()
 		if f.has("loot_icon"):
 			# Native pixel size; don't tint the illustration with the rarity colour.
-			draw_texture(f["loot_icon"], fp + Vector2(-18, -12), Color(1, 1, 1, col.a))
+			_draw_gear_sprite(f["loot_icon"], fp + Vector2(-18, -12), col.a)
 		draw_string(font, fp + Vector2(1, 1), str(f["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color(0, 0, 0, col.a * 0.8))
 		draw_string(font, fp, str(f["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, col)
 
