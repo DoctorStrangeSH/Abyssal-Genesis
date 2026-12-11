@@ -764,12 +764,13 @@ func _presentation(run) -> void:
 	var before: int = motion.beats.size()
 	var allies: Array = run.sp.creatures.team_units("abyss")
 	if not allies.is_empty():
-		run.view.add_fx("unit_hit", int(allies[0]), 35.0)
+		var target := int(allies[0])
+		run.view.add_fx("unit_hit", target, 35.0)
+		var hits: Array = run.view.floaters.filter(func(f): return f.get("damage_uid") == target)
+		_check(hits.size() == 1 and bool(hits[0].get("big", false)) and hits[0].get("text") == "35",
+			"heavy hit has one distinct side tag belonging to the struck creature")
 		if str(run.sp.state.biome_id) == "biome.catacombs":
-			var hit: Dictionary = run.view.floaters.back() if not run.view.floaters.is_empty() else {}
-			_check(motion.beats.size() == before and bool(hit.get("damage_tag", false))
-				and bool(hit.get("big", false)) and hit.get("text") == "35",
-				"heavy Catacombs hit uses one distinct side tag without a redundant ritual beat")
+			_check(motion.beats.size() == before, "Catacombs does not add a redundant ritual beat")
 		else:
 			_check(motion.beats.size() == before + 1 and not motion.beats.back()["birth"], "a heavy hit gets a distinct beat")
 	for arg in OS.get_cmdline_user_args():

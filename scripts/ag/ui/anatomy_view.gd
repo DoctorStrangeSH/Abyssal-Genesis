@@ -1093,35 +1093,52 @@ func _damage_tag(uid: int, point: Vector2, amount: float, color: Color, big: boo
 			if not bool(other["big"]) and not big and float(other["age"]) <= DAMAGE_MERGE_TIME:
 				other["amount"] = float(other["amount"]) + amount
 				other["text"] = str(roundi(float(other["amount"])))
-				_place_damage_tag(font, other, i)
+				if not _place_damage_tag(font, other, i):
+					floaters.remove_at(i)  # A larger total no longer fits beside the other plaques.
 				return
 			elif bool(other["big"]) and not big and float(other["age"]) < 0.30:
 				return
 			floaters.remove_at(i)
 		else:
 			claims.append(_damage_rect(font, other).grow(1.0))
-	_claim_damage_lane(font, tag, claims)
-	floaters.append(tag)
+	if _claim_damage_lane(font, tag, claims) or (big and _make_room_for_major_hit(font, tag)):
+		floaters.append(tag)
 
 
-func _place_damage_tag(font: Font, tag: Dictionary, index: int) -> void:
+func _place_damage_tag(font: Font, tag: Dictionary, index: int) -> bool:
 	var claims: Array[Rect2] = []
 	for i in floaters.size():
 		if i != index and floaters[i].has("damage_uid"):
 			claims.append(_damage_rect(font, floaters[i]).grow(1.0))
-	_claim_damage_lane(font, tag, claims)
+	return _claim_damage_lane(font, tag, claims)
 
 
-func _claim_damage_lane(font: Font, tag: Dictionary, claims: Array[Rect2]) -> void:
+func _claim_damage_lane(font: Font, tag: Dictionary, claims: Array[Rect2]) -> bool:
 	var prior: Vector2 = tag["lane"]
 	for offset in [prior, Vector2.ZERO, Vector2(0, -13), Vector2(0, 13), Vector2(-24, 0), Vector2(21, 0),
 			Vector2(-24, -13), Vector2(21, -13), Vector2(0, -26), Vector2(0, 26)]:
 		tag["lane"] = offset
 		var candidate := _damage_rect(font, tag)
 		if not claims.any(func(rect): return rect.intersects(candidate)):
-			return
+			return true
 	tag["lane"] = prior
+	return false
 
+
+## A major blow may reclaim its natural side from minor labels, never from another major hit.
+func _make_room_for_major_hit(font: Font, tag: Dictionary) -> bool:
+	var rect := _damage_rect(font, tag)
+	var discard: Array[int] = []
+	for i in range(floaters.size() - 1, -1, -1):
+		var other: Dictionary = floaters[i]
+		if not other.has("damage_uid") or not rect.intersects(_damage_rect(font, other).grow(1.0)):
+			continue
+		if bool(other["big"]):
+			return false
+		discard.append(i)
+	for i in discard:
+		floaters.remove_at(i)
+	return true
 
 func _damage_rect(font: Font, f: Dictionary) -> Rect2:
 	var point: Vector2 = f["p"]

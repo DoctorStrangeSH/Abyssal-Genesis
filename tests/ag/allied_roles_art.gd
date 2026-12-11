@@ -32,6 +32,7 @@ func _test() -> void:
 		await _open(biome, 41839)
 		sp.set_process(false)
 		await _clustered_damage_tags(biome.get_slice(".", 1))
+		await _saturated_damage_tags(biome.get_slice(".", 1))
 		run.queue_free()
 		await get_tree().process_frame
 	print("ALLIED ROLES ART: %d failed" % failures)
@@ -239,3 +240,30 @@ func _clustered_damage_tags(biome: String) -> void:
 		"an individual heavy hit replaces the ordinary total instead of being hidden")
 	v._process(v.DAMAGE_FLOATER_TIME + 0.01)
 	_check(not v.floaters.any(func(f): return f.has("damage_uid")), "short-lived damage notices clear")
+
+
+func _saturated_damage_tags(biome: String) -> void:
+	var cell: Vector2i = sp.creatures.spawn_cell_near(sp.organs.heart_uid())
+	var view = run.view
+	var suspects: Array[int] = []
+	for i in 14:
+		var uid: int = sp.creatures.spawn_creature("species.bone_crawler", cell)
+		sp.state.units[uid]["pos"] = [cell.x, cell.y]
+		view.add_fx("unit_hit", uid, 6.0)
+		suspects.append(uid)
+	var target: int = sp.creatures.spawn_creature("species.bone_crawler", cell)
+	sp.state.units[target]["pos"] = [cell.x, cell.y]
+	view.add_fx("unit_hit", target, 32.0)
+	var tags: Array = view.floaters.filter(func(f): return f.has("damage_uid"))
+	var font := Kit.pixel_font()
+	var overlap := false
+	for i in tags.size():
+		var rect: Rect2 = view._damage_rect(font, tags[i])
+		for j in range(i):
+			overlap = overlap or rect.intersects(view._damage_rect(font, tags[j]))
+	_check(tags.size() < suspects.size() and tags.size() > 1 and not overlap,
+		"overcrowded lane skips unreadable minor labels (%s)" % biome)
+	_check(tags.any(func(f): return f["damage_uid"] == target and f["text"] == "32" and f["big"]),
+		"major hit stays readable even when its neighbours fill the lanes (%s)" % biome)
+	await _shot("damage-dense-1x-" + biome)
+	view._process(view.DAMAGE_FLOATER_TIME + 0.01)
