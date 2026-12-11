@@ -36,6 +36,7 @@ const MinesArt = preload("res://scripts/ag/ui/mines_art.gd")
 const MINES_ATLAS = preload("res://art/ag/obsidian/mines.atlas.png")
 const FungalArt = preload("res://scripts/ag/ui/fungal_art.gd")
 const FUNGAL_ATLAS = preload("res://art/ag/obsidian/fungal.atlas.png")
+const CORE_FRACTURES := preload("res://art/ag/obsidian/organ.heart-fractures.png")
 const CATACOMB_RELIEFS := preload("res://art/ag/obsidian/catacombs.reliefs.png")
 const CATACOMB_WALLS := preload("res://art/ag/obsidian/catacombs.joined-walls.png")
 const CATACOMB_SIGNS := preload("res://art/ag/obsidian/catacombs.floor-signs.png")
@@ -2019,6 +2020,14 @@ func _machine_frame(uid: int, id: String) -> int:
 	return 1 + posmod(int(t * 7.0) + uid, 4)
 
 
+## Use the same state as the rest of the HUD; a repaired crystal clears right away.
+static func core_fracture_frame(state: String) -> int:
+	match state:
+		"damaged": return 0
+		"critical": return 1
+	return -1
+
+
 func _draw_organ(uid: int) -> void:
 	var o: Dictionary = sp.state.organs[uid]
 	var def_id := str(o["def"])
@@ -2040,23 +2049,30 @@ func _draw_organ(uid: int) -> void:
 			"organ.regen_tissue": lc = NATURE
 		draw_circle(r.get_center(), r.size.x * 0.9, Color(lc, 0.06 + 0.03 * sin(t * 2.0 + uid)))
 	if def_id == "organ.heart" and tx != null:
-		# Keep the Core's reflected light on its dais rather than washing out the stonework.
-		var reflection := Color("78bfb0", 0.11 + 0.025 * sin(t * 1.6))
+		# Keep the crystal and its fractures in the same aligned floating layer.
+		var fracture := core_fracture_frame(st)
+		var pulse := 0.5 + 0.5 * sin(t * 3.4)
+		var light := Color("78bfb0") if fracture < 1 else Color("d99568")
+		var reflection := Color(light, 0.10 + pulse * 0.035)
 		var foot := r.position + Vector2(16, 24)
 		draw_colored_polygon(PackedVector2Array([foot + Vector2(-13, 1),
 			foot + Vector2(-6, -4), foot + Vector2(6, -4), foot + Vector2(13, 1),
 			foot + Vector2(8, 6), foot + Vector2(-8, 6)]), reflection)
-		var bob := roundf(sin(t * 1.6) * 1.5)
+		var float_slice := Rect2(r.position + Vector2(0, roundf(sin(t * 1.6) * 1.5) - 4), Vector2(32, 23))
+		var core_mod := _impact_color(uid, Color.WHITE) if fracture >= 0 else mod
 		if not rift_room_capture:
-			draw_texture_rect_region(tx, Rect2(r.position + Vector2(0, bob - 4), Vector2(32, 23)), Rect2(0, 0, 32, 23), mod)
-		draw_texture_rect_region(tx, Rect2(r.position + Vector2(0, 19), Vector2(32, 9)), Rect2(0, 23, 32, 9), mod)
+			draw_texture_rect_region(tx, float_slice, Rect2(0, 0, 32, 23), core_mod)
+			if fracture >= 0:
+				draw_texture_rect_region(CORE_FRACTURES, float_slice, Rect2(fracture * 32, 0, 32, 23),
+					Color(1, 1, 1, 0.92 if fracture == 0 else 0.76 + pulse * 0.24))
+		draw_texture_rect_region(tx, Rect2(r.position + Vector2(0, 19), Vector2(32, 9)), Rect2(0, 23, 32, 9), core_mod)
 		if rift_room_capture:
 			return
-		# orbiting motes
+		# The amber points stay small; this warning never flashes the whole crystal red.
 		for k in 3:
 			var a := t * 1.2 + TAU * k / 3.0
 			var mp := r.get_center() + Vector2(cos(a) * 15.0, sin(a) * 5.0 - 6.0)
-			draw_rect(Rect2(mp.floor(), Vector2(1, 1)), SOULS if sin(a) > 0.0 else Color(SOULS, 0.4))
+			draw_rect(Rect2(mp.floor(), Vector2.ONE), Color(light, 1.0 if sin(a) > 0.0 else 0.4))
 	elif gate != null:
 		var frame := 1 + posmod(int(t * 7.0) + uid, 3) if machine_in_motion(uid) else 0
 		draw_texture_rect_region(gate, Rect2(r.position + Vector2(0, r.size.y - 24), Vector2(32, 24)), Rect2(frame * 32, 0, 32, 24), mod)
@@ -2108,7 +2124,10 @@ func _draw_organ(uid: int) -> void:
 		draw_line(bp + Vector2(1, 0), bp + Vector2(3, 2), Color(FIRE, a), 1.0)
 	var ratio := float(o["hp"]) / maxf(1.0, float(o["max_hp"]))
 	if ratio < 1.0:
+		# Core health sits in the pedestal rim instead of cutting through the gem.
 		var bar := Rect2(r.position + Vector2(2, -3), Vector2(r.size.x - 4, 2))
+		if def_id == "organ.heart":
+			bar = Rect2(r.position + Vector2(5, r.size.y - 3), Vector2(r.size.x - 10, 2))
 		draw_rect(bar, Color(0, 0, 0, 0.75))
 		draw_rect(Rect2(bar.position, Vector2(floorf(bar.size.x * ratio), 2)), MAGIC if ratio > 0.25 else FIRE)
 	var om := 0

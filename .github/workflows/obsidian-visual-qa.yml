@@ -455,6 +455,13 @@ jobs:
           grep -F 'CATACOMB CAST: 0 failed' "$RUNNER_TEMP/mimic-base.log"
           ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/mimic-base.log"
           test -s "$dir/mimic-closed-1x.png" && test -s "$dir/mimic-bite-1x.png"
+          dir="$RUNNER_TEMP/roster-drill/native-core"
+          xvfb-run -a -s '-screen 0 1600x900x24' "$engine" \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/obsidian_machines.tscn \
+            -- --native-core="$dir" 2>&1 | tee "$RUNNER_TEMP/core-fractures.log"
+          grep -F 'OBSIDIAN MACHINES: 0 failed' "$RUNNER_TEMP/core-fractures.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/core-fractures.log"
+          for stage in normal damaged critical repaired; do test -s "$dir/core-$stage-1x.png"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
