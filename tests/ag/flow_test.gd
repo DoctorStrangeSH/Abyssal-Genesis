@@ -19,6 +19,11 @@ func _ready() -> void:
 		Loc.set_language("ru", false)
 	for f in ["campaign.json", "campaign.json.bak", "sprout.json", "sprout.json.bak"]:
 		DirAccess.remove_absolute(Saves.dir + f)
+	if "--echo-save-guard" in OS.get_cmdline_user_args():
+		await _guard_echo_with_checkpoint()
+		print("ECHO SAVE GUARD: %d failed" % fails)
+		get_tree().quit(1 if fails > 0 else 0)
+		return
 	await _frames(2)
 	get_tree().change_scene_to_file("res://scenes/ag/menu.tscn")
 	await _frames(5)
@@ -113,6 +118,7 @@ func _ready() -> void:
 	_check(menu.campaign.sprouts == 1, "the sprout is counted")
 	_check(not menu.sleep_lines.is_empty(), "while you slept")
 	await _accept_new_run_with_checkpoint()
+	await _guard_echo_with_checkpoint()
 	print("FLOW TEST: %d failed" % fails)
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -181,6 +187,108 @@ func _accept_new_run_with_checkpoint() -> void:
 	await _frames(6)
 	_check(get_tree().current_scene != menu and get_tree().current_scene.run_mode and not Saves.has_sprout(),
 		"explicit erase replaces the old checkpoint with a fresh run")
+
+
+func _guard_echo_with_checkpoint() -> void:
+	var sp := preload("res://scripts/ag/run/sprout.gd").new()
+	add_child(sp)
+	sp.set_process(false)
+	var campaign := preload("res://scripts/ag/core/campaign_state.gd").new()
+	campaign.flags["ending"] = "lullaby"
+	campaign.rooted = ["biome.catacombs", "biome.roots"]
+	campaign.echo_depth_max = 1
+	_check(Saves.save_campaign(campaign), "Echoes unlocked in the isolated campaign")
+	var expedition := preload("res://scripts/ag/run/expedition.gd").new_state(41839)
+	sp.start_run(41839, "biome.catacombs", campaign, 0, expedition)
+	_check(Saves.save_sprout(sp.state), "first checkpoint creates the valid backup source")
+	for i in 12:
+		sp.step()
+	var tick := int(sp.state.tick)
+	_check(Saves.save_sprout(sp.state), "second checkpoint writes the expedition and its backup")
+	sp.queue_free()
+	get_tree().change_scene_to_file("res://scenes/ag/menu.tscn")
+	await _frames(5)
+	var menu := get_tree().current_scene
+	var path := Saves.sprout_path()
+	var checkpoint := FileAccess.get_file_as_bytes(path)
+	var backup := FileAccess.get_file_as_bytes(path + ".bak")
+	_check(not checkpoint.is_empty() and not backup.is_empty() and checkpoint != backup, "both versions start intact")
+	if not await _request_echo(menu):
+		return
+	var still_in_menu := is_instance_valid(menu) and get_tree().current_scene == menu
+	_check(still_in_menu, "Echoes cannot bypass the saved-run confirmation")
+	_check(FileAccess.get_file_as_bytes(path) == checkpoint and FileAccess.get_file_as_bytes(path + ".bak") == backup,
+		"requesting an Echo cannot erase either checkpoint file")
+	if not still_in_menu:
+		return
+	var keep := menu.find_child("ReplaceRunKeep", true, false) as Button
+	_check(keep != null and keep.has_focus(), "Echo confirmation defaults to keeping the run")
+	if keep == null:
+		return
+	await _click_control(keep)
+	_check(menu.find_child("ReplaceRunKeep", true, false) == null, "Keep cancels the proposed Echo")
+	_check(FileAccess.get_file_as_bytes(path) == checkpoint and FileAccess.get_file_as_bytes(path + ".bak") == backup,
+		"Keep leaves both checkpoint files byte-identical")
+	if not await _request_echo(menu):
+		return
+	var escape := InputEventAction.new()
+	escape.action = "ui_cancel"
+	escape.pressed = true
+	menu.get_viewport().push_input(escape, true)
+	await _frames(2)
+	_check(Saves.next_echo == 0 and FileAccess.get_file_as_bytes(path) == checkpoint
+		and FileAccess.get_file_as_bytes(path + ".bak") == backup, "Escape keeps both files and does not arm a future Echo")
+	var resume := menu.find_child("Menu_continue", true, false) as Button
+	if resume == null:
+		_check(false, "Continue still exists after cancelling the Echo")
+		return
+	await _click_control(resume)
+	await _frames(6)
+	var run = get_tree().current_scene
+	_check(run != menu and not run.sp.state.expedition.is_empty() and run.sp.state.tick >= tick
+		and run.sp.state.tick - tick < 15 and int(run.sp.state.mods.get("echo", 0)) == 0,
+		"Continue resumes the original expedition, not the staged Echo")
+	run._save_and_exit()
+	await _frames(6)
+	menu = get_tree().current_scene
+	if not await _request_echo(menu):
+		return
+	var erase := menu.find_child("ReplaceRunErase", true, false) as Button
+	if erase == null:
+		_check(false, "confirmed Echo has an explicit erase action")
+		return
+	await _click_control(erase)
+	await _frames(7)
+	run = get_tree().current_scene
+	_check(run != menu and int(run.sp.state.mods.get("echo", 0)) == 2 and run.sp.state.biome_id == "biome.roots"
+		and run.sp.state.expedition.is_empty(), "explicit opt-in starts the selected depth II Echo in the Roots")
+	_check(not FileAccess.file_exists(path) and not FileAccess.file_exists(path + ".bak"),
+		"the replaced expedition and backup are erased only on acceptance")
+
+
+func _request_echo(menu: Node) -> bool:
+	var echoes := _find_button(menu, "", null, Loc.t("Echoes of Genesis"))
+	if echoes == null:
+		_check(false, "unlocked Echoes appears beside Continue")
+		return false
+	await _click_control(echoes)
+	var depth := _find_button(menu, "", null, "II")
+	if depth == null:
+		_check(false, "depth II is available")
+		return false
+	await _click_control(depth)
+	var biome := _find_button(menu, "", null, Loc.t("Root Passages"))
+	if biome == null:
+		_check(false, "a different rooted biome can be selected")
+		return false
+	await _click_control(biome)
+	var launch := _find_button(menu, "", null, Loc.t("Descend into the echo"))
+	if launch == null:
+		_check(false, "the menu exposes the Echo action")
+		return false
+	await _click_control(launch)
+	await _frames(4)
+	return true
 
 
 func _starter_guide(run) -> void:

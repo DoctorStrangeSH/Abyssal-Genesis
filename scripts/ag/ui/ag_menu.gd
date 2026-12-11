@@ -450,21 +450,21 @@ func _start(mode: String) -> void:
 	_go(mode, "biome.catacombs")
 
 
-func _go(mode: String, biome: String) -> void:
+func _go(mode: String, biome: String, echo := 0) -> void:
 	if leaving or replacement_open:
 		return
-	if mode == "new" and not picking and campaign.loadout_choices().size() > campaign.loadout_slots():
+	if mode == "new" and echo == 0 and not picking and campaign.loadout_choices().size() > campaign.loadout_slots():
 		_show_loadout(biome)   # Design 5.5: choose the machines first
 		return
 	if mode == "new" and Saves.has_sprout():
-		_show_replace_run(biome)
+		_show_replace_run(biome, echo)
 		return
-	_enter_run(mode, biome, false)
+	_enter_run(mode, biome, false, echo)
 
 
 ## Until the explicit replacement button is pressed, this screen never writes or
 ## deletes a checkpoint. Return goes back to the menu with Continue still available.
-func _show_replace_run(biome: String) -> void:
+func _show_replace_run(biome: String, echo: int) -> void:
 	_clear()
 	replacement_open = true
 	on_main = true
@@ -493,7 +493,7 @@ func _show_replace_run(biome: String) -> void:
 	replace.name = "ReplaceRunErase"
 	replace.pressed.connect(func():
 		if replacement_open:
-			_enter_run("new", biome, true))
+			_enter_run("new", biome, true, echo))
 	actions.add_child(replace)
 	for choice in [keep, replace]:
 		choice.focus_mode = Control.FOCUS_ALL
@@ -507,17 +507,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		_show_main()
 
 
-func _enter_run(mode: String, biome: String, replace_saved: bool) -> void:
+func _enter_run(mode: String, biome: String, replace_saved: bool, echo: int) -> void:
 	if leaving:
 		return
 	leaving = true
-	Saves.next_biome = biome
-	Saves.next_run = mode
 	# Scene creation is deferred. Do not lose the old file if loading the scene fails.
 	if get_tree().change_scene_to_file("res://scenes/ag/run.tscn") != OK:
 		leaving = false
 		return
-	if picking:
+	Saves.next_biome = biome
+	Saves.next_run = mode
+	Saves.next_echo = echo
+	if picking and echo == 0:
 		campaign.loadout = pending_loadout.duplicate()
 		Saves.save_campaign(campaign)
 	if replace_saved:
@@ -871,13 +872,7 @@ func _show_echoes() -> void:
 		_show_main())
 	row.add_child(back)
 	var go := Kit.primary(Loc.t("Descend into the echo"), Vector2(300, 48))
-	go.pressed.connect(func():
-		if Saves.has_sprout():
-			Saves.discard_sprout()
-		Saves.next_echo = echo_depth
-		Saves.next_biome = echo_biome
-		Saves.next_run = "new"
-		get_tree().change_scene_to_file("res://scenes/ag/run.tscn"))
+	go.pressed.connect(func(): _go("new", echo_biome, echo_depth))
 	row.add_child(go)
 
 
