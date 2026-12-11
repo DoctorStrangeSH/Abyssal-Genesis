@@ -3439,7 +3439,9 @@ func _build_rift_destinations(box: VBoxContainer, destinations: Array) -> void:
 		b.add_theme_stylebox_override("normal", Kit.box(Color("#111b22") if labs else Color("#211619"), accent.darkened(0.54), 6, 8))
 		b.add_theme_stylebox_override("hover", Kit.box(Color("#18272c") if labs else Color("#312123"), accent, 6, 8))
 		b.add_theme_stylebox_override("pressed", Kit.box(Color("#243235") if labs else Color("#3d2c24"), Kit.GOLD, 6, 8, 2))
-		b.icon = Kit.tex("tile.labs.floor3" if labs else "tile.ash.floor3")
+		var emblem := Kit.tex("tile.terminal" if labs else "icon.rune.fire").get_image()
+		emblem.resize(emblem.get_width() * 2, emblem.get_height() * 2, Image.INTERPOLATE_NEAREST)
+		b.icon = ImageTexture.create_from_image(emblem)
 		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		b.add_theme_constant_override("icon_max_width", 32)
 		b.add_theme_constant_override("h_separation", 8)
