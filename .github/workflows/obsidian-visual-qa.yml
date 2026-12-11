@@ -423,6 +423,13 @@ jobs:
             ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/new-drill-$size.log"
             test -s "$dir/drill-placement.png"
           done
+          dir="$RUNNER_TEMP/roster-drill/native-spacing"
+          xvfb-run -a -s '-screen 0 1600x900x24' "$engine" \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/animation_test.tscn \
+            -- --spacing-shots --native-scale --capture="$dir" 2>&1 | tee "$RUNNER_TEMP/spacing-motion.log"
+          grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/spacing-motion.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/spacing-motion.log"
+          test -s "$dir/before.png" && test -s "$dir/after.png"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

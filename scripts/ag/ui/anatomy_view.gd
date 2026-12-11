@@ -111,6 +111,7 @@ var _ooze_stride := {}      # uid -> distance through a compress-and-glide cycle
 var _golem_stride := {}     # uid -> visual distance along the left/right step cycle
 var _golem_dust: Array[Dictionary] = []
 var previous_unit_positions := {}
+var _visual_separation := {}
 var previous_unit_tick := -1
 var draw_zoom := 1.0
 var last_art := {}           # last visual variant, including Kassian without his helmet
@@ -501,6 +502,7 @@ func _reset_unit_positions() -> void:
 	discarded_helms.clear()
 	machine_recoil.clear()
 	previous_unit_positions.clear()
+	_visual_separation.clear()
 	_ooze_stride.clear()
 	_golem_stride.clear()
 	_golem_dust.clear()
@@ -520,13 +522,72 @@ func _unit_world_pos(u: Dictionary) -> Vector2:
 	return ORIGIN + (Vector2(float(u["pos"][0]), float(u["pos"][1])) + Vector2(0.5, 0.5)) * CS
 
 
-func unit_screen_pos(u: Dictionary) -> Vector2:
+func unit_motion_pos(u: Dictionary) -> Vector2:
 	var now := _unit_world_pos(u)
 	if previous_unit_tick + 1 != sp.state.tick or sp.state.time_stopped():
 		return now
 	var before: Vector2 = previous_unit_positions.get(int(u["uid"]), now)
 	# A pushed or teleported unit should appear at its new location immediately.
 	return before.lerp(now, sp.frame_progress()) if before.distance_squared_to(now) <= CS * CS else now
+
+
+## Pixel-only spacing. The simulation, paths and steps keep the true coordinates.
+func unit_screen_pos(u: Dictionary) -> Vector2:
+	var raw := unit_motion_pos(u)
+	var offset: Vector2 = _visual_separation.get(int(u["uid"]), Vector2.ZERO)
+	if offset != Vector2.ZERO and not sp.state.grid.walkable(cell_at(raw + offset)):
+		return raw
+	return raw + offset
+
+
+func _advance_visual_separation(delta: float) -> void:
+	var centers := {}
+	var pockets := {}
+	for uid in sp.state.units:
+		var u: Dictionary = sp.state.units[uid]
+		# Bosses reserve their space but keep fixed anchors for telegraphs.
+		if bool(u.get("hidden", false)):
+			continue
+		var point := unit_motion_pos(u)
+		var pocket := cell_at(point)
+		centers[uid] = point
+		if not pockets.has(pocket):
+			pockets[pocket] = []
+		pockets[pocket].append(uid)
+	for uid in centers:
+		var u: Dictionary = sp.state.units[uid]
+		var point: Vector2 = centers[uid]
+		var pocket := cell_at(point)
+		var shift := Vector2.ZERO
+		if not bool(u.get("boss", false)) and not bool(u.get("rooted", false)):
+			for dy in [-1, 0, 1]:
+				for dx in [-1, 0, 1]:
+					for other in pockets.get(pocket + Vector2i(dx, dy), []):
+						if other == uid:
+							continue
+						var d: Vector2 = (point - centers[other]) / Vector2(16.0, 11.0)
+						var gap := d.length()
+						if gap >= 1.0:
+							continue
+						# Identical positions otherwise have no direction. Reverse the pair
+						# deterministically without any RNG draws or facing changes.
+						var v := d / gap if gap > 0.035 else Vector2(-1 if int(uid) < int(other) else 1,
+							0.4 if (int(uid) + int(other)) % 2 == 0 else -0.4).normalized()
+						if gap <= 0.035 and int(uid) > int(other):
+							v.y = -v.y
+						shift += v * (1.0 - gap)
+		var target := (shift.limit_length(1.0) * Vector2(7.5, 5.0))
+		if not sp.state.grid.walkable(cell_at(point + target)):
+			target = Vector2(target.x, 0.0) if sp.state.grid.walkable(cell_at(point + Vector2(target.x, 0.0))) else Vector2.ZERO
+		var old: Vector2 = _visual_separation.get(uid, Vector2.ZERO)
+		var next := old.lerp(target, 1.0 - exp(-delta * 14.0))
+		if next.length_squared() > 0.04:
+			_visual_separation[uid] = next
+		else:
+			_visual_separation.erase(uid)
+	for uid in _visual_separation.keys():
+		if not centers.has(uid):
+			_visual_separation.erase(uid)
 
 
 ## Visible feedback for state.fx events.
@@ -580,7 +641,7 @@ func add_fx(kind: String, target, amount: float) -> void:
 	if target is int and sp.state.units.has(target):
 		p = unit_screen_pos(sp.state.units[target])
 	elif target is int and kind == "unit_died" and last_pos.has(target):
-		p = last_pos[target]   # the unit is already gone from the state
+		p = last_pos[target] + _visual_separation.get(target, Vector2.ZERO)   # already gone from the state
 	elif target is int and sp.state.organs.has(target):
 		p = organ_rect(target).get_center()
 	elif target is Vector2i:
@@ -995,8 +1056,9 @@ func _process(delta: float) -> void:
 				var cast: Dictionary = sp.bosses.keeper_warnings(sp.state.units[boss_id])
 				if not cast.is_empty():
 					_keeper_casts[boss_id] = cast
+		_advance_visual_separation(delta)
 		for uid in sp.state.units:
-			var p := unit_screen_pos(sp.state.units[uid])
+			var p := unit_motion_pos(sp.state.units[uid])
 			if last_pos.has(uid):
 				var dx: float = p.x - float(last_pos[uid].x)
 				if absf(dx) > 0.05:

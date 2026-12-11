@@ -28,6 +28,7 @@ var echo_shots := false
 var ren_shots := false
 var native_scale := false
 var painted_skill := ""
+var spacing_shot := false
 
 
 func _ready() -> void:
@@ -51,6 +52,7 @@ func _ready() -> void:
 		puffcap_shots = puffcap_shots or arg == "--puffcap-shots"
 		mimic_shots = mimic_shots or arg == "--mimic-shots"
 		native_scale = native_scale or arg == "--native-scale"
+		spacing_shot = spacing_shot or arg == "--spacing-shots"
 		if arg == "--ember-shots":
 			painted_skill = "ember_splash"
 		elif arg == "--frost-shots":
@@ -64,7 +66,9 @@ func _ready() -> void:
 			_check(false, "capture requires a graphical display and writable folder")
 			get_tree().quit(1)
 			return
-	if not painted_skill.is_empty():
+	if spacing_shot:
+		await _live_formation()
+	elif not painted_skill.is_empty():
 		var forms := {"frost_lock": "form.frost_ooze", "ember_splash": "form.ember_ooze",
 			"corrosive_bite": "form.corrosive_ooze", "storm_arc": "form.storm_ooze"}
 		await _duel("species.blood_tick", 0 if painted_skill != "storm_arc" else 1, str(forms[painted_skill]))
@@ -121,6 +125,91 @@ func _ready() -> void:
 			await _duel(SUBJECTS[index], index)
 	print("ANIMATION TEST: %d failed" % fails)
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+func _live_formation() -> void:
+	var sp := Sprout.new()
+	add_child(sp)
+	sp.start(41839)
+	sp.set_process(false)
+	var lane := _lane(sp)
+	_check(lane.x >= 0, "real Catacombs floor for a live fight")
+	if lane.x < 0:
+		return
+	var view := View.new()
+	view.sp = sp
+	add_child(view)
+	view.set_process(false)
+	sp.state.fx.connect(view.add_fx)
+	var live := {"hit": false}
+	sp.state.fx.connect(func(kind, _target, amount):
+		if kind == "unit_hit" and amount > 0.0:
+			live["hit"] = true)
+	var camera := Camera2D.new()
+	camera.zoom = Vector2.ONE if native_scale else Vector2(2, 2)
+	add_child(camera)
+	camera.position = view.cell_center(lane + Vector2i(2, 0))
+	camera.make_current()
+	for i in 3:
+		var p := lane + [Vector2i.ZERO, Vector2i.RIGHT, Vector2i(0, -1)][i] as Vector2i
+		if not sp.state.grid.walkable(p):
+			p = lane + Vector2i(0, 1)
+		sp.creatures.spawn_creature(SUBJECTS[i], p)
+		var ep := lane + [Vector2i(4, 0), Vector2i(3, 0), Vector2i(4, 1)][i] as Vector2i
+		if not sp.state.grid.walkable(ep):
+			ep = lane + Vector2i(4, -1)
+		sp.creatures.spawn_enemy("enemy.knight", ep)
+	_check(sp.state.units.size() == 6, "six units start from separate floor points")
+	var seen := false
+	for k in 170:
+		sp.step()
+		var units: Array = sp.state.units.keys()
+		if units.size() < 3:
+			break
+		var before := _close_pairs(view, units, false)
+		var sim_hash: int = sp.state.state_hash()
+		for f in 6:
+			view._process(1.0 / 60.0)
+		var after := _close_pairs(view, units, true)
+		if k >= 6 and live["hit"] and before > 0 and after < before:
+			seen = true
+			_check(sim_hash == sp.state.state_hash(), "visual spacing leaves the exact simulation state unchanged")
+			for uid in units:
+				var u: Dictionary = sp.state.units[uid]
+				_check(view.unit_screen_pos(u).distance_to(view.unit_motion_pos(u)) <= 7.51, "visual offsets stay below half a tile")
+			print("FORMATION: tick %d, pairs under 6px %d -> %d" % [k, before, after])
+			if not capture.is_empty():
+				var spread: Dictionary = view._visual_separation.duplicate()
+				view.floaters.clear()
+				view.sparks.clear()
+				view.ritual_motion.beats.clear()
+				for layout in ["before", "after"]:
+					view._visual_separation = {} if layout == "before" else spread
+					view.queue_redraw()
+					await RenderingServer.frame_post_draw
+					var im := get_viewport().get_texture().get_image()
+					var size := Vector2i(176, 112) if native_scale else Vector2i(352, 224)
+					var crop := im.get_region(Rect2i((im.get_size() - size) / 2, size))
+					_check(crop.save_png(capture.path_join(layout + ".png")) == OK, "live snapshot " + layout)
+			break
+	_check(seen, "live pathfinding reproduced crowding and the new placement reduced it")
+	sp.queue_free()
+	view.queue_free()
+	camera.queue_free()
+	await get_tree().process_frame
+
+
+func _close_pairs(view, uids: Array, render_space: bool) -> int:
+	var total := 0
+	for i in uids.size():
+		var a: Dictionary = view.sp.state.units[uids[i]]
+		var apos: Vector2 = view.unit_screen_pos(a) if render_space else view.unit_motion_pos(a)
+		for j in range(i):
+			var b: Dictionary = view.sp.state.units[uids[j]]
+			var bpos: Vector2 = view.unit_screen_pos(b) if render_space else view.unit_motion_pos(b)
+			if apos.distance_squared_to(bpos) < 36.0:
+				total += 1
+	return total
 
 
 func _duel(species: String, index: int, form := "") -> void:

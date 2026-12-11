@@ -3618,7 +3618,7 @@ func _close_fight() -> int:
 	for uid in sp.state.units:
 		var u: Dictionary = sp.state.units[uid]
 		if str(u["target_kind"]) == "unit" and sp.state.units.has(int(u["target"])) \
-				and view.unit_screen_pos(u).distance_to(view.unit_screen_pos(sp.state.units[int(u["target"])])) < 24.0:
+				and view.unit_motion_pos(u).distance_to(view.unit_motion_pos(sp.state.units[int(u["target"])])) < 24.0:
 			return int(uid)
 	return -1
 
@@ -3707,7 +3707,7 @@ func _autoplay_shot() -> void:
 		for uid in sp.state.units:   # follow a fight: a unit hitting someone right next to it
 			var u: Dictionary = sp.state.units[uid]
 			if str(u["target_kind"]) == "unit" and sp.state.units.has(int(u["target"])) \
-					and view.unit_screen_pos(u).distance_to(view.unit_screen_pos(sp.state.units[int(u["target"])])) < 24.0:
+					and view.unit_motion_pos(u).distance_to(view.unit_motion_pos(sp.state.units[int(u["target"])])) < 24.0:
 				cam.position = view.unit_screen_pos(u)
 				_clamp_cam()
 				break
