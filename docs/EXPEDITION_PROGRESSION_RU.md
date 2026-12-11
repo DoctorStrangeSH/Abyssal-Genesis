@@ -38,3 +38,13 @@ godot --headless res://tests/ag/expedition_progression.tscn -- --seed=41839 --ac
 godot --headless res://tests/ag/expedition_progression.tscn -- --seed=41839 --act-three=ash --roster=mixed
 godot --headless res://tests/ag/expedition_progression.tscn -- --seed=41839 --act-three=ash --outpost
 ```
+
+### Исправление зависшей волны в лабораториях
+
+В непройденном сценарии карты 911 в первой волне Белых лабораторий три Архивиста не уходили со входа: искали один и тот же бур с руной за закрытым шлюзом, хотя путь к Ядру был открыт. Приоритет образца теперь уважает отметку о недавно недоступном маршруте. Она действует только временно: руна и осколок Восс снова становятся приоритетами, когда враг может перепроверить путь. Шлюз и врагов не убираем.
+
+Сохранение на момент застревания с теми же тремя врагами: до исправления волна осталась активной, после загрузки на исправленной версии перешла к награде за 194 шага.
+
+```sh
+godot --headless res://tests/ag/expedition_progression.tscn -- --seed=911 --roster=mixed --act-three=labs --require-win
+```

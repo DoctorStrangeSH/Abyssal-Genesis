@@ -1094,15 +1094,15 @@ func _invader_goal(u: Dictionary) -> int:
 		return alt if alt >= 0 else organs.heart_uid()
 	if str(d.get("goal", "")) == "sample" and int(s.mods.get("archivists_sated", 0)) == 0:
 		for o in s.organs:   # Voss-beta's fragment comes before any rune (V2)
-			if str(s.organs[o]["def"]) == "organ.voss_shard":
+			if str(s.organs[o]["def"]) == "organ.voss_shard" and not _unreachable(u, int(o)):
 				return int(o)
-		# the nearest structure with runes in it
+		# The nearest rune is only useful if a recent path attempt did not fail.
 		var rs := -1
 		var rd := 1 << 30
 		var ks2: Array = s.organs.keys()
 		ks2.sort()
 		for o in ks2:
-			if (s.organs[o].get("runes", []) as Array).is_empty():
+			if _unreachable(u, int(o)) or (s.organs[o].get("runes", []) as Array).is_empty():
 				continue
 			var cc2: Vector2i = organs.cells_of(o)[0]
 			var dd3: int = absi(cc2.x - me.x) + absi(cc2.y - me.y)

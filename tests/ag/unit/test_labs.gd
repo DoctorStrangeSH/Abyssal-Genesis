@@ -196,3 +196,42 @@ func test_voss_beta_abandon() -> void:
 	check(sp.state.runes.has(rid), "sated Archivists no longer cut runes")
 	sp.free()
 
+
+
+func test_archivist_replans_when_a_preferred_target_is_behind_a_bulkhead() -> void:
+	var sp = _run(6)
+	sp.invasions.choose(-1)
+	_decide_v2(sp, "protect")
+	var shard := _shard(sp)
+	var core: int = sp.organs.heart_uid()
+	var rune: int = sp.runes.add_rune("rune.fire", 1)
+	check(shard >= 0 and sp.runes.socket(rune, core), "story fragment and a runed Core")
+	var id: int = sp.creatures.spawn_enemy("enemy.archivist", _near_core(sp))
+	var scout: Dictionary = sp.state.units[id]
+	eq(sp.creatures._invader_goal(scout), shard, "the story target retains first priority when reachable")
+	sp.creatures._mark_unreachable(scout, shard)
+	eq(sp.creatures._invader_goal(scout), core, "the failed path sends the Archivist to a second runed structure")
+	sp.state.tick += sp.creatures.UNREACHABLE_TICKS
+	eq(sp.creatures._invader_goal(scout), shard, "the Archivist can try the story target when the paths change")
+	sp.free()
+
+
+func test_archivist_chooses_another_rune_after_a_failed_path() -> void:
+	var sp = _run(6)
+	sp.invasions.choose(-1)
+	var core: int = sp.organs.heart_uid()
+	var gate := -1
+	for key in sp.state.organs:
+		if sp.state.organs[key]["def"] == "organ.incubator":
+			gate = int(key)
+			break
+	check(gate >= 0, "the opening Gate is present")
+	check(sp.runes.socket(sp.runes.add_rune("rune.fire", 1), core), "rune at the Core")
+	check(sp.runes.socket(sp.runes.add_rune("rune.ice", 1), gate), "another rune at the Gate")
+	var id: int = sp.creatures.spawn_enemy("enemy.archivist", _near_core(sp))
+	var scout: Dictionary = sp.state.units[id]
+	var first: int = sp.creatures._invader_goal(scout)
+	check(first == core or first == gate, "a runed structure is preferred")
+	sp.creatures._mark_unreachable(scout, first)
+	eq(sp.creatures._invader_goal(scout), gate if first == core else core, "a second rune is considered instead of retrying the same sealed hall")
+	sp.free()
