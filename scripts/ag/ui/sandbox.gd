@@ -724,10 +724,13 @@ func _build_roster_gear(uid: int, u: Dictionary, hero: bool, target: VBoxContain
 			blank.disabled = true
 			row.add_child(blank)
 			continue
-		var item: Dictionary = Defs.ITEMS[str(equipped[i])]
+		var id := str(equipped[i])
+		var item: Dictionary = Defs.ITEMS[id]
 		var take_off := Kit.small_button(Loc.t("Unequip: %s") % Loc.t(str(item["name"])), 0, 28)
 		take_off.add_theme_color_override("font_color", RARITY_COL[str(item["rarity"])])
 		take_off.tooltip_text = Loc.t(str(item["desc"]))
+		take_off.icon = Kit.gear_icon(id)
+		take_off.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		take_off.pressed.connect(func(): sp.creatures.unequip(uid, i))
 		row.add_child(take_off)
 	if sp.state.items.is_empty():
@@ -737,10 +740,16 @@ func _build_roster_gear(uid: int, u: Dictionary, hero: bool, target: VBoxContain
 		target.add_child(_roster_label(Loc.t("Both slots are full. Unequip an item before giving another."), 12, UI.MUTED))
 		return
 	var bag := OptionButton.new()
+	bag.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	bag.add_item(Loc.t("Choose gear from loot…"))
 	bag.set_item_disabled(0, true)
 	for id in sp.state.items:
-		bag.add_item(Loc.t(str(Defs.ITEMS[str(id)]["name"])))
+		var title := Loc.t(str(Defs.ITEMS[str(id)]["name"]))
+		var icon := Kit.gear_icon(str(id))
+		if icon != null:
+			bag.add_icon_item(icon, title)
+		else:
+			bag.add_item(title)
 	var pool: Array = sp.state.items.duplicate()
 	var give := Kit.small_button(Loc.t("Equip"), 76, 28)
 	var controls := HBoxContainer.new()
@@ -780,7 +789,17 @@ func _show_gear_preview(uid: int, id: String, preview: Control, lines: VBoxConta
 	preview.visible = not compare.is_empty()
 	if compare.is_empty():
 		return
-	lines.add_child(_roster_label(Loc.t("If equipped"), 14, Kit.GOLD))
+	var head := HBoxContainer.new()
+	var icon := Kit.gear_icon(id)
+	if icon != null:
+		var swatch := TextureRect.new()
+		swatch.name = "GearIcon"
+		swatch.texture = icon
+		swatch.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		head.add_child(swatch)
+	head.add_child(UI.label(Loc.t("If equipped"), 14, Kit.GOLD))
+	lines.add_child(head)
 	lines.add_child(_roster_label(Loc.t(str(Defs.ITEMS[id]["desc"])), 13, Kit.PAPER))
 	var before: Dictionary = compare["before"]
 	var after: Dictionary = compare["after"]

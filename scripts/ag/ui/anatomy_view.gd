@@ -562,7 +562,11 @@ func add_fx(kind: String, target, amount: float) -> void:
 			if iid != "":
 				var rc: Color = RARITY_COL.get(str(Defs.ITEMS[iid]["rarity"]), Color.WHITE)
 				_burst(p, rc, 16)
-				floaters.append({"p": p + Vector2(0, -14), "text": "+ " + Loc.t(str(Defs.ITEMS[iid]["name"])), "col": rc, "age": 0.0})
+				var drop := {"p": p + Vector2(0, -14), "text": "+ " + Loc.t(str(Defs.ITEMS[iid]["name"])), "col": rc, "age": 0.0}
+				var icon := Kit.gear_icon(iid)
+				if icon != null:
+					drop["loot_icon"] = icon
+				floaters.append(drop)
 		"equip":
 			_burst(p, Color("e7b85f"), 8)
 		"skill":   # Design 6.4: a line's ability fires — its name rises over the creature
@@ -1074,6 +1078,9 @@ func _draw() -> void:
 			fsz = 16 if float(f["age"]) > 0.08 else 24   # pops in large, settles
 		var rise := 14.0 * float(f["age"]) if not big else 8.0 * float(f["age"])
 		var fp: Vector2 = ((f["p"] as Vector2) + Vector2(-4 - (4 if big else 0), -rise)).floor()
+		if f.has("loot_icon"):
+			# Native pixel size; don't tint the illustration with the rarity colour.
+			draw_texture(f["loot_icon"], fp + Vector2(-18, -12), Color(1, 1, 1, col.a))
 		draw_string(font, fp + Vector2(1, 1), str(f["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color(0, 0, 0, col.a * 0.8))
 		draw_string(font, fp, str(f["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, col)
 

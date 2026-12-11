@@ -895,7 +895,15 @@ func _creature_card(run) -> void:
 	var unit: Dictionary = run.sp.state.units[uid]
 	var defs = load("res://scripts/ag/data/defs.gd")
 	var item := "item.executioner_axe"
-	run.sp.state.items.append(item)
+	var fixtures := ["item.bone_buckler", "item.healing_moss", item]
+	run.sp.state.items.append_array(fixtures)
+	var kit = load("res://scripts/ag/ui/hud_kit.gd")
+	for id in fixtures:
+		var icon: Texture2D = kit.gear_icon(id)
+		_check(icon != null and icon.get_size() == Vector2(16, 16), id + " has native-scale artwork")
+		run.view.add_fx("loot", run.sp.creatures.cell_of(unit), float(defs.ITEMS.keys().find(id)))
+		_check(icon != null and run.view.floaters.back().get("loot_icon") == icon,
+			id + " shows the same artwork when looted")
 	run.count_label.pressed.emit()
 	await _frames(3)
 	_check(run.roster_open() and run.roster_selected == uid, "roster selects an ally and opens its card")
@@ -916,6 +924,9 @@ func _creature_card(run) -> void:
 	var chooser := _find_card_control(run.roster_card, "OptionButton") as OptionButton
 	_check(chooser != null, "loot selector appears for a creature with room")
 	if chooser != null:
+		for id in fixtures:
+			var idx: int = run.sp.state.items.find(id) + 1
+			_check(chooser.get_item_icon(idx) != null, id + " appears with its own icon in the picker")
 		var option: int = run.sp.state.items.find(item) + 1
 		chooser.select(option)
 		chooser.item_selected.emit(option)
@@ -930,6 +941,9 @@ func _creature_card(run) -> void:
 			and preview.find_child("Change_speed", true, false) != null,
 			"the axe preview shows its attack gain and movement penalty together")
 		if preview != null:
+			var preview_icon := preview.find_child("GearIcon", true, false) as TextureRect
+			_check(preview_icon != null and preview_icon.texture == kit.gear_icon(item),
+				"the equipment preview shows the selected item artwork")
 			_check(run.roster_card_scroll.get_global_rect().encloses(preview.get_global_rect()),
 				"the comparison is visible immediately in the gear tab")
 		await _command_shot("roster-gear-comparison")
