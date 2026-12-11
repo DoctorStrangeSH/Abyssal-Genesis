@@ -1,0 +1,431 @@
+name: Obsidian visual QA
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/obsidian-visual-qa.yml'
+      - 'art/ag/ui/**'
+      - 'art/ag/obsidian/**'
+      - 'scripts/ag/ui/**'
+      - 'scripts/ag/systems/creature_system.gd'
+      - 'scripts/ag/data/defs.gd'
+      - 'tests/ag/unit/test_creature_evolution.gd'
+      - 'tests/ag/obsidian_acceptance.gd'
+      - 'tests/ag/animation_test.gd'
+      - 'tests/ag/flow_test.gd'
+      - 'scripts/ui/settings_panel.gd'
+      - 'tests/ag/obsidian_machines.gd'
+      - 'tools/ag_obsidian_art.py'
+      - 'tools/ag_ooze_evolution_art.py'
+      - 'tools/ag_ember_splash_art.py'
+      - 'tools/ag_frost_lock_art.py'
+      - 'tools/ag_mimic_evolution_art.py'
+      - 'tools/ag_golem_evolution_art.py'
+      - 'tools/ag_mineral_ooze_art.py'
+      - 'tools/ag_support_ooze_art.py'
+      - 'tools/ag_veiled_ooze_art.py'
+      - 'tools/ag_skeleton_evolution_art.py'
+      - 'scripts/ag/systems/combat_rules.gd'
+      - 'tools/ag_command_hud_art.py'
+      - 'tools/ag_catacomb_stonework.py'
+      - 'tools/ag_cartography_art.py'
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: Godot biome and HUD screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Godot and software display
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth libgl1-mesa-dri
+          curl --fail --location --silent --show-error \
+            https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip \
+            --output "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Import art and verify all ten biomes
+        shell: bash
+        run: |
+          set -euo pipefail
+          engine=Godot_v4.7.2-stable_linux.x86_64
+          "$engine" --headless --editor --import --quit > "$RUNNER_TEMP/import.log" 2>&1
+          export LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s '-screen 0 1600x900x24' "$engine" --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 \
+            res://tests/ag/obsidian_acceptance.tscn -- --capture="$RUNNER_TEMP/obsidian-hud" \
+            2>&1 | tee "$RUNNER_TEMP/visual-qa.log"
+          grep -F 'OBSIDIAN ACCEPTANCE: 10 biomes, 0 failed' "$RUNNER_TEMP/visual-qa.log"
+          ! grep -q "SCRIPT ERROR:" "$RUNNER_TEMP/visual-qa.log"
+          test -s "$RUNNER_TEMP/obsidian-hud/catacombs.png"
+          test -s "$RUNNER_TEMP/obsidian-hud/catacombs-battle-lines.png"
+          test -s "$RUNNER_TEMP/obsidian-hud/catacombs-battle-impact.png"
+          test -s "$RUNNER_TEMP/obsidian-hud/catacombs-battle-warning.png"
+      - name: Verify creature evolution ownership and skills
+        shell: bash
+        run: |
+          set -euo pipefail
+          Godot_v4.7.2-stable_linux.x86_64 --headless res://tests/ag/unit_runner.tscn \
+            -- --only=creature_evolution 2>&1 | tee "$RUNNER_TEMP/evolution.log"
+          grep -E '^UNIT: [1-9][0-9]* tests, [1-9][0-9]* checks, 0 failed' "$RUNNER_TEMP/evolution.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/evolution.log"
+      - name: Capture the living Golem and Slime duels
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s '-screen 0 1600x900x24' Godot_v4.7.2-stable_linux.x86_64 \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/animation_test.tscn \
+            -- --keyframes --capture="$RUNNER_TEMP/obsidian-hud" 2>&1 | tee "$RUNNER_TEMP/duel.log"
+          grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/duel.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/duel.log"
+          for unit in golem slime; do
+            for pose in idle move attack; do
+              test -s "$RUNNER_TEMP/obsidian-hud/$unit-$pose.png"
+            done
+          done
+      - name: Capture evolved Ooze and Golem forms with their battlefield effects
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s '-screen 0 1600x900x24' Godot_v4.7.2-stable_linux.x86_64 \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/animation_test.tscn \
+            -- --evolution-shots --keyframes --capture="$RUNNER_TEMP/obsidian-hud" 2>&1 | tee "$RUNNER_TEMP/forms-art.log"
+          grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/forms-art.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/forms-art.log"
+          xvfb-run -a -s '-screen 0 1600x900x24' Godot_v4.7.2-stable_linux.x86_64 \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/animation_test.tscn \
+            -- --golem-shots --keyframes --capture="$RUNNER_TEMP/obsidian-hud" 2>&1 | tee "$RUNNER_TEMP/golem-forms-art.log"
+          grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/golem-forms-art.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/golem-forms-art.log"
+          xvfb-run -a -s '-screen 0 1600x900x24' Godot_v4.7.2-stable_linux.x86_64 \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/animation_test.tscn \
+            -- --skeleton-shots --keyframes --capture="$RUNNER_TEMP/obsidian-hud" 2>&1 | tee "$RUNNER_TEMP/skeleton-forms-art.log"
+          grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/skeleton-forms-art.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/skeleton-forms-art.log"
+          test -s "$RUNNER_TEMP/obsidian-hud/crypt-counter.png"
+          for form in ember frost corrosive storm rampart faultline bastion spore prism shade grave crypt; do
+            for pose in idle move attack cast; do
+              test -s "$RUNNER_TEMP/obsidian-hud/$form-$pose.png"
+            done
+          done
+      - name: Capture the eight Ooze forms at 1x next to a Knight
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1
+          mkdir -p "$RUNNER_TEMP/obsidian-hud/native-oozes"
+          xvfb-run -a -s '-screen 0 1600x900x24' Godot_v4.7.2-stable_linux.x86_64 \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/animation_test.tscn \
+            -- --evolution-shots --native-scale --keyframes --capture="$RUNNER_TEMP/obsidian-hud/native-oozes" 2>&1 | tee "$RUNNER_TEMP/native-oozes.log"
+          grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/native-oozes.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/native-oozes.log"
+          for form in ember frost corrosive storm bastion spore prism shade; do
+            test -s "$RUNNER_TEMP/obsidian-hud/native-oozes/$form-attack.png"
+          done
+      - name: Verify the Gate, Drill and Core in the actual dungeon
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s '-screen 0 1600x900x24' Godot_v4.7.2-stable_linux.x86_64 \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/obsidian_machines.tscn \
+            -- --machine-states="$RUNNER_TEMP/obsidian-hud" 2>&1 | tee "$RUNNER_TEMP/machines.log"
+          grep -F 'OBSIDIAN MACHINES: 0 failed' "$RUNNER_TEMP/machines.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/machines.log"
+          for shot in gate-idle gate-working drill-dry drill-working core-reflection; do
+            test -s "$RUNNER_TEMP/obsidian-hud/$shot.png"
+          done
+      - name: Review the title, Archive and settings in Russian
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s '-screen 0 1600x900x24' Godot_v4.7.2-stable_linux.x86_64 \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/flow_test.tscn \
+            -- --seed=41839 --polish-russian --command-capture="$RUNNER_TEMP/obsidian-hud" 2>&1 | tee "$RUNNER_TEMP/command.log"
+          grep -F 'FLOW TEST: 0 failed' "$RUNNER_TEMP/command.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/command.log"
+          for shot in title archive settings; do
+            test -s "$RUNNER_TEMP/obsidian-hud/command-$shot.png"
+          done
+      - name: Play a fresh run at 1366x768 and 1920x1080
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export XDG_DATA_HOME="$RUNNER_TEMP/desktop-flow-data"
+          for size in 1366x768 1920x1080; do
+            export XDG_DATA_HOME="$RUNNER_TEMP/desktop-flow-$size"
+            dir="$RUNNER_TEMP/obsidian-hud/$size"
+            mkdir -p "$dir"
+            xvfb-run -a -s '-screen 0 2240x1320x24' Godot_v4.7.2-stable_linux.x86_64 \
+              --audio-driver Dummy --resolution "$size" --fixed-fps 60 res://tests/ag/flow_test.tscn \
+              -- --seed=41839 --polish-russian --expect-window="$size" --command-capture="$dir" 2>&1 | tee "$RUNNER_TEMP/flow-$size.log"
+            grep -F 'FLOW TEST: 0 failed' "$RUNNER_TEMP/flow-$size.log"
+            ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/flow-$size.log"
+            for shot in title planning combat; do
+              test -s "$dir/command-$shot.png"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: obsidian-hud-screenshots
+          path: ${{ runner.temp }}/obsidian-hud/**/*.png
+          retention-days: 14
+          if-no-files-found: error
+
+  painted-effects:
+    name: Godot painted skill closeups
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Godot and software display
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth libgl1-mesa-dri
+          curl --fail --location --silent --show-error \
+            https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip \
+            --output "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Record both painted impacts in real combat at 1x
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1
+          engine=Godot_v4.7.2-stable_linux.x86_64
+          "$engine" --headless --editor --import --quit > "$RUNNER_TEMP/fx-import.log" 2>&1
+          for skill in ember frost; do
+            dir="$RUNNER_TEMP/painted-effects/$skill"
+            xvfb-run -a -s '-screen 0 1600x900x24' "$engine" \
+              --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/animation_test.tscn \
+              -- "--$skill-shots" --native-scale --capture="$dir" 2>&1 | tee "$RUNNER_TEMP/$skill-motion.log"
+            grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/$skill-motion.log"
+            ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/$skill-motion.log"
+            test "$(find "$dir" -name '0-*.png' | wc -l)" -ge 25
+          done
+      - name: Record both Mimic forms and real skill impacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1
+          dir="$RUNNER_TEMP/painted-effects/mimic"
+          xvfb-run -a -s '-screen 0 1600x900x24' Godot_v4.7.2-stable_linux.x86_64 \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/animation_test.tscn \
+            -- --mimic-shots --native-scale --keyframes --capture="$dir" 2>&1 | tee "$RUNNER_TEMP/mimic-motion.log"
+          grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/mimic-motion.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/mimic-motion.log"
+          for form in gilt iron; do
+            for pose in idle move attack cast; do
+              test -s "$dir/$form-$pose.png"
+            done
+          done
+      - name: Record both Soul Wisp evolutions
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1
+          dir="$RUNNER_TEMP/painted-effects/wisp"
+          xvfb-run -a -s '-screen 0 1600x900x24' Godot_v4.7.2-stable_linux.x86_64 \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/animation_test.tscn \
+            -- --wisp-shots --native-scale --keyframes --capture="$dir" 2>&1 | tee "$RUNNER_TEMP/wisp-motion.log"
+          grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/wisp-motion.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/wisp-motion.log"
+          for form in vigil wayfinder; do
+            for pose in idle move attack cast; do
+              test -s "$dir/$form-$pose.png"
+            done
+          done
+      - name: Record both Wailing Skull evolutions
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1
+          dir="$RUNNER_TEMP/painted-effects/skull"
+          xvfb-run -a -s '-screen 0 1600x900x24' Godot_v4.7.2-stable_linux.x86_64 \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/animation_test.tscn \
+            -- --skull-shots --native-scale --keyframes --capture="$dir" 2>&1 | tee "$RUNNER_TEMP/skull-motion.log"
+          grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/skull-motion.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/skull-motion.log"
+          for form in ivory ossuary; do
+            for pose in idle move attack cast; do
+              test -s "$dir/$form-$pose.png"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: obsidian-painted-effects
+          path: ${{ runner.temp }}/painted-effects/**/*.png
+          retention-days: 14
+          if-no-files-found: error
+  creature-effects:
+    name: Godot ${{ matrix.family }} skill closeups
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - family: reaper
+            forms: cairn chain
+          - family: thrall
+            forms: drydock flood
+          - family: puffcap
+            forms: dew ink
+          - family: lantern
+            forms: shutter arc
+          - family: salamander
+            forms: kiln ash
+          - family: crystal
+            forms: vault fracture
+          - family: echo
+            forms: veil mirror
+          - family: ren
+            forms: threshold broken
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Record both ${{ matrix.family }} forms at native scale
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth libgl1-mesa-dri
+          curl --fail --location --silent --show-error \
+            https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip \
+            --output "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          engine="$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64"
+          "$engine" --headless --editor --import --quit > "$RUNNER_TEMP/${{ matrix.family }}-import.log" 2>&1
+          dir="$RUNNER_TEMP/${{ matrix.family }}-effects"
+          xvfb-run -a -s '-screen 0 1600x900x24' "$engine" \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/animation_test.tscn \
+            -- --${{ matrix.family }}-shots --native-scale --keyframes --capture="$dir" 2>&1 | tee "$RUNNER_TEMP/${{ matrix.family }}-motion.log"
+          grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/${{ matrix.family }}-motion.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/${{ matrix.family }}-motion.log"
+          for form in ${{ matrix.forms }}; do
+            for pose in idle move attack cast; do
+              test -s "$dir/$form-$pose.png"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: obsidian-${{ matrix.family }}-effects
+          path: ${{ runner.temp }}/${{ matrix.family }}-effects/*.png
+          retention-days: 14
+          if-no-files-found: error
+
+  catacombs-art:
+    name: Godot Catacombs sprite comparison
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Record default-zoom before and after frames
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth libgl1-mesa-dri
+          curl --fail --location --silent --show-error \
+            https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip \
+            --output "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          engine="$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64"
+          base="$RUNNER_TEMP/older-atlases"
+          dir="$RUNNER_TEMP/catacombs-comparison"
+          mkdir -p "$base" "$dir"
+          raw="https://raw.githubusercontent.com/DoctorStrangeSH/Abyssal-Genesis"
+          curl -fsSL "$raw/9cc01d8aab22ad1a81ba517e6665b50a3d4dddd9/art/ag/obsidian/form.iron_snapper.atlas.png" -o "$base/form.iron_snapper.atlas.png"
+          curl -fsSL "$raw/24b39393205bc09ac8c3bfca3b41b6f9454d8d1e/art/ag/obsidian/form.shutter_lamp.atlas.png" -o "$base/form.shutter_lamp.atlas.png"
+          (
+            cd "$base"
+            sha256sum --check <<'HASHES'
+          94d8e0c489d601af862c1596ba43331a72fc0a1e22c3f59c3accdc457cd95e73  form.iron_snapper.atlas.png
+          31b175ee69f2ed04e3b5c929a83fd6e0303c9aa6246aa1243fbe299085be8db9  form.shutter_lamp.atlas.png
+          HASHES
+          )
+          "$engine" --headless --editor --import --quit > "$RUNNER_TEMP/catacombs-import.log" 2>&1
+          xvfb-run -a -s '-screen 0 2240x1320x24' "$engine" \
+            --audio-driver Dummy --resolution 1920x1080 --fixed-fps 60 res://tests/ag/flow_test.tscn \
+            -- --seed=41839 --polish-russian --art-benchmark="$dir" --art-baseline="$base" 2>&1 | tee "$RUNNER_TEMP/catacombs.log"
+          grep -F 'CATACOMBS ART BENCHMARK: 0 failed' "$RUNNER_TEMP/catacombs.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/catacombs.log"
+          for img in before-idle after-idle before-impact after-impact; do
+            test -s "$dir/$img.png"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: obsidian-catacombs-comparison
+          path: ${{ runner.temp }}/catacombs-comparison/*.png
+          retention-days: 14
+          if-no-files-found: error
+
+  roster-drill-ux:
+    name: Godot roster and drill placement
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Record actual roster tabs and place a drill by clicking
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth libgl1-mesa-dri
+          curl --fail --location --silent --show-error \
+            https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip \
+            --output "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          engine="$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64"
+          "$engine" --headless --editor --import --quit > "$RUNNER_TEMP/new-ux-import.log" 2>&1
+          for size in 1366x768 1920x1080; do
+            export XDG_DATA_HOME="$RUNNER_TEMP/roster-drill-data-$size"
+            dir="$RUNNER_TEMP/roster-drill/$size"
+            mkdir -p "$dir"
+            xvfb-run -a -s '-screen 0 2240x1320x24' "$engine" \
+              --audio-driver Dummy --resolution "$size" --fixed-fps 60 res://tests/ag/flow_test.tscn \
+              -- --seed=41839 --polish-russian --expect-window="$size" --command-capture="$dir" 2>&1 | tee "$RUNNER_TEMP/new-roster-$size.log"
+            grep -F 'FLOW TEST: 0 failed' "$RUNNER_TEMP/new-roster-$size.log"
+            ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/new-roster-$size.log"
+            for shot in roster-overview roster-gear roster-evolution roster-awaken; do
+              test -s "$dir/command-$shot.png"
+            done
+            xvfb-run -a -s '-screen 0 2240x1320x24' "$engine" \
+              --audio-driver Dummy --resolution "$size" --fixed-fps 60 res://tests/ag/drill_placement_ui.tscn \
+              -- --seed=41839 --drill-placement-shot="$dir/drill-placement.png" 2>&1 | tee "$RUNNER_TEMP/new-drill-$size.log"
+            grep -F 'DRILL PLACEMENT UI: 0 failed' "$RUNNER_TEMP/new-drill-$size.log"
+            ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/new-drill-$size.log"
+            test -s "$dir/drill-placement.png"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: obsidian-roster-drill
+          path: ${{ runner.temp }}/roster-drill/**/*.png
+          retention-days: 14
+          if-no-files-found: error

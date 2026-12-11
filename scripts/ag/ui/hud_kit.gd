@@ -1,0 +1,409 @@
+extends RefCounted
+## Small building blocks for the run HUD (UI pass 29.11.2026): icon buttons with a key badge,
+## compact dark panels, the top strip. Palette from docs/ART_BIBLE.md.
+
+const UI = preload("res://scripts/ui/ui_style.gd")
+
+const INK := Color(0.055, 0.06, 0.11, 0.94)
+const INK_SOFT := Color(0.07, 0.07, 0.13, 0.86)
+const EDGE := Color(0.30, 0.25, 0.46)
+const MAGIC := Color("8969d1")
+const CYAN := Color("51c8d6")
+const GOLD := Color("e7b85f")
+const PAPER := Color("ddd5c5")
+
+static func run_waves(cleared: int, total: int, training: bool) -> String:
+	var progress := Loc.t("Waves cleared: %d of %d") % [cleared, total]
+	return Loc.t("Training run") + " · " + progress if training else progress
+
+
+static func run_live_time(seconds: float) -> String:
+	if seconds <= 0.0:
+		return Loc.t("Live play time was not measured.")
+	var whole := floori(seconds)
+	return Loc.t("Preparation and combat: %d:%02d") % [floori(whole / 60.0), whole % 60]
+
+
+const ObsidianArt = preload("res://scripts/ag/ui/obsidian_art.gd")
+
+static var _tex := {}
+
+
+static func tex(id: String) -> Texture2D:
+	if not _tex.has(id):
+		if id in ObsidianArt.FORM_ART:
+			var portrait := AtlasTexture.new()
+			portrait.atlas = load(ObsidianArt.path(id + ".atlas"))
+			portrait.region = Rect2(0, 0, 32, 32)
+			_tex[id] = portrait
+			return portrait
+		var p := ObsidianArt.path(id) if id in ObsidianArt.CAST or id in ObsidianArt.MACHINES or id in [ObsidianArt.KASSIAN, ObsidianArt.HUNGER, ObsidianArt.MOTHER, ObsidianArt.KEEPER, ObsidianArt.COLLECTOR, ObsidianArt.COLOSSUS, ObsidianArt.GUARDIAN, ObsidianArt.CHORUS, ObsidianArt.DRILL, ObsidianArt.ARCHON, ObsidianArt.VOSS, ObsidianArt.VOID_KING] else "res://art/ag/%s.png" % id
+		_tex[id] = load(p) if ResourceLoader.exists(p) else null
+	return _tex[id]
+
+
+const OUTLINE := Color(0.145, 0.075, 0.10)   # the pack's outline colour
+static var _boxes := {}
+static var _font: FontFile = null
+
+
+## Pixel-art frame (UI pass 3, pixel_poem look): notched corners, dark outline, coloured border,
+## a lit top edge and a shaded bottom edge. Built once per colour set, 2 screen px per art pixel.
+static func box(bg: Color, border: Color, radius: int = 6, margin: int = 6, width: int = 1) -> StyleBox:
+	if border.a <= 0.0:
+		return flat(bg, border, radius, margin, width)
+	var key := "%s|%s|%d" % [bg.to_html(), border.to_html(), width]
+	var tx: Texture2D = _boxes.get(key)
+	if tx == null:
+		var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+		var edge := Color(bg.lerp(Color(border, 1.0), border.a), maxf(bg.a, 0.92))
+		for ay in 8:
+			for ax in 8:
+				var ring := mini(mini(ax, ay), mini(7 - ax, 7 - ay))
+				var col := bg
+				if (ax == 0 or ax == 7) and (ay == 0 or ay == 7):
+					col = Color(0, 0, 0, 0)
+				elif ring == 0:
+					col = Color(OUTLINE, maxf(bg.a, 0.9))
+				elif ring == 1:
+					col = edge if ay < 6 else Color(edge.darkened(0.35), edge.a)
+				elif ring == 2 and width >= 2:
+					col = Color(edge.lightened(0.15), edge.a)
+				elif ring == 2 and ay == 2:
+					col = Color(bg.lightened(0.10), bg.a)
+				elif ring == 2 and ay == 5:
+					col = Color(bg.darkened(0.30), bg.a)
+				img.fill_rect(Rect2i(ax * 2, ay * 2, 2, 2), col)
+		tx = ImageTexture.create_from_image(img)
+		_boxes[key] = tx
+	var s := StyleBoxTexture.new()
+	s.texture = tx
+	s.texture_margin_left = 6
+	s.texture_margin_right = 6
+	s.texture_margin_top = 6
+	s.texture_margin_bottom = 6
+	s.content_margin_left = margin
+	s.content_margin_right = margin
+	s.content_margin_top = margin - 1
+	s.content_margin_bottom = margin - 1
+	return s
+
+
+## Design 6.8: an ornate frame for the big windows (rewards, the end, How to play, pause, scenes): the pixel box
+## with a thin gold inner line and a gem in each corner.
+static func ornate(bg: Color, border: Color, margin: int = 14) -> StyleBox:
+	var key := "orn|%s|%s" % [bg.to_html(), border.to_html()]
+	var tx: Texture2D = _boxes.get(key)
+	if tx == null:
+		var img := Image.create(24, 24, false, Image.FORMAT_RGBA8)
+		var edge := Color(bg.lerp(Color(border, 1.0), border.a), maxf(bg.a, 0.92))
+		for ay in 12:
+			for ax in 12:
+				var dx := mini(ax, 11 - ax)
+				var dy := mini(ay, 11 - ay)
+				var ring := mini(dx, dy)
+				var col := bg
+				if dx == 0 and dy == 0:
+					col = Color(0, 0, 0, 0)
+				elif ring == 0:
+					col = Color(OUTLINE, maxf(bg.a, 0.9))
+				elif ring == 1:
+					col = edge if ay < 10 else Color(edge.darkened(0.35), edge.a)
+				elif ring == 2:
+					col = Color(OUTLINE, maxf(bg.a, 0.9) * 0.8)
+				elif ring == 3:
+					col = Color(bg.lerp(GOLD, 0.45), bg.a)
+				var gem := absi(dx - 2) + absi(dy - 2)
+				if gem == 0:
+					col = Color("fff3c4")
+				elif gem == 1:
+					col = GOLD
+				elif gem == 2 and dx <= 3 and dy <= 3:
+					col = Color(OUTLINE, 1.0)
+				img.fill_rect(Rect2i(ax * 2, ay * 2, 2, 2), col)
+		tx = ImageTexture.create_from_image(img)
+		_boxes[key] = tx
+	var s := StyleBoxTexture.new()
+	s.texture = tx
+	s.texture_margin_left = 10
+	s.texture_margin_right = 10
+	s.texture_margin_top = 10
+	s.texture_margin_bottom = 10
+	s.content_margin_left = margin
+	s.content_margin_right = margin
+	s.content_margin_top = margin
+	s.content_margin_bottom = margin
+	return s
+
+
+static func ornate_panel(margin: int = 16) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", ornate(Color(0.07, 0.06, 0.12, 0.97), Color(0.45, 0.36, 0.58), margin))
+	animate_open(p)
+	return p
+
+
+## Pixel font (Tiny5, OFL; 8 px grid: use sizes 8, 16, 24, 32, 48 so it stays crisp).
+static func pixel_font() -> Font:
+	if _font == null:
+		_font = load("res://fonts/Tiny5.ttf")
+		_font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+		_font.hinting = TextServer.HINTING_NONE
+		_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		_font.fallbacks = [ThemeDB.fallback_font]
+	return _font
+
+
+## Puts a control's text in the pixel font at a crisp size (rounded to the 8 px grid).
+static func pixel(c: Control, size: int = 16) -> Control:
+	c.add_theme_font_override("font", pixel_font())
+	c.add_theme_font_size_override("font_size", maxi(8, int(round(size / 8.0)) * 8))
+	return c
+
+
+## Menu buttons in the pixel frame.
+static func button(text: String, min_size: Vector2 = Vector2(220, 44), primary: bool = false) -> Button:
+	var b := UI.button(text, min_size)
+	var base := Color(0.16, 0.10, 0.12) if primary else Color(0.13, 0.10, 0.17)
+	var rim := Color(0.85, 0.62, 0.30) if primary else Color(0.42, 0.36, 0.52)
+	b.add_theme_stylebox_override("normal", box(base, rim, 0, 10))
+	b.add_theme_stylebox_override("hover", box(base.lightened(0.10), GOLD if primary else Color(0.72, 0.62, 0.90), 0, 10))
+	b.add_theme_stylebox_override("pressed", box(base.lightened(0.18), Color(1, 0.95, 0.85), 0, 10, 2))
+	b.add_theme_stylebox_override("disabled", box(Color(0.08, 0.07, 0.10), Color(0.22, 0.18, 0.26), 0, 10))
+	if primary:
+		b.add_theme_color_override("font_color", Color(1, 0.88, 0.65))
+	pixel(b, 24 if min_size.y >= 44 else 16)
+	return b
+
+
+static func primary(text: String, min_size: Vector2 = Vector2(260, 52)) -> Button:
+	return button(text, min_size, true)
+
+
+static func title(text: String, size: int = 32, centered: bool = false) -> VBoxContainer:
+	var v := UI.title(text.to_upper() if size >= 40 else text, size, centered)
+	pixel(v.get_child(0), size)
+	return v
+
+
+static func big_panel(margin: int = 14) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", ornate(Color(0.10, 0.08, 0.14, 0.96), Color(0.42, 0.34, 0.54), margin))
+	return p
+
+
+static func flat(bg: Color, border: Color, radius: int = 6, margin: int = 6, width: int = 1) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(width)
+	s.set_corner_radius_all(radius)
+	s.content_margin_left = margin
+	s.content_margin_right = margin
+	s.content_margin_top = margin - 1
+	s.content_margin_bottom = margin - 1
+	return s
+
+
+static func panel(margin: int = 8) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", box(INK_SOFT, EDGE, 8, margin))
+	animate_open(p)
+	return p
+
+
+## Design 4.7 UI pass: a panel fades in (and rises 6 px) whenever it becomes visible.
+static func animate_open(c: CanvasItem) -> void:
+	c.visibility_changed.connect(func():
+		if not c.visible or not c.is_inside_tree():
+			return
+		c.modulate.a = 0.0
+		var tw := c.create_tween()
+		tw.tween_property(c, "modulate:a", 1.0, 0.14))
+
+
+## A panel header: pixel font in gold over a thin gold rule (one look for every panel).
+static func header(text: String, size: int = 16) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	var l := UI.label(text, size, GOLD)
+	pixel(l, size)
+	v.add_child(l)
+	var rule := ColorRect.new()
+	rule.color = Color(GOLD, 0.35)
+	rule.custom_minimum_size = Vector2(0, 2)
+	v.add_child(rule)
+	return v
+
+
+## A square button with a pixel icon, a key letter in the corner and an optional small caption below.
+static func icon_button(icon_id: String, key: String, side: int = 46) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(side, side)
+	b.focus_mode = Control.FOCUS_NONE
+	var t := tex(icon_id)
+	if t != null:
+		b.icon = t
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+		# whole-number scale keeps the pixels crisp
+		var native := maxi(t.get_width(), t.get_height())
+		var k := maxi(1, int(float(side - 12) / float(native)))
+		b.add_theme_constant_override("icon_max_width", native * k * t.get_width() / native)
+	b.add_theme_stylebox_override("normal", box(Color(0.09, 0.08, 0.16), EDGE, 6, 6))
+	b.add_theme_stylebox_override("hover", box(Color(0.14, 0.11, 0.24), MAGIC, 6, 6))
+	b.add_theme_stylebox_override("pressed", box(Color(0.24, 0.16, 0.36), GOLD, 6, 6, 2))
+	b.add_theme_stylebox_override("hover_pressed", box(Color(0.26, 0.18, 0.40), GOLD, 6, 6, 2))
+	b.add_theme_stylebox_override("disabled", box(Color(0.06, 0.06, 0.10), Color(0.18, 0.16, 0.26), 6, 6))
+	b.add_theme_color_override("icon_disabled_color", Color(1, 1, 1, 0.35))
+	if key != "":
+		var k := UI.label(key, 10, Color(0.85, 0.8, 0.95, 0.85))
+		pixel(k, 8)
+		k.position = Vector2(4, 1)
+		k.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(k)
+	var sub := UI.label("", 10, PAPER)
+	sub.add_theme_color_override("font_outline_color", Color(0.03, 0.03, 0.06))
+	sub.add_theme_constant_override("outline_size", 3)
+	sub.size = Vector2(side - 4, 12)
+	sub.position = Vector2(2, side - 14)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(sub)
+	b.set_meta("sub", sub)
+	return b
+
+
+static func set_sub(b: Button, text: String, color: Color = PAPER) -> void:
+	var l: Label = b.get_meta("sub")
+	l.text = text
+	l.add_theme_color_override("font_color", color)
+
+
+static func small_button(text: String, w: int = 0, h: int = 26) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(w, h)
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 12)
+	b.add_theme_stylebox_override("normal", box(Color(0.10, 0.09, 0.18), EDGE, 5, 6))
+	b.add_theme_stylebox_override("hover", box(Color(0.16, 0.12, 0.26), MAGIC, 5, 6))
+	b.add_theme_stylebox_override("pressed", box(Color(0.24, 0.16, 0.36), GOLD, 5, 6))
+	b.add_theme_stylebox_override("disabled", box(Color(0.06, 0.06, 0.10), Color(0.18, 0.16, 0.26), 5, 6))
+	b.add_theme_color_override("font_color", PAPER)
+	return b
+
+
+## A rune stone icon at a whole-number scale.
+static func rune_icon(rune_id: String, scale: int = 2) -> TextureRect:
+	var r := TextureRect.new()
+	r.texture = tex("icon." + rune_id)
+	r.custom_minimum_size = Vector2(12 * scale, 12 * scale)
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+
+## Puts a rune stone icon on a button (2x).
+static func rune_on_button(b: Button, rune_id: String) -> void:
+	var t := tex("icon." + rune_id)
+	if t == null:
+		return
+	b.icon = t
+	b.expand_icon = true
+	b.add_theme_constant_override("icon_max_width", 24)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+
+static func separator(h: int = 34) -> Control:
+	var c := ColorRect.new()
+	c.color = Color(EDGE, 0.8)
+	c.custom_minimum_size = Vector2(1, h)
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return c
+
+
+## Run chrome stays quieter than reward and story frames. Gold means action;
+## teal marks interactive, informational elements and selected tools.
+const HUD_INK := Color("10181e")
+const HUD_EDGE := Color("395b61")
+const HUD_TEAL := Color("70c0b7")
+const HUD_AMBER := Color("e5be7d")
+
+
+const COMMAND_FRAME := preload("res://art/ag/ui/command_frame.png")
+
+
+## The fixed-size pixel corners stay intact on short strips, the dock and both map sizes.
+static func hud_frame(margin: int = 7) -> StyleBoxTexture:
+	var frame := StyleBoxTexture.new()
+	frame.texture = COMMAND_FRAME
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		frame.set_texture_margin(side, 7.0)
+		frame.set_content_margin(side, margin if side == SIDE_LEFT or side == SIDE_RIGHT else maxi(margin - 1, 0))
+	return frame
+
+
+static func refine_hud_button(b: Button, primary: bool = false) -> Button:
+	var base := Color("2b221c") if primary else HUD_INK
+	var rim := HUD_AMBER if primary else HUD_EDGE
+	b.add_theme_stylebox_override("normal", box(base, rim, 6, 7))
+	b.add_theme_stylebox_override("hover", box(base.lightened(0.10), HUD_AMBER if primary else HUD_TEAL, 6, 7))
+	b.add_theme_stylebox_override("pressed", box(base.lightened(0.16), HUD_AMBER, 6, 7, 2))
+	b.add_theme_stylebox_override("hover_pressed", box(base.lightened(0.20), HUD_AMBER, 6, 7, 2))
+	b.add_theme_stylebox_override("disabled", box(Color("121519"), Color("303a40"), 6, 7))
+	b.add_theme_color_override("font_color", HUD_AMBER if primary else PAPER)
+	b.add_theme_color_override("font_hover_color", Color("f2e5cf"))
+	b.add_theme_color_override("font_pressed_color", Color("f2e5cf"))
+	b.add_theme_color_override("font_disabled_color", Color("a4a7aa"))
+	return b
+
+
+## Compact shortcut hint inside an existing action. It never intercepts pointer input.
+static func hud_keycap(text: String) -> PanelContainer:
+	var cap := PanelContainer.new()
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cap.add_theme_stylebox_override("panel", box(Color("202b31"), HUD_EDGE, 2, 4))
+	var label := UI.label(text, 10, Color("a8c1c0"))
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cap.add_child(label)
+	return cap
+
+
+const MENU_MARKS := preload("res://art/ag/ui/command_menu.png")
+const MENU_ACTIONS := ["continue", "new", "echoes", "sleep", "archive", "settings", "exit"]
+
+
+static func command_title(text: String, centered := false) -> VBoxContainer:
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	var label := UI.label(text, 24, Color("f1e4ce"))
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if centered else HORIZONTAL_ALIGNMENT_LEFT
+	col.add_child(label)
+	var rule := ColorRect.new()
+	rule.color = Color("7c634d")
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rule.custom_minimum_size = Vector2(192, 1)
+	col.add_child(rule)
+	return col
+
+
+static func menu_button(text: String, action: String, primary: bool) -> Button:
+	var b := refine_hud_button(UI.button(text, Vector2(346, 50 if primary else 42)), primary)
+	b.name = "Menu_" + action
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.focus_mode = Control.FOCUS_ALL
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.add_theme_font_size_override("font_size", 19 if primary else 17)
+	b.add_theme_constant_override("h_separation", 13)
+	b.add_theme_stylebox_override("focus", box(Color.TRANSPARENT, HUD_TEAL, 0, 7))
+	var mark := AtlasTexture.new()
+	mark.atlas = MENU_MARKS
+	mark.region = Rect2(MENU_ACTIONS.find(action) * 16, 0, 16, 16)
+	b.icon = mark
+	return b
