@@ -430,6 +430,12 @@ jobs:
           grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/spacing-motion.log"
           ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/spacing-motion.log"
           test -s "$dir/before.png" && test -s "$dir/after.png"
+          xvfb-run -a -s '-screen 0 1600x900x24' "$engine" \
+            --audio-driver Dummy --resolution 1280x720 --fixed-fps 60 res://tests/ag/animation_test.tscn \
+            -- --condition-shots --native-scale --capture="$dir" 2>&1 | tee "$RUNNER_TEMP/conditions.log"
+          grep -F 'ANIMATION TEST: 0 failed' "$RUNNER_TEMP/conditions.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/conditions.log"
+          test -s "$dir/conditions.png"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

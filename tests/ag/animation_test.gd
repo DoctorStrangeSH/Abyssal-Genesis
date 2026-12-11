@@ -29,6 +29,7 @@ var ren_shots := false
 var native_scale := false
 var painted_skill := ""
 var spacing_shot := false
+var condition_shot := false
 
 
 func _ready() -> void:
@@ -53,6 +54,7 @@ func _ready() -> void:
 		mimic_shots = mimic_shots or arg == "--mimic-shots"
 		native_scale = native_scale or arg == "--native-scale"
 		spacing_shot = spacing_shot or arg == "--spacing-shots"
+		condition_shot = condition_shot or arg == "--condition-shots"
 		if arg == "--ember-shots":
 			painted_skill = "ember_splash"
 		elif arg == "--frost-shots":
@@ -66,7 +68,9 @@ func _ready() -> void:
 			_check(false, "capture requires a graphical display and writable folder")
 			get_tree().quit(1)
 			return
-	if spacing_shot:
+	if condition_shot:
+		await _live_conditions()
+	elif spacing_shot:
 		await _live_formation()
 	elif not painted_skill.is_empty():
 		var forms := {"frost_lock": "form.frost_ooze", "ember_splash": "form.ember_ooze",
@@ -193,6 +197,70 @@ func _live_formation() -> void:
 					_check(crop.save_png(capture.path_join(layout + ".png")) == OK, "live snapshot " + layout)
 			break
 	_check(seen, "live pathfinding reproduced crowding and the new placement reduced it")
+	sp.queue_free()
+	view.queue_free()
+	camera.queue_free()
+	await get_tree().process_frame
+
+
+func _live_conditions() -> void:
+	_check(View.condition_marks({"burn_t": 1.0, "ember_t": 1.0}) == [0], "two fire sources have one flame")
+	_check(View.condition_marks({"ember_t": 1.0}) == [0], "ember evolution is visible after the initial burst")
+	_check(View.condition_marks({"burn_t": 0.0, "slow_t": -1.0, "corrosion_t": 0.0}).is_empty(), "expired conditions are not shown")
+	var sp := Sprout.new()
+	add_child(sp)
+	sp.start(41839)
+	sp.set_process(false)
+	var lane := _lane(sp)
+	_check(lane.x >= 0, "Catacombs floor for status test")
+	if lane.x < 0:
+		return
+	var view := View.new()
+	view.sp = sp
+	add_child(view)
+	view.set_process(false)
+	sp.state.fx.connect(view.add_fx)
+	var camera := Camera2D.new()
+	camera.zoom = Vector2.ONE if native_scale else Vector2(2, 2)
+	add_child(camera)
+	camera.position = view.cell_center(lane + Vector2i(2, 0))
+	camera.make_current()
+	var uid: int = sp.creatures.spawn_creature("species.blood_tick", lane)
+	for i in 2:
+		var victim: int = sp.creatures.spawn_enemy("enemy.offshoot", lane)
+		sp.creatures.hurt(uid, victim, 1000.0, "earned experience")
+	_check(sp.creatures.choose_evolution(uid, "form.corrosive_ooze"), "unlocked the corrosion skill by fighting")
+	var foe: int = sp.creatures.spawn_enemy("enemy.knight", lane + Vector2i(4, 0))
+	sp.state.phase = "wave"
+	sp.creatures.assign(uid, sp.state.grid.heart_room)
+	sp.state.units[foe]["atk"] = 1.0
+	sp.state.units[foe]["hp"] = 200.0
+	sp.state.units[foe]["max_hp"] = 200.0
+	var seen := false
+	for k in 130:
+		sp.step()
+		if not sp.state.units.has(foe):
+			break
+		var target: Dictionary = sp.state.units[foe]
+		if not View.condition_marks(target).has(2):
+			continue
+		sp.runes.ignite(foe, 1, "abyss")
+		sp.runes.chill(foe, 1)
+		_check(View.condition_marks(target) == [0, 1, 2], "live corrosion, fire and chill have distinct simultaneous marks")
+		var sim_hash: int = sp.state.state_hash()
+		for f in 6:
+			view._process(1.0 / 60.0)
+		_check(sim_hash == sp.state.state_hash(), "reading conditions does not change the fight")
+		if not capture.is_empty():
+			view.queue_redraw()
+			await RenderingServer.frame_post_draw
+			var im := get_viewport().get_texture().get_image()
+			var size := Vector2i(160, 96) if native_scale else Vector2i(320, 192)
+			var crop := im.get_region(Rect2i((im.get_size() - size) / 2, size))
+			_check(crop.save_png(capture.path_join("conditions.png")) == OK, "native condition snapshot saved")
+		seen = true
+		break
+	_check(seen, "live Corrosive Ooze landed its armor-breaking attack")
 	sp.queue_free()
 	view.queue_free()
 	camera.queue_free()

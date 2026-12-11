@@ -2321,11 +2321,6 @@ func _draw_unit(u: Dictionary) -> void:
 			glint + Vector2(-3, 0), glint + Vector2(0, -3)]), Color("bde9dc", 0.87), 1.0)
 	if float(u.get("jelly_guard_t", 0.0)) > 0.0:
 		draw_arc(p + Vector2(0, -4), 10.0, PI * 1.11, PI * 1.89, 8, Color("a6c1ba", 0.80), 1.0)
-	if float(u.get("corrosion_t", 0.0)) > 0.0:
-		# A broken green chevron marks a vulnerable armoured target.
-		var mark := (p + Vector2(-7, -6)).floor()
-		draw_line(mark, mark + Vector2(2, 3), Color("bee391", 0.90), 1.0)
-		draw_line(mark + Vector2(3, 3), mark + Vector2(5, 0), Color("bee391", 0.90), 1.0)
 	if float(u.get("rampart_hp", 0.0)) > 0.0:
 		var ward_center := p + Vector2(0, -4)
 		var shield_rim := PackedVector2Array([ward_center + Vector2(-9, 3), ward_center + Vector2(-8, -3),
@@ -2530,16 +2525,10 @@ func _draw_unit(u: Dictionary) -> void:
 	for x in u.get("defects", []):
 		draw_rect(Rect2((p + Vector2(-6 + mk * 3, 6)).floor(), Vector2(2, 2)), FIRE)
 		mk += 1
-	if float(u.get("slow_t", 0.0)) > 0.0:
-		draw_arc(p, 7.0, 0.0, TAU, 10, Color(SOULS, 0.5), 1.0)
 	if SecretArt.rewritten(u):
 		SecretArt.sigil(self, (p + Vector2(7, -13)).round(), 2.8, SecretArt.INFECT, true)
 	elif float(u.get("infect_t", 0.0)) > 0.0:
 		draw_rect(Rect2((p + Vector2(5, -12)).floor(), Vector2(2, 2)), NATURE)
-	if float(u.get("burn_t", 0.0)) > 0.0:
-		for k in 3:
-			var fp2 := (p + Vector2(-4 + k * 4, -6 - fmod(t * 20.0 + k * 3.0, 6.0))).floor()
-			draw_rect(Rect2(fp2, Vector2(1, 2)), FIRE if k % 2 == 0 else Color("ffc08a"))
 	if float(u.get("stun_t", 0.0)) > 0.0:
 		var sa := t * 8.0
 		draw_rect(Rect2((p + Vector2(cos(sa) * 5.0, -14 + sin(sa) * 2.0)).floor(), Vector2(1, 1)), TREASURE)
@@ -2550,10 +2539,58 @@ func _draw_unit(u: Dictionary) -> void:
 	for k in rn:
 		draw_rect(Rect2((p + Vector2(-6 + pk * 3, 9)).floor(), Vector2(2, 1)), RUNE_COL.get(k, MAGIC))
 		pk += 1
+	if not hidden:
+		_draw_condition_marks(u, ground)
 	if str(u["state"]) == "retreat" or str(u["state"]) == "recover":
 		draw_arc(p, 9.0, 0.0, TAU * fmod(t, 1.0), 10, Color(NATURE, 0.6), 1.0)
 	if def_id == "species.zero" and int(u.get("level", 1)) > 1:
 		draw_string(Kit.pixel_font(), (p + Vector2(6, -10)).floor(), str(int(u["level"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SOULS)
+
+
+## Persistent conditions read distinctly at 1× even without their hue or a looping aura.
+## Row order is fixed; two independent sources of burning share one mark.
+const CONDITION_ART := [
+	[[".#...", ".##..", "##.#.", "####.", ".##.."], Color("ffc483")], # flame
+	[["#.#.#", "#####", ".###.", "..#..", "....."], Color("bde7f5")], # hoarfrost
+	[["###.#", "##.##", "#..##", ".#.#.", "..#.."], Color("bfdb91")], # cracked shield
+]
+
+
+var _condition_textures: Array[ImageTexture] = []
+
+
+static func condition_marks(u: Dictionary) -> Array[int]:
+	var active: Array[int] = []
+	if float(u.get("burn_t", 0.0)) > 0.0 or float(u.get("ember_t", 0.0)) > 0.0:
+		active.append(0)
+	if float(u.get("slow_t", 0.0)) > 0.0:
+		active.append(1)
+	if float(u.get("corrosion_t", 0.0)) > 0.0:
+		active.append(2)
+	return active
+
+
+func _draw_condition_marks(u: Dictionary, feet: Vector2) -> void:
+	var active := condition_marks(u)
+	if active.is_empty():
+		return
+	if _condition_textures.is_empty():
+		for art in CONDITION_ART:
+			var pixels: Array = art[0]
+			var icon := Image.create_empty(7, 7, false, Image.FORMAT_RGBA8)
+			var points: Array[Vector2i] = []
+			for y in pixels.size():
+				for x in pixels[y].length():
+					if pixels[y][x] == "#":
+						points.append(Vector2i(x + 1, y + 1))
+			for point in points:
+				icon.fill_rect(Rect2i(point - Vector2i.ONE, Vector2i(3, 3)), Color("1e1b25"))
+			for point in points:
+				icon.set_pixelv(point, art[1])
+			_condition_textures.append(ImageTexture.create_from_image(icon))
+	var origin := (feet + Vector2(1 - active.size() * 4, 10)).floor()
+	for i in active.size():
+		draw_texture(_condition_textures[active[i]], origin + Vector2(i * 8, 0))
 
 
 ## Same live fire and vent footprint for the arena and the tactical map.
