@@ -40,6 +40,26 @@ static func room_options(sp) -> Dictionary:
 			counts[ri] = int(counts.get(ri, 0)) + 1
 	return counts
 
+## Old saves and a first visit have no hall choice. An explicit Core-only choice or an invalid
+## saved hall should never silently start towing a different building.
+static func pending_hall(sp) -> int:
+	var options := room_options(sp)
+	if not sp.state.expedition.has("rift_hall"):
+		var sorted := options.keys()
+		sorted.sort()
+		return int(sorted[0]) if not sorted.is_empty() else -1
+	var stored = sp.state.expedition["rift_hall"]
+	if stored is not int and stored is not float:
+		return -1
+	var hall := int(stored)
+	return hall if options.has(hall) else -1
+
+
+static func pending_cargo(s) -> String:
+	var cargo := str(s.expedition.get("rift_cargo", "resource.biomass"))
+	return cargo if CARGO.has(cargo) else "resource.biomass"
+
+
 static func room_of(sp, uid: int) -> int:
 	var first := -1
 	for c in sp.organs.cells_of(uid):

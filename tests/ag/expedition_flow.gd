@@ -252,6 +252,14 @@ func _check_act_iii(game, sp) -> void:
 		var towed = Rift.prepare_leg(sp, hall, "resource.biomass", id)
 		if _check(towed != null and towed.units.has(traveller), "selected hall and traveller arrive on " + id):
 			_check_arrival_loadout(towed, traveller, original, expected)
+	_check(not mines.expedition.has("rift_hall") and Rift.room_options(sp).has(Rift.pending_hall(sp)),
+		"an older save without hall or cargo choices uses the normal defaults")
+	mines.expedition["rift_hall"] = 99999
+	mines.expedition["rift_cargo"] = "resource.energy"
+	_check(Rift.pending_hall(sp) == -1 and Rift.pending_cargo(mines) == "resource.biomass",
+		"an obsolete hall cannot silently tow a different one; unknown cargo falls back to essence")
+	mines.expedition.erase("rift_hall")
+	mines.expedition.erase("rift_cargo")
 	game.modal_sig = ""
 	game._refresh_run()
 	await get_tree().process_frame
@@ -287,13 +295,31 @@ func _check_act_iii(game, sp) -> void:
 		labs.pressed.emit()
 		destination = "biome.labs"
 		expected_boss = str(Defs.BIOMES["biome.labs"]["boss_id"])
-	_check(Saves.save_sprout(mines) and Saves.load_sprout().expedition.get("rift_destination") == destination,
-		"pending branch survives saving and reloading")
+	var select_cargo: OptionButton = game.modal.find_child("RiftCargo", true, false)
+	var shards := Rift.CARGO.keys().find("resource.genome")
+	select_cargo.select(shards)
+	select_cargo.item_selected.emit(shards)
+	var expected_shards := minf(float(mines.resources["resource.genome"]), float(Rift.CARGO["resource.genome"]))
+	var before_exit := summary.text
 	await get_tree().process_frame
 	_check(game.get_viewport().get_visible_rect().encloses(game.modal.get_global_rect()),
 		"the Rift selection with loadout summary fits the viewport")
 	if not capture.is_empty():
 		await _shot("07-act-three-fork")
+	game = await _resume_from_rift(game)
+	if game == null:
+		return
+	sp = game.sp
+	_check(sp.state.expedition.get("rift_destination") == destination, "saved branch survives leaving for the main menu")
+	select_hall = game.modal.find_child("RiftHall", true, false)
+	select_cargo = game.modal.find_child("RiftCargo", true, false)
+	summary = game.modal.find_child("RiftLoadout", true, false)
+	cross = game.modal.find_child("OpenRift", true, false)
+	if not _check(select_hall != null and select_cargo != null and summary != null and cross != null and not cross.disabled,
+		"Continue brings back the Rift controls and enables the selected route"):
+		return
+	_check(select_hall.get_selected_id() == hall + 1 and select_cargo.selected == shards and summary.text == before_exit,
+		"saved hall, cargo and rune preview survive actual Save and Exit / Continue")
 	# Skip only this already retested cinematic, not the actual transition.
 	await _click(cross.get_global_transform_with_canvas() * (cross.size * 0.5))
 	for i in 180:
@@ -308,8 +334,49 @@ func _check_act_iii(game, sp) -> void:
 	if _check(sp.state.biome_id == destination, "actual Open Rift UI enters " + destination):
 		_check(sp.invasions.total_waves() == 7 and sp.invasions.w("boss") == expected_boss, "Act III retains seven days and the new boss")
 		_check_arrival_loadout(sp.state, traveller, original, expected)
+		var landed: float = float(sp.state.ledger.get("resource.genome", {}).get("Rift cargo", 0.0))
+		_check(expected_shards > 0.0 and is_equal_approx(landed, expected_shards),
+			"the restored cargo actually reaches the next act")
+		_check(not sp.state.expedition.has("rift_hall") and not sp.state.expedition.has("rift_cargo"),
+			"the next act has no stale choices from the previous map")
 		var loaded = Saves.load_sprout()
 		_check(loaded != null and loaded.state_hash() == sp.state.state_hash(), "selected hall and loadout survive a real Act III save")
+
+
+func _resume_from_rift(game):
+	var later: Button
+	for control in game.modal.find_children("*", "Button", true, false):
+		if control.text == Loc.t("Save and continue later"):
+			later = control
+			break
+	if not _check(later != null, "found the visible Save and Exit button"):
+		return null
+	var tree := get_tree()
+	# Keep this test runner alive while the production buttons swap menu/run scenes.
+	tree.current_scene = null
+	await _click(later.get_global_transform_with_canvas() * (later.size * 0.5))
+	game.queue_free()
+	for i in 12:
+		await tree.process_frame
+		if tree.current_scene != null:
+			break
+	var menu := tree.current_scene
+	if not _check(menu != null and menu.scene_file_path == "res://scenes/ag/menu.tscn", "Save and Exit returns to the real main menu"):
+		return null
+	var button: Button = menu.find_child("Menu_continue", true, false)
+	if not _check(button != null, "Continue is available after saving"):
+		return null
+	await _click(button.get_global_transform_with_canvas() * (button.size * 0.5))
+	for i in 12:
+		await tree.process_frame
+		if tree.current_scene != null and tree.current_scene.scene_file_path == "res://scenes/ag/run.tscn":
+			break
+	var resumed := tree.current_scene
+	if not _check(resumed != null and resumed.scene_file_path == "res://scenes/ag/run.tscn", "Continue reopens a fresh run scene"):
+		return null
+	resumed.sp.set_process(false)
+	await tree.process_frame
+	return resumed
 
 
 func _runes_by_host(state, selected: Array) -> Array[String]:

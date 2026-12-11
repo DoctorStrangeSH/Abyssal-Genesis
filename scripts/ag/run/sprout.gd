@@ -200,7 +200,7 @@ func start_rift_arrival(seed_value: int, manifest: Dictionary) -> void:
 	var exp: Dictionary = manifest["expedition"].duplicate(true)
 	exp["act"] = int(exp["act"]) + 1
 	# These describe the leg just left; even a Core-only landing needs fresh markers.
-	for key in ["ready", "landing", "annex_room", "annex_footprint", "rift_destination"]:
+	for key in ["ready", "landing", "annex_room", "annex_footprint", "rift_destination", "rift_hall", "rift_cargo"]:
 		exp.erase(key)
 	start(seed_value, str(manifest["destination"]), manifest["campaign"], exp, manifest["size"])
 	_apply_gifts()

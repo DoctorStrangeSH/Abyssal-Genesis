@@ -13,9 +13,7 @@ const Expedition = preload("res://scripts/ag/run/expedition.gd")
 const ExpeditionLegacy = preload("res://scripts/ag/run/expedition_legacy.gd")
 const RiftSequence = preload("res://scripts/ag/ui/rift_sequence.gd")
 var rift_playing := false
-var rift_hall := -2   # -2 = first visit; -1 is the deliberate Core-only choice
 var rift_error := ""
-var rift_cargo := "resource.biomass"
 const SproutRoot = preload("res://scripts/ag/run/sprout.gd")
 const View = preload("res://scripts/ag/ui/anatomy_view.gd")
 const Reg = preload("res://scripts/ag/core/registry.gd")
@@ -3329,13 +3327,7 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 	ids.sort()
 	for hall in ids:
 		rooms.add_item(Loc.t("%s · structures: %d") % [_hall_title(int(hall)).get_slice(" · ", 0), int(options[hall])], int(hall) + 1)
-	if ids.has(rift_hall):
-		rooms.select(rooms.get_item_index(rift_hall + 1))
-	elif rift_hall == -2 and not ids.is_empty():
-		rooms.select(1)
-		rift_hall = rooms.get_selected_id() - 1
-	else:
-		rift_hall = -1
+	rooms.select(rooms.get_item_index(Expedition.pending_hall(sp) + 1))
 	var cargo := OptionButton.new()
 	cargo.name = "RiftCargo"
 	cargo.custom_minimum_size.x = 215
@@ -3343,15 +3335,16 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 	for kind in Expedition.CARGO:
 		var count := floori(minf(float(sp.state.resources.get(kind, 0.0)), float(Expedition.CARGO[kind])))
 		cargo.add_item(Loc.t(str(Defs.RESOURCES[kind]["name"])) + " · +" + str(count))
-	cargo.select(Expedition.CARGO.keys().find(rift_cargo))
-	cargo.item_selected.connect(func(index: int): rift_cargo = Expedition.CARGO.keys()[index])
+	cargo.select(Expedition.CARGO.keys().find(Expedition.pending_cargo(sp.state)))
+	cargo.item_selected.connect(func(index: int):
+		sp.state.expedition["rift_cargo"] = Expedition.CARGO.keys()[index])
 	var summary := UI.label(_rift_loading_summary(), 13, Kit.CYAN)
 	summary.name = "RiftLoadout"
 	summary.custom_minimum_size.x = 530
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(summary)
 	rooms.item_selected.connect(func(index: int):
-		rift_hall = rooms.get_item_id(index) - 1
+		sp.state.expedition["rift_hall"] = rooms.get_item_id(index) - 1
 		summary.text = _rift_loading_summary())
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 12)
@@ -3376,7 +3369,7 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 
 ## Preview the same manifest the actual transition will restore, not a second carry-over rule.
 func _rift_loading_summary() -> String:
-	var draft := Expedition.manifest(sp, rift_hall, rift_cargo)
+	var draft := Expedition.manifest(sp, Expedition.pending_hall(sp), Expedition.pending_cargo(sp.state))
 	if draft.is_empty():
 		return ""
 	var carried: Array = draft["organs"]
@@ -3429,7 +3422,9 @@ func _build_rift_destinations(box: VBoxContainer, destinations: Array) -> void:
 func _cross_rift() -> void:
 	if rift_playing:
 		return
-	var candidate = Expedition.prepare_leg(sp, rift_hall, rift_cargo, str(sp.state.expedition.get("rift_destination", "")))
+	var rift_hall := Expedition.pending_hall(sp)
+	var cargo := Expedition.pending_cargo(sp.state)
+	var candidate = Expedition.prepare_leg(sp, rift_hall, cargo, str(sp.state.expedition.get("rift_destination", "")))
 	if candidate == null:
 		rift_error = Loc.t("The Rift could not anchor this hall. Choose another hall or take only the Core.")
 		modal_sig = ""
