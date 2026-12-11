@@ -4,6 +4,7 @@ const Defs = preload("res://scripts/ag/data/defs.gd")
 const Grid = preload("res://scripts/ag/run/grid_state.gd")
 const MapGen = preload("res://scripts/ag/systems/map_gen.gd")
 const Campaign = preload("res://scripts/ag/core/campaign_state.gd")
+const Creatures = preload("res://scripts/ag/systems/creature_system.gd")
 const Reg = preload("res://scripts/ag/core/registry.gd")
 
 const ROUTE := ["biome.catacombs", "biome.mines"]
@@ -79,10 +80,30 @@ static func _structure(sp, uid: int, relative: Vector2i) -> Dictionary:
 	for id in o.get("runes", []):
 		if sp.state.runes.has(int(id)):
 			stones.append(sp.state.runes[int(id)].duplicate(true))
-	return {"def": o["def"], "source_uid": uid, "offset": relative, "level": int(o.get("level", 1)),
+	var out := {"def": o["def"], "source_uid": uid, "offset": relative, "level": int(o.get("level", 1)),
 		"hp": float(o["hp"]), "max_hp": float(o["max_hp"]), "priority": int(o["priority"]),
 		"mutations": _copy(o.get("mutations", [])), "dormant": bool(o.get("dormant", false)),
 		"runes": stones}
+	# Orders have already been paid. Tie them to this building, not to the
+	# species roster or the free replacement Gate.
+	if bool(Reg.get_def(str(o["def"])).get("summoner", false)):
+		var data: Dictionary = sp.state.breeding.get(uid, {})
+		var queue = data.get("queue", [])
+		if queue is Array and not queue.is_empty():
+			var valid := _summoning_orders(queue, str(o["def"]))
+			if not valid.is_empty():
+				var progress: float = sp.creatures.breed_progress(uid) if valid[0] == queue[0] else 0.0
+				out["breeding"] = {"queue": valid, "fraction": progress}
+	return out
+
+static func _summoning_orders(entries: Array, host: String) -> Array:
+	var orders := []
+	for id in entries:
+		if id is not String:
+			continue
+		if Reg.get_def(id).has("breed") and Creatures.summons_here(host, id):
+			orders.append(id)
+	return orders
 
 static func manifest(sp, hall: int, cargo: String) -> Dictionary:
 	if not can_cross(sp.state) or (hall != -1 and not room_options(sp).has(hall)) or not CARGO.has(cargo):
@@ -199,6 +220,7 @@ static func restore(sp, draft: Dictionary, annex: Dictionary) -> bool:
 	s.expedition["previous_stats"] = draft["previous_stats"].duplicate(true)
 	_apply_structure(sp, core, draft["core"])
 	var birth_structures := {}
+	var pending_breeding := {}
 	for src in draft["organs"]:
 		if annex.is_empty():
 			return false
@@ -221,6 +243,9 @@ static func restore(sp, draft: Dictionary, annex: Dictionary) -> bool:
 		var old_id := int(src.get("source_uid", -1))
 		if old_id >= 0 and bool(Reg.get_def(def_id).get("summoner", false)):
 			birth_structures[old_id] = uid
+			var paid = src.get("breeding", {})
+			if paid is Dictionary and not paid.is_empty():
+				pending_breeding[uid] = paid
 	# Join the laid-out machines with fresh tendrils, not the old dungeon's network.
 	for uid in s.organs:
 		if int(uid) == core:
@@ -229,6 +254,19 @@ static func restore(sp, draft: Dictionary, annex: Dictionary) -> bool:
 			if s.grid.organ_at(c) < 0:
 				s.grid.channel[s.grid.idx(c)] = 1
 		sp.organs.recompute(true)
+	# Rebase the displayed completion on this act's duration after reconnecting
+	# machines. A lost Furnace cannot erase work; a ready blocked brood stays ready.
+	for uid in pending_breeding:
+		var paid: Dictionary = pending_breeding[uid]
+		var queue = paid.get("queue", [])
+		if queue is not Array:
+			continue
+		var orders := _summoning_orders(queue, str(s.organs[uid]["def"]))
+		if orders.is_empty():
+			continue
+		var fraction := float(paid.get("fraction", 0.0)) if orders[0] == queue[0] else 0.0
+		fraction = clampf(fraction, 0.0, 1.0) if is_finite(fraction) else 0.0
+		s.breeding[uid] = {"queue": orders, "progress": fraction * sp.creatures.breed_time(orders[0])}
 	for data in draft["runes"]:
 		sp.runes.add_rune(str(data["rune"]), int(data["level"]))
 	var landing: int = int(annex.get("hall", s.grid.heart_room))

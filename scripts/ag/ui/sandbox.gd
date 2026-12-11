@@ -11,6 +11,8 @@ const MinesArt = preload("res://scripts/ag/ui/mines_art.gd")
 const FungalArt = preload("res://scripts/ag/ui/fungal_art.gd")
 const Expedition = preload("res://scripts/ag/run/expedition.gd")
 const ExpeditionLegacy = preload("res://scripts/ag/run/expedition_legacy.gd")
+const RiftLoadout = preload("res://scripts/ag/ui/rift_loadout.gd")
+const RiftRisks = preload("res://scripts/ag/ui/rift_risks.gd")
 const RiftSequence = preload("res://scripts/ag/ui/rift_sequence.gd")
 var rift_playing := false
 var rift_error := ""
@@ -3322,54 +3324,50 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 		box.add_child(UI.label(Loc.t("Next: Act II · Flooded Mines"), 16, Kit.CYAN))
 	else:
 		_build_rift_destinations(box, destinations)
-	var note := UI.label(Loc.t("Survivors keep experience, forms and gear. The Core and one hall travel with their runes. Take the Gate to keep its runes on its creatures."), 14, Kit.PAPER)
-	note.custom_minimum_size.x = 530
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(note)
-	for id in ExpeditionLegacy.earned(sp.state):
-		box.add_child(UI.label(Loc.t("Inheritance milestone: %s") % Loc.t(ExpeditionLegacy.PACKS[id]["name"]), 14, Kit.CYAN))
+	var divider := HSeparator.new()
+	box.add_child(divider)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
-	var rooms := OptionButton.new()
-	rooms.name = "RiftHall"
-	rooms.custom_minimum_size.x = 283
-	row.add_child(rooms)
-	rooms.add_item(Loc.t("Core only"), 0)
-	var options := Expedition.room_options(sp)
-	var ids := options.keys()
-	ids.sort()
-	for hall in ids:
-		rooms.add_item(Loc.t("%s · structures: %d") % [_hall_title(int(hall)).get_slice(" · ", 0), int(options[hall])], int(hall) + 1)
-	rooms.select(rooms.get_item_index(Expedition.pending_hall(sp) + 1))
-	var cargo := OptionButton.new()
-	cargo.name = "RiftCargo"
-	cargo.custom_minimum_size.x = 215
-	row.add_child(cargo)
-	for kind in Expedition.CARGO:
-		var count := floori(minf(float(sp.state.resources.get(kind, 0.0)), float(Expedition.CARGO[kind])))
-		cargo.add_item(Loc.t(str(Defs.RESOURCES[kind]["name"])) + " · +" + str(count))
-	cargo.select(Expedition.CARGO.keys().find(Expedition.pending_cargo(sp.state)))
-	cargo.item_selected.connect(func(index: int):
-		sp.state.expedition["rift_cargo"] = Expedition.CARGO.keys()[index])
+	var hall_column := VBoxContainer.new()
+	hall_column.name = "RiftHall"
+	hall_column.custom_minimum_size.x = 258
+	hall_column.add_theme_constant_override("separation", 5)
+	row.add_child(hall_column)
+	hall_column.add_child(UI.label(Loc.t("Pick a hall on the map"), 14, Kit.GOLD))
+	var cargo_column := VBoxContainer.new()
+	cargo_column.name = "RiftCargo"
+	cargo_column.custom_minimum_size.x = 258
+	cargo_column.add_theme_constant_override("separation", 5)
+	row.add_child(cargo_column)
+	cargo_column.add_child(UI.label(Loc.t("Supplies to carry"), 14, Kit.GOLD))
 	var summary := UI.label(_rift_loading_summary(), 13, Kit.CYAN)
 	summary.name = "RiftLoadout"
 	summary.custom_minimum_size.x = 530
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary.mouse_filter = Control.MOUSE_FILTER_STOP
+	summary.tooltip_text = Loc.t("Survivors keep experience, forms and gear. A carried Gate keeps its runes and paid summons.")
+	for id in ExpeditionLegacy.earned(sp.state):
+		summary.tooltip_text += "\n" + Loc.t("Inheritance milestone: %s") % Loc.t(ExpeditionLegacy.PACKS[id]["name"])
 	box.add_child(summary)
-	rooms.item_selected.connect(func(index: int):
-		sp.state.expedition["rift_hall"] = rooms.get_item_id(index) - 1
-		summary.text = _rift_loading_summary())
+	RiftLoadout.halls(hall_column, sp, func(hall: int):
+		sp.state.expedition["rift_hall"] = hall
+		summary.text = _rift_loading_summary()
+		_refresh_rift_risks(box, destinations, hall))
+	RiftLoadout.supplies(cargo_column, sp.state, func(kind: String):
+		sp.state.expedition["rift_cargo"] = kind)
+	_refresh_rift_risks(box, destinations, Expedition.pending_hall(sp))
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 12)
 	box.add_child(buttons)
-	var cross := UI.primary(Loc.t("Open the Rift"), Vector2(220, 44))
+	var cross := UI.primary(Loc.t("Open the Rift"), Vector2(258, 44))
 	cross.name = "OpenRift"
 	cross.focus_mode = Control.FOCUS_ALL
 	cross.disabled = destinations.size() > 1 and not destinations.has(str(sp.state.expedition.get("rift_destination", "")))
 	cross.pressed.connect(_cross_rift)
 	buttons.add_child(cross)
-	var later := Kit.small_button(Loc.t("Save and continue later"), 240, 44)
+	var later := Kit.small_button(Loc.t("Save and continue later"), 258, 44)
+	later.name = "RiftSaveForLater"
 	later.pressed.connect(_save_and_exit)
 	buttons.add_child(later)
 	if not cross.disabled:
@@ -3388,49 +3386,74 @@ func _rift_loading_summary() -> String:
 		return ""
 	var carried: Array = draft["organs"]
 	var runes := (draft["runes"] as Array).size() + (draft["core"]["runes"] as Array).size()
-	var names: Array[String] = []
+	var orders := 0
 	for building in carried:
 		runes += (building["runes"] as Array).size()
-		if names.size() < 2:
-			var title := Loc.t(str(Reg.get_def(str(building["def"]))["name"]))
-			names.append(title + " " + ROMAN[int(building["level"])])
-	if carried.size() > names.size():
-		names.append(Loc.t("and %d more") % (carried.size() - names.size()))
+		orders += (building.get("breeding", {}).get("queue", []) as Array).size()
 	var roster := Loc.t("Travellers: %d") % (draft["units"] as Array).size()
 	var abandoned: int = sp.state.runes.size() - runes
 	var stones := Loc.t("Runes: %d travel") % runes if abandoned == 0 else Loc.t("Runes: %d travel · %d left behind") % [runes, abandoned]
-	var machines := Loc.t("Machines towed: %s") % (" · ".join(names) if not names.is_empty() else Loc.t("none"))
-	return roster + "   |   " + stones + "\n" + machines
+	return roster + "   |   " + stones + ("   |   " + (Loc.t("Paid summons: %d") % orders) if orders > 0 else "")
 
 
 func _build_rift_destinations(box: VBoxContainer, destinations: Array) -> void:
-	var lore := {
-		"biome.labs": "Bulkheads seal halls. Seize a terminal to redirect the lockdown; split your army so the Collector cannot trap it all.",
-		"biome.ash": "Fire spreads and burns both armies. Frost slows the Colossus; fewer heavy hits give it fewer chances to shed Brood.",
-	}
+	box.add_child(UI.label(Loc.t("Choose the next area"), 15, Kit.CYAN))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
 	var group := ButtonGroup.new()
 	for id in destinations:
-		var col := VBoxContainer.new()
-		col.custom_minimum_size.x = 258
-		row.add_child(col)
-		var b := Kit.small_button(Loc.t(str(Defs.BIOMES[id]["name"])), 258, 38)
-		b.name = "RiftLabs" if id == "biome.labs" else "RiftAsh"
+		var labs: bool = id == "biome.labs"
+		var accent: Color = Kit.CYAN if labs else Kit.HUD_AMBER
+		var card := VBoxContainer.new()
+		card.custom_minimum_size.x = 258
+		card.add_theme_constant_override("separation", 3)
+		row.add_child(card)
+		var b := Kit.small_button(Loc.t(str(Defs.BIOMES[id]["name"])), 258, 58)
+		b.name = "RiftLabs" if labs else "RiftAsh"
+		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_stylebox_override("normal", Kit.box(Color("#111b22") if labs else Color("#211619"), accent.darkened(0.54), 6, 8))
+		b.add_theme_stylebox_override("hover", Kit.box(Color("#18272c") if labs else Color("#312123"), accent, 6, 8))
+		b.add_theme_stylebox_override("pressed", Kit.box(Color("#243235") if labs else Color("#3d2c24"), Kit.GOLD, 6, 8, 2))
+		var emblem := Kit.tex("tile.terminal" if labs else "icon.rune.fire").get_image()
+		emblem.resize(emblem.get_width() * 2, emblem.get_height() * 2, Image.INTERPOLATE_NEAREST)
+		b.icon = ImageTexture.create_from_image(emblem)
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		b.add_theme_constant_override("icon_max_width", 32)
+		b.add_theme_constant_override("h_separation", 8)
 		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_ALL
 		b.button_group = group
 		b.set_pressed_no_signal(str(sp.state.expedition.get("rift_destination", "")) == id)
-		col.add_child(b)
-		var detail := UI.label(Loc.t(lore[id]), 13, Kit.PAPER)
-		detail.custom_minimum_size = Vector2(258, 0)
-		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		col.add_child(detail)
+		card.add_child(b)
+		var risk := UI.label("", 13, Kit.HUD_AMBER)
+		risk.name = "RiftLabsRisk" if labs else "RiftAshRisk"
+		risk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		risk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		risk.mouse_filter = Control.MOUSE_FILTER_STOP
+		card.add_child(risk)
 		b.pressed.connect(func():
 			sp.state.expedition["rift_destination"] = id
 			var start: Button = box.find_child("OpenRift", true, false)
 			if start != null:
 				start.disabled = false)
+
+
+func _refresh_rift_risks(box: VBoxContainer, destinations: Array, hall: int) -> void:
+	if destinations.size() < 2:
+		return
+	var profile := RiftRisks.profile(sp, hall, Expedition.pending_cargo(sp.state))
+	for id in destinations:
+		var risk: Label = box.find_child("RiftLabsRisk" if id == "biome.labs" else "RiftAshRisk", true, false)
+		if risk == null:
+			continue
+		var advice := RiftRisks.advice(profile, id)
+		risk.text = str(advice.get("headline", ""))
+		risk.tooltip_text = str(advice.get("text", ""))
+		var route: Button = box.find_child("RiftLabs" if id == "biome.labs" else "RiftAsh", true, false)
+		var lore := "The Collector steals socketed runes. Use terminals to redirect lockdowns." if id == "biome.labs" else "Fire spreads across the floor. Frost slows the Colossus."
+		route.tooltip_text = Loc.t(lore) + "\n\n" + risk.tooltip_text
+		risk.add_theme_color_override("font_color", Kit.HUD_AMBER if bool(advice.get("warn", false)) else Kit.CYAN)
 
 
 func _cross_rift() -> void:
