@@ -208,6 +208,28 @@ func exercise() -> void:
 
 func _check_act_iii(game, sp) -> void:
 	var mines = sp.state
+	var hall: int = int(mines.expedition["annex_room"])
+	var drill: int = -1
+	var abandoned_post: int = -1
+	for uid in mines.organs:
+		match str(mines.organs[uid]["def"]):
+			"organ.ore_drill":
+				drill = int(uid)
+			"organ.guard_post":
+				if Rift.room_of(sp, int(uid)) != hall:
+					abandoned_post = int(uid)
+	if not _check(hall >= 0 and drill >= 0 and abandoned_post >= 0, "Mines has a carried Drill and a Post in a different hall"):
+		return
+	var thrift: int = sp.runes.add_rune("rune.thrift", 2)
+	var hearth_rune: int = sp.runes.add_rune("rune.haste", 1)
+	var pocket: int = sp.runes.add_rune("rune.abundance", 1)
+	_check(sp.runes.socket(thrift, drill) and sp.runes.socket(hearth_rune, abandoned_post), "runes are split between selected and abandoned buildings")
+	_check(sp.runes.free_runes().has(pocket), "one rune remains in the bag")
+	var expected := _runes_by_host(mines, [sp.organs.heart_uid(), drill])
+	var core_only_count := _runes_by_host(mines, [sp.organs.heart_uid()]).size()
+	var all_count: int = mines.runes.size()
+	var traveller: int = int(mines.units.keys()[0])
+	var original: Dictionary = mines.units[traveller].duplicate(true)
 	mines.story["queue"] = []
 	mines.story["active"] = ""
 	mines.wave = 7
@@ -227,6 +249,9 @@ func _check_act_iii(game, sp) -> void:
 		var reloaded = State.unpack(candidate.pack())
 		_check(reloaded != null and reloaded.biome_id == id and reloaded.state_hash() == candidate.state_hash(), "Act III checkpoint roundtrip")
 		_check(candidate.units.size() == mines.units.size() and candidate.units.has(mines.units.keys()[0]), "travellers retain identities on both branches")
+		var towed = Rift.prepare_leg(sp, hall, "resource.biomass", id)
+		if _check(towed != null and towed.units.has(traveller), "selected hall and traveller arrive on " + id):
+			_check_arrival_loadout(towed, traveller, original, expected)
 	game.modal_sig = ""
 	game._refresh_run()
 	await get_tree().process_frame
@@ -235,17 +260,42 @@ func _check_act_iii(game, sp) -> void:
 	var cross: Button = game.modal.find_child("OpenRift", true, false)
 	if not _check(ash != null and labs != null and cross != null and cross.disabled, "both branches are visible; no accidental default"):
 		return
+	var summary: Label = game.modal.find_child("RiftLoadout", true, false)
+	var select_hall: OptionButton = game.modal.find_child("RiftHall", true, false)
+	if not _check(summary != null and select_hall != null, "Rift shows an actual loadout summary"):
+		return
+	var core_only := select_hall.get_item_index(0)
+	select_hall.select(core_only)
+	select_hall.item_selected.emit(core_only)
+	_check(summary.text.contains(Loc.t("Runes: %d travel · %d left behind") % [core_only_count, all_count - core_only_count]),
+		"Core only preview counts the pocket and Core, not the two abandoned sockets")
+	var index := select_hall.get_item_index(hall + 1)
+	select_hall.select(index)
+	select_hall.item_selected.emit(index)
+	_check(summary.text.contains(Loc.t("Runes: %d travel · %d left behind") % [expected.size(), all_count - expected.size()]) and summary.text.contains(Loc.t("Deep Drill") + " II"),
+		"choosing the Drill's hall updates preserved and abandoned runes immediately")
+	labs.button_pressed = true
 	labs.pressed.emit()
 	_check(not cross.disabled and mines.expedition.get("rift_destination") == "biome.labs", "Labs can be chosen")
 	ash.button_pressed = true
 	ash.pressed.emit()
 	_check(not cross.disabled and not labs.button_pressed and mines.expedition.get("rift_destination") == "biome.ash", "switching to Ash updates the target")
-	_check(Saves.save_sprout(mines) and Saves.load_sprout().expedition.get("rift_destination") == "biome.ash",
+	var destination := "biome.ash"
+	var expected_boss := "boss.colossus"
+	if "--rift-labs" in OS.get_cmdline_user_args():
+		labs.button_pressed = true
+		labs.pressed.emit()
+		destination = "biome.labs"
+		expected_boss = str(Defs.BIOMES["biome.labs"]["boss_id"])
+	_check(Saves.save_sprout(mines) and Saves.load_sprout().expedition.get("rift_destination") == destination,
 		"pending branch survives saving and reloading")
+	await get_tree().process_frame
+	_check(game.get_viewport().get_visible_rect().encloses(game.modal.get_global_rect()),
+		"the Rift selection with loadout summary fits the viewport")
 	if not capture.is_empty():
 		await _shot("07-act-three-fork")
 	# Skip only this already retested cinematic, not the actual transition.
-	cross.pressed.emit()
+	await _click(cross.get_global_transform_with_canvas() * (cross.size * 0.5))
 	for i in 180:
 		await get_tree().process_frame
 		if game.rift_playing:
@@ -253,10 +303,33 @@ func _check_act_iii(game, sp) -> void:
 			ev.keycode = KEY_ESCAPE
 			ev.pressed = true
 			get_viewport().push_input(ev, true)
-		elif sp.state.biome_id == "biome.ash":
+		elif sp.state.biome_id == destination:
 			break
-	if _check(sp.state.biome_id == "biome.ash", "actual Open Rift UI enters the selected Ash map"):
-		_check(sp.invasions.total_waves() == 7 and sp.invasions.w("boss") == "boss.colossus", "Act III retains seven days and the new boss")
+	if _check(sp.state.biome_id == destination, "actual Open Rift UI enters " + destination):
+		_check(sp.invasions.total_waves() == 7 and sp.invasions.w("boss") == expected_boss, "Act III retains seven days and the new boss")
+		_check_arrival_loadout(sp.state, traveller, original, expected)
+		var loaded = Saves.load_sprout()
+		_check(loaded != null and loaded.state_hash() == sp.state.state_hash(), "selected hall and loadout survive a real Act III save")
+
+
+func _runes_by_host(state, selected: Array) -> Array[String]:
+	var found: Array[String] = []
+	for rune in state.runes.values():
+		var host: int = int(rune["host"])
+		if host >= 0 and not selected.has(host):
+			continue
+		var installed: String = "bag" if host < 0 else str(state.organs[host]["def"])
+		found.append("%s:%d@%s" % [rune["rune"], rune["level"], installed])
+	found.sort()
+	return found
+
+
+func _check_arrival_loadout(state, uid: int, from: Dictionary, expected: Array[String]) -> void:
+	var present: Dictionary = state.units.get(uid, {})
+	for field in ["xp", "level", "evolution", "items", "quirks"]:
+		_check(present.get(field) == from.get(field), "traveller preserves " + field)
+	_check(_runes_by_host(state, state.organs.keys()) == expected,
+		"exactly the Core, bag and selected hall runes arrive; no duplication")
 
 
 func _check_outpost_card(game, sp) -> void:

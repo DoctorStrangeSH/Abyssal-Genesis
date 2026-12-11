@@ -3336,7 +3336,6 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 		rift_hall = rooms.get_selected_id() - 1
 	else:
 		rift_hall = -1
-	rooms.item_selected.connect(func(index: int): rift_hall = rooms.get_item_id(index) - 1)
 	var cargo := OptionButton.new()
 	cargo.name = "RiftCargo"
 	cargo.custom_minimum_size.x = 215
@@ -3346,6 +3345,14 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 		cargo.add_item(Loc.t(str(Defs.RESOURCES[kind]["name"])) + " · +" + str(count))
 	cargo.select(Expedition.CARGO.keys().find(rift_cargo))
 	cargo.item_selected.connect(func(index: int): rift_cargo = Expedition.CARGO.keys()[index])
+	var summary := UI.label(_rift_loading_summary(), 13, Kit.CYAN)
+	summary.name = "RiftLoadout"
+	summary.custom_minimum_size.x = 530
+	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(summary)
+	rooms.item_selected.connect(func(index: int):
+		rift_hall = rooms.get_item_id(index) - 1
+		summary.text = _rift_loading_summary())
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 12)
 	box.add_child(buttons)
@@ -3365,6 +3372,28 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 		problem.custom_minimum_size.x = 530
 		problem.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(problem)
+
+
+## Preview the same manifest the actual transition will restore, not a second carry-over rule.
+func _rift_loading_summary() -> String:
+	var draft := Expedition.manifest(sp, rift_hall, rift_cargo)
+	if draft.is_empty():
+		return ""
+	var carried: Array = draft["organs"]
+	var runes := (draft["runes"] as Array).size() + (draft["core"]["runes"] as Array).size()
+	var names: Array[String] = []
+	for building in carried:
+		runes += (building["runes"] as Array).size()
+		if names.size() < 2:
+			var title := Loc.t(str(Reg.get_def(str(building["def"]))["name"]))
+			names.append(title + " " + ROMAN[int(building["level"])])
+	if carried.size() > names.size():
+		names.append(Loc.t("and %d more") % (carried.size() - names.size()))
+	var roster := Loc.t("Travellers: %d") % (draft["units"] as Array).size()
+	var abandoned: int = sp.state.runes.size() - runes
+	var stones := Loc.t("Runes: %d travel") % runes if abandoned == 0 else Loc.t("Runes: %d travel · %d left behind") % [runes, abandoned]
+	var machines := Loc.t("Machines towed: %s") % (" · ".join(names) if not names.is_empty() else Loc.t("none"))
+	return roster + "   |   " + stones + "\n" + machines
 
 
 func _build_rift_destinations(box: VBoxContainer, destinations: Array) -> void:
