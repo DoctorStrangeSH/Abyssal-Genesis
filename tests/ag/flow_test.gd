@@ -486,6 +486,8 @@ func _gear_feedback_frame(run) -> void:
 	run._clamp_cam()
 	sp.state.phase = "wave"
 	await _frames(3)
+	# Keep fixture-only cleanup damage from the preceding Ren scenario out of this shot.
+	run.view.floaters.clear()
 	sp.state.units[a]["atk"] = 14.0
 	sp.creatures._strike_unit(a, wearer[0])
 	sp.creatures._strike_unit(wearer[1], b)
