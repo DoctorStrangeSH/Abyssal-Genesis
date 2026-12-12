@@ -39,7 +39,7 @@ const MINES_ATLAS = preload("res://art/ag/obsidian/mines.atlas.png")
 const FungalArt = preload("res://scripts/ag/ui/fungal_art.gd")
 const FUNGAL_ATLAS = preload("res://art/ag/obsidian/fungal.atlas.png")
 const CORE_FRACTURES := preload("res://art/ag/obsidian/organ.heart-fractures.png")
-const CATACOMB_RELIEFS := preload("res://art/ag/obsidian/catacombs.reliefs.png")
+const CATACOMB_RELIEFS := preload("res://art/ag/ui/bell_walls.png")
 const CATACOMB_WALLS := preload("res://art/ag/obsidian/catacombs.joined-walls.png")
 const CATACOMB_SIGNS := preload("res://art/ag/obsidian/catacombs.floor-signs.png")
 const CATACOMB_SHRINE := preload("res://art/ag/obsidian/catacombs.shrine-inlay.png")
@@ -1544,7 +1544,7 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 		if s:
 			var relief := catacomb_relief_cell(g, c)
 			if relief >= 0:
-				draw_texture_rect_region(CATACOMB_RELIEFS, r, Rect2(relief * 16, 0, 16, 16))
+				draw_texture_rect_region(CATACOMB_RELIEFS, r, Rect2((relief % 4) * 64, (relief / 4) * 64, 64, 64))
 		return
 	var id := ""
 	if s:

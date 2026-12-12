@@ -468,7 +468,7 @@ func _roster_label(text: String, font_size: int, col: Color) -> Label:
 
 func _roster_portrait(id: String, edge: int) -> TextureRect:
 	var portrait := TextureRect.new()
-	portrait.texture = Kit.tex(id)
+	portrait.texture = Kit.face(id)
 	portrait.custom_minimum_size = Vector2(edge, edge)
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -1492,10 +1492,15 @@ func _draw_boss_bar() -> void:
 	var b: int = -1
 	for uid in sp.bosses.bosses():
 		b = uid
+		break
 	if b < 0:
 		return
 	var u: Dictionary = sp.state.units[b]
 	var ratio := clampf(float(u["hp"]) / maxf(1.0, float(u["max_hp"])), 0.0, 1.0)
+	var face := Kit.face(str(u["def"]))
+	if face:
+		boss_bar.draw_rect(Rect2(-54, -28, 46, 46), Kit.BRASS)
+		boss_bar.draw_texture_rect(face, Rect2(-52, -26, 42, 42), false)
 	boss_bar.draw_rect(Rect2(Vector2.ZERO, boss_bar.size), Color(0.05, 0.05, 0.1, 0.85))
 	boss_bar.draw_rect(Rect2(Vector2(2, 2), Vector2((boss_bar.size.x - 4) * ratio, boss_bar.size.y - 4)), Color("e47b51"))
 	for th in [0.66, 0.33]:
@@ -1912,7 +1917,7 @@ func _build_hud() -> void:
 	modal_dim.size = Vector2(1280, 720)
 	modal_dim.visible = false
 	modal = PanelContainer.new()
-	modal.add_theme_stylebox_override("panel", Kit.ornate(Color(0.06, 0.06, 0.12, 0.98), Color(Kit.GOLD, 0.5), 16))
+	modal.add_theme_stylebox_override("panel", Kit.ornate(Color("0a141efd"), Kit.BRASS, 16))
 	modal.visible = false
 	whisper_label = UI.label("", 16, Color("51c8d6"))
 	whisper_label.position = Vector2(140, 600)
@@ -3010,7 +3015,7 @@ func _refresh_run() -> void:
 	_refresh_story()
 	_update_music(get_process_delta_time())
 	var bosses_now: Array = sp.bosses.bosses()
-	boss_bar.visible = not bosses_now.is_empty()
+	boss_bar.visible = not bosses_now.is_empty() and not roster_open()
 	boss_label.visible = boss_bar.visible
 	if boss_bar.visible:
 		var bu: Dictionary = sp.state.units[bosses_now[0]]
@@ -3086,6 +3091,9 @@ func _refresh_run() -> void:
 			if str(f.get("boss", "")) != "":
 				var approach := "At dawn: %s · escort flanks via a second entrance" if sp.invasions.boss_escort_flank().x >= 0 else "At dawn: %s · entrance marked"
 				forecast_label.text = Loc.t(approach) % Loc.t(str(Defs.BOSSES[str(f["boss"])]["name"]))
+				var guards: Array = sp.invasions.bell_guards()
+				if not guards.is_empty():
+					forecast_label.text += "  ·  " + Loc.t("Bell %d/3") % guards.size()
 			elif f["full"]:
 				var parts: Array = []
 				for k in f["counts"]:
@@ -3217,6 +3225,13 @@ func _add_debrief_label(parent: Control, message: String, color: Color, min_widt
 	parent.add_child(label)
 
 
+func _ring_bell(index: int) -> void:
+	var guard: String = sp.invasions.bell_price(index)
+	if sp.invasions.ring_bell(index):
+		Sfx.play("deep_bell", 0.0)
+		_show_banner(Loc.t("%s joins the boss with +75%% HP.") % Loc.t(str(Defs.ENEMIES[guard]["name"])))
+
+
 func _build_modal() -> void:
 	for ch in modal.get_children():
 		ch.queue_free()
@@ -3233,7 +3248,16 @@ func _build_modal() -> void:
 		var starter_fusions: bool = not opts.is_empty() and opts[0].has("recipe")
 		if starter_fusions:
 			title = Loc.t("Choose your first rune combo")
-		box.add_child(UI.label(title, 20, UI.GOLD))
+		var heading := HBoxContainer.new()
+		box.add_child(heading)
+		var caption := UI.label(title, 21, Kit.BRASS)
+		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		heading.add_child(caption)
+		var guards: Array = sp.invasions.bell_guards()
+		for guard in guards:
+			heading.add_child(_roster_portrait(str(guard), 28))
+		if sp.state.wave > 0 and not str(sp.invasions.w("boss")).is_empty():
+			heading.add_child(UI.label(Loc.t("Bell %d/3") % guards.size(), 15, Kit.HUD_TEAL))
 		_add_wave_debrief(box)
 		if bool(sp.state.reward.get("dawn_trial", false)):
 			box.add_child(UI.label(Loc.t("Risk paid off: offered runes are one level higher (up to III)."), 14, Kit.PAPER))
@@ -3260,6 +3284,7 @@ func _build_modal() -> void:
 			if o.has("recipe"):
 				var recipe: Dictionary = Defs.RECIPES[str(o["recipe"])]
 				var pair := HBoxContainer.new()
+				pair.add_theme_constant_override("separation", 12)
 				var names: Array[String] = []
 				for rid in recipe["runes"]:
 					pair.add_child(Kit.rune_icon(str(rid), 3))
@@ -3272,7 +3297,7 @@ func _build_modal() -> void:
 				effect.custom_minimum_size = Vector2(card_width, 64)
 				effect.size_flags_vertical = Control.SIZE_EXPAND_FILL
 				card.add_child(effect)
-				var take := Kit.small_button(Loc.t("Take both runes"), card_width, 34)
+				var take := Kit.refine_hud_button(Kit.small_button(Loc.t("Take both runes"), card_width, 40), true)
 				take.pressed.connect(sp.invasions.choose.bind(i))
 				card.add_child(take)
 				row.add_child(card)
@@ -3370,12 +3395,31 @@ func _build_modal() -> void:
 			b.add_theme_font_size_override("font_size", 14)
 			var idx: int = i
 			b.pressed.connect(func(): sp.invasions.choose(idx))
-			card.add_child(b)
+			var actions := HBoxContainer.new()
+			card.add_child(actions)
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			actions.add_child(b)
+			var price: String = sp.invasions.bell_price(i)
+			if not price.is_empty():
+				b.custom_minimum_size.x = 0
+				var ring := Kit.refine_hud_button(Kit.small_button(Loc.t("Take ×2"), 112, 36), true, 4)
+				ring.name = "RingBell%d" % i
+				ring.icon = Kit.face(price)
+				ring.add_theme_constant_override("icon_max_width", 28)
+				ring.add_theme_font_size_override("font_size", 14)
+				var enemy: Dictionary = Defs.ENEMIES[price]
+				ring.tooltip_text = Loc.t("%s joins the boss with +75%% HP.") % Loc.t(str(enemy["name"])) + "\n" + Loc.t(str(enemy["desc"]))
+				ring.pressed.connect(_ring_bell.bind(i))
+				actions.add_child(ring)
 			row.add_child(card)
 		if sp.state.wave > 0:
 			var eb := Kit.small_button(Loc.t("Take %d essence instead") % int(sp.state.reward["essence"]), 300, 30)
 			eb.pressed.connect(func(): sp.invasions.choose(-1))
-			box.add_child(eb)
+			var footer := HBoxContainer.new()
+			box.add_child(footer)
+			footer.add_child(eb)
+			if not sp.invasions.bell_price(0).is_empty():
+				footer.add_child(UI.label(Loc.t("×2 adds the pictured elite to the boss guard (+75% HP)."), 13, Kit.BRASS))
 	else:
 		if Expedition.can_cross(sp.state):
 			_build_rift_choice(box)

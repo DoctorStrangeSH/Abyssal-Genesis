@@ -11,8 +11,8 @@ const GOLD := Color("ffd39a")
 const CORAL := Color("f59270")
 const HALL_LIGHTS := {
 	"vein": Color("7fdad2"),
-	"shrine": Color("bca7ff"),
-	"crypt": Color("d8c1a1"),
+	"shrine": Color("6ce4d5"),
+	"crypt": Color("f4ad66"),
 	"vault": Color("eccc7a"),
 	"trap": Color("cf8976"),
 }
@@ -30,7 +30,7 @@ const BIOME_LIGHTS := {
 
 
 static func paint(canvas: Node2D, grid: GRID, biome: String, world_bounds: Rect2, cell_size: float, time: float, zoom: float, quiet: bool) -> void:
-	var diffuse: Color = BIOME_LIGHTS.get(biome, Color("a09ec5"))
+	var diffuse: Color = BIOME_LIGHTS.get(biome, Color("68c5bb"))
 	for ri in grid.rooms.size():
 		var room: Rect2i = grid.rooms[ri]
 		var world := Rect2(Vector2(room.position) * cell_size, Vector2(room.size) * cell_size)

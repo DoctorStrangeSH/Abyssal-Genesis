@@ -7,6 +7,8 @@ const OLD_NAME := "Fallen Below"
 
 
 func _init() -> void:
+	if ProjectSettings.get_setting("application/config/name") == "Abyssal Genesis Bell Preview":
+		return
 	migrate()
 
 

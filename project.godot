@@ -5,7 +5,7 @@ config_version=5
 
 [application]
 
-config/name="Abyssal Genesis"
+config/name="Abyssal Genesis Bell Preview"
 config/icon="res://icon.png"
 config/windows_native_icon="res://icon.ico"
 config/description="You are the Abyss under the mountain: grow, summon, fuse runes and remember."

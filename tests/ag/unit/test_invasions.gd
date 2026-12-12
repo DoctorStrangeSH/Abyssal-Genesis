@@ -319,3 +319,45 @@ func test_new_route_marks_only_added_entrances_and_survives_reload() -> void:
 		check(back.invasions.new_wave_entries().is_empty(), "old saves do not invent a changed route")
 		back.free()
 	sp.free()
+
+
+func test_bell_doubles_only_the_selected_rune_and_persists_the_escort() -> void:
+	var sp = _run_sprout(41839)
+	check(not sp.invasions.ring_bell(0), "opening draft cannot charge the bell")
+	sp.invasions.choose(0)
+	var expected := []
+	for day in [1, 2, 3]:
+		sp.state.wave = day
+		sp.invasions._offer_reward()
+		var before: int = sp.state.next_rune
+		var option: Dictionary = sp.state.reward.options[0]
+		expected.append(sp.invasions.bell_price(0))
+		check(not sp.invasions.ring_bell(-1), "essence is never doubled")
+		check(sp.invasions.ring_bell(0), "ring once")
+		check(not sp.invasions.ring_bell(0), "second click ignored")
+		eq(sp.state.next_rune, before + 2, "two copies")
+		for rid in [before + 1, before + 2]:
+			eq(sp.state.runes[rid].rune, option.rune, "selected rune")
+			eq(sp.state.runes[rid].level, option.level, "same level")
+	var saved = Sprout.from_dict(JSON.parse_string(JSON.stringify(sp.state.to_dict())))
+	sp.free()
+	sp = SproutRoot.new()
+	sp.resume(saved)
+	eq(sp.invasions.bell_guards(), expected, "save keeps contract order")
+	sp.state.wave = sp.invasions.total_waves() - 1
+	sp.invasions._offer_reward()
+	check(not sp.invasions.ring_bell(0), "limit is three")
+	sp.invasions.choose(-1)
+	var paid := []
+	for item in sp.invasions.planned_queue():
+		if item.get("bell", false):
+			paid.append(item.enemy)
+			eq(item.elite, 1.75, "elite multiplier")
+	eq(paid, expected, "boss escort matches previews")
+	sp.invasions.start_wave()
+	var actual := []
+	for item in sp.state.spawn_queue:
+		if item.get("bell", false):
+			actual.append(item.enemy)
+	eq(actual, expected, "actual queue contains each guard exactly once")
+	sp.free()

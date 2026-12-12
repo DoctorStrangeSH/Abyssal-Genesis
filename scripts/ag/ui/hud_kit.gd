@@ -27,6 +27,27 @@ static func run_live_time(seconds: float) -> String:
 const ObsidianArt = preload("res://scripts/ag/ui/obsidian_art.gd")
 
 static var _tex := {}
+const FACES := [
+	"species.skull", "species.bone_crawler", "species.puffcap", "species.devourer",
+	"species.crystal_guard", "species.salamander", "species.lantern", "species.reaper",
+	"enemy.raider", "enemy.knight", "enemy.zealot", "enemy.sapper",
+	"boss.iron_executioner", "boss.plague_mother", "boss.guardian", "boss.void_king",
+]
+
+
+static func face(id: String) -> Texture2D:
+	var i := FACES.find(id)
+	if i < 0:
+		return tex(id)
+	var key := "face/" + id
+	if not _tex.has(key):
+		var tile := AtlasTexture.new()
+		tile.atlas = preload("res://art/ag/ui/bell_faces.png")
+		var side := tile.atlas.get_width() / 4
+		tile.region = Rect2((i % 4) * side + 3, (i / 4) * side + 3, side - 6, side - 6)
+		tile.filter_clip = true
+		_tex[key] = tile
+	return _tex[key]
 
 
 static func tex(id: String) -> Texture2D:
@@ -393,10 +414,10 @@ static func hud_frame(margin: int = 7) -> StyleBoxTexture:
 
 
 static func refine_hud_button(b: Button, primary: bool = false, inset: int = 7) -> Button:
-	var base := Color("422c20") if primary else SLATE
+	var base := Color("16413e") if primary else Color("101e29")
 	var rim := BRASS if primary else STEEL
 	b.add_theme_stylebox_override("normal", box(base, rim, 6, inset))
-	b.add_theme_stylebox_override("hover", box(Color("5b3922") if primary else Color("193a42"), BRASS if primary else VERDIGRIS, 6, inset))
+	b.add_theme_stylebox_override("hover", box(Color("235852") if primary else Color("193a42"), BRASS if primary else VERDIGRIS, 6, inset))
 	b.add_theme_stylebox_override("pressed", box(Color("37291d"), BRASS, 6, inset, 2))
 	b.add_theme_stylebox_override("hover_pressed", box(Color("493524"), BRASS.lightened(0.15), 6, inset, 2))
 	b.add_theme_stylebox_override("disabled", box(Color("101821"), Color("283743"), 6, inset))
@@ -447,7 +468,9 @@ static func menu_button(text: String, action: String, primary: bool) -> Button:
 	b.focus_mode = Control.FOCUS_ALL
 	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	b.add_theme_font_size_override("font_size", 19 if primary else 17)
-	b.add_theme_constant_override("h_separation", 13)
+	b.add_theme_constant_override("h_separation", 16)
+	b.add_theme_stylebox_override("normal", box(Color("153f40") if primary else Color("0d1925ed"), BRASS if primary else Color("40505c"), 6, 10, 2 if primary else 1))
+	b.mouse_entered.connect(func(): b.grab_focus())
 	b.add_theme_constant_override("icon_max_width", 16)
 	b.add_theme_constant_override("outline_size", 2)
 	b.add_theme_color_override("font_outline_color", OUTLINE)

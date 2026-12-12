@@ -86,7 +86,7 @@ func _ready() -> void:
 	if ResourceLoader.exists(Obsidian.path("title-logo")):
 		logo_tex = load(Obsidian.path("title-logo"))
 	if ResourceLoader.exists(Obsidian.path("title-hall")):
-		title_hall = load(Obsidian.path("title-hall"))
+		title_hall = preload("res://art/ag/ui/bell_hall.png")
 	var hr := RandomNumberGenerator.new()
 	hr.seed = 11
 	for i in 400:
@@ -228,7 +228,7 @@ func _draw_title_hall() -> void:
 	# Sparse, slow-moving motes above the altar; nothing competes with the menu.
 	for i in 12:
 		var cycle := fposmod(t * (0.13 + 0.006 * i) + i * 0.39, 1.0)
-		var xx := 1000.0 + sin(float(i) * 2.4 + t * 0.42) * (28.0 + i * 6.0)
+		var xx := 928.0 + sin(float(i) * 2.4 + t * 0.42) * (28.0 + i * 6.0)
 		var yy := 460.0 - 306.0 * cycle
 		var strength := sin(cycle * PI) * (0.26 if i % 3 == 0 else 0.54)
 		var pos := (Vector2(xx, yy) / 2.0).floor() * 2.0
@@ -298,7 +298,7 @@ func _show_main() -> void:
 	on_main = true
 	var v := VBoxContainer.new()
 	v.name = "CommandColumn"
-	v.position = Vector2(86, 95)
+	v.position = Vector2(76, 80)
 	v.custom_minimum_size.x = 440
 	v.add_theme_constant_override("separation", 7)
 	screen.add_child(v)
@@ -312,15 +312,19 @@ func _show_main() -> void:
 		v.add_child(lg)
 	else:
 		v.add_child(Kit.title("Abyssal Genesis", 46))
-	v.add_child(UI.label(Loc.t(str(Story.STAGES[Narrative.menu_stage(campaign)]["title"])), 16, Kit.HUD_TEAL))
+	v.add_child(UI.label(Loc.t("BELL OF THE DEEP"), 16, Kit.BRASS))
+	v.add_child(UI.label(Loc.t("Double a rune. Choose who joins the boss."), 16, Kit.PARCHMENT))
 	v.add_child(_gap(8))
 	if Saves.has_sprout():
 		var cb := _title_button(Loc.t("Continue the sprout"), "continue", true)
 		cb.pressed.connect(_start.bind("continue"))
 		v.add_child(cb)
+		cb.grab_focus()
 	var nb := _title_button(Loc.t("Grow a new sprout"), "new", not Saves.has_sprout())
 	nb.pressed.connect(_start.bind("new"))
 	v.add_child(nb)
+	if not Saves.has_sprout():
+		nb.grab_focus()
 	if not Saves.has_sprout() and not OS.has_feature("ag_demo"):
 		var expedition := _title_button(Loc.t("Wandering Core · three-act expedition"), "new", false)
 		expedition.name = "Expedition"
@@ -356,7 +360,7 @@ func _show_main() -> void:
 		notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(notice)
 	var credit := " · " + Loc.t("Dungeon art: pixel_poem") if ResourceLoader.exists("res://art/ag/ext/tile.stone.wall_top0.png") else ""
-	var ver := UI.label(Loc.t("Prototype · vertical slice") + credit, 12, UI.MUTED)
+	var ver := UI.label(Loc.t(str(Story.STAGES[Narrative.menu_stage(campaign)]["title"])) + credit, 12, UI.MUTED)
 	ver.position = Vector2(86, 678)
 	screen.add_child(ver)
 
@@ -691,7 +695,7 @@ func _show_biomes() -> void:
 		# the boss of the biome, as its face
 		var boss_id := str(b.get("boss_id", ""))
 		var face := TextureRect.new()
-		var ft := Kit.tex(boss_id)
+		var ft := Kit.face(boss_id)
 		face.texture = ft
 		face.custom_minimum_size = Vector2(48, 48)
 		face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1013,7 +1017,7 @@ func _bestiary_board(summary: Dictionary) -> Control:
 		hr.add_theme_constant_override("separation", 6)
 		card.add_child(hr)
 		var ic := TextureRect.new()
-		ic.texture = Kit.tex(str(sid))
+		ic.texture = Kit.face(str(sid))
 		ic.custom_minimum_size = Vector2(40, 40)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -1110,7 +1114,7 @@ func _show_sleep(summary: Dictionary) -> void:
 			var orow := HBoxContainer.new()
 			orow.add_theme_constant_override("separation", 8)
 			var ic := TextureRect.new()
-			ic.texture = Kit.tex(str(sid))
+			ic.texture = Kit.face(str(sid))
 			ic.custom_minimum_size = Vector2(32, 32)
 			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

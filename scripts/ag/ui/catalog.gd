@@ -51,7 +51,7 @@ static func _card(id: String, lines: Array, hint: String, w: int) -> PanelContai
 	row.add_theme_constant_override("separation", 8)
 	card.add_child(row)
 	var ic := TextureRect.new()
-	ic.texture = Kit.tex(id)
+	ic.texture = Kit.face(id)
 	ic.custom_minimum_size = Vector2(48, 40)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

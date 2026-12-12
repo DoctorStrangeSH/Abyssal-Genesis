@@ -1269,6 +1269,10 @@ func _ren_evolution_card(run) -> void:
 	await _frames(3)
 	_check(run._zero_tip().contains(Loc.t("Sentence of Bone")), "Ren's tooltip names the chosen Q")
 	run.roster_panel.hide()
+	# Sentence targets the highest max HP in range. Isolate the intended target
+	# from the random surviving invaders in the preceding combat fixture.
+	for previous in sp.creatures.team_units("order"):
+		sp.state.units.erase(previous)
 	spot = sp.creatures.cell_of(u)
 	var foe: int = sp.creatures.spawn_enemy("enemy.knight", spot)
 	var prior := float(sp.state.units[foe]["hp"])

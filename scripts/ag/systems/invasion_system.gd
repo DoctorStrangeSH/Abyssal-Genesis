@@ -92,6 +92,9 @@ func _plan_next() -> void:
 			if int(s.mods.get("spore_ally", 0)) > 0 and str(Defs.ENEMIES.get(who, {}).get("faction", "")) == "faction.spore":
 				who = "enemy.burner"   # Ivara's people do not march with the bloom; the Order comes to burn it all
 			q2.append({"enemy": who, "cell": [e0.x, e0.y]})
+		# Each rung bell calls its own specialist before the boss. Never reroll on load.
+		for guard in bell_guards():
+			q2.append({"enemy": guard, "cell": [e0.x, e0.y], "elite": 1.75, "bell": true})
 		q2.append({"enemy": boss, "cell": [e0.x, e0.y]})
 		if int(s.mods.get("voss_reborn", 0)) > 0:   # the abandoned Voss comes back in a grown body (Bible 14.2)
 			q2.append({"enemy": "boss.voss_reborn", "cell": [e0.x, e0.y]})
@@ -587,7 +590,43 @@ func learn_blueprint(id: String) -> void:
 	s.fx.emit("blueprint", -1, 0.0)
 
 
-## index 0..2 picks a rune; -1 takes the essence instead.
+const BELL_LIMIT := 3
+const BELL_GUARDS := ["enemy.knight", "enemy.raider", "enemy.sapper", "enemy.zealot"]
+
+
+func bell_guards() -> Array:
+	var guards: Array = []
+	for id in s.mods.get("bell_guards", []):
+		if id in BELL_GUARDS and guards.size() < BELL_LIMIT:
+			guards.append(id)
+	return guards
+
+
+func bell_price(index: int) -> String:
+	if s.phase != "reward" or s.wave < 1 or s.wave >= total_waves() or str(w("boss")).is_empty():
+		return ""
+	var opts: Array = s.reward.get("options", [])
+	if index < 0 or index >= opts.size() or bell_guards().size() >= BELL_LIMIT:
+		return ""
+	if not opts[index].has("rune") or opts[index].has("recipe"):
+		return ""
+	return BELL_GUARDS[(s.wave - 1 + index) % BELL_GUARDS.size()]
+
+
+func ring_bell(index: int) -> bool:
+	var price := bell_price(index)
+	if price.is_empty():
+		return false
+	var option: Dictionary = s.reward["options"][index]
+	var guards := bell_guards()
+	guards.append(price)
+	s.mods["bell_guards"] = guards
+	runes.add_rune(str(option["rune"]), int(option["level"]))
+	s.count("rewards_runes")
+	return choose(index)
+
+
+## A non-negative index picks an offer. -1 takes essence instead.
 func choose(index: int) -> bool:
 	if str(s.phase) != "reward":
 		return false
