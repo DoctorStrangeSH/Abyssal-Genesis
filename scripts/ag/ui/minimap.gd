@@ -40,6 +40,9 @@ var on_jump: Callable
 var detailed := false
 var frame := Kit.hud_frame(0)
 var size_button: Button
+var home_button: Button
+var threat_button: Button
+var _last_tick := -1
 var drag := false
 var _grid: Grid
 var _grid_version := -1
@@ -54,10 +57,61 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_exited.connect(func(): drag = false)
 	visibility_changed.connect(func(): drag = false)
-	size_button = Kit.refine_hud_button(Kit.small_button("+", 23, 20))
+	home_button = _map_button(Loc.t("Core"), 52, "MapCore")
+	home_button.tooltip_text = Loc.t("Centre on the Core")
+	home_button.pressed.connect(_go_home)
+	threat_button = _map_button("", 78, "MapThreat")
+	threat_button.tooltip_text = Loc.t("Find the enemy nearest the Core")
+	threat_button.pressed.connect(_go_threat)
+	size_button = _map_button("+", 27, "MapSize")
 	size_button.pressed.connect(func(): set_detail(not detailed))
-	add_child(size_button)
+	_update_targets()
 	set_detail(false)
+
+
+func _map_button(title: String, width: int, id: String) -> Button:
+	var button := Kit.refine_hud_button(Kit.small_button(title, width, 22), false, 1)
+	button.name = id
+	add_child(button)
+	button.reset_size.call_deferred()
+	return button
+
+
+func _go_home() -> void:
+	var core: int = sp.organs.heart_uid()
+	if core >= 0 and on_jump.is_valid():
+		on_jump.call(sp.organs.cells_of(core)[0])
+
+
+func _go_threat() -> void:
+	var uid := _update_targets()
+	if uid >= 0 and on_jump.is_valid():
+		on_jump.call(sp.creatures.cell_of(sp.state.units[uid]))
+
+
+func _update_targets() -> int:
+	if sp == null or sp.state == null:
+		return -1
+	_last_tick = sp.state.tick
+	var core: int = sp.organs.heart_uid()
+	home_button.disabled = core < 0
+	var nearest := -1
+	var distance := INF
+	var count := 0
+	if core >= 0:
+		var origin := Vector2(sp.organs.cells_of(core)[0])
+		for u in sp.state.units.values():
+			if u.team != "order" or u.hp <= 0 or u.get("hidden", false):
+				continue
+			count += 1
+			var d := origin.distance_squared_to(sp.creatures.pos_of(u))
+			if d < distance:
+				distance = d
+				nearest = int(u.uid)
+	threat_button.disabled = nearest < 0
+	threat_button.text = Loc.t("Foes %d") % count
+	threat_button.add_theme_color_override("font_color", FOE)
+	return nearest
 
 
 func set_detail(enabled: bool) -> void:
@@ -65,7 +119,9 @@ func set_detail(enabled: bool) -> void:
 	size = DETAIL if detailed else COMPACT
 	position = Vector2(1268.0 - size.x, 150.0 if detailed else 92.0)
 	if size_button != null:
-		size_button.position = Vector2(size.x - 29.0, 4.0)
+		home_button.position = Vector2(size.x - 171, 3)
+		threat_button.position = Vector2(size.x - 115, 3)
+		size_button.position = Vector2(size.x - 33, 3)
 		size_button.text = "−" if detailed else "+"
 		size_button.tooltip_text = Loc.t("Shrink map" if detailed else "Expand map")
 	queue_redraw()
@@ -73,6 +129,8 @@ func set_detail(enabled: bool) -> void:
 
 func _process(_delta: float) -> void:
 	if is_visible_in_tree():
+		if sp != null and sp.state != null and _last_tick != sp.state.tick:
+			_update_targets()
 		queue_redraw()
 
 
@@ -268,7 +326,7 @@ func _draw() -> void:
 	var cell := r.size.x / g.w
 	draw_style_box(frame, Rect2(Vector2.ZERO, size))
 	draw_line(Vector2(8, 25), Vector2(size.x - 8, 25), LINE)
-	draw_string(ThemeDB.fallback_font, Vector2(9, 17), Loc.t("Dungeon map").to_upper(), HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 11, MUTED)
+	draw_string(ThemeDB.fallback_font, Vector2(9, 17), Loc.t("Dungeon map" if detailed else "Map").to_upper(), HORIZONTAL_ALIGNMENT_LEFT, size.x - 182.0, 11, ALLY)
 	_engrave_terrain(r, g)
 	if detailed and sp.spores.active():
 		var tint := FungalArt.spore_tint(sp.state.mods)

@@ -138,6 +138,8 @@ var modal: PanelContainer
 const Chime = preload("res://scripts/ag/systems/second_chime.gd")
 var chime_details := false
 var chapel_intro := false
+var practice := false
+var paused_before_menu := false
 var wolf_confirm := false
 var modal_sig := ""
 var modal_dim: ColorRect
@@ -267,6 +269,7 @@ func _ready() -> void:
 	cam.make_current()
 	if run_mode:
 		if Saves.next_run == "chapel":
+			practice = true
 			save_campaign = false
 			seed_value = 41839
 			campaign = Campaign.new()
@@ -1258,8 +1261,14 @@ func _show_howto(intro := false) -> void:
 
 func _toggle_pause_menu() -> void:
 	_clear_creature_selection()
-	pause_panel.visible = not pause_panel.visible
-	sp.state.paused = pause_panel.visible
+	if not pause_panel.visible:
+		paused_before_menu = sp.state.paused
+		sp.state.paused = true
+		pause_panel.show()
+		pause_panel.find_child("ResumePlay", true, false).grab_focus()
+	else:
+		pause_panel.hide()
+		sp.state.paused = paused_before_menu
 
 
 func _open_settings() -> void:
@@ -1270,7 +1279,12 @@ func _open_settings() -> void:
 	pause_panel.get_parent().add_child(settings_open)
 	settings_open.closed.connect(func():
 		settings_open.queue_free()
-		settings_open = null)
+		settings_open = null
+		if pause_panel.visible:
+			pause_panel.find_child("ResumePlay", true, false).grab_focus()
+		for i in FAMILIES.size():
+			var key := KEY_F1 + i
+			family_buttons[FAMILIES[i][0]].get_node("FamilyKey").text = Keys.label(key) if Keys.translate(key) == key else "")
 
 
 ## Ironman save (TECH_SPEC 5): the sprout file is written on exit and by the autosave, and consumed on load.
@@ -1381,6 +1395,10 @@ func _cancel_unhandled_release(gesture: int) -> void:
 
 ## Design 6.1: start the same biome again with a new map. A run in progress counts as lost.
 func _restart() -> void:
+	if practice:
+		Saves.next_run = "chapel"
+		get_tree().reload_current_scene()
+		return
 	if not sp.state.expedition.is_empty():
 		_finish_expedition()
 		return
@@ -1425,6 +1443,9 @@ func _finish_expedition() -> void:
 
 
 func _fall_asleep() -> void:
+	if practice:
+		_save_and_exit()
+		return
 	if not sp.state.expedition.is_empty():
 		_finish_expedition()
 		return
@@ -1741,10 +1762,11 @@ func _build_hud() -> void:
 	for fam in FAMILIES:
 		var fb := Kit.refine_hud_button(Kit.icon_button(str(fam[2]), "", 48))
 		fb.text = Loc.t(str(fam[1]))
-		fb.custom_minimum_size.x = 168 if str(fam[0]) == "defense" else 123
+		fb.custom_minimum_size.x = 196 if str(fam[0]) == "defense" else 152
+		fb.add_theme_constant_override("icon_max_width", 32)
 		fb.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		fb.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		fb.add_theme_font_size_override("font_size", 13)
+		fb.add_theme_font_size_override("font_size", 14)
 		fb.add_theme_constant_override("h_separation", 6)
 		fb.toggle_mode = true
 		var fid: String = str(fam[0])
@@ -1755,8 +1777,10 @@ func _build_hud() -> void:
 		fb.mouse_entered.connect(func(): hover_text = ftip)
 		fb.mouse_exited.connect(func(): hover_text = "")
 		fb.pressed.connect(func(): _open_family(fid if open_family != fid else ""))
-		var arrow := UI.label("▴", 10, Color(0.85, 0.8, 0.95, 0.85))
-		arrow.position = Vector2(fb.custom_minimum_size.x - 13, 4)
+		var shortcut := KEY_F1 + family_buttons.size()
+		var arrow := UI.label(Keys.label(shortcut) if Keys.translate(shortcut) == shortcut else "", 11, Kit.BRASS)
+		arrow.name = "FamilyKey"
+		arrow.position = Vector2(fb.custom_minimum_size.x - 21, 3)
 		arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		fb.add_child(arrow)
 		tools.add_child(fb)
@@ -2080,19 +2104,22 @@ func _build_hud() -> void:
 	pdim.size = Vector2(1280, 720)
 	pause_panel.add_child(pdim)
 	var pp := Kit.ornate_panel(16)
-	pp.position = Vector2(480, 200)
+	pp.add_theme_stylebox_override("panel", Kit.hud_frame(18))
+	pp.name = "PauseWindow"
 	pause_panel.add_child(pp)
 	var pv := VBoxContainer.new()
 	pv.add_theme_constant_override("separation", 10)
 	pp.add_child(pv)
-	pv.add_child(UI.label(Loc.t("Pause"), 22, UI.GOLD))
+	pv.add_child(UI.label(Loc.t("Chapel duel" if practice else "Pause"), 22, Kit.BRASS))
 	var b1 := UI.primary(Loc.t("Continue"), Vector2(300, 46))
+	b1.name = "ResumePlay"
 	b1.pressed.connect(_toggle_pause_menu)
 	pv.add_child(b1)
 	var b2 := Kit.small_button(Loc.t("Settings"), 300, 40)
 	b2.pressed.connect(_open_settings)
 	pv.add_child(b2)
-	var b3 := Kit.small_button(Loc.t("Save and exit to menu"), 300, 40)
+	var b3 := Kit.small_button(Loc.t("Return to menu" if practice else "Save and exit to menu"), 300, 40)
+	b3.name = "LeaveRun"
 	b3.pressed.connect(_save_and_exit)
 	pv.add_child(b3)
 	var b5 := Kit.small_button(Loc.t("How to play"), 300, 40)
@@ -2100,14 +2127,22 @@ func _build_hud() -> void:
 		_toggle_pause_menu()
 		_show_howto())
 	pv.add_child(b5)
-	var b4 := Kit.small_button(Loc.t("Restart the run (counts as a loss)"), 300, 40)
+	var b4 := Kit.small_button(Loc.t("Repeat duel" if practice else "Restart the run (counts as a loss)"), 300, 40)
 	b4.pressed.connect(_restart)
 	pv.add_child(b4)
 	var keys := UI.label(Loc.t("Build from the bottom dock. Click a machine for runes or summoning.") + "\n" +
 		Loc.t("Network [%s] · creatures [%s] · runes [%s]") %
 		[Keys.label(Keys.key_of("network")), Keys.label(Keys.key_of("creatures")), Keys.label(Keys.key_of("runes"))] + "\n" +
 		Loc.t("Space: pause · wheel: zoom · drag or arrows: move · Home: the Core"), 12, UI.MUTED)
+	keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pv.add_child(keys)
+	for action in [b1, b2, b3, b4, b5]:
+		Kit.refine_hud_button(action, action == b1)
+		action.focus_mode = Control.FOCUS_ALL
+		action.add_theme_font_size_override("font_size", 16)
+	pp.minimum_size_changed.connect(func():
+		pp.reset_size()
+		pp.position = ((Vector2(1280, 720) - pp.size) * 0.5).floor())
 	_build_howto(story_canvas)
 	var dim := ColorRect.new()
 	dim.color = Color(0.03, 0.03, 0.08, 0.55)
@@ -3795,6 +3830,8 @@ func _build_modal() -> void:
 		brow.add_theme_constant_override("separation", 10)
 		box.add_child(brow)
 		var nb := Kit.refine_hud_button(UI.primary(Loc.t("Fall asleep") if sp.state.expedition.is_empty() else Loc.t("View inheritances"), Vector2(220, 44)), true)
+		if practice:
+			nb.text = Loc.t("Return to menu")
 		nb.name = "FinalSettlement"
 		nb.pressed.connect(_fall_asleep)
 		brow.add_child(nb)
@@ -4348,6 +4385,12 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		var k: int = Keys.translate(e.keycode)   # stage 14: rebound keys
+		if settings_open != null:
+			return
+		if pause_panel.visible:
+			if k == KEY_ESCAPE:
+				_toggle_pause_menu()
+			return
 		if sp.story.active():
 			if k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER] and not sp.story.at_choice():
 				sp.story.advance()
@@ -4360,6 +4403,11 @@ func _unhandled_input(e: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			if k != KEY_ESCAPE:
 				return
+		if k in [KEY_F1, KEY_F2, KEY_F3] and not (modal.visible or howto.visible or roster_open() or bag_panel.visible or archive_panel.visible):
+			var family := str(FAMILIES[k - KEY_F1][0])
+			_open_family("" if family == open_family else family)
+			get_viewport().set_input_as_handled()
+			return
 		if run_mode and k == KEY_U:
 			_toggle_creature_roster()
 			return
@@ -4390,6 +4438,8 @@ func _unhandled_input(e: InputEvent) -> void:
 					roster_panel.hide()
 				elif view.carry_uid >= 0:
 					_clear_creature_selection()
+				elif open_family != "" and tool == "":
+					_open_family("")
 				elif run_mode and tool == "":
 					_toggle_pause_menu()
 				else:
@@ -4734,7 +4784,7 @@ func _process(delta: float) -> void:
 	_juice(delta)
 	var pan := Vector2(float(Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_LEFT)),
 		float(Input.is_key_pressed(KEY_DOWN)) - float(Input.is_key_pressed(KEY_UP)))
-	if pan != Vector2.ZERO:
+	if pan != Vector2.ZERO and not (modal.visible or pause_panel.visible or settings_open != null or howto.visible or sp.story.active()):
 		cam.position += pan * 600.0 * delta / cam.zoom.x
 		_clamp_cam()
 	var mouse := get_viewport().get_mouse_position()

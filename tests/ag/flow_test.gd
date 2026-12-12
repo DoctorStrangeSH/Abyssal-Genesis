@@ -72,6 +72,7 @@ func _ready() -> void:
 	_check(get_tree().current_scene.name == "Menu", "back in the menu")
 	await _title_layout(true)
 	await _command_shot("title-saved")
+	await _practice_return()
 	await _cancel_new_run_with_checkpoint(tick)
 	var continue_button := get_tree().current_scene.find_child("Menu_continue", true, false) as Button
 	_check(continue_button != null, "Continue remains available after abandoning replacement")
@@ -128,6 +129,50 @@ func _ready() -> void:
 	print("FLOW TEST: %d failed" % fails)
 	get_tree().quit(1 if fails > 0 else 0)
 
+
+
+func _practice_return() -> void:
+	var menu := get_tree().current_scene
+	var play := menu.find_child("PracticeDuel", true, false) as Button
+	var original_dir := Saves.dir
+	var saved := FileAccess.get_sha256(Saves.sprout_path())
+	var was_disabled := Achievements.disabled
+	await _click_control(play)
+	await _frames(10)
+	var duel = get_tree().current_scene
+	if duel == menu or duel == null:
+		_check(false, "menu launches training")
+		return
+	_check(duel.practice and Saves.disabled and Achievements.disabled and duel.sp.state.paused, "practice is isolated and waits for Space")
+	var mini = duel.minimap
+	_check(mini.visible and not mini.threat_button.disabled, "practice exposes a visible threat")
+	for expanded in [false, true]:
+		mini.set_detail(expanded)
+		await _frames(3)
+		_check(mini.home_button.get_rect().end.x < mini.threat_button.position.x and mini.threat_button.get_rect().end.x < mini.size_button.position.x and mini.size_button.get_rect().end.y <= 25, "map shortcuts fit header at both scales")
+		await _click_control(mini.home_button)
+		var home: Vector2 = duel.cam.position
+		await _click_control(mini.threat_button)
+		_check(duel.cam.position != home and duel.sp.state.paused, "jump to danger preserves pause")
+	for i in 3:
+		var key := InputEventKey.new()
+		key.keycode = KEY_F1 + i
+		key.pressed = true
+		duel._unhandled_input(key)
+		_check(duel.open_family == duel.FAMILIES[i][0], "F%d opens its construction group" % (i + 1))
+		duel._unhandled_input(key)
+		_check(duel.open_family == "", "same shortcut closes its group")
+	duel._toggle_pause_menu()
+	await _frames(4)
+	var window := duel.pause_panel.find_child("PauseWindow", true, false) as Control
+	_check(window.get_global_rect().get_center().distance_to(Vector2(640, 360)) < 2 and window.get_viewport_rect().encloses(window.get_global_rect()), "pause window centred and readable")
+	await _click_control(window.find_child("ResumePlay", true, false))
+	_check(duel.sp.state.paused and not duel.pause_panel.visible, "dismissing pause preserves the pre-duel pause")
+	duel._toggle_pause_menu()
+	await _frames(3)
+	await _click_control(window.find_child("LeaveRun", true, false))
+	await _frames(10)
+	_check(Saves.dir == original_dir and not Saves.disabled and Achievements.disabled == was_disabled and not saved.is_empty() and FileAccess.get_sha256(Saves.sprout_path()) == saved, "practice restores exact checkpoint and profile flags")
 
 
 func _cancel_new_run_with_checkpoint(tick: int) -> void:
@@ -1437,6 +1482,8 @@ func _title_layout(saved: bool) -> void:
 	_check(get_viewport().get_visible_rect().encloses(column.get_global_rect())
 		and column.get_global_rect().end.y < 678.0, "title actions fit above the footer")
 	_check((resume != null) == saved, "Continue appears only with a saved run")
+	var duel := menu.find_child("PracticeCard", true, false) as Control
+	_check(duel != null and get_viewport().get_visible_rect().encloses(duel.get_global_rect()) and not duel.get_global_rect().intersects(column.get_global_rect()), "training panel fits beside campaign actions")
 	var primary := resume if saved else start
 	_check(primary != null and primary.size.x >= 440 and primary.get_global_rect().end.y < shelf.get_global_rect().position.y,
 		"the run action is full width and above utility actions")

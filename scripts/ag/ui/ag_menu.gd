@@ -38,14 +38,34 @@ var settings_open: Control = null
 var shot_path := ""
 
 
+## Training temporarily owns the save namespace. Restore even when the real profile
+## itself is read-only (e.g. playtests). Never consume its ironman checkpoint.
+func _start_practice() -> void:
+	if leaving or replacement_open or settings_open != null:
+		return
+	var profile := [Saves.dir, Saves.disabled, Achievements.disabled, Saves.next_biome, Saves.next_echo]
+	_go("chapel", "biome.catacombs")
+	if leaving:
+		Saves.set_meta("practice_profile", profile)
+		Saves.dir = "user://chapel-preview/"
+		Saves.disabled = true
+		Achievements.disabled = true
+
+
 func _ready() -> void:
+	if Saves.has_meta("practice_profile"):
+		var profile: Array = Saves.get_meta("practice_profile")
+		Saves.remove_meta("practice_profile")
+		Saves.dir = profile[0]
+		Saves.disabled = profile[1]
+		Achievements.disabled = profile[2]
+		Saves.next_biome = profile[3]
+		Saves.next_echo = profile[4]
+		Saves.next_screen = ""
 	for a in OS.get_cmdline_user_args():
 		if a == "--chapel" and not Saves.has_meta("chapel_demo"):
 			Saves.set_meta("chapel_demo", true)
-			Saves.dir = "user://chapel-preview/"
-			Saves.disabled = true
-			Achievements.disabled = true
-			_go.call_deferred("chapel", "biome.catacombs")
+			_start_practice.call_deferred()
 		elif a == "--feud-demo" and not Saves.has_meta("feud_demo"):
 			Saves.set_meta("feud_demo", true)
 			Saves.dir = "user://feud-demo/"
@@ -388,6 +408,7 @@ func _show_main() -> void:
 	var qb := _title_button(Loc.t("Exit"), "exit", false, true)
 	qb.pressed.connect(func(): get_tree().quit())
 	shelf.add_child(qb)
+	_practice_card()
 	if Saves.last_notice != "":
 		v.add_child(UI.label(Loc.t(Saves.last_notice), 13, Color(1.0, 0.7, 0.5)))
 	if Saves.expedition_notice != "":
@@ -399,6 +420,39 @@ func _show_main() -> void:
 	var ver := UI.label(Loc.t("Arrows · select     Enter · confirm     Esc · back") + credit, 14, UI.MUTED)
 	ver.position = Vector2(64, 666)
 	screen.add_child(ver)
+
+
+func _practice_card() -> void:
+	var panel := PanelContainer.new()
+	panel.name = "PracticeCard"
+	panel.position = Vector2(706, 612)
+	panel.custom_minimum_size = Vector2(524, 84)
+	panel.add_theme_stylebox_override("panel", Kit.hud_frame(10))
+	screen.add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	panel.add_child(row)
+	for actor in ["species.zero", "enemy.knight"]:
+		var art := TextureRect.new()
+		art.texture = Kit.face(actor)
+		art.custom_minimum_size = Vector2(56, 56)
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		row.add_child(art)
+	var copy := VBoxContainer.new()
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(copy)
+	copy.add_child(UI.label(Loc.t("Chapel duel"), 18, Kit.BRASS))
+	copy.add_child(UI.label(Loc.t("Practice · no saves"), 14, Kit.PARCHMENT))
+	var start := Kit.refine_hud_button(Kit.small_button(Loc.t("Practice"), 134, 44), true)
+	start.name = "PracticeDuel"
+	start.focus_mode = Control.FOCUS_ALL
+	start.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	start.add_theme_font_size_override("font_size", 16)
+	start.pressed.connect(_start_practice)
+	row.add_child(start)
 
 
 ## Keep entry actions full width, with non-run actions in a compact shelf below.
@@ -789,7 +843,10 @@ func _open_settings() -> void:
 		settings_open.queue_free()
 		settings_open = null
 		if changed:
-			_show_main())
+			_show_main()
+		var back := screen.find_child("Menu_settings", true, false) as Button
+		if back != null:
+			back.grab_focus())
 
 
 var archive_tab := "story"   # Design 5.14: "story" | "machines" | "creatures"
