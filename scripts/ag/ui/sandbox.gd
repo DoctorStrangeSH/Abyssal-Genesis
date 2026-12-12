@@ -3034,7 +3034,7 @@ func _refresh_run() -> void:
 	var on: bool = sp.state.phase != "sandbox"
 	phase_label.visible = on
 	phase_pill.visible = on
-	forecast_label.visible = on
+	forecast_label.visible = on and not roster_open()
 	phase_btn.visible = on and sp.state.phase == "prep"
 	phase_btn.disabled = sp.dawn_requested
 	_refresh_dawn_trial()
