@@ -4,7 +4,7 @@ const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 
 
 func test_atlas_poses() -> void:
-	for group in [2, 3]:
+	for group in [2, 3, 4]:
 		var atlas: Texture2D = Kit.CHIME_SHEETS[group]
 		var pixels := atlas.get_image()
 		eq(atlas.get_size(), Vector2(256, 256), "four rows and four poses")
@@ -20,3 +20,13 @@ func test_atlas_poses() -> void:
 				frames[hash(pose.get_data())] = true
 			eq(frames.size(), 4, "distinct combat poses for " + id)
 			check(Kit.face(id) == Kit.chime_tile(index), "portrait matches standing sprite for " + id)
+
+
+func test_boss_timing() -> void:
+	var view = preload("res://scripts/ag/ui/anatomy_view.gd")
+	for state in ["swell", "cloud", "brand"]:
+		eq(view.chapel_boss_frame(state, 0, 0.98, false), 2, "hold until the real release")
+		eq(view.chapel_boss_frame("idle", 0, 0, true), 3, "impact even between ordinary attacks")
+		eq(view.chapel_boss_frame("idle", 0, 0, false), 0, "no impact after cancellation")
+	for i in 16:
+		check(view.chapel_boss_frame("move", i, 0, false) < 2, "walking never displays windup")

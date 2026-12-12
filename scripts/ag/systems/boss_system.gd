@@ -297,6 +297,7 @@ func _cloud(u: Dictionary, d: Dictionary, dt: float) -> void:
 					cu["infect_by"] = str(u["def"])
 			if spores != null:
 				spores.plant(Vector2i(roundi(at.x), roundi(at.y)), 1)
+			s.fx.emit("chapel_impact", int(u["uid"]), 0.0)
 			s.fx.emit("cloud_hit", Vector2i(roundi(at.x), roundi(at.y)), 0.0)
 			u["cloud"] = {}
 		return
@@ -364,6 +365,7 @@ func _bloom(u: Dictionary, d: Dictionary, dt: float) -> void:
 		u["spawn_cd"] = float(b["cooldown"])
 		for i in int(b["count"]):
 			creatures.spawn_enemy("enemy.spore_child", creatures.cell_of(u))
+		s.fx.emit("chapel_impact", int(u["uid"]), 0.0)
 		s.fx.emit("offshoots", int(u["uid"]), float(b["count"]))
 
 
@@ -912,6 +914,7 @@ func _sprout(u: Dictionary, d: Dictionary, dt: float) -> void:
 			for i in int(o["count"]):
 				creatures.spawn_enemy("enemy.offshoot", c)
 			s.count("offshoots_shed", int(o["count"]))
+			s.fx.emit("chapel_impact", int(u["uid"]), 0.0)
 			s.fx.emit("offshoots", int(u["uid"]), float(o["count"]))
 		return
 	u["spawn_cd"] = float(u["spawn_cd"]) - dt
@@ -947,6 +950,7 @@ func _brand(u: Dictionary, d: Dictionary, dt: float) -> void:
 			u["brand"] = {}
 			if s.organs.has(target):
 				organs.damage(target, float(d["brand"]["damage"]), "fire", str(u["def"]))
+				s.fx.emit("chapel_impact", int(u["uid"]), 0.0)
 				s.fx.emit("brand_hit", target, float(d["brand"]["damage"]))
 		return
 	u["brand_cd"] = float(u["brand_cd"]) - dt

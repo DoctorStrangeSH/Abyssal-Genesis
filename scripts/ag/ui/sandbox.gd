@@ -150,6 +150,13 @@ const DRILLS := {
 	"bastion": ["Bastion", "form.threshold_keeper", "form.rampart_golem"],
 	"onslaught": ["Onslaught", "form.broken_vigil", "form.faultline_golem"],
 }
+# Training health budgets for a three-unit party without campaign upgrades.
+const DUEL_HP := {"kassian": 144.0, "hunger": 144.0, "mother": 153.0}
+const BOSS_DUELS := {
+	"kassian": ["Brother Kassian", "boss.iron_executioner"],
+	"hunger": ["First Hunger", "boss.first_hunger"],
+	"mother": ["Mother of Plague", "boss.plague_mother"],
+}
 var drill_mode := ""
 var practice := false
 var paused_before_menu := false
@@ -281,7 +288,7 @@ func _ready() -> void:
 	add_child(cam)
 	cam.make_current()
 	if run_mode:
-		if Saves.next_run in DRILLS:
+		if Saves.next_run in DRILLS or Saves.next_run in BOSS_DUELS:
 			drill_mode = Saves.next_run
 			practice = true
 			save_campaign = false
@@ -384,7 +391,13 @@ func _open_chapel() -> void:
 	var golem: int = sp.creatures.spawn_creature("species.bone_crawler", Vector2i(29, 15))
 	sp.creatures.spawn_creature("species.blood_tick", Vector2i(28, 17))
 	sp.state.next_wave.queue = [{"enemy": "enemy.knight", "cell": [32, 14]}, {"enemy": "enemy.sapper", "cell": [32, 16]}]
-	if drill_mode != "chapel":
+	if drill_mode in BOSS_DUELS:
+		var foe: String = BOSS_DUELS[drill_mode][1]
+		sp.state.next_wave.boss = foe
+		sp.state.next_wave.queue = [{"enemy": foe, "cell": [33, 15]}]
+		sp.state.units[ren].evolution = "form.broken_vigil"
+		sp.state.units[golem].evolution = "form.rampart_golem"
+	elif drill_mode != "chapel":
 		# Preset forms only in training. Campaign XP and unlocks are untouched.
 		sp.state.units[ren].evolution = DRILLS[drill_mode][1]
 		sp.state.units[golem].evolution = DRILLS[drill_mode][2]
@@ -395,14 +408,19 @@ func _open_chapel() -> void:
 	var count: int = sp.state.spawn_queue.size()
 	for i in count:
 		sp.invasions.tick(0.01 if i == 0 else float(sp.invasions.w("spawn_gap")) + 0.01)
+	if drill_mode in BOSS_DUELS:
+		for uid in sp.bosses.bosses():
+			var opponent: Dictionary = sp.state.units[uid]
+			opponent.max_hp = DUEL_HP[drill_mode]
+			opponent.hp = opponent.max_hp
 	sp.state.paused = true
 	chapel_intro = true
 	cam.zoom = Vector2(4, 4)
 	cam.position = view.cell_center(Vector2i(26, 14))
 	_clamp_cam()
 	cam.force_update_scroll()
-	var title := Loc.t(DRILLS[drill_mode][0])
-	_show_banner.call_deferred(Loc.t("%s · [%s] start · Esc to switch teams") % [title, Keys.label(Keys.key_of("pause"))])
+	var title := Loc.t(BOSS_DUELS.get(drill_mode, DRILLS.get(drill_mode))[0])
+	_show_banner.call_deferred(Loc.t("%s · [%s] start · Esc to switch duels") % [title, Keys.label(Keys.key_of("pause"))])
 
 
 func _new_map(sd: int) -> void:
@@ -1482,7 +1500,7 @@ func _cancel_unhandled_release(gesture: int) -> void:
 
 ## Design 6.1: start the same biome again with a new map. A run in progress counts as lost.
 func _switch_drill(mode: String) -> void:
-	if practice and mode in DRILLS:
+	if practice and (mode in DRILLS or mode in BOSS_DUELS):
 		Saves.next_run = mode
 		get_tree().reload_current_scene()
 
@@ -1668,13 +1686,15 @@ func _draw_boss_bar() -> void:
 		return
 	var u: Dictionary = sp.state.units[b]
 	var ratio := clampf(float(u["hp"]) / maxf(1.0, float(u["max_hp"])), 0.0, 1.0)
-	var face := Kit.face(str(u["def"]))
+	var face := Kit.face(Kit.ObsidianArt.BARE if u.def == Kit.ObsidianArt.KASSIAN and u.get("unhelmed", false) else str(u.def))
 	if face:
 		boss_bar.draw_rect(Rect2(-54, -28, 46, 46), Kit.BRASS)
+		boss_bar.draw_rect(Rect2(-52, -26, 42, 42), Kit.OUTLINE)
 		boss_bar.draw_texture_rect(face, Rect2(-52, -26, 42, 42), false)
 	boss_bar.draw_rect(Rect2(Vector2.ZERO, boss_bar.size), Color(0.05, 0.05, 0.1, 0.85))
 	boss_bar.draw_rect(Rect2(Vector2(2, 2), Vector2((boss_bar.size.x - 4) * ratio, boss_bar.size.y - 4)), Color("e47b51"))
-	for th in [0.66, 0.33]:
+	for phase in Defs.BOSSES[u.def]["phases"].slice(1):
+		var th := float(phase["hp_below"])
 		boss_bar.draw_rect(Rect2(Vector2(2 + (boss_bar.size.x - 4) * th, 0), Vector2(1, boss_bar.size.y)), Color("ddd5c5"))
 
 
@@ -2213,7 +2233,7 @@ func _build_hud() -> void:
 	var pv := VBoxContainer.new()
 	pv.add_theme_constant_override("separation", 10)
 	pp.add_child(pv)
-	pv.add_child(UI.label(Loc.t(DRILLS[drill_mode][0] if practice else "Pause"), 22, Kit.BRASS))
+	pv.add_child(UI.label(Loc.t(BOSS_DUELS.get(drill_mode, DRILLS.get(drill_mode))[0] if practice else "Pause"), 22, Kit.BRASS))
 	var b1 := UI.primary(Loc.t("Continue"), Vector2(300, 46))
 	b1.name = "ResumePlay"
 	b1.pressed.connect(_toggle_pause_menu)
@@ -2234,16 +2254,17 @@ func _build_hud() -> void:
 	b4.pressed.connect(_restart)
 	pv.add_child(b4)
 	if practice:
-		pv.add_child(UI.label(Loc.t("Switch team and restart"), 14, Kit.BRASS))
-		var teams := HBoxContainer.new()
-		teams.add_theme_constant_override("separation", 8)
+		pv.add_child(UI.label(Loc.t("Choose a duel to restart"), 14, Kit.BRASS))
+		var teams := GridContainer.new()
+		teams.columns = 3
+		teams.add_theme_constant_override("h_separation", 8)
+		teams.add_theme_constant_override("v_separation", 8)
 		pv.add_child(teams)
-		for mode in DRILLS:
-			if mode == drill_mode:
-				continue
-			var preset: Array = DRILLS[mode]
+		for mode in DRILLS.keys() + BOSS_DUELS.keys():
+			var preset: Array = BOSS_DUELS.get(mode, DRILLS.get(mode))
 			var swap := Kit.small_button(Loc.t(preset[0]), 214, 48)
 			swap.name = "Drill_" + mode
+			swap.disabled = mode == drill_mode
 			swap.focus_mode = Control.FOCUS_ALL
 			swap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			swap.add_theme_font_size_override("font_size", 15)
@@ -3520,14 +3541,40 @@ func _refresh_run() -> void:
 	modal_dim.visible = modal.visible
 
 
+func _hud_warnings() -> Array:
+	var warnings: Array = sp.bosses.warnings()
+	for uid in sp.bosses.bosses():
+		var boss: Dictionary = sp.state.units[uid]
+		if boss.def == Kit.ObsidianArt.KASSIAN and view.brand_progress(boss) >= 0.0:
+			var target := int(boss.brand.target)
+			if sp.state.organs.has(target):
+				var cells: Array = sp.organs.cells_of(target)
+				if not cells.is_empty():
+					warnings.append({"kind": "brand", "left": boss.brand.t, "at": Vector2(cells[0])})
+		elif view.hunger_progress(boss) >= 0.0:
+			warnings.append({"kind": "swell", "left": boss.swell_t, "at": sp.creatures.pos_of(boss)})
+		elif boss.def == Kit.ObsidianArt.MOTHER:
+			var cloud := FungalArt.cloud(boss)
+			if not cloud.is_empty():
+				warnings.append({"kind": "cloud", "left": cloud.left, "at": Vector2(cloud.at)})
+	warnings.sort_custom(func(a, b): return a.left < b.left)
+	return warnings
+
+
 func _refresh_boss_warning() -> void:
-	var warnings: Array = sp.bosses.warnings() if str(sp.state.phase) == "wave" else []
+	var warnings: Array = _hud_warnings() if str(sp.state.phase) == "wave" else []
 	boss_warning.visible = not warnings.is_empty()
 	if warnings.is_empty():
 		return
 	var warn: Dictionary = warnings[0]
 	var key := ""
 	match warn["kind"]:
+		"brand":
+			key = "Brand in %s s · View target"
+		"swell":
+			key = "Offshoots in %s s · View roots"
+		"cloud":
+			key = "Spores in %s s · Move the squad"
 		"sunburst":
 			key = "Sunburst in %s s · Shockwave"
 		"bore":
@@ -3546,7 +3593,7 @@ func _refresh_boss_warning() -> void:
 
 
 func _focus_boss_warning() -> void:
-	var warnings: Array = sp.bosses.warnings()
+	var warnings: Array = _hud_warnings()
 	if not warnings.is_empty():
 		var at: Vector2 = warnings[0]["at"]
 		cam.position = view.cell_center(Vector2i(at.round()))

@@ -1,8 +1,11 @@
 {
+  "Brand in %s s · View target": "Клеймо через %s с · Показать цель",
+  "Offshoots in %s s · View roots": "Отростки через %s с · Показать корни",
+  "Spores in %s s · Move the squad": "Споры через %s с · Уведи отряд",
   "No target": "Нет цели",
   "Ready": "Готово",
-  "%s · [%s] start · Esc to switch teams": "%s · [%s] начать · Esc сменить отряд",
-  "Switch team and restart": "Сменить отряд и начать заново",
+  "%s · [%s] start · Esc to switch duels": "%s · [%s] начать · Esc сменить дуэль",
+  "Choose a duel to restart": "Выбери дуэль, чтобы начать заново",
   "Onslaught": "Натиск",
   "Bastion": "Оплот",
   "Hero": "Герой",
