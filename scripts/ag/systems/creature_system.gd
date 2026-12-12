@@ -587,14 +587,13 @@ func zero_storm() -> bool:
 
 
 ## Ren's personal forms replace his manual Q, never cast from the ordinary creature AI.
-func _zero_form_skill(u: Dictionary, sk: Dictionary) -> bool:
-	if float(u.get("stun_t", 0.0)) > 0.0:
-		return false
+func zero_form_target(u: Dictionary, sk: Dictionary) -> int:
+	if float(u.get("stun_t", 0.0)) > 0.0 or float(u["storm_cd"]) > 0.0:
+		return -1
 	var uid := int(u["uid"])
 	var kind := str(sk["kind"])
 	var at := pos_of(u)
 	var target := -1
-	var impact := at
 	if kind == "ren_guard":
 		var lowest := INF
 		for e in _visible_enemies(u, at, float(sk["radius"]) + 2.0):
@@ -612,11 +611,6 @@ func _zero_form_skill(u: Dictionary, sk: Dictionary) -> bool:
 				continue
 			target = ally
 			lowest = ratio
-		if target < 0:
-			return false
-		impact = pos_of(s.units[target])
-		s.units[target]["rampart_hp"] = float(sk["amount"])
-		s.units[target]["rampart_t"] = float(sk["time"])
 	elif kind == "ren_sentence":
 		var highest := 0.0
 		for e in _visible_enemies(u, at, float(sk["radius"])):
@@ -626,9 +620,21 @@ func _zero_form_skill(u: Dictionary, sk: Dictionary) -> bool:
 				continue
 			target = int(e)
 			highest = hp
-		if target < 0:
-			return false
-		impact = pos_of(s.units[target])
+	return target
+
+
+func _zero_form_skill(u: Dictionary, sk: Dictionary) -> bool:
+	var target := zero_form_target(u, sk)
+	if target < 0:
+		return false
+	var uid := int(u["uid"])
+	var kind := str(sk["kind"])
+	var at := pos_of(u)
+	var impact := pos_of(s.units[target])
+	if kind == "ren_guard":
+		s.units[target]["rampart_hp"] = float(sk["amount"])
+		s.units[target]["rampart_t"] = float(sk["time"])
+	elif kind == "ren_sentence":
 		_hurt_unit(uid, target, float(u["atk"]) * float(sk["mult"]), str(sk["name"]), "physical")
 	else:
 		return false

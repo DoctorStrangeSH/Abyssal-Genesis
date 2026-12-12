@@ -1,4 +1,10 @@
 {
+  "No target": "Нет цели",
+  "Ready": "Готово",
+  "%s · [%s] start · Esc to switch teams": "%s · [%s] начать · Esc сменить отряд",
+  "Switch team and restart": "Сменить отряд и начать заново",
+  "Onslaught": "Натиск",
+  "Bastion": "Оплот",
   "Hero": "Герой",
   "Active ability [%s]": "Активное умение [%s]",
   "%s s": "%s с",

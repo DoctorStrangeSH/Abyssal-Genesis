@@ -37,15 +37,29 @@ const FACES := [
 
 const CHIME_ATLAS := preload("res://art/ag/obsidian/chime.png")
 const RAIDERS := preload("res://art/ag/obsidian/chapel_raiders.png")
-const CHIME_ROWS := ["species.zero", "species.bone_crawler", "species.blood_tick", "chime.shadow", "enemy.knight", "enemy.sapper"]
+const FORMS := preload("res://art/ag/obsidian/chapel_forms.png")
+const ORDER := preload("res://art/ag/obsidian/chapel_order.png")
+const CHIME_SHEETS := [CHIME_ATLAS, RAIDERS, FORMS, ORDER]
+const CHIME_GROUPS := [
+	["species.zero", "species.bone_crawler", "species.blood_tick", "chime.shadow"],
+	["enemy.knight", "enemy.sapper"],
+	["form.threshold_keeper", "form.broken_vigil", "form.rampart_golem", "form.faultline_golem"],
+	["enemy.pilgrim", "enemy.raider", "enemy.burner", "enemy.zealot"],
+]
+const CHIME_ROWS := CHIME_GROUPS[0] + CHIME_GROUPS[1] + CHIME_GROUPS[2] + CHIME_GROUPS[3]
 
 
 static func chime_tile(row: int, frame := 0) -> Texture2D:
 	var key := "chime/%d/%d" % [row, frame]
 	if not _tex.has(key):
 		var tile := AtlasTexture.new()
-		tile.atlas = RAIDERS if row >= 4 else CHIME_ATLAS
-		tile.region = Rect2(frame * 64, (row % 4) * 64, 64, 64)
+		var local_row := row
+		for i in CHIME_GROUPS.size():
+			if local_row < CHIME_GROUPS[i].size():
+				tile.atlas = CHIME_SHEETS[i]
+				break
+			local_row -= CHIME_GROUPS[i].size()
+		tile.region = Rect2(frame * 64, local_row * 64, 64, 64)
 		tile.filter_clip = true
 		_tex[key] = tile
 	return _tex[key]

@@ -1101,11 +1101,12 @@ func _process(delta: float) -> void:
 			last_def[uid] = str(u["def"])
 			last_art[uid] = Obsidian.form_art(u)
 			var chime_row := 3 if u.get("chime_shadow", false) or u.has("wolf_rank") else Kit.CHIME_ROWS.find(last_art[uid])
-			if chime_row >= 4 and (u.has("bell_slot") or sp.state.biome_id != "biome.catacombs"):
+			if u.has("bell_slot") or (last_art[uid] in Kit.CHIME_GROUPS[1] and sp.state.biome_id != "biome.catacombs"):
 				chime_row = -1
 			if chime_row >= 0:
 				if not chime_motion.has(uid):
 					chime_motion[uid] = {"row": chime_row, "distance": 0.0}
+				chime_motion[uid].row = chime_row
 				chime_motion[uid].distance = fposmod(float(chime_motion[uid].distance) + before.distance_to(p), 16.0)
 			else:
 				chime_motion.erase(uid)
@@ -2478,7 +2479,7 @@ func _draw_chime_unit(u: Dictionary, state: String, p: Vector2, face: int, elaps
 		advance = -1.0 if fraction < 0.22 else 3.0 * sin(PI * (fraction - 0.22) / 0.78)
 	elif state == "hurt":
 		advance = -1.0
-	if row >= 4:
+	if str(u.def).begins_with("enemy.") and row != 3:
 		var notch := (p + Vector2(0, 6)).floor()
 		draw_rect(Rect2(notch - Vector2(4, 1), Vector2(9, 3)), Kit.OUTLINE)
 		for dx in [-3, 0, 3]:
@@ -2782,7 +2783,9 @@ func _draw_unit(u: Dictionary) -> void:
 	elif st == "move" and def_id == OOZE:
 		fr = int(float(_ooze_stride.get(uid, 0.0)) / OOZE_CYCLE_PX * 8.0)
 	var anim_p := p + Vector2(0, bob) if def_id == SOUL_WISP else p
-	if chime_motion.has(uid) and st in ["idle", "move", "attack", "hurt", "work"]:
+	if chime_motion.has(uid) and st == "role_skill" and art_id in Kit.CHIME_GROUPS[2]:
+		_draw_chime_unit(u, "attack", p, face, role_age / AlliedArt.POSE * _anim_len(u.def, "attack"), mod)
+	elif chime_motion.has(uid) and st in ["idle", "move", "attack", "hurt", "work"]:
 		_draw_chime_unit(u, st, p, face, t - t0, mod)
 	elif u.has("bell_slot") and def_id in GUARD_ROWS:
 		_draw_guard(u, st, p, face, t - t0, mod)

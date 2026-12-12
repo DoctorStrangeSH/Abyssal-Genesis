@@ -145,6 +145,12 @@ var modal: PanelContainer
 const Chime = preload("res://scripts/ag/systems/second_chime.gd")
 var chime_details := false
 var chapel_intro := false
+const DRILLS := {
+	"chapel": ["Chapel duel", "species.zero", "species.bone_crawler"],
+	"bastion": ["Bastion", "form.threshold_keeper", "form.rampart_golem"],
+	"onslaught": ["Onslaught", "form.broken_vigil", "form.faultline_golem"],
+}
+var drill_mode := ""
 var practice := false
 var paused_before_menu := false
 var wolf_confirm := false
@@ -275,7 +281,8 @@ func _ready() -> void:
 	add_child(cam)
 	cam.make_current()
 	if run_mode:
-		if Saves.next_run == "chapel":
+		if Saves.next_run in DRILLS:
+			drill_mode = Saves.next_run
 			practice = true
 			save_campaign = false
 			seed_value = 41839
@@ -320,7 +327,7 @@ func _ready() -> void:
 				loaded.expedition["run_id"] = Crypto.new().generate_random_bytes(16).hex_encode()
 				_autosave()
 			resumed = true
-	var chapel := Saves.next_run == "chapel"
+	var chapel := practice
 	var expedition_start := Saves.next_run == "expedition"
 	Saves.next_run = ""
 	if not resumed:
@@ -373,20 +380,29 @@ func _open_chapel() -> void:
 	if gate >= 0:
 		for rune in ["rune.ice", "rune.ward"]:
 			sp.runes.socket(sp.runes.add_rune(rune), gate)
-	sp.creatures.spawn_creature("species.zero", Vector2i(28, 13))
-	sp.creatures.spawn_creature("species.bone_crawler", Vector2i(29, 15))
+	var ren: int = sp.creatures.spawn_creature("species.zero", Vector2i(28, 13))
+	var golem: int = sp.creatures.spawn_creature("species.bone_crawler", Vector2i(29, 15))
 	sp.creatures.spawn_creature("species.blood_tick", Vector2i(28, 17))
 	sp.state.next_wave.queue = [{"enemy": "enemy.knight", "cell": [32, 14]}, {"enemy": "enemy.sapper", "cell": [32, 16]}]
+	if drill_mode != "chapel":
+		# Preset forms only in training. Campaign XP and unlocks are untouched.
+		sp.state.units[ren].evolution = DRILLS[drill_mode][1]
+		sp.state.units[golem].evolution = DRILLS[drill_mode][2]
+		sp.state.next_wave.queue = [
+			{"enemy": "enemy.pilgrim", "cell": [32, 14]}, {"enemy": "enemy.raider", "cell": [32, 16]},
+			{"enemy": "enemy.burner", "cell": [34, 14]}, {"enemy": "enemy.zealot", "cell": [34, 16]}]
 	sp.invasions.start_wave()
-	sp.invasions.tick(0.01)
-	sp.invasions.tick(float(sp.invasions.w("spawn_gap")) + 0.01)
+	var count: int = sp.state.spawn_queue.size()
+	for i in count:
+		sp.invasions.tick(0.01 if i == 0 else float(sp.invasions.w("spawn_gap")) + 0.01)
 	sp.state.paused = true
 	chapel_intro = true
 	cam.zoom = Vector2(4, 4)
 	cam.position = view.cell_center(Vector2i(26, 14))
 	_clamp_cam()
 	cam.force_update_scroll()
-	_show_banner.call_deferred(Loc.t("Chapel · Space to start the duel"))
+	var title := Loc.t(DRILLS[drill_mode][0])
+	_show_banner.call_deferred(Loc.t("%s · [%s] start · Esc to switch teams") % [title, Keys.label(Keys.key_of("pause"))])
 
 
 func _new_map(sd: int) -> void:
@@ -1465,10 +1481,15 @@ func _cancel_unhandled_release(gesture: int) -> void:
 
 
 ## Design 6.1: start the same biome again with a new map. A run in progress counts as lost.
+func _switch_drill(mode: String) -> void:
+	if practice and mode in DRILLS:
+		Saves.next_run = mode
+		get_tree().reload_current_scene()
+
+
 func _restart() -> void:
 	if practice:
-		Saves.next_run = "chapel"
-		get_tree().reload_current_scene()
+		_switch_drill(drill_mode)
 		return
 	if not sp.state.expedition.is_empty():
 		_finish_expedition()
@@ -1633,7 +1654,7 @@ func _zero_tip() -> String:
 		var current: Dictionary = sp.creatures.skill_of(u)
 		if current.is_empty():
 			current = z["storm"]
-		return "%s · %s\n[Q] %s — %s" % [Loc.t("Ren"), Loc.t("Level %d") % int(u["level"]), Loc.t(str(current["name"])), Loc.t(str(current["desc"]))]
+		return "%s · %s\n[%s] %s — %s" % [Loc.t("Ren"), Loc.t("Level %d") % int(u["level"]), Keys.label(Keys.key_of("storm")), Loc.t(str(current["name"])), Loc.t(str(current["desc"]))]
 	var ok: Dictionary = sp.creatures.can_embody_zero()
 	return "%s · %s\n%s%s" % [Loc.t("Summon Ren"), _cost_text(z["embody_cost"]), Loc.t(str(z["desc"])), "" if ok["ok"] else "\n" + _reason(ok)]
 
@@ -1948,8 +1969,14 @@ func _build_hud() -> void:
 		tools.add_child(b)
 		cmd_buttons[id] = b
 	tools.add_child(Kit.separator())
-	zero_btn = Kit.refine_hud_button(Kit.icon_button("ui.zero", "Z", 48), true)
-	zero_btn.pressed.connect(func(): _press_key(KEY_Z))
+	zero_btn = Kit.refine_hud_button(Kit.small_button("", 164, 48), true)
+	zero_btn.name = "RenAction"
+	zero_btn.expand_icon = true
+	zero_btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	zero_btn.add_theme_constant_override("icon_max_width", 34)
+	zero_btn.pressed.connect(func():
+		var action := "storm" if sp.creatures.zero_uid() >= 0 else "zero"
+		_press_key(Keys.key_of(action)))
 	zero_btn.mouse_entered.connect(func(): hover_text = _zero_tip())
 	zero_btn.mouse_exited.connect(func(): hover_text = "")
 	tools.add_child(zero_btn)
@@ -2186,7 +2213,7 @@ func _build_hud() -> void:
 	var pv := VBoxContainer.new()
 	pv.add_theme_constant_override("separation", 10)
 	pp.add_child(pv)
-	pv.add_child(UI.label(Loc.t("Chapel duel" if practice else "Pause"), 22, Kit.BRASS))
+	pv.add_child(UI.label(Loc.t(DRILLS[drill_mode][0] if practice else "Pause"), 22, Kit.BRASS))
 	var b1 := UI.primary(Loc.t("Continue"), Vector2(300, 46))
 	b1.name = "ResumePlay"
 	b1.pressed.connect(_toggle_pause_menu)
@@ -2206,6 +2233,25 @@ func _build_hud() -> void:
 	var b4 := Kit.small_button(Loc.t("Repeat duel" if practice else "Restart the run (counts as a loss)"), 300, 40)
 	b4.pressed.connect(_restart)
 	pv.add_child(b4)
+	if practice:
+		pv.add_child(UI.label(Loc.t("Switch team and restart"), 14, Kit.BRASS))
+		var teams := HBoxContainer.new()
+		teams.add_theme_constant_override("separation", 8)
+		pv.add_child(teams)
+		for mode in DRILLS:
+			if mode == drill_mode:
+				continue
+			var preset: Array = DRILLS[mode]
+			var swap := Kit.small_button(Loc.t(preset[0]), 214, 48)
+			swap.name = "Drill_" + mode
+			swap.focus_mode = Control.FOCUS_ALL
+			swap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			swap.add_theme_font_size_override("font_size", 15)
+			swap.icon = Kit.face(preset[1])
+			swap.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			swap.add_theme_constant_override("icon_max_width", 34)
+			swap.pressed.connect(_switch_drill.bind(mode))
+			teams.add_child(swap)
 	var keys := UI.label(Loc.t("Build from the bottom dock. Click a machine for runes or summoning.") + "\n" +
 		Loc.t("Network [%s] · creatures [%s] · runes [%s]") %
 		[Keys.label(Keys.key_of("network")), Keys.label(Keys.key_of("creatures")), Keys.label(Keys.key_of("runes"))] + "\n" +
@@ -3027,12 +3073,21 @@ func _refresh_commands() -> void:
 		b.disabled = cd > 0.0 or sp.state.impulses < float(c["cost"])
 		b.set_pressed_no_signal(tool == "cmd." + id.replace("command.", ""))
 	var zu: int = sp.creatures.zero_uid()
-	zero_btn.disabled = zu < 0 and not sp.creatures.can_embody_zero()["ok"]
 	if zu >= 0:
-		var zcd := float(sp.state.units[zu].get("storm_cd", 0.0))
-		Kit.set_sub(zero_btn, "Q %d s" % ceili(zcd) if zcd > 0.0 else Loc.t("Q ready"), UI.MUTED if zcd > 0.0 else Color("c9f6fb"))
+		var ren: Dictionary = sp.state.units[zu]
+		var form: Dictionary = sp.creatures.evolution_of(ren)
+		var remaining := float(ren.get("storm_cd", 0.0))
+		var available := form.is_empty() or sp.creatures.zero_form_target(ren, form.skill) >= 0
+		zero_btn.disabled = remaining > 0.0 or not available
+		zero_btn.icon = Kit.face(Kit.ObsidianArt.form_art(ren))
+		var status := Loc.t("Ready") if available else Loc.t("No target")
+		if remaining > 0.0:
+			status = Loc.t("%s s") % str(ceili(remaining))
+		zero_btn.text = "[%s] %s" % [Keys.label(Keys.key_of("storm")), status]
 	else:
-		Kit.set_sub(zero_btn, "")
+		zero_btn.disabled = not sp.creatures.can_embody_zero()["ok"]
+		zero_btn.icon = Kit.face("species.zero")
+		zero_btn.text = "[%s] %s" % [Keys.label(Keys.key_of("zero")), Loc.t("Call Ren")]
 	dock.reset_size()
 	dock.position = Vector2(floorf((1280.0 - dock.size.x) * 0.5), 714.0 - dock.size.y)
 	if open_family != "" and flyouts.has(open_family):
