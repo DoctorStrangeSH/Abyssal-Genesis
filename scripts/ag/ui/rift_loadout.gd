@@ -58,6 +58,7 @@ static func halls(parent: Control, sp, on_select: Callable) -> void:
 		button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 		button.add_theme_stylebox_override("hover", Kit.box(Color(0.10, 0.53, 0.51, 0.25), Kit.CYAN, 3, 3))
 		button.add_theme_stylebox_override("pressed", Kit.box(Color(0.43, 0.26, 0.12, 0.48), Kit.GOLD, 3, 3, 2))
+		button.add_theme_stylebox_override("hover_pressed", button.get_theme_stylebox("pressed"))
 		button.name = "RiftHall_%d" % hall
 		button.icon = Kit.tex(str(buildings[0]["def"]))
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -112,9 +113,6 @@ static func supplies(parent: Control, s, on_select: Callable) -> void:
 
 static func _pick(title: String, group: ButtonGroup, selected: bool) -> Button:
 	var b := Kit.small_button(title, 0, 27)
-	b.add_theme_stylebox_override("normal", Kit.box(Color("#19212b"), Color("#627984"), 5, 6))
-	b.add_theme_stylebox_override("hover", Kit.box(Color("#253b45"), Kit.CYAN, 5, 6))
-	b.add_theme_stylebox_override("pressed", Kit.box(Color("#41352a"), Kit.GOLD, 5, 6, 2))
 	b.focus_mode = Control.FOCUS_ALL
 	b.toggle_mode = true
 	b.button_group = group

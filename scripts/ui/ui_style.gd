@@ -1,11 +1,11 @@
 extends RefCounted
 ## Shared UI helpers. Preload as `const UI = preload(...)`.
 
-const ACCENT := Color(0.78, 0.6, 1.0)
+const ACCENT := Color("79d9c6")
 const GOLD := Color(1.0, 0.8, 0.45)
-const MUTED := Color(0.72, 0.66, 0.82, 0.75)
-const PANEL_BG := Color(0.07, 0.05, 0.1, 0.92)
-const PANEL_BORDER := Color(0.3, 0.22, 0.4)
+const MUTED := Color("a7b8c5")
+const PANEL_BG := Color("101c28fa")
+const PANEL_BORDER := Color("456274")
 
 
 static func box(color: Color, border: Color = Color(0, 0, 0, 0), radius: int = 6) -> StyleBoxFlat:
@@ -33,9 +33,9 @@ static func button(text: String, min_size: Vector2 = Vector2(220, 44)) -> Button
 	b.custom_minimum_size = min_size
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(func(): Sfx.play("click"))
-	var base := Color(0.13, 0.09, 0.18)
-	b.add_theme_stylebox_override("normal", frame(base, Color(0.42, 0.3, 0.56)))
-	b.add_theme_stylebox_override("hover", frame(base.lightened(0.1), Color(0.8, 0.62, 1.0)))
+	var base := Color("162634")
+	b.add_theme_stylebox_override("normal", frame(base, PANEL_BORDER))
+	b.add_theme_stylebox_override("hover", frame(base.lightened(0.1), ACCENT))
 	b.add_theme_stylebox_override("pressed", frame(base.lightened(0.2), Color(1, 1, 1)))
 	b.add_theme_stylebox_override("disabled", frame(Color(0.08, 0.07, 0.1), Color(0.2, 0.18, 0.24)))
 	b.add_theme_color_override("font_hover_color", Color(1, 0.95, 1.0))
@@ -72,7 +72,7 @@ static func title(text: String, size: int = 34, centered: bool = false) -> VBoxC
 	v.add_theme_constant_override("separation", 2)
 	var l := label(text, size, ACCENT)
 	l.add_theme_constant_override("outline_size", 8)
-	l.add_theme_color_override("font_outline_color", Color(0.15, 0.05, 0.25, 0.8))
+	l.add_theme_color_override("font_outline_color", Color("080f19"))
 	if centered:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(l)
