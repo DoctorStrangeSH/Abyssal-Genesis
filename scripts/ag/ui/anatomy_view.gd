@@ -1233,6 +1233,7 @@ func _draw() -> void:
 	for uid in sp.state.units:
 		items.append([unit_screen_pos(sp.state.units[uid]).y + 6.0, 1, int(uid)])
 	items.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[2] < b[2]))
+	_plates.clear()
 	for it in items:
 		if it[1] == 0:
 			_draw_organ(int(it[2]))
@@ -1300,6 +1301,7 @@ func _draw() -> void:
 	_draw_gear_marks(world_bounds.grow(-CS * 3.0))
 	_draw_rewrite_signs()
 	_draw_brann_bows()
+	_draw_health_plates()
 	var font := Kit.pixel_font()   # 8 px grid: crisp at any integer zoom
 	for rg in rings:
 		var k := float(rg["age"]) / 0.4
@@ -2497,6 +2499,58 @@ func _draw_chime_unit(u: Dictionary, state: String, p: Vector2, face: int, elaps
 	draw_set_transform(Vector2.ZERO)
 
 
+## Draw once after depth-sorted actors. A later sprite must not erase a wounded ally's bar.
+var _plates: Array[Dictionary] = []
+
+
+static func health_pixels(hp: float, maximum: float) -> int:
+	if hp <= 0.0:
+		return 0
+	if hp >= maximum:
+		return 12
+	return clampi(roundi(hp * 12.0 / maximum), 1, 11)
+
+
+static func plate_position(anchor: Vector2, taken: Array[Rect2]) -> Vector2:
+	var candidate := Rect2(anchor.floor(), Vector2(14, 6))
+	for attempt in taken.size() + 1:
+		var blocked := false
+		for other in taken:
+			if candidate.intersects(other):
+				blocked = true
+				break
+		if not blocked:
+			break
+		candidate.position.y -= 6
+	taken.append(candidate)
+	return candidate.position
+
+
+func _draw_health_plates() -> void:
+	var taken: Array[Rect2] = []
+	var ink := Color("100f1d")
+	for entry in _plates:
+		var pos := plate_position(entry.anchor, taken)
+		var ally: bool = entry.ally
+		var tint := Color("61e2cd") if ally else Color("fa765c")
+		var shine := Color("c2fff0") if ally else Color("ffd2a1")
+		var width: int = entry.width
+		draw_rect(Rect2(pos, Vector2(14, 4)), ink)
+		draw_rect(Rect2(pos + Vector2.ONE, Vector2(12, 2)), Color("412b40"))
+		draw_rect(Rect2(pos + Vector2.ONE, Vector2(width, 2)), tint)
+		draw_rect(Rect2(pos + Vector2.ONE, Vector2(width, 1)), shine if width <= 3 else tint.lightened(0.26))
+		if ally:
+			# One central tab for the guard, two fangs for an invader.
+			draw_rect(Rect2(pos + Vector2(5, 4), Vector2(4, 2)), ink)
+			draw_rect(Rect2(pos + Vector2(6, 3), Vector2(2, 2)), shine)
+		else:
+			for x in [0, 11]:
+				draw_rect(Rect2(pos + Vector2(x, 4), Vector2(3, 2)), ink)
+				draw_rect(Rect2(pos + Vector2(x + 1, 3), Vector2(1, 2)), tint)
+		if entry.shield:
+			draw_rect(Rect2(pos + Vector2(1, 0), Vector2(12, 1)), Color("fff0a2"))
+
+
 func _draw_unit(u: Dictionary) -> void:
 	var uid := int(u["uid"])
 	var p := unit_screen_pos(u)
@@ -2775,13 +2829,23 @@ func _draw_unit(u: Dictionary) -> void:
 		draw_rect(Rect2(pos, Vector2(23, 10)), SeekerArt.INK)
 		SeekerArt.bag(self, pos + Vector2(5, 5), 2.7)
 		draw_string(Kit.pixel_font(), pos + Vector2(10, 8), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SeekerArt.ESSENCE)
-	if ratio < 1.0 and not hidden and not is_boss:
-		var bar_y := -27.0 if def_id in [Obsidian.BRANN, Obsidian.REAPER] else (-20.0 if def_id in Obsidian.CAST and def_id != OOZE else -14.0)
-		if art_id in Obsidian.FORM_ART:
-			bar_y = -17.0 if def_id in [OOZE, "species.nerve_stalker"] else -22.0
-		var bar := Rect2((p + Vector2(-6, bar_y)).floor(), Vector2(12, 2))
-		draw_rect(bar, Color(0, 0, 0, 0.75))
-		draw_rect(Rect2(bar.position, Vector2(floorf(12.0 * clampf(ratio, 0.0, 1.0)), 2)), SOULS if str(u["team"]) == "abyss" else FIRE)
+	if not hidden and not is_boss and ratio > 0.0 and (ratio < 1.0 or sp.state.phase == "wave" or uid == carry_uid):
+		var rise := 22 if def_id in Obsidian.CAST else 18
+		if def_id in [Obsidian.BRANN, Obsidian.REAPER]:
+			rise = 30
+		elif def_id == OOZE:
+			rise = 15
+		elif art_id in Obsidian.FORM_ART:
+			rise = 25
+		if u.has("chime_name") or CollectorArt.carried(u) > 0:
+			rise = 36
+		if essence > 0.0:
+			rise = 45 if def_id == Obsidian.BRANN else 37
+		var anchor := ground - Vector2(7, rise)
+		if get_viewport_rect().grow(48).has_point(get_global_transform_with_canvas() * ground):
+			_plates.append({"anchor": anchor, "ally": str(u.team) == "abyss",
+				"width": health_pixels(float(u.hp), float(u.max_hp)),
+				"shield": float(u.get("shield", 0.0)) > 0 or float(u.get("rampart_hp", 0.0)) > 0})
 	if str(u["state"]) == "heal" and sp.state.units.has(int(u["target"])):
 		var q := unit_screen_pos(sp.state.units[int(u["target"])])
 		if q.distance_to(p) <= 2.2 * CS:

@@ -542,6 +542,14 @@ func _crowded_reward_ui(run) -> void:
 	_check(sp.state.reward.get("options", []).size() == 6, "Blood Moon offers four runes, a relic and a blueprint")
 	var bounds: Rect2 = run.get_viewport().get_visible_rect()
 	_check(run.modal.visible and bounds.grow(-12.0).encloses(run.modal.get_rect()), "six real rewards fit with margins in the viewport")
+	for i in 6:
+		var action := run.modal.find_child("TakeReward%d" % i, true, false) as Button
+		var key := InputEventKey.new()
+		key.keycode = KEY_1 + i
+		key.pressed = true
+		run._unhandled_input(key)
+		_check(action != null and action.has_focus() and sp.state.phase == "reward",
+			"number %d focuses a safe choice without spending the reward" % (i + 1))
 	for label in ["Take", "Take the blueprint"]:
 		var button := _find_button(run.modal, "", null, Loc.t(label))
 		_check(button != null and bounds.encloses(button.get_global_rect()), "reward button stays reachable: " + label)

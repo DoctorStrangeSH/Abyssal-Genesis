@@ -38,4 +38,28 @@ func _exercise() -> void:
 			break
 		run.sp.step()
 	print("CHAPEL ", actors, " · ", active, " · ", s.phase, " · ", s.tick)
-	quit(0 if valid and s.phase == "reward" else 1)
+	if not valid or s.phase != "reward":
+		quit(1)
+		return
+	for frame in 8:
+		await process_frame
+	var take := run.modal.find_child("TakeReward0", true, false) as Button
+	await _tap(KEY_1)
+	if take == null or not take.has_focus() or s.phase != "reward":
+		push_error("First reward did not receive focus")
+		quit(1)
+		return
+	var before: int = s.runes.size()
+	await _tap(KEY_ENTER)
+	print("CHAPEL KEYBOARD ", s.phase, " · rune delta ", s.runes.size() - before)
+	quit(0 if s.phase != "reward" and s.runes.size() == before + 1 else 1)
+
+
+func _tap(code: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.pressed = down
+		Input.parse_input_event(event)
+		await process_frame
+	await process_frame

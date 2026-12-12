@@ -3470,6 +3470,52 @@ func _chime_result(box: VBoxContainer) -> void:
 	_add_debrief_label(box, message, Kit.VERDIGRIS if pact.status == "won" else Kit.BRASS, 440)
 
 
+## Only loose runes count. A rune powering a structure cannot also be spent here.
+static func reward_pairs(rune: String, loose: Array) -> Array:
+	var available := []
+	var missing := []
+	for id in Defs.RECIPES:
+		var pair: Array = Defs.RECIPES[id].runes
+		if not pair.has(rune):
+			continue
+		var partner := str(pair[1] if pair[0] == rune else pair[0])
+		var owned := loose.has(partner)
+		var entry := {"id": id, "partner": partner, "owned": owned}
+		if owned:
+			available.append(entry)
+		else:
+			missing.append(entry)
+	return available + missing
+
+
+func _reward_plaque(row: Container, card: VBoxContainer, index: int, compact: bool) -> void:
+	var plaque := PanelContainer.new()
+	plaque.name = "RewardCard%d" % index
+	plaque.add_theme_stylebox_override("panel", Kit.hud_frame(4 if compact else 8))
+	card.add_theme_constant_override("separation", 3 if compact else 6)
+	plaque.add_child(card)
+	row.add_child(plaque)
+
+
+func _reward_pair_line(card: VBoxContainer, rune: String, loose: Array, width: int, compact: bool) -> void:
+	var pairs := reward_pairs(rune, loose)
+	if pairs.is_empty():
+		return
+	var hints: Array[String] = []
+	for pair in pairs:
+		var recipe: Dictionary = Defs.RECIPES[pair.id]
+		var partner := Loc.t(str(Reg.get_def(pair.partner).name))
+		var status := Loc.t("In bag") if pair.owned else Loc.t("Need")
+		hints.append("%s · %s  →  %s" % [status, partner, Loc.t(str(recipe.name))])
+	var line := UI.label(hints[0], 13 if compact else 14, Kit.VERDIGRIS if pairs[0].owned else Kit.BRASS)
+	line.name = "PairHint"
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	line.custom_minimum_size.x = width
+	line.tooltip_text = "\n".join(hints)
+	line.mouse_filter = Control.MOUSE_FILTER_PASS
+	card.add_child(line)
+
+
 func _build_modal() -> void:
 	for ch in modal.get_children():
 		ch.queue_free()
@@ -3496,6 +3542,7 @@ func _build_modal() -> void:
 		var caption := UI.label(title, 21, Kit.BRASS)
 		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		heading.add_child(caption)
+		heading.add_child(UI.label(Loc.t("1–%d select · Enter confirm") % opts.size(), 14, Kit.PARCHMENT))
 		if not record.is_empty():
 			var call := Kit.refine_hud_button(Kit.small_button(Loc.t("Blood feud" if record.rank > 0 else "Second Chime"), 156, 30), true, 3)
 			call.name = "SecondChime"
@@ -3516,7 +3563,7 @@ func _build_modal() -> void:
 			box.add_child(UI.label(Loc.t("Risk paid off: offered runes are one level higher (up to III)."), 14, Kit.PAPER))
 		var row: Container
 		var crowded := opts.size() > 5
-		var card_width := 248 if crowded else 230
+		var card_width := 240 if crowded else (214 if opts.size() == 5 else 230)
 		var description_height := 64 if crowded else 90
 		if crowded:
 			# Blood Moon can offer four runes, a relic and a blueprint together.
@@ -3530,6 +3577,9 @@ func _build_modal() -> void:
 			row = HBoxContainer.new()
 			row.add_theme_constant_override("separation", 10)
 		box.add_child(row)
+		var loose := []
+		for rid in sp.runes.free_runes():
+			loose.append(str(sp.state.runes[rid].rune))
 		for i in opts.size():
 			var o: Dictionary = opts[i]
 			var card := VBoxContainer.new()
@@ -3561,9 +3611,10 @@ func _build_modal() -> void:
 				var take := Kit.refine_hud_button(Kit.small_button(Loc.t("Take both runes"), card_width, 40), true)
 				take.pressed.connect(sp.invasions.choose.bind(i))
 				take.focus_mode = Control.FOCUS_ALL
+				take.name = "TakeReward%d" % i
 				card.add_child(take)
 				var plaque := PanelContainer.new()
-				plaque.add_theme_stylebox_override("panel", Kit.box(Color("191928"), Color("7e684e"), 5, 14))
+				plaque.add_theme_stylebox_override("panel", Kit.hud_frame(12))
 				card.add_theme_constant_override("separation", 9)
 				plaque.add_child(card)
 				row.add_child(plaque)
@@ -3595,8 +3646,10 @@ func _build_modal() -> void:
 				bb.add_theme_font_size_override("font_size", 14)
 				var bidx: int = i
 				bb.pressed.connect(func(): sp.invasions.choose(bidx))
+				bb.focus_mode = Control.FOCUS_ALL
+				bb.name = "TakeReward%d" % i
 				card.add_child(bb)
-				row.add_child(card)
+				_reward_plaque(row, card, i, crowded)
 				continue
 			if o.has("relic"):   # Design 4.4: a relic among the rewards
 				var rd: Dictionary = Defs.RELICS[str(o["relic"])]
@@ -3625,8 +3678,10 @@ func _build_modal() -> void:
 				rb.set_meta("reward_relic", str(o["relic"]))
 				var ridx: int = i
 				rb.pressed.connect(func(): sp.invasions.choose(ridx))
+				rb.focus_mode = Control.FOCUS_ALL
+				rb.name = "TakeReward%d" % i
 				card.add_child(rb)
-				row.add_child(card)
+				_reward_plaque(row, card, i, crowded)
 				continue
 			var d := Reg.get_def(str(o["rune"]))
 			var head := HBoxContainer.new()
@@ -3637,28 +3692,18 @@ func _build_modal() -> void:
 			head.add_child(name_l)
 			card.add_child(head)
 			card.add_child(UI.label(Loc.t(CATEGORY_NAMES.get(str(d["category"]), "")), 12, UI.MUTED))
-			var desc := UI.label(rune_desc(str(o["rune"]), int(o["level"])), 13, Color(0.92, 0.9, 1.0))
+			var desc := UI.label(rune_desc(str(o["rune"]), int(o["level"])), 13 if crowded else 15, Kit.PAPER)
 			desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			desc.custom_minimum_size = Vector2(card_width, description_height)
 			card.add_child(desc)
-			var fus: Array = []
-			for rc in Defs.RECIPES:
-				if (Defs.RECIPES[rc]["runes"] as Array).has(str(o["rune"])):
-					var other: String = ""
-					for r2 in Defs.RECIPES[rc]["runes"]:
-						if r2 != str(o["rune"]):
-							other = r2
-					fus.append("%s + %s" % [Loc.t(str(Reg.get_def(other)["name"])), Loc.t(str(Defs.RECIPES[rc]["name"]))])
-			if not fus.is_empty():
-				var fl := UI.label(Loc.t("Fuses with: %s") % "; ".join(fus.slice(0, 3)), 11, UI.MUTED)
-				fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				fl.custom_minimum_size = Vector2(card_width, 0)
-				card.add_child(fl)
+			_reward_pair_line(card, str(o.rune), loose, card_width, crowded)
 			var spacer := Control.new()
 			spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			card.add_child(spacer)
-			var b := Kit.small_button(Loc.t("Take"), card_width, 34)
-			b.add_theme_font_size_override("font_size", 14)
+			var b := Kit.refine_hud_button(Kit.small_button(Loc.t("Take"), card_width, 36), true, 4)
+			b.add_theme_font_size_override("font_size", 15)
+			b.focus_mode = Control.FOCUS_ALL
+			b.name = "TakeReward%d" % i
 			var idx: int = i
 			b.pressed.connect(func(): sp.invasions.choose(idx))
 			var actions := HBoxContainer.new()
@@ -3668,7 +3713,7 @@ func _build_modal() -> void:
 			var price: String = sp.invasions.bell_price(i)
 			if not price.is_empty():
 				b.custom_minimum_size.x = 0
-				var ring := Kit.refine_hud_button(Kit.small_button(Loc.t("Take ×2"), 112, 36), true, 4)
+				var ring := Kit.refine_hud_button(Kit.small_button(Loc.t("Take ×2"), 112, 36), false, 4)
 				ring.name = "RingBell%d" % i
 				ring.icon = Kit.face(price)
 				ring.add_theme_constant_override("icon_max_width", 28)
@@ -3678,9 +3723,10 @@ func _build_modal() -> void:
 				ring.focus_mode = Control.FOCUS_ALL
 				ring.pressed.connect(_ring_bell.bind(i))
 				actions.add_child(ring)
-			row.add_child(card)
+			_reward_plaque(row, card, i, crowded)
 		if sp.state.wave > 0:
 			var eb := Kit.small_button(Loc.t("Take %d essence instead") % int(sp.state.reward["essence"]), 300, 30)
+			eb.focus_mode = Control.FOCUS_ALL
 			eb.pressed.connect(func(): sp.invasions.choose(-1))
 			var footer := HBoxContainer.new()
 			box.add_child(footer)
@@ -4306,6 +4352,14 @@ func _unhandled_input(e: InputEvent) -> void:
 			if k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER] and not sp.story.at_choice():
 				sp.story.advance()
 			return
+		if modal.visible and sp.state.phase == "reward" and not pause_panel.visible and settings_open == null:
+			if e.keycode >= KEY_1 and e.keycode <= KEY_9:
+				var take := modal.find_child("TakeReward%d" % (e.keycode - KEY_1), true, false) as Button
+				if take != null and take.is_visible_in_tree() and not take.disabled:
+					take.grab_focus()
+				get_viewport().set_input_as_handled()
+			if k != KEY_ESCAPE:
+				return
 		if run_mode and k == KEY_U:
 			_toggle_creature_roster()
 			return
