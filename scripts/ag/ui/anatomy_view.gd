@@ -619,6 +619,7 @@ func _reset_unit_positions() -> void:
 	guard_stride.clear()
 	chime_motion.clear()
 	_cast_impacts.clear()
+	phase_changes.clear()
 	discarded_helms.clear()
 	machine_recoil.clear()
 	previous_unit_positions.clear()
@@ -1051,7 +1052,9 @@ func add_fx(kind: String, target, amount: float) -> void:
 			_burst(p, SOULS, 16)
 			floaters.append({"p": p + Vector2(0, -14), "text": "+", "col": SOULS, "age": 0.0})
 		"boss_phase":
-			_burst(p, FIRE, 24)
+			if sp.state.units.has(target):
+				phase_changes[target] = t
+				_burst(p, CAST_COLORS.get(sp.state.units[target].def, Kit.BRASS), 12)
 			if amount == 3.0 and target is int and sp.state.units.has(target) and str(sp.state.units[target]["def"]) == Obsidian.KASSIAN:
 				discarded_helms.append({"p": p, "dir": -int(facing.get(target, 1)), "t0": t})
 		"boss_arrives":
@@ -1135,6 +1138,9 @@ func _draw_golem_dust(visible_world: Rect2) -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	for uid in phase_changes.keys():
+		if not sp.state.units.has(uid) or t - float(phase_changes[uid]) >= PHASE_TIME:
+			phase_changes.erase(uid)
 	for uid in recoils.keys():
 		if t - float(recoils[uid].t0) >= 0.14:
 			recoils.erase(uid)
@@ -1364,6 +1370,7 @@ func _draw() -> void:
 		else:
 			_draw_unit(sp.state.units[it[2]])
 	_draw_strikes(world_bounds)
+	_draw_phase_changes(world_bounds)
 	_draw_marks()
 	_draw_discarded_helms()
 	for uid in sp.bosses.bosses():
@@ -2641,13 +2648,62 @@ static func chapel_boss_frame(state: String, travel: float, progress: float, imp
 
 
 const CAST_COLORS := {
-	Obsidian.KASSIAN: Color("ffac43"), Obsidian.MOTHER: Color("71edba"),
+	Obsidian.HUNGER: Color("beee65"), Obsidian.KASSIAN: Color("ffac43"), Obsidian.MOTHER: Color("71edba"),
 	Obsidian.KEEPER: Color("6dcfff"), Obsidian.COLLECTOR: Color("ffc055"),
 	Obsidian.COLOSSUS: Color("ff7535"), Obsidian.GUARDIAN: Color("94e6ff"),
 	Obsidian.CHORUS: Color("dd99ff"), Obsidian.DRILL: Color("ffa549"),
 	Obsidian.ARCHON: Color("ffe99a"), Obsidian.VOSS: Color("5bffe8"),
 	Obsidian.VOID_KING: Color("bf76ff"),
 }
+
+
+## Seven-pixel crests. Each row is a bit mask, shared by the health rail and arena.
+const CRESTS := {
+	Obsidian.KASSIAN: [28, 62, 127, 73, 107, 42, 8],
+	Obsidian.HUNGER: [65, 99, 85, 0, 85, 99, 62],
+	Obsidian.MOTHER: [8, 28, 54, 127, 8, 42, 28],
+	Obsidian.KEEPER: [8, 8, 28, 54, 99, 62, 28],
+	Obsidian.COLLECTOR: [62, 34, 28, 8, 28, 54, 62],
+	Obsidian.COLOSSUS: [8, 42, 93, 65, 85, 54, 28],
+	Obsidian.GUARDIAN: [8, 28, 54, 99, 54, 28, 8],
+	Obsidian.CHORUS: [7, 5, 5, 5, 61, 123, 48],
+	Obsidian.DRILL: [127, 34, 62, 20, 28, 8, 8],
+	Obsidian.ARCHON: [73, 42, 28, 119, 28, 42, 73],
+	Obsidian.VOSS: [28, 34, 93, 85, 92, 33, 30],
+	Obsidian.VOID_KING: [73, 107, 127, 62, 34, 62, 0],
+}
+const PHASE_TIME := 0.94
+var phase_changes := {}
+
+
+static func crest(canvas: CanvasItem, id: String, center: Vector2, scale_px: int, color: Color) -> void:
+	var rows: Array = CRESTS.get(id, [])
+	for y in rows.size():
+		for x in 7:
+			if int(rows[y]) & (1 << (6 - x)):
+				var pixel := center + Vector2(x - 3, y - 3) * scale_px
+				canvas.draw_rect(Rect2(pixel.round(), Vector2.ONE * scale_px), color)
+
+
+func _draw_phase_changes(bounds: Rect2) -> void:
+	for uid in phase_changes:
+		if not sp.state.units.has(uid):
+			continue
+		var u: Dictionary = sp.state.units[uid]
+		var at := unit_screen_pos(u)
+		if not bounds.has_point(at):
+			continue
+		var k := clampf((t - float(phase_changes[uid])) / PHASE_TIME, 0, 1)
+		var hue: Color = CAST_COLORS.get(u.def, Kit.BRASS)
+		hue.a = 1.0 - smoothstep(0.65, 1.0, k)
+		var center := (at - Vector2(0, 42 + 7 * (1 - pow(1 - k, 3)))).round()
+		draw_rect(Rect2(center - Vector2(5, 4), Vector2(11, 9)), Color(Kit.OUTLINE, hue.a))
+		draw_rect(Rect2(center - Vector2(4, 5), Vector2(9, 11)), Color(Kit.OUTLINE, hue.a))
+		crest(self, u.def, center, 1, hue)
+		for side in [-1, 1]:
+			for i in int(u.phase):
+				var ray := center + Vector2(side * (7 + i * 3 + floorf(k * 3)), -1)
+				draw_rect(Rect2(ray, Vector2(1, 3)), hue)
 
 
 func _draw_chapel_boss(u: Dictionary, state: String, p: Vector2, face: int, elapsed: float, tint: Color, charge: float) -> void:

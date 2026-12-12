@@ -36,6 +36,7 @@ const ROOM_NAMES := {"core": "Core", "plain": "Ordinary hall", "crypt": "Crypt",
 var sp
 var cam: Camera2D
 var view
+var boss_points: Array[Vector2] = []
 var on_jump: Callable
 var on_zoom: Callable
 var on_post: Callable
@@ -618,6 +619,14 @@ func _draw() -> void:
 		_diamond(heart_pos, 4.1 if detailed else 3.1, CORE)
 	_draw_view(r, cell)
 	_draw_orders(r, cell)
+	for i in boss_points.size():
+		var center := _point(boss_points[i], r, cell).round()
+		var tint := Color("9cdfff") if i else Color("ffd2a2")
+		var reach := 6 if i else 9
+		for d in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+			var pin: Vector2 = center + d * reach
+			draw_rect(Rect2(pin - Vector2(2, 2), Vector2(5, 5)), INK)
+			draw_rect(Rect2(pin - Vector2.ONE, Vector2(3, 3)), tint)
 	if detailed:
 		_draw_legend()
 		match _legend_kind():

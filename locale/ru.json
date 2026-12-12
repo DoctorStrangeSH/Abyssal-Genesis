@@ -1,4 +1,6 @@
 {
+  "Click to find the boss": "Нажми, чтобы найти босса",
+  "Below %d%% health · %s": "Когда здоровье ниже %d%% · %s",
   "Map: click or drag to pan, wheel to zoom. Select fighters to send them to a hall.": "Клик или перетаскивание — обзор, колесо — масштаб. Выбери бойцов и укажи зал на карте.",
   "After order: %d / %d posts": "После приказа занято %d из %d мест",
   "Squad ×%d": "Отряд ×%d",

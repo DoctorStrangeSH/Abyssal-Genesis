@@ -125,6 +125,20 @@ func exercise() -> void:
 	var both: Dictionary = sp.bosses.keeper_warnings(u)
 	_check(both.has("flood") and both.has("surge") and both["flood"]["cells"].has(junction)
 		and both["surge"]["cells"].has(junction), "same-tick flood joins the forecasted surge circuit")
+	await _shot("02-parallel")
+	run._refresh_boss_warning()
+	var first: Button = run.boss_warning
+	var second: Button = run.second_warning
+	_check(first.visible and second.visible and first.text.contains("Затопление") and second.text.contains("Разряд"), "two named casts, flood precedes simultaneous surge")
+	_check(not first.get_rect().intersects(second.get_rect()) and not second.get_rect().intersects(run.minimap.get_rect()), "paired controls fit")
+	_check(run.minimap.boss_points == [Vector2(both.flood.at), Vector2(both.surge.at)], "map marks both live centers")
+	var snapshot: int = sp.state.state_hash()
+	for pair in [[first, both.flood.at], [second, both.surge.at], [run.boss_focus, sp.creatures.cell_of(u)]]:
+		run.cam.position = Vector2.ZERO
+		pair[0].pressed.emit()
+		_check(run.cam.position.distance_to(view.cell_center(pair[1])) < 2.0, "camera visits the chosen target")
+	_check(run.boss_focus.tooltip_text.contains("33%") and run.boss_focus.tooltip_text.contains(Loc.t("False Orders")), "phase preview reads next threshold and title")
+	_check(snapshot == sp.state.state_hash(), "inspection leaves combat untouched")
 	sp.bosses.tick(0.1)
 	_check(sp.water.in_water(junction), "overlapping casts apply the projected flood first")
 
@@ -133,11 +147,15 @@ func exercise() -> void:
 	u["hp"] = float(u["max_hp"]) * 0.3
 	sp.bosses.tick(0.1)
 	_check(not sp.bosses.keeper_warnings(u).has("flood"), "phase three suppresses an obsolete warning")
+	await _shot("03-phase")
+	_check(view.phase_changes.has(uid) and not run.second_warning.visible and run.minimap.boss_points.is_empty(), "phase crest replaces expired targets")
+	_check(not run.boss_focus.tooltip_text.contains("33%"), "no next phase at final threshold")
 	sp.state.mods["voss_recipes"] = 1
 	sp.creatures.hurt(-1, uid, float(u["hp"]) - float(u["max_hp"]) * 0.2, "Fixture")
 	await _shot("03-stand-down")
 	_check(not sp.state.units.has(uid) and sp.campaign.flags.has("keeper_released") and view.keeper_casts().is_empty(),
 		"the Voss resolution still removes the boss and its warnings")
+	_check(not view.phase_changes.has(uid) and not run.boss_focus.is_visible_in_tree(), "no crest or focus target after surrender")
 	print("KEEPER ART: %d failed" % failures)
 	get_tree().quit(1 if failures else 0)
 

@@ -138,6 +138,8 @@ var rule_chip: Button        # biome rule status under the top bar (click: jump 
 var rule_jump := 0
 var boss_bar: Control
 var boss_warning: Button
+var second_warning: Button
+var boss_focus: Button
 var _grasp_targets := []
 var _grasp_index := 0
 var boss_label: Label
@@ -1795,6 +1797,47 @@ func _zero_tip() -> String:
 	return "%s · %s\n%s%s" % [Loc.t("Summon Ren"), _cost_text(z["embody_cost"]), Loc.t(str(z["desc"])), "" if ok["ok"] else "\n" + _reason(ok)]
 
 
+func _focus_boss() -> void:
+	var ids: Array = sp.bosses.bosses()
+	if not ids.is_empty():
+		cam.position = view.unit_screen_pos(sp.state.units[ids[0]])
+		_clamp_cam(220.0)
+
+
+func _boss_tip(u: Dictionary, data: Dictionary) -> String:
+	var phases: Array = data.phases
+	var current := int(u.phase)
+	var lines := [Loc.t("Click to find the boss"), Loc.t(phases[current - 1].hint)]
+	if current < phases.size():
+		var upcoming: Dictionary = phases[current]
+		lines.append(Loc.t("Below %d%% health · %s") % [roundi(100 * upcoming.hp_below), Loc.t(upcoming.title)])
+		lines.append(Loc.t(upcoming.hint))
+	var wrapped := PackedStringArray()
+	for line in lines:
+		var part := ""
+		for word in str(line).split(" ", false):
+			if part.length() + word.length() > 50:
+				wrapped.append(part)
+				part = ""
+			part += (" " if not part.is_empty() else "") + word
+		wrapped.append(part)
+	return "\n".join(wrapped)
+
+
+func _draw_boss_badge(u: Dictionary, ratio: float) -> void:
+	var hue: Color = View.CAST_COLORS.get(u.def, Kit.BRASS)
+	var delta_t := view.t - float(view.phase_changes.get(u.uid, -100.0))
+	var pulse := 1.0 - clampf(delta_t / View.PHASE_TIME, 0.0, 1.0)
+	var panel := Rect2(505, -23, 58, 39)
+	boss_bar.draw_rect(panel, Kit.OUTLINE)
+	boss_bar.draw_rect(panel, hue.lightened(pulse * 0.6), false, 2)
+	View.crest(boss_bar, u.def, Vector2(517, -12), 2, hue)
+	var font := Kit.pixel_font()
+	var numeral: String = ["I", "II", "III"][clampi(int(u.phase) - 1, 0, 2)]
+	boss_bar.draw_string(font, Vector2(527, -6), numeral, HORIZONTAL_ALIGNMENT_CENTER, 32, 14, hue)
+	boss_bar.draw_string(font, Vector2(505, 10), "%d%%" % ceili(ratio * 100), HORIZONTAL_ALIGNMENT_CENTER, 58, 14, Color.WHITE)
+
+
 func _draw_boss_bar() -> void:
 	var b: int = -1
 	for uid in sp.bosses.bosses():
@@ -1804,6 +1847,7 @@ func _draw_boss_bar() -> void:
 		return
 	var u: Dictionary = sp.state.units[b]
 	var ratio := clampf(float(u["hp"]) / maxf(1.0, float(u["max_hp"])), 0.0, 1.0)
+	_draw_boss_badge(u, ratio)
 	var face := Kit.face(Kit.ObsidianArt.BARE if u.def == Kit.ObsidianArt.KASSIAN and u.get("unhelmed", false) else str(u.def))
 	if face:
 		boss_bar.draw_rect(Rect2(-54, -28, 46, 46), Kit.BRASS)
@@ -2247,12 +2291,31 @@ func _build_hud() -> void:
 	boss_label.size = Vector2(500, 18)
 	boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	layer.add_child(boss_label)
+	boss_focus = Button.new()
+	boss_focus.name = "LocateBoss"
+	boss_focus.flat = true
+	boss_focus.focus_mode = Control.FOCUS_NONE
+	boss_focus.position = Vector2(-54, -28)
+	boss_focus.size = Vector2(617, 46)
+	boss_focus.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for style in ["normal", "hover", "pressed"]:
+		boss_focus.add_theme_stylebox_override(style, StyleBoxEmpty.new())
+	boss_focus.pressed.connect(_focus_boss)
+	boss_bar.add_child(boss_focus)
+	boss_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_warning = Kit.refine_hud_button(Kit.small_button("", 0, 25))
 	boss_warning.visible = false
 	boss_warning.add_theme_color_override("font_color", Color("ffd2a2"))
 	boss_warning.pressed.connect(_focus_boss_warning)
 	boss_warning.tooltip_text = Loc.t("Click to view the danger zone")
 	layer.add_child(boss_warning)
+	second_warning = Kit.refine_hud_button(Kit.small_button("", 0, 25))
+	second_warning.visible = false
+	second_warning.add_theme_color_override("font_color", Color("9cdfff"))
+	second_warning.pressed.connect(_focus_boss_warning.bind(1))
+	layer.add_child(second_warning)
+	for warning in [boss_warning, second_warning]:
+		warning.draw.connect(_draw_warning_clock.bind(warning))
 	banner = UI.label("", 17, UI.GOLD)
 	Kit.pixel(banner, 16)
 	banner.add_theme_stylebox_override("normal", Kit.box(Color(0.04, 0.04, 0.09, 0.72), Color(Kit.GOLD, 0.35), 10, 12))
@@ -3622,6 +3685,10 @@ func _refresh_run() -> void:
 	if boss_bar.visible:
 		var bu: Dictionary = sp.state.units[bosses_now[0]]
 		var bd: Dictionary = Defs.BOSSES[str(bu["def"])]
+		var phase_key := "%s/%d/%s" % [bu.def, bu.phase, Loc.t("Click to find the boss")]
+		if boss_focus.get_meta("phase_key", "") != phase_key:
+			boss_focus.set_meta("phase_key", phase_key)
+			boss_focus.tooltip_text = _boss_tip(bu, bd)
 		boss_label.text = "%s — %s" % [Loc.t(str(bd["name"])), Loc.t(str(bd["phases"][int(bu["phase"]) - 1]["title"]))]
 		var chorus: Dictionary = view.chorus_map().get(bosses_now[0], {})
 		if not chorus.get("drain", []).is_empty():
@@ -3789,8 +3856,25 @@ func _hud_warnings() -> Array:
 				var grasp: Dictionary = view.chorus_map().get(uid, {})
 				for target in grasp.get("targets", []):
 					_warn_structure(warnings, target, "grasp", grasp.left)
-	warnings.sort_custom(func(a, b): return a.left < b.left)
+	# Preserve the simulation's order when the flood and its discharge coincide.
+	warnings.sort_custom(func(a, b): return a.left < b.left if a.left != b.left else a.kind < b.kind)
 	return warnings
+
+
+## One segment per quarter-second on a common two-second clock. The timer
+## comes directly from the cast, so pausing or changing speed cannot desync it.
+func _draw_warning_clock(button: Button) -> void:
+	var left := float(button.get_meta("cast_seconds", 0.0))
+	var hue := Color("ffd2a2") if button == boss_warning else Color("9cdfff")
+	var step := floorf((button.size.x - 12) / 8.0)
+	var first := floorf((button.size.x - 8 * step) * 0.5)
+	for i in 8:
+		var fill := clampf(left * 4.0 - i, 0, 1)
+		var bar := Rect2(first + step * i, button.size.y - 3, step - 2, 2)
+		button.draw_rect(bar, Kit.OUTLINE)
+		bar.size.x = ceilf(bar.size.x * fill)
+		if fill > 0.0:
+			button.draw_rect(bar, hue)
 
 
 func _refresh_boss_warning() -> void:
@@ -3802,10 +3886,40 @@ func _refresh_boss_warning() -> void:
 	if targets != _grasp_targets:
 		_grasp_targets = targets
 		_grasp_index = 0
+	second_warning.visible = warnings.size() > 1 and not (warnings[0].kind == "grasp" and targets.size() > 1)
+	minimap.boss_points.clear()
 	boss_warning.visible = not warnings.is_empty()
 	if warnings.is_empty():
 		return
 	var warn: Dictionary = warnings[0]
+	var message := _warning_text(warn)
+	boss_warning.set_meta("cast_seconds", warn.left)
+	boss_warning.queue_redraw()
+	if warn.kind == "grasp" and _grasp_targets.size() > 1:
+		message += "  %d/%d" % [_grasp_index + 1, _grasp_targets.size()]
+		minimap.boss_points.append(_grasp_targets[_grasp_index])
+	else:
+		minimap.boss_points.append(warn.at)
+		if warnings.size() > 1:
+			var other: Dictionary = warnings[1]
+			var detail := _warning_text(other)
+			second_warning.set_meta("cast_seconds", other.left)
+			second_warning.queue_redraw()
+			second_warning.tooltip_text = detail
+			var brief := detail.get_slice(" · ", 0)
+			if second_warning.text != brief:
+				second_warning.text = brief
+				second_warning.reset_size()
+			minimap.boss_points.append(other.at)
+	if boss_warning.text != message:
+		boss_warning.text = message
+		boss_warning.reset_size()
+	var width: float = boss_warning.size.x + (second_warning.size.x + 6 if second_warning.visible else 0)
+	boss_warning.position = Vector2(floorf((1280.0 - width) * 0.5), boss_bar.position.y + boss_bar.size.y + 3.0)
+	second_warning.position = boss_warning.position + Vector2(boss_warning.size.x + 6, 0)
+
+
+func _warning_text(warn: Dictionary) -> String:
 	var key := ""
 	match warn["kind"]:
 		"brand":
@@ -3838,22 +3952,14 @@ func _refresh_boss_warning() -> void:
 			key = "Dawnlight in %s s · Nearby structures are in danger"
 		"rewrite":
 			key = "Rewrite in %s s · Zone marked"
-	var message := Loc.t(key) % ("%.1f" % (ceilf(float(warn["left"]) * 10.0) / 10.0))
-	if warn.kind == "grasp" and _grasp_targets.size() > 1:
-		message += "  %d/%d" % [_grasp_index + 1, _grasp_targets.size()]
-	elif warnings.size() > 1:
-		message += "  +%d" % (warnings.size() - 1)
-	if boss_warning.text != message:
-		boss_warning.text = message
-		boss_warning.reset_size()
-	boss_warning.position = Vector2(floorf((1280.0 - boss_warning.size.x) * 0.5), boss_bar.position.y + boss_bar.size.y + 3.0)
+	return Loc.t(key) % ("%.1f" % (ceilf(float(warn["left"]) * 10.0) / 10.0))
 
 
-func _focus_boss_warning() -> void:
+func _focus_boss_warning(index := 0) -> void:
 	var warnings: Array = _hud_warnings()
-	if not warnings.is_empty():
-		var at: Vector2 = warnings[0]["at"]
-		if warnings[0].kind == "grasp" and _grasp_targets.size() > 1:
+	if index < warnings.size():
+		var at: Vector2 = warnings[index]["at"]
+		if warnings[index].kind == "grasp" and _grasp_targets.size() > 1:
 			var live := []
 			for warning in warnings:
 				if warning.kind == "grasp":
