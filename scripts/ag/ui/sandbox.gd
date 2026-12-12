@@ -2546,6 +2546,11 @@ func _refresh_summon_eta() -> void:
 			else:
 				var seconds := ceilf(remainder * sp.creatures.summon_seconds(gate, species) / maxf(0.01, sp.speed))
 				message = Loc.t("Next: %s · ~%d s · queued: %d") % [creature, int(seconds), queue.size()]
+	var supply: Dictionary = sp.creatures.muster(gate)
+	if not supply.is_empty():
+		message += "\n" + Loc.t("Supply %d/%d · next summon ×%s time") % [supply["count"], supply["limit"], str(supply["delay"])]
+		summon_eta.mouse_filter = Control.MOUSE_FILTER_PASS
+		summon_eta.tooltip_text = Loc.t("+2 per tier above I and per guarded hall with an active Drill. Each excess creature adds 50% to summon time.")
 	if summon_eta.text != message:
 		summon_eta.text = message
 

@@ -246,11 +246,41 @@ func summon_seconds(incubator_uid: int, species_id: String) -> float:
 	return breed_time(species_id) / _summon_rate(incubator_uid)
 
 
+## First descent only: a living roster shares one supply line across every
+## summoner. Orders are paid once and never cancelled; losses release pressure.
+## A higher Gate increases its throughput, not the strength of existing troops.
+func muster(gate: int) -> Dictionary:
+	if int(s.expedition.get("version", 0)) != 1 or int(s.expedition.get("act", -1)) != 0 \
+			or s.biome_id != "biome.catacombs" or s.phase == "sandbox" or not s.organs.has(gate):
+		return {}
+	var stationed := {}
+	var count := 0
+	for uid in team_units(ABYSS):
+		var u: Dictionary = s.units[uid]
+		if str(u["def"]) == "species.zero" or float(u["hp"]) <= 0.0:
+			continue
+		count += 1
+		if _at_home(u):
+			stationed[int(u["hall"])] = true
+	var posts := {}
+	for uid in s.organs:
+		var site: Dictionary = s.organs[uid]
+		if str(site["def"]) != "organ.ore_drill" or not site["connected"] or not economy.is_working(uid):
+			continue
+		var hall := hall_at(organs.cells_of(uid)[0])
+		if hall >= 0 and hall != s.grid.heart_room and stationed.has(hall) and economy.seam_left(uid) > 0.0:
+			posts[hall] = true
+	var limit := 5 + 2 * (int(s.organs[gate].get("level", 1)) - 1) + 2 * posts.size()
+	var pressure := maxi(0, count - limit + 1)
+	return {"count": count, "limit": limit, "posts": posts.size(), "delay": 1.0 + 0.5 * pressure}
+
+
 func _summon_rate(incubator_uid: int) -> float:
 	if not s.organs.has(incubator_uid):
 		return 1.0
 	var nd := Reg.get_def(str(s.organs[incubator_uid]["def"]))
-	return maxf(0.01, economy.level_mult(incubator_uid) * float(nd.get("nest_speed", 1.0)))
+	var delay := float(muster(incubator_uid).get("delay", 1.0))
+	return maxf(0.01, economy.level_mult(incubator_uid) * float(nd.get("nest_speed", 1.0)) / delay)
 
 
 func _tick_breeding(dt: float) -> void:
