@@ -484,7 +484,7 @@ func _roster_row(uid: int) -> Control:
 	panel.toggle_mode = true
 	panel.set_pressed_no_signal(uid == roster_selected)
 	if uid == roster_selected:
-		panel.add_theme_stylebox_override("pressed", Kit.box(Color("343057"), Kit.CYAN, 4, 5))
+		panel.add_theme_stylebox_override("pressed", Kit.box(Color("37291d"), Kit.BRASS, 4, 5, 2))
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.position = Vector2(6, 3)
@@ -762,6 +762,9 @@ func _build_roster_gear(uid: int, u: Dictionary, hero: bool, target: VBoxContain
 		target.add_child(_roster_label(Loc.t("Both slots are full. Unequip an item before giving another."), 12, UI.MUTED))
 		return
 	var bag := OptionButton.new()
+	Kit.refine_hud_button(bag, false, 6)
+	bag.get_popup().add_theme_stylebox_override("panel", Kit.hud_frame(8))
+	bag.get_popup().add_theme_stylebox_override("hover", Kit.box(Kit.SLATE, Kit.VERDIGRIS, 4, 5))
 	bag.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	bag.add_item(Loc.t("Choose gear from loot…"))
 	bag.set_item_disabled(0, true)
@@ -773,7 +776,7 @@ func _build_roster_gear(uid: int, u: Dictionary, hero: bool, target: VBoxContain
 		else:
 			bag.add_item(title)
 	var pool: Array = sp.state.items.duplicate()
-	var give := Kit.small_button(Loc.t("Equip"), 76, 28)
+	var give := Kit.refine_hud_button(Kit.small_button(Loc.t("Equip"), 76, 28), true, 6)
 	var controls := HBoxContainer.new()
 	bag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	controls.add_child(bag)
@@ -816,6 +819,9 @@ func _show_gear_preview(uid: int, id: String, preview: Control, lines: VBoxConta
 	if icon != null:
 		var swatch := TextureRect.new()
 		swatch.name = "GearIcon"
+		swatch.custom_minimum_size = Vector2(32, 32)
+		swatch.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		head.add_theme_constant_override("separation", 9)
 		swatch.texture = icon
 		swatch.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1926,7 +1932,7 @@ func _build_hud() -> void:
 	# A tactical panel can be read on its first frame, even over an active battle.
 	# Keep its ink and text opaque; only its independently animated portraits move.
 	roster_panel = PanelContainer.new()
-	roster_panel.add_theme_stylebox_override("panel", Kit.ornate(Color("#12101e"), Color("#735c94"), 16))
+	roster_panel.add_theme_stylebox_override("panel", Kit.ornate(Kit.HUD_INK, Kit.STEEL, 16))
 	roster_panel.position = Vector2(154, 113)
 	roster_panel.visible = false
 	layer.add_child(roster_panel)
@@ -3023,7 +3029,7 @@ func _refresh_run() -> void:
 	var on: bool = sp.state.phase != "sandbox"
 	phase_label.visible = on
 	phase_pill.visible = on
-	forecast_label.visible = on
+	forecast_label.visible = on and not roster_open()
 	phase_btn.visible = on and sp.state.phase == "prep"
 	phase_btn.disabled = sp.dawn_requested
 	_refresh_dawn_trial()
@@ -3419,7 +3425,7 @@ func _build_modal() -> void:
 		var brow := HBoxContainer.new()
 		brow.add_theme_constant_override("separation", 10)
 		box.add_child(brow)
-		var nb := UI.primary(Loc.t("Fall asleep") if sp.state.expedition.is_empty() else Loc.t("View inheritances"), Vector2(220, 44))
+		var nb := Kit.refine_hud_button(UI.primary(Loc.t("Fall asleep") if sp.state.expedition.is_empty() else Loc.t("View inheritances"), Vector2(220, 44)), true)
 		nb.name = "FinalSettlement"
 		nb.pressed.connect(_fall_asleep)
 		brow.add_child(nb)
@@ -3472,13 +3478,14 @@ func _build_rift_choice(box: VBoxContainer) -> void:
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 12)
 	box.add_child(buttons)
-	var cross := UI.primary(Loc.t("Open the Rift"), Vector2(258, 44))
+	var cross := Kit.refine_hud_button(UI.primary(Loc.t("Open the Rift"), Vector2(258, 44)), true)
 	cross.name = "OpenRift"
 	cross.focus_mode = Control.FOCUS_ALL
 	cross.disabled = destinations.size() > 1 and not destinations.has(str(sp.state.expedition.get("rift_destination", "")))
 	cross.pressed.connect(_cross_rift)
 	buttons.add_child(cross)
 	var later := Kit.small_button(Loc.t("Save and continue later"), 258, 44)
+	later.add_theme_font_size_override("font_size", 14)
 	later.name = "RiftSaveForLater"
 	later.pressed.connect(_save_and_exit)
 	buttons.add_child(later)

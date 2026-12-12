@@ -13,8 +13,8 @@ const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 const Catalog = preload("res://scripts/ag/ui/catalog.gd")
 const Obsidian = preload("res://scripts/ag/ui/obsidian_art.gd")
 
-const BG := Color("171b2e")
-const MAGIC := Color("8969d1")
+const BG := Color("0d1927")
+const MAGIC := Kit.VERDIGRIS
 const CYAN := Color("51c8d6")
 const PAPER := Color("ddd5c5")
 
@@ -298,7 +298,7 @@ func _show_main() -> void:
 	on_main = true
 	var v := VBoxContainer.new()
 	v.name = "CommandColumn"
-	v.position = Vector2(86, 56)
+	v.position = Vector2(86, 95)
 	v.custom_minimum_size.x = 440
 	v.add_theme_constant_override("separation", 7)
 	screen.add_child(v)
@@ -313,7 +313,7 @@ func _show_main() -> void:
 	else:
 		v.add_child(Kit.title("Abyssal Genesis", 46))
 	v.add_child(UI.label(Loc.t(str(Story.STAGES[Narrative.menu_stage(campaign)]["title"])), 16, Kit.HUD_TEAL))
-	v.add_child(_gap(3))
+	v.add_child(_gap(8))
 	if Saves.has_sprout():
 		var cb := _title_button(Loc.t("Continue the sprout"), "continue", true)
 		cb.pressed.connect(_start.bind("continue"))
@@ -324,6 +324,8 @@ func _show_main() -> void:
 	if not Saves.has_sprout() and not OS.has_feature("ag_demo"):
 		var expedition := _title_button(Loc.t("Wandering Core · three-act expedition"), "new", false)
 		expedition.name = "Expedition"
+		expedition.icon = Kit.tex("organ.heart")
+		expedition.add_theme_constant_override("icon_max_width", 22)
 		expedition.pressed.connect(_show_expedition_legacy)
 		v.add_child(expedition)
 	if Saves.has_sprout():
@@ -332,7 +334,7 @@ func _show_main() -> void:
 		var eb := _title_button(Loc.t("Echoes of Genesis"), "echoes", false)
 		eb.pressed.connect(_show_echoes)
 		v.add_child(eb)
-	v.add_child(_gap(5))
+	v.add_child(_gap(10))
 	var shelf := _title_shelf(v)
 	var sb := _title_button(Loc.t("The Sleep · memory %d") % campaign.memory, "sleep", false, true)
 	sb.pressed.connect(_show_sleep.bind({}))
@@ -364,7 +366,7 @@ func _title_button(text: String, key: String, primary: bool, utility := false) -
 	var b := Kit.menu_button(text, key, primary)
 	b.custom_minimum_size.x = 214 if utility else 440
 	if utility:
-		b.custom_minimum_size.y = 36
+		b.custom_minimum_size.y = 40
 		b.add_theme_font_size_override("font_size", 15)
 	return b
 
@@ -375,7 +377,7 @@ func _title_shelf(parent: VBoxContainer) -> GridContainer:
 	var title := UI.label(Loc.t("Between runs").to_upper(), 12, Kit.HUD_TEAL)
 	header.add_child(title)
 	var rule := ColorRect.new()
-	rule.color = Color("527275", 0.6)
+	rule.color = Color(Kit.STEEL, 0.75)
 	rule.custom_minimum_size.y = 1
 	rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -594,7 +596,7 @@ func _show_loadout(biome: String) -> void:
 		count_l.text = Loc.t("Chosen: %d of %d") % [chosen.size(), campaign.loadout_slots()]
 		for cid in cards:
 			var on: bool = chosen.has(cid)
-			(cards[cid] as PanelContainer).add_theme_stylebox_override("panel", Kit.box(Color(0.1, 0.08, 0.16, 0.96) if on else Color(0.06, 0.05, 0.09, 0.92), Color(Kit.GOLD, 0.9) if on else Color(0.3, 0.27, 0.38), 0, 10))
+			(cards[cid] as PanelContainer).add_theme_stylebox_override("panel", Kit.box(Kit.SLATE if on else Kit.HUD_INK, Color(Kit.GOLD, 0.9) if on else Kit.STEEL, 0, 10))
 			(cards[cid] as PanelContainer).modulate = Color.WHITE if on else Color(0.78, 0.76, 0.84)
 	for id in campaign.loadout_choices():
 		var d: Dictionary = Defs.ORGANS[id]
@@ -681,7 +683,7 @@ func _show_biomes() -> void:
 		var rooted: bool = campaign.rooted.has(id)
 		var card := PanelContainer.new()
 		var rim := Color(Kit.GOLD, 0.5) if unlocked and not rooted else (Color(0.42, 0.36, 0.52) if unlocked else Color(0.22, 0.2, 0.28))
-		card.add_theme_stylebox_override("panel", Kit.box(Color(0.07, 0.06, 0.11, 0.95), rim, 0, 12))
+		card.add_theme_stylebox_override("panel", Kit.box(Kit.HUD_INK, rim, 0, 12))
 		card.custom_minimum_size = Vector2(271, 0)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
@@ -785,7 +787,7 @@ func _show_archive() -> void:
 		for id in Achievements.LIST:
 			var on: bool = Achievements.has(str(id))
 			var card := PanelContainer.new()
-			card.add_theme_stylebox_override("panel", Kit.box(Color(0.1, 0.08, 0.16, 0.96) if on else Color(0.06, 0.05, 0.09, 0.92), Color(Kit.GOLD, 0.8) if on else Color(0.3, 0.27, 0.38), 0, 8))
+			card.add_theme_stylebox_override("panel", Kit.box(Kit.SLATE if on else Kit.HUD_INK, Color(Kit.GOLD, 0.8) if on else Kit.STEEL, 0, 8))
 			card.custom_minimum_size = Vector2(366, 64)
 			var col := VBoxContainer.new()
 			card.add_child(col)
@@ -941,7 +943,7 @@ func _grimoire_board(summary: Dictionary) -> Control:
 		var title: String = Loc.t(str(g["name"])) if g.has("name") else names[0]
 		var card := PanelContainer.new()
 		var done := st == "bought" or st == "open"
-		card.add_theme_stylebox_override("panel", Kit.box(Color(0.09, 0.07, 0.13, 0.95), Color(Kit.GOLD, 0.55) if done else Color(0.36, 0.3, 0.46), 0, 8))
+		card.add_theme_stylebox_override("panel", Kit.box(Kit.HUD_INK, Color(Kit.GOLD, 0.55) if done else Kit.STEEL, 0, 8))
 		card.custom_minimum_size = Vector2(228, 0)
 		var cv := VBoxContainer.new()
 		cv.add_theme_constant_override("separation", 3)
@@ -1005,7 +1007,7 @@ func _bestiary_board(summary: Dictionary) -> Control:
 		var rk: int = campaign.rank_of(str(sid))
 		var kills := int(campaign.line_kills.get(str(sid), 0))
 		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", Kit.box(Color(0.09, 0.07, 0.13, 0.95), Color(Kit.GOLD, 0.6) if rk >= 3 else Color(0.36, 0.3, 0.46), 0, 6))
+		card.add_theme_stylebox_override("panel", Kit.box(Kit.HUD_INK, Color(Kit.GOLD, 0.6) if rk >= 3 else Kit.STEEL, 0, 6))
 		card.custom_minimum_size = Vector2(236, 0)
 		var hr := HBoxContainer.new()
 		hr.add_theme_constant_override("separation", 6)
@@ -1186,7 +1188,7 @@ func _show_sleep(summary: Dictionary) -> void:
 			var lv: int = campaign.gift_level(id)
 			var card := PanelContainer.new()
 			var owned := lv > 0
-			card.add_theme_stylebox_override("panel", Kit.box(Color(0.09, 0.07, 0.13, 0.95), Color(Kit.GOLD, 0.55) if owned else Color(0.36, 0.3, 0.46), 0, 8))
+			card.add_theme_stylebox_override("panel", Kit.box(Kit.HUD_INK, Color(Kit.GOLD, 0.55) if owned else Kit.STEEL, 0, 8))
 			var cv := VBoxContainer.new()
 			cv.add_theme_constant_override("separation", 3)
 			card.add_child(cv)

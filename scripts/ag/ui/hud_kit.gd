@@ -5,8 +5,8 @@ extends RefCounted
 const UI = preload("res://scripts/ui/ui_style.gd")
 
 const INK := Color(0.055, 0.06, 0.11, 0.94)
-const INK_SOFT := Color(0.07, 0.07, 0.13, 0.86)
-const EDGE := Color(0.30, 0.25, 0.46)
+const INK_SOFT := Color("101c28f5")
+const EDGE := Color("456274")
 const MAGIC := Color("8969d1")
 const CYAN := Color("51c8d6")
 const GOLD := Color("e7b85f")
@@ -47,51 +47,63 @@ static func gear_icon(item_id: String) -> Texture2D:
 	return tex("ui/icon." + item_id)
 
 
-const OUTLINE := Color(0.145, 0.075, 0.10)   # the pack's outline colour
+const OUTLINE := Color("080f19")
+const BRASS := Color("eabf77")
+const SLATE := Color("162634")
+const VERDIGRIS := Color("79d9c6")
+const STEEL := Color("456274")
+const PARCHMENT := Color("f5e8d1")
 static var _boxes := {}
 static var _font: FontFile = null
 
 
-## Pixel-art frame (UI pass 3, pixel_poem look): notched corners, dark outline, coloured border,
-## a lit top edge and a shaded bottom edge. Built once per colour set, 2 screen px per art pixel.
+## A nine-slice carved at native resolution. Only the plain centre stretches.
+## A single light source above the plate: pale shoulders, a recessed foot.
 static func box(bg: Color, border: Color, radius: int = 6, margin: int = 6, width: int = 1) -> StyleBox:
 	if border.a <= 0.0:
 		return flat(bg, border, radius, margin, width)
 	var key := "%s|%s|%d" % [bg.to_html(), border.to_html(), width]
 	var tx: Texture2D = _boxes.get(key)
 	if tx == null:
-		var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+		var img := Image.create(18, 18, false, Image.FORMAT_RGBA8)
 		var edge := Color(bg.lerp(Color(border, 1.0), border.a), maxf(bg.a, 0.92))
-		for ay in 8:
-			for ax in 8:
-				var ring := mini(mini(ax, ay), mini(7 - ax, 7 - ay))
+		for y in 18:
+			for x in 18:
+				var u := mini(x, 17 - x)
+				var v := mini(y, 17 - y)
+				var depth := mini(mini(u, v), u + v - 4)
+				if depth < 0:
+					continue
 				var col := bg
-				if (ax == 0 or ax == 7) and (ay == 0 or ay == 7):
-					col = Color(0, 0, 0, 0)
-				elif ring == 0:
-					col = Color(OUTLINE, maxf(bg.a, 0.9))
-				elif ring == 1:
-					col = edge if ay < 6 else Color(edge.darkened(0.35), edge.a)
-				elif ring == 2 and width >= 2:
-					col = Color(edge.lightened(0.15), edge.a)
-				elif ring == 2 and ay == 2:
-					col = Color(bg.lightened(0.10), bg.a)
-				elif ring == 2 and ay == 5:
-					col = Color(bg.darkened(0.30), bg.a)
-				img.fill_rect(Rect2i(ax * 2, ay * 2, 2, 2), col)
+				if depth == 0:
+					col = OUTLINE
+				elif depth == 1:
+					col = edge.darkened(0.35) if y > 13 else edge
+				elif depth == 2:
+					col = edge if width >= 2 else OUTLINE
+				elif y == 3:
+					col = bg.lerp(edge, 0.28)
+				elif y >= 13:
+					col = bg.darkened(0.25)
+				if u + v == 5 and u > 1 and v > 1:
+					col = edge.lightened(0.25)
+				img.set_pixel(x, y, col)
 		tx = ImageTexture.create_from_image(img)
 		_boxes[key] = tx
 	var s := StyleBoxTexture.new()
 	s.texture = tx
-	s.texture_margin_left = 6
-	s.texture_margin_right = 6
-	s.texture_margin_top = 6
-	s.texture_margin_bottom = 6
-	s.content_margin_left = margin
-	s.content_margin_right = margin
-	s.content_margin_top = margin - 1
-	s.content_margin_bottom = margin - 1
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		s.set_texture_margin(side, 7)
+		s.set_content_margin(side, margin if side == SIDE_LEFT or side == SIDE_RIGHT else margin - 1)
 	return s
+
+
+## Focus is an inkless overlay: never paint a solid plate over a selected tab.
+static func focus_inlay() -> StyleBoxFlat:
+	var frame := flat(Color.TRANSPARENT, VERDIGRIS, 2, 0, 1)
+	frame.draw_center = false
+	frame.set_expand_margin_all(1)
+	return frame
 
 
 ## Design 6.8: an ornate frame for the big windows (rewards, the end, How to play, pause, scenes): the pixel box
@@ -143,7 +155,7 @@ static func ornate(bg: Color, border: Color, margin: int = 14) -> StyleBox:
 
 static func ornate_panel(margin: int = 16) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", ornate(Color(0.07, 0.06, 0.12, 0.97), Color(0.45, 0.36, 0.58), margin))
+	p.add_theme_stylebox_override("panel", ornate(Color("101c28"), STEEL, margin))
 	animate_open(p)
 	return p
 
@@ -169,14 +181,7 @@ static func pixel(c: Control, size: int = 16) -> Control:
 ## Menu buttons in the pixel frame.
 static func button(text: String, min_size: Vector2 = Vector2(220, 44), primary: bool = false) -> Button:
 	var b := UI.button(text, min_size)
-	var base := Color(0.16, 0.10, 0.12) if primary else Color(0.13, 0.10, 0.17)
-	var rim := Color(0.85, 0.62, 0.30) if primary else Color(0.42, 0.36, 0.52)
-	b.add_theme_stylebox_override("normal", box(base, rim, 0, 10))
-	b.add_theme_stylebox_override("hover", box(base.lightened(0.10), GOLD if primary else Color(0.72, 0.62, 0.90), 0, 10))
-	b.add_theme_stylebox_override("pressed", box(base.lightened(0.18), Color(1, 0.95, 0.85), 0, 10, 2))
-	b.add_theme_stylebox_override("disabled", box(Color(0.08, 0.07, 0.10), Color(0.22, 0.18, 0.26), 0, 10))
-	if primary:
-		b.add_theme_color_override("font_color", Color(1, 0.88, 0.65))
+	refine_hud_button(b, primary, 10)
 	pixel(b, 24 if min_size.y >= 44 else 16)
 	return b
 
@@ -193,7 +198,7 @@ static func title(text: String, size: int = 32, centered: bool = false) -> VBoxC
 
 static func big_panel(margin: int = 14) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", ornate(Color(0.10, 0.08, 0.14, 0.96), Color(0.42, 0.34, 0.54), margin))
+	p.add_theme_stylebox_override("panel", ornate(Color("101c28"), STEEL, margin))
 	return p
 
 
@@ -332,12 +337,7 @@ static func small_button(text: String, w: int = 0, h: int = 26) -> Button:
 	b.custom_minimum_size = Vector2(w, h)
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", 12)
-	b.add_theme_stylebox_override("normal", box(Color(0.10, 0.09, 0.18), EDGE, 5, 6))
-	b.add_theme_stylebox_override("hover", box(Color(0.16, 0.12, 0.26), MAGIC, 5, 6))
-	b.add_theme_stylebox_override("pressed", box(Color(0.24, 0.16, 0.36), GOLD, 5, 6))
-	b.add_theme_stylebox_override("disabled", box(Color(0.06, 0.06, 0.10), Color(0.18, 0.16, 0.26), 5, 6))
-	b.add_theme_color_override("font_color", PAPER)
-	return b
+	return refine_hud_button(b, false, 6)
 
 
 ## A rune stone icon at a whole-number scale.
@@ -374,9 +374,9 @@ static func separator(h: int = 34) -> Control:
 ## Run chrome stays quieter than reward and story frames. Gold means action;
 ## teal marks interactive, informational elements and selected tools.
 const HUD_INK := Color("10181e")
-const HUD_EDGE := Color("395b61")
-const HUD_TEAL := Color("70c0b7")
-const HUD_AMBER := Color("e5be7d")
+const HUD_EDGE := STEEL
+const HUD_TEAL := VERDIGRIS
+const HUD_AMBER := BRASS
 
 
 const COMMAND_FRAME := preload("res://art/ag/ui/command_frame.png")
@@ -392,18 +392,20 @@ static func hud_frame(margin: int = 7) -> StyleBoxTexture:
 	return frame
 
 
-static func refine_hud_button(b: Button, primary: bool = false) -> Button:
-	var base := Color("2b221c") if primary else HUD_INK
-	var rim := HUD_AMBER if primary else HUD_EDGE
-	b.add_theme_stylebox_override("normal", box(base, rim, 6, 7))
-	b.add_theme_stylebox_override("hover", box(base.lightened(0.10), HUD_AMBER if primary else HUD_TEAL, 6, 7))
-	b.add_theme_stylebox_override("pressed", box(base.lightened(0.16), HUD_AMBER, 6, 7, 2))
-	b.add_theme_stylebox_override("hover_pressed", box(base.lightened(0.20), HUD_AMBER, 6, 7, 2))
-	b.add_theme_stylebox_override("disabled", box(Color("121519"), Color("303a40"), 6, 7))
-	b.add_theme_color_override("font_color", HUD_AMBER if primary else PAPER)
-	b.add_theme_color_override("font_hover_color", Color("f2e5cf"))
-	b.add_theme_color_override("font_pressed_color", Color("f2e5cf"))
-	b.add_theme_color_override("font_disabled_color", Color("a4a7aa"))
+static func refine_hud_button(b: Button, primary: bool = false, inset: int = 7) -> Button:
+	var base := Color("422c20") if primary else SLATE
+	var rim := BRASS if primary else STEEL
+	b.add_theme_stylebox_override("normal", box(base, rim, 6, inset))
+	b.add_theme_stylebox_override("hover", box(Color("5b3922") if primary else Color("193a42"), BRASS if primary else VERDIGRIS, 6, inset))
+	b.add_theme_stylebox_override("pressed", box(Color("37291d"), BRASS, 6, inset, 2))
+	b.add_theme_stylebox_override("hover_pressed", box(Color("493524"), BRASS.lightened(0.15), 6, inset, 2))
+	b.add_theme_stylebox_override("disabled", box(Color("101821"), Color("283743"), 6, inset))
+	b.add_theme_stylebox_override("focus", focus_inlay())
+	b.add_theme_color_override("font_color", Color("ffe4ab") if primary else PARCHMENT)
+	b.add_theme_color_override("font_hover_color", Color("fff3dc") if primary else Color("beffef"))
+	b.add_theme_color_override("font_pressed_color", Color("ffe4ab"))
+	b.add_theme_color_override("font_hover_pressed_color", Color("fff3dc"))
+	b.add_theme_color_override("font_disabled_color", Color("93a2af"))
 	return b
 
 
@@ -446,7 +448,9 @@ static func menu_button(text: String, action: String, primary: bool) -> Button:
 	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	b.add_theme_font_size_override("font_size", 19 if primary else 17)
 	b.add_theme_constant_override("h_separation", 13)
-	b.add_theme_stylebox_override("focus", box(Color.TRANSPARENT, HUD_TEAL, 0, 7))
+	b.add_theme_constant_override("icon_max_width", 16)
+	b.add_theme_constant_override("outline_size", 2)
+	b.add_theme_color_override("font_outline_color", OUTLINE)
 	var mark := AtlasTexture.new()
 	mark.atlas = MENU_MARKS
 	mark.region = Rect2(MENU_ACTIONS.find(action) * 16, 0, 16, 16)
