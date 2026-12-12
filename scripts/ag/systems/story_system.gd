@@ -395,7 +395,7 @@ func _end_sprout(won: bool) -> void:
 	var closed_before: Array = c.closed_ids()
 	c.sprouts += 1
 	if s.expedition.is_empty():
-		c.last_fallen = {} if won else Chime.clean(s.story.get("fallen", {}))
+		c.last_fallen = Chime.legacy(s, won)
 	var stats: Dictionary = s.stats if s.expedition.is_empty() else rift.progress_stats(s)
 	var wave_mem := int(stats.get("waves_cleared", 0)) * int(Defs.SLEEP["memory_per_wave"])
 	if not won:

@@ -9,7 +9,7 @@ const Reg = preload("res://scripts/ag/core/registry.gd")
 
 const ROUTE := ["biome.catacombs", "biome.mines"]
 const ACT_III := ["biome.labs", "biome.ash"]
-const UNIT_FIELDS := ["chime_name", "chime_power", "chime_hits", "level", "xp", "kills", "evolution", "quirks", "items", "traits", "mutations", "defects",
+const UNIT_FIELDS := ["wolf_rank", "chime_name", "chime_power", "chime_hits", "level", "xp", "kills", "evolution", "quirks", "items", "traits", "mutations", "defects",
 	"bonus_hp", "bonus_atk", "gorge", "damage", "hybrid", "hybrid_of", "wades", "fireproof", "shock_stun", "cleave", "reach"]
 const CARGO := {"resource.biomass": 55.0, "resource.ore": 25.0, "resource.genome": 25.0}
 

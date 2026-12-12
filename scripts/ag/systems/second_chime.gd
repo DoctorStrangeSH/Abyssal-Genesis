@@ -3,6 +3,7 @@ extends RefCounted
 ## the run's serialized story, never in the menu or a global singleton.
 const Defs = preload("res://scripts/ag/data/defs.gd")
 const NAMES := ["Flint", "Ember", "Mica", "Reed", "Briar", "Gale", "Cinder", "Thorn"]
+const WOLVES := ["Varg", "Sable", "Skoll", "Rime", "Ashfang", "Morrow"]
 const POWERS := {
 	"iron": "Iron Oath · Start each wave with at least 30 shield.",
 	"fire": "Cinder · Every third basic attack deals double damage.",
@@ -22,9 +23,29 @@ static func clean(value) -> Dictionary:
 		for q in value.quirks:
 			if Defs.QUIRKS.pool.has(q) and not quirks.has(q) and quirks.size() < 2:
 				quirks.append(q)
-	return {"species": value.species, "hunter": value.hunter, "quirks": quirks,
+	return {"rank": clampi(int(value.get("rank", 0)), 0, 3), "species": value.species, "hunter": value.hunter, "quirks": quirks,
 		"name": value.name if value.get("name", "") in NAMES else NAMES[0],
 		"xp": clampi(int(value.get("xp", 0)), 0, 10000), "kills": clampi(int(value.get("kills", 0)), 0, 10000)}
+
+
+static func wolf(record: Dictionary) -> String:
+	return WOLVES[HUNTERS.keys().find(record.hunter)]
+
+
+static func ward(rank: int) -> int:
+	return 15 * clampi(rank, 0, 3)
+
+
+## Only a fought challenge can promote a rival. Skipping a challenge preserves it.
+static func legacy(s, won: bool) -> Dictionary:
+	var pact: Dictionary = s.story.get("chime", {})
+	var record := clean(pact.get("record", {}))
+	if not record.is_empty() and pact.status in ["failed", "planned", "waiting"]:
+		if pact.status == "failed" or (pact.status == "planned" and pact.get("arrived", false)):
+			record.rank = mini(3, record.rank + 1)
+		return record
+	var fallen := clean(s.story.get("fallen", {}))
+	return {} if won and int(fallen.get("rank", 0)) == 0 else fallen
 
 
 static func remember(s, u: Dictionary, killer: int) -> void:
@@ -37,7 +58,7 @@ static func remember(s, u: Dictionary, killer: int) -> void:
 	# Special encounters never duplicate scripted bosses or story characters.
 	var hunter := cause if HUNTERS.has(cause) else "enemy.knight"
 	var old: Dictionary = s.story.get("fallen", {})
-	if int(old.get("kills", -1)) > int(u.kills):
+	if int(old.get("rank", 0)) > 0 or int(old.get("kills", -1)) > int(u.kills):
 		return
 	s.story["fallen"] = clean({"species": u.def, "hunter": hunter, "xp": u.xp,
 		"kills": u.kills, "quirks": u.get("quirks", []), "name": NAMES[posmod(int(u.uid) + s.seed_value, NAMES.size())]})
@@ -49,7 +70,7 @@ static func offer(s) -> Dictionary:
 	return clean(s.story.get("fallen", {}))
 
 
-static func recall(inv) -> bool:
+static func recall(inv, bind_wolf := false) -> bool:
 	var s = inv.s
 	var record := offer(s)
 	var core: int = inv.organs.heart_uid()
@@ -58,10 +79,20 @@ static func recall(inv) -> bool:
 	var cells: Array = inv.creatures.paths.stand_cells(inv.organs.cells_of(core))
 	if cells.is_empty():
 		return false
-	var uid: int = inv.creatures.spawn_creature(record.species, cells[0])
+	if bind_wolf and record.rank == 0:
+		return false
+	var uid: int = inv.creatures.spawn_creature("species.devourer" if bind_wolf else record.species, cells[0])
 	if uid < 0:
 		return false
 	var u: Dictionary = s.units[uid]
+	if bind_wolf:
+		u["wolf_rank"] = record.rank
+		u["chime_name"] = wolf(record)
+		u.shield = float(ward(record.rank))
+		s.story.erase("fallen")
+		s.story["chime"] = {"hero": uid, "name": u.chime_name, "status": "bound", "wave": s.wave}
+		s.fx.emit("chime_return", uid, 0.0)
+		return true
 	u["chime_name"] = record.name
 	u["kills"] = record.kills
 	u["quirks"] = record.quirks.duplicate()
@@ -70,7 +101,7 @@ static func recall(inv) -> bool:
 	u.hp = u.max_hp
 	s.story.erase("fallen")
 	s.story["chime"] = {"hero": uid, "name": record.name, "hunter": record.hunter,
-		"wave": s.wave + 1, "status": "waiting"}
+		"wave": s.wave + 1, "status": "waiting", "record": record}
 	s.fx.emit("chime_return", uid, 0.0)
 	return true
 
@@ -93,6 +124,8 @@ static func plan(s) -> void:
 
 static func dawn(s) -> void:
 	for u in s.units.values():
+		if u.has("wolf_rank"):
+			u.shield = maxf(ward(u.wolf_rank), float(u.shield))
 		if u.get("chime_power") == "iron":
 			u.shield = maxf(30.0, float(u.shield))
 

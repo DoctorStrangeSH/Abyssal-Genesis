@@ -1097,7 +1097,7 @@ func _process(delta: float) -> void:
 			var u: Dictionary = sp.state.units[uid]
 			last_def[uid] = str(u["def"])
 			last_art[uid] = Obsidian.form_art(u)
-			var chime_row := 3 if u.get("chime_shadow", false) else Kit.CHIME_ROWS.find(last_art[uid])
+			var chime_row := 3 if u.get("chime_shadow", false) or u.has("wolf_rank") else Kit.CHIME_ROWS.find(last_art[uid])
 			if chime_row >= 0:
 				if not chime_motion.has(uid):
 					chime_motion[uid] = {"row": chime_row, "distance": 0.0}
@@ -2333,8 +2333,16 @@ func _draw_chime_unit(u: Dictionary, state: String, p: Vector2, face: int, elaps
 	elif state == "hurt":
 		advance = -1.0
 	if row == 3:
-		tint *= Color("ff9db7")
-		_feet_glow(p, Color("f34473"), 0.62)
+		var allied := u.has("wolf_rank")
+		tint *= Color("86ffdf") if allied else Color("ff9db7")
+		_feet_glow(p, Kit.VERDIGRIS if allied else Color("f34473"), 0.62)
+		var rank := int(u.get("wolf_rank", u.get("rival_rank", 0)))
+		if rank > 0:
+			side += 4.0
+			var start := (p + Vector2(-2 * rank, 7)).round()
+			draw_rect(Rect2(start, Vector2(rank * 4 + 1, 5)), Kit.OUTLINE)
+			for i in rank:
+				draw_rect(Rect2(start + Vector2(i * 4 + 1, 1), Vector2(3, 3)), Kit.VERDIGRIS if allied else Kit.BRASS)
 	draw_set_transform(_snap_sprite(p + Vector2(face * advance, 5 - lift)), 0.0, Vector2(face, 1))
 	draw_texture_rect(Kit.chime_tile(row, frame), Rect2(-side * 0.5, -side, side, side), false, tint)
 	draw_set_transform(Vector2.ZERO)

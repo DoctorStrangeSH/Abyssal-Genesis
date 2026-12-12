@@ -3,6 +3,7 @@ extends Control
 ## Main: continue / new sprout / the Sleep / Archive / settings / exit.
 ## The Sleep: summary of the ended sprout, "while you slept" lines, gifts bought with memory.
 
+const Chime = preload("res://scripts/ag/systems/second_chime.gd")
 const UI = preload("res://scripts/ui/ui_style.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
 const ExpeditionLegacy = preload("res://scripts/ag/run/expedition_legacy.gd")
@@ -39,7 +40,13 @@ var shot_path := ""
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--shot="):
+		if a == "--feud-demo" and not Saves.has_meta("feud_demo"):
+			Saves.set_meta("feud_demo", true)
+			Saves.dir = "user://feud-demo/"
+			Saves.disabled = true
+			Achievements.disabled = true
+			_go.call_deferred("feud", "biome.catacombs")
+		elif a.begins_with("--shot="):
 			shot_path = a.substr(7)
 		elif a == "--sleep":
 			Saves.next_screen = "sleep"
@@ -314,7 +321,10 @@ func _show_main() -> void:
 		v.add_child(Kit.title("Abyssal Genesis", 46))
 	v.add_child(UI.label(Loc.t("BELL OF THE DEEP"), 16, Kit.BRASS))
 	if not campaign.last_fallen.is_empty() and not Saves.has_sprout():
-		v.add_child(UI.label(Loc.t("Second Chime") + " · " + Loc.t(campaign.last_fallen.name), 17, Kit.VERDIGRIS))
+		var memory := Loc.t("Second Chime") + " · " + Loc.t(campaign.last_fallen.name)
+		if int(campaign.last_fallen.get("rank", 0)) > 0:
+			memory = Loc.t("Blood feud") + " · " + Loc.t(campaign.last_fallen.name) + " × " + Loc.t(Chime.wolf(campaign.last_fallen))
+		v.add_child(UI.label(memory, 17, Kit.VERDIGRIS))
 	else:
 		v.add_child(UI.label(Loc.t("Double a rune. Choose who joins the boss."), 16, Kit.PARCHMENT))
 	v.add_child(_gap(8))

@@ -234,6 +234,10 @@ func tick(dt: float) -> void:
 						e["elite"] = true
 						if item.get("chime_shadow", false):
 							e["chime_shadow"] = true
+							var pact: Dictionary = s.story.chime
+							pact["arrived"] = true
+							e["rival_rank"] = int(pact.get("record", {}).get("rank", 0))
+							e.shield = float(Chime.ward(e.rival_rank))
 						if item.has("bell_slot"):
 							e["bell_slot"] = int(item["bell_slot"])
 				s.phase_t = float(w("spawn_gap"))

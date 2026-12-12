@@ -191,7 +191,7 @@ func exercise() -> void:
 		await _shot("05-mines-arrival")
 	var result = sp.state
 	_check(result.phase == "prep" and not result.paused and result.wave == 0 and sp.invasions.is_boss_wave(7), "landing starts fresh day 1 and another boss on day 7")
-	_check(MapGen.map_hash(result.grid) != prior_map and result.grid.entrances != s.grid.entrances, "next act is a newly generated dungeon")
+	_check(MapGen.map_hash(result.grid) != prior_map and result.seed_value != s.seed_value and result.biome_id == "biome.mines" and result.grid != s.grid, "next act is a newly generated dungeon")
 	_check(result.units.has(uid) and not result.units.has(enemy) and result.units.size() == 1, "same ally identity, no enemy or duplicate")
 	if result.units.has(uid):
 		var a: Dictionary = result.units[uid]
@@ -246,7 +246,16 @@ func _check_act_iii(game, sp) -> void:
 	var expected := _runes_by_host(mines, [sp.organs.heart_uid(), drill])
 	var core_only_count := _runes_by_host(mines, [sp.organs.heart_uid()]).size()
 	var all_count: int = mines.runes.size()
-	var traveller: int = int(mines.units.keys()[0])
+	# Some seeds spawn a hostile knight after the first simulation step.
+	var passengers := []
+	for id in mines.units:
+		var actor: Dictionary = mines.units[id]
+		if actor.get("orig_team", actor.team) == "abyss" and actor.hp > 0:
+			passengers.append(id)
+	passengers.sort()
+	if not _check(not passengers.is_empty(), "at least one ally can cross"):
+		return
+	var traveller: int = int(passengers[0])
 	mines.items.append("item.waxed_cloak")
 	_check(sp.creatures.equip(mines.items.size() - 1, traveller), "equip a real fire-resistant item for the risk preview")
 	var original: Dictionary = mines.units[traveller].duplicate(true)
@@ -272,7 +281,9 @@ func _check_act_iii(game, sp) -> void:
 			"Core-only crossing drops the last leg's annex and destination")
 		var reloaded = State.unpack(candidate.pack())
 		_check(reloaded != null and reloaded.biome_id == id and reloaded.state_hash() == candidate.state_hash(), "Act III checkpoint roundtrip")
-		_check(candidate.units.size() == mines.units.size() and candidate.units.has(mines.units.keys()[0]), "travellers retain identities on both branches")
+		var arrivals: Array = candidate.units.keys()
+		arrivals.sort()
+		_check(arrivals == passengers, "only living allies cross and retain every identity on both branches")
 		var towed = Rift.prepare_leg(sp, hall, "resource.biomass", id)
 		if _check(towed != null and towed.units.has(traveller), "selected hall and traveller arrive on " + id):
 			_check_arrival_loadout(towed, traveller, original, expected)

@@ -1568,6 +1568,7 @@ func _bell_controls(run) -> void:
 	run._press_key(KEY_ESCAPE)
 	await _frames(4)
 	_check(not sp.state.story.has("chime") and not run.chime_details, "preview can close without spending the oath")
+	sp.state.story.fallen["rank"] = 2
 	second = run.modal.find_child("SecondChime", true, false) as Button
 	if second == null:
 		_check(false, "second chime reopens")
@@ -1577,6 +1578,24 @@ func _bell_controls(run) -> void:
 	accept = run.modal.find_child("RecallAlly", true, false) as Button
 	if accept == null:
 		_check(false, "confirm remains available")
+		return
+	var offer := run.modal.find_child("OfferPact", true, false) as Button
+	if not _check_rival_ui(offer, run):
+		return
+	await _click_control(offer)
+	await _frames(4)
+	var seal := run.modal.find_child("SealPact", true, false) as Button
+	if not _check_rival_ui(seal, run):
+		return
+	run._press_key(KEY_ESCAPE)
+	await _frames(4)
+	_check(not sp.state.story.has("chime") and run.chime_details and not run.wolf_confirm, "cancel leaves both paths open")
+	accept = run.modal.find_child("RecallAlly", true, false) as Button
+	if OS.get_cmdline_user_args().has("--polish-russian"):
+		await _click_control(run.modal.find_child("OfferPact", true, false))
+		await _frames(4)
+		accept = run.modal.find_child("SealPact", true, false) as Button
+	if not _check_rival_ui(accept, run):
 		return
 	await _click_control(accept)
 	await _frames(5)
@@ -1615,3 +1634,9 @@ func _bell_controls(run) -> void:
 		sp.state.units.erase(live[0].uid)
 		run._refresh_guards()
 		_check(run.bell_buttons[0].disabled and not run.bell_buttons[1].disabled, "only the defeated twin is greyed out")
+
+
+func _check_rival_ui(button: Button, run) -> bool:
+	var fits := button != null and get_viewport().get_visible_rect().encloses(run.modal.get_rect())
+	_check(fits, "rival choice is visible and fits")
+	return fits

@@ -113,3 +113,78 @@ func test_chime_powers_and_legacy_saves() -> void:
 		hits.append(before - float(victim.hp))
 	check(hits[0] > 0.0 and is_equal_approx(hits[0], hits[1]) and is_equal_approx(hits[2], 2.0 * hits[0]), "every third strike doubles")
 	sp.free()
+
+
+func _rival_run(rank: int):
+	var cp := Campaign.new()
+	cp.last_fallen = Chime.clean({"species": "species.bone_crawler", "name": "Flint", "hunter": "enemy.knight", "rank": rank})
+	var sp := Run.new()
+	sp.start_run(733, "biome.catacombs", cp)
+	return sp
+
+
+func test_rival_memory_and_rematch() -> void:
+	var sp = _loss()
+	check(not Chime.recall(sp.invasions, true), "cannot tame a first shadow")
+	Chime.recall(sp.invasions)
+	sp.invasions.choose(0)
+	sp.invasions.start_wave()
+	eq(Chime.legacy(sp.state, false).rank, 0, "no promotion before arrival")
+	sp.creatures.hurt(-1, int(sp.state.story.chime.hero), 10000.0, "test")
+	for i in 60:
+		if sp.state.spawn_queue.is_empty():
+			break
+		sp.invasions.tick(10.0)
+	sp.story._end_sprout(false)
+	var cp = Campaign.from_dict(JSON.parse_string(JSON.stringify(sp.campaign.to_dict())))
+	eq(cp.last_fallen.rank, 1, "failed hunt creates a rival")
+	sp.free()
+	sp = Run.new()
+	sp.start_run(733, "biome.catacombs", cp)
+	var record := Chime.offer(sp.state)
+	eq(Chime.wolf(record), "Varg", "same hunter")
+	eq(Chime.legacy(sp.state, true), record, "postponement keeps the feud")
+	check(Chime.recall(sp.invasions), "choose the duel")
+	sp.invasions.choose(0)
+	sp.invasions.start_wave()
+	for i in 60:
+		if sp.state.spawn_queue.is_empty():
+			break
+		sp.invasions.tick(10.0)
+	eq(Chime.legacy(sp.state, false).rank, 2, "another defeat promotes the rival")
+	var count := 0
+	for id in sp.creatures.team_units("order"):
+		if sp.state.units[id].get("chime_shadow", false):
+			count += 1
+			eq(sp.state.units[id].shield, 15.0, "rival carries its ward")
+		sp.creatures.hurt(-1, id, 10000.0, "test")
+	eq(count, 1, "one rival")
+	sp.invasions.tick(0.1)
+	eq(sp.state.story.chime.status, "won", "revenge won")
+	check(Chime.legacy(sp.state, false).is_empty(), "rival gone even if Core later falls")
+	sp.free()
+
+
+func test_bind_wolf_roundtrip() -> void:
+	var sp = _rival_run(99)
+	eq(Chime.offer(sp.state).rank, 3, "rank capped")
+	var draft: Dictionary = sp.state.reward.duplicate(true)
+	check(Chime.recall(sp.invasions, true), "pact accepted")
+	check(not Chime.recall(sp.invasions, true), "no duplicate")
+	eq(sp.state.reward, draft, "runes remain")
+	var saved = State.unpack(sp.state.pack())
+	var cp = sp.campaign
+	sp.free()
+	sp = Run.new()
+	sp.resume(saved, cp)
+	var u: Dictionary = sp.state.units[int(sp.state.story.chime.hero)]
+	eq(u.team, "abyss", "wolf fights for us")
+	eq(u.chime_name, "Varg", "wolf keeps name")
+	u.shield = 0.0
+	sp.invasions.choose(0)
+	sp.invasions.start_wave()
+	eq(u.shield, 45.0, "ward restored at dawn")
+	check(sp.state.spawn_queue.all(func(x): return not x.get("chime_shadow", false)), "no hostile copy")
+	sp.story._end_sprout(false)
+	check(cp.last_fallen.is_empty(), "released hero stays gone")
+	sp.free()
