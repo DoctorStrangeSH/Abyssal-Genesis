@@ -1093,7 +1093,8 @@ func _garrison_controls(run) -> void:
 	for frame in 420:
 		await get_tree().process_frame
 		walked = walked or run.view._golem_stride.has(uid)
-		touched_floor = not run.view._golem_dust.is_empty()
+		# A second golem from the opening tutorial may still be walking.
+		touched_floor = run.view._golem_dust.any(func(step): return step.uid == uid)
 		if touched_floor:
 			break
 	_check(walked and touched_floor, "a live golem order advances the gait and makes a foot contact")

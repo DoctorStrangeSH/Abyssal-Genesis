@@ -37,6 +37,10 @@ var sp
 var cam: Camera2D
 var view
 var on_jump: Callable
+var on_zoom: Callable
+var on_post: Callable
+var dragging_fighter: Callable
+var on_cancel: Callable
 var detailed := false
 var frame := Kit.hud_frame(0)
 var size_button: Button
@@ -326,7 +330,10 @@ func _draw() -> void:
 	var cell := r.size.x / g.w
 	draw_style_box(frame, Rect2(Vector2.ZERO, size))
 	draw_line(Vector2(8, 25), Vector2(size.x - 8, 25), LINE)
-	draw_string(ThemeDB.fallback_font, Vector2(9, 17), Loc.t("Dungeon map" if detailed else "Map").to_upper(), HORIZONTAL_ALIGNMENT_LEFT, size.x - 182.0, 11, ALLY)
+	var heading := Loc.t("Dungeon map" if detailed else "Map").to_upper()
+	if not view.squad.is_empty():
+		heading = Loc.t("Squad ×%d") % view.squad.size() if detailed else "×%d" % view.squad.size()
+	draw_string(ThemeDB.fallback_font, Vector2(9, 17), heading, HORIZONTAL_ALIGNMENT_LEFT, size.x - 182.0, 11, ALLY)
 	_engrave_terrain(r, g)
 	if detailed and sp.spores.active():
 		var tint := FungalArt.spore_tint(sp.state.mods)
@@ -610,6 +617,7 @@ func _draw() -> void:
 		_diamond(heart_pos, 6.4 if detailed else 4.8, CORE.darkened(0.30))
 		_diamond(heart_pos, 4.1 if detailed else 3.1, CORE)
 	_draw_view(r, cell)
+	_draw_orders(r, cell)
 	if detailed:
 		_draw_legend()
 		match _legend_kind():
@@ -870,7 +878,52 @@ func _draw_nerve_legend() -> void:
 		x += font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 23.0
 
 
+func _draw_orders(r: Rect2, cell: float) -> void:
+	if view.carry_uid < 0:
+		return
+	if view.carry_room >= 0 and view.carry_room < sp.state.grid.rooms.size():
+		var hall: Rect2i = sp.state.grid.rooms[view.carry_room]
+		var area := Rect2(r.position + Vector2(hall.position) * cell, Vector2(hall.size) * cell)
+		var col := ALLY if view.carry_preview.get("ok", false) else FOE
+		draw_rect(area, Color(col, 0.25))
+		_corners(area, col, 5)
+	for uid in view.squad:
+		if not sp.state.units.has(uid):
+			continue
+		var pos := _point(sp.creatures.pos_of(sp.state.units[uid]), r, cell)
+		var col := CORE if uid == view.carry_uid else ALLY
+		var post: Dictionary = view.carry_preview.get("orders", {}).get(uid, {})
+		if not post.is_empty():
+			var points := PackedVector2Array([pos])
+			for c in post.route:
+				points.append(_point(Vector2(c), r, cell))
+			if points.size() > 1:
+				draw_polyline(points, Color(col, 0.85), 1.4)
+			_diamond(_point(Vector2(post.cell), r, cell), 2.5, col)
+		draw_arc(pos, 5, 0, TAU, 16, INK, 3)
+		draw_arc(pos, 5, 0, TAU, 16, col, 1.5)
+
+
 func _gui_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		var tile := point_to_cell(e.position)
+		if tile.x >= 0 and on_zoom.is_valid():
+			on_zoom.call(tile, 1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+			accept_event()
+		return
+	if e is InputEventMouseButton and view != null and view.carry_uid >= 0:
+		if e.button_index == MOUSE_BUTTON_RIGHT and e.pressed and on_cancel.is_valid():
+			drag = false
+			on_cancel.call()
+			accept_event()
+			return
+		if e.button_index == MOUSE_BUTTON_LEFT and on_post.is_valid():
+			drag = false
+			var cell := point_to_cell(e.position)
+			if cell.x >= 0 and (e.pressed or (dragging_fighter.is_valid() and dragging_fighter.call())):
+				on_post.call(cell)
+			accept_event()
+			return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		drag = e.pressed and point_to_cell(e.position).x >= 0
 		if drag:

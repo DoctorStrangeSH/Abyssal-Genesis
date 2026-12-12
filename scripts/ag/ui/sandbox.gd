@@ -204,6 +204,13 @@ var dragging := false
 var creature_press := Vector2.INF
 var creature_gesture := 0
 var order_preview_key := []
+var order_bar: PanelContainer
+var order_title: Label
+var order_hint: Label
+var order_icon: TextureRect
+var order_members := []
+var order_hall := -1
+var order_until := 0.0
 var echo_arg := 0   # --echo=N: an Echoes of Genesis sprout at depth N (screenshots, bots)
 var pause_panel: Control
 var dock: PanelContainer
@@ -449,6 +456,7 @@ func _new_map(sd: int) -> void:
 
 
 func _after_start() -> void:
+	order_members.clear()
 	_clear_creature_selection()
 	if cam != null and sp.organs.heart_uid() >= 0:
 		cam.position = view.cell_center(sp.organs.cells_of(sp.organs.heart_uid())[0])
@@ -804,7 +812,7 @@ func _refresh_creature_card() -> void:
 			_clamp_cam()
 			roster_panel.hide()
 			_clear_creature_selection()
-			view.carry_uid = uid
+			_select_creature_on_map(uid, Vector2.INF)
 		)
 		location_actions.add_child(assign_post)
 	var pin := Kit.small_button(Loc.t("Unpin" if roster_pin == uid else "Compare"), 0, 25)
@@ -1162,7 +1170,9 @@ func _refresh_story() -> void:
 		var wd: Dictionary = Story.WHISPERS[str(w["id"])]
 		whisper_label.text = "%s: %s" % [Loc.t(str(Story.SPEAKERS[str(wd["who"])]["name"])), Loc.t(str(wd["text"]))]
 	whisper_label.position.y = 600.0
-	if not open_family.is_empty() and flyouts.has(open_family):
+	if order_bar.visible:
+		whisper_label.position.y = order_bar.position.y - whisper_label.size.y - 5.0
+	elif not open_family.is_empty() and flyouts.has(open_family):
 		var shelf: Control = (flyouts[open_family] as Control).get_parent()
 		whisper_label.position.y = shelf.position.y - whisper_label.size.y - 5.0
 	var on: bool = sp.story.active()
@@ -1437,23 +1447,110 @@ func _clear_creature_selection() -> void:
 
 
 func _drop_carried(c: Vector2i) -> void:
-	var uid := view.carry_uid
-	if not sp.state.units.has(uid):
-		_clear_creature_selection()
+	creature_press = Vector2.INF
+	if view.squad.is_empty():
 		return
 	var ri: int = sp.creatures.hall_at(c)
-	var old_hall := int(sp.state.units[uid].get("hall", -1))
-	var was_manual := bool(sp.state.units[uid].get("hall_manual", false))
-	var r: Dictionary = sp.creatures.assignment_preview(uid, ri)
-	if not bool(r["ok"]):
-		_show_banner(_reason(r))
+	var plan: Dictionary = sp.creatures.assign_squad(view.squad, ri)
+	if not plan.ok:
+		_show_banner(_reason(plan))
 		return
-	sp.creatures.assign(uid, ri)
+	order_hall = ri
+	order_members = view.squad.duplicate()
+	order_until = INF
+	if not plan.changed.is_empty():
+		sp.state.count("garrison_moves", plan.changed.size())
+	view.mark_garrison_order(plan.cell)
+	for uid in order_members.slice(1):
+		view.extra_pings.append(view.cell_center(plan.orders[uid].cell))
 	_clear_creature_selection()
-	if ri != old_hall or not was_manual:
-		sp.state.count("garrison_moves")
-		view.mark_garrison_order(r["cell"])
-		_show_banner(Loc.t("Order given: %s → %s") % [_creature_name(uid), _hall_title(ri)])
+
+
+func _build_order_bar(layer: CanvasLayer) -> void:
+	order_bar = PanelContainer.new()
+	order_bar.name = "SquadOrders"
+	order_bar.add_theme_stylebox_override("panel", Kit.hud_frame(7))
+	order_bar.hide()
+	layer.add_child(order_bar)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	order_bar.add_child(row)
+	order_icon = TextureRect.new()
+	order_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	order_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	order_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	order_icon.custom_minimum_size = Vector2(40, 40)
+	row.add_child(order_icon)
+	var lines := VBoxContainer.new()
+	lines.custom_minimum_size.x = 300
+	row.add_child(lines)
+	order_title = UI.label("", 15, Kit.BRASS)
+	order_hint = UI.label("", 12, Kit.PAPER)
+	for label in [order_title, order_hint]:
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		lines.add_child(label)
+	var focus := Kit.refine_hud_button(Kit.small_button(Loc.t("Locate"), 80, 34))
+	focus.name = "LocateSquad"
+	focus.pressed.connect(_focus_orders)
+	row.add_child(focus)
+	var cancel := Kit.refine_hud_button(Kit.small_button("×", 34, 34))
+	cancel.name = "CancelSelection"
+	cancel.tooltip_text = Loc.t("Clear selection")
+	cancel.pressed.connect(func():
+		order_members.clear()
+		_clear_creature_selection())
+	row.add_child(cancel)
+
+
+func _focus_orders() -> void:
+	if not view.squad.is_empty() and sp.state.units.has(view.carry_uid):
+		cam.position = view.unit_screen_pos(sp.state.units[view.carry_uid])
+	elif order_hall >= 0 and order_hall < sp.state.grid.rooms.size():
+		cam.position = view.cell_center(sp.state.grid.room_center(order_hall))
+	_clamp_cam(220.0)
+
+
+func _over_tactical_map() -> bool:
+	return minimap.visible and minimap.get_global_rect().has_point(get_viewport().get_mouse_position())
+
+
+func _refresh_order_bar() -> void:
+	var choosing := not view.squad.is_empty()
+	var ids: Array = view.squad if choosing else order_members
+	var blocked := breed_panel.visible or modal.visible or pause_panel.visible or roster_open() \
+		or bag_panel.visible or archive_panel.visible or howto.visible or sp.story.active() or settings_open != null
+	order_bar.visible = run_mode and not blocked and open_family.is_empty() and tool == "" \
+		and not ids.is_empty() and (choosing or view.t < order_until)
+	if not order_bar.visible:
+		return
+	var lead: Dictionary = sp.state.units.get(ids[0], {})
+	order_icon.texture = Kit.face(Kit.ObsidianArt.form_art(lead)) if not lead.is_empty() else Kit.tex("organ.guard_post")
+	if choosing:
+		order_title.text = _creature_name(ids[0]) if ids.size() == 1 else Loc.t("Selected: %d") % ids.size()
+		order_hint.text = Loc.t("Shift + click · Edit squad   /   Click a hall to send")
+		order_hint.add_theme_color_override("font_color", Kit.PAPER)
+		if _over_tactical_map() and not view.carry_preview.is_empty():
+			var plan: Dictionary = view.carry_preview
+			order_hint.text = Loc.t("After order: %d / %d posts") % [plan.after, plan.capacity] if plan.ok else _reason(plan)
+			order_hint.add_theme_color_override("font_color", Kit.VERDIGRIS if plan.ok else Color("ff9980"))
+	else:
+		order_hint.add_theme_color_override("font_color", Kit.VERDIGRIS)
+		var arrived := 0
+		var assigned := 0
+		for uid in ids:
+			var u: Dictionary = sp.state.units.get(uid, {})
+			if u.get("hall", -1) == order_hall and u.get("team") == "abyss":
+				assigned += 1
+				if sp.creatures.hall_at(sp.creatures.cell_of(u)) == order_hall:
+					arrived += 1
+		order_title.text = _hall_title(order_hall)
+		order_hint.text = Loc.t("In the hall: %d/%d · Assigned: %d") % [arrived, ids.size(), assigned]
+		if sp.state.mods.get("rally", false) and assigned > 0:
+			order_hint.text = Loc.t("Defending the Core · Orders resume after rally")
+		elif arrived == assigned and is_inf(order_until):
+			order_until = view.t + 3.0
+	order_bar.reset_size()
+	order_bar.position = Vector2(floorf((1280 - order_bar.size.x) / 2), dock.position.y - order_bar.size.y - 7)
 
 
 func _creature_name(uid: int) -> String:
@@ -1461,35 +1558,52 @@ func _creature_name(uid: int) -> String:
 	return Loc.t(str(Reg.get_def(str(u["def"]))["name"]))
 
 
-func _select_creature_on_map(uid: int, cursor: Vector2) -> void:
-	view.carry_uid = uid
-	creature_press = cursor
-	creature_gesture += 1
+func _select_creature_on_map(uid: int, cursor: Vector2, toggle := false) -> void:
+	if not sp.state.units.has(uid) or sp.state.units[uid].team != "abyss" or sp.state.units[uid].def == "species.zero":
+		return
+	order_members.clear()
+	_open_family("")
+	if view.selected_uid >= 0:
+		_open_structure(-1)
+	if not toggle:
+		view.squad.clear()
+	if view.squad.has(uid):
+		view.squad.erase(uid)
+		cursor = Vector2.INF
+	else:
+		view.squad.append(uid)
+	if view.squad.is_empty():
+		_clear_creature_selection()
+	else:
+		creature_press = cursor
+		creature_gesture += 1
+		order_preview_key.clear()
 	painting = false
 	drag_from = Vector2(-1, -1)
 
 
 func _creature_order_tooltip(ri: int) -> String:
-	var uid := view.carry_uid
-	var u: Dictionary = sp.state.units[uid]
-	var name := _creature_name(uid)
+	var name := _creature_name(view.carry_uid) if view.squad.size() == 1 else Loc.t("Selected: %d") % view.squad.size()
 	view.carry_room = ri
 	if ri < 0:
 		view.carry_preview = {}
 		order_preview_key.clear()
 		return name + "\n" + Loc.t("Choose a hall · Right-click to cancel")
-	var key := [uid, ri, sp.creatures.cell_of(u), sp.state.grid_version,
-		sp.creatures.garrison(ri).size(), u.get("hall"), u.get("home")]
+	var key := [ri, sp.state.grid_version, sp.creatures.garrison(ri)]
+	for uid in view.squad:
+		var u: Dictionary = sp.state.units[uid]
+		key.append([uid, sp.creatures.cell_of(u), u.get("hall"), sp.creatures.post_of(u)])
 	if key != order_preview_key:
 		order_preview_key = key
-		view.carry_preview = sp.creatures.assignment_preview(uid, ri)
+		view.carry_preview = sp.creatures.squad_preview(view.squad, ri)
 	var r := view.carry_preview
 	var text := Loc.t("%s → %s") % [name, _hall_title(ri)]
 	if not bool(r.get("ok", false)):
 		return text + "\n" + _reason(r)
-	var order := Loc.t("Click to keep this post.") if bool(r["same"]) else Loc.t("Assign to this post · %d / %d assigned") % [int(r["occupied"]) + 1, int(r["capacity"])]
+	var order := Loc.t("Click to keep this post.") if bool(r.same) else Loc.t("Assign to this post · %d / %d assigned") % [int(r.after), int(r.capacity)]
 	var brief := view.hall_route_brief(ri)
 	return text + "\n" + order + ("\n" + brief if not brief.is_empty() else "")
+
 
 func _input(e: InputEvent) -> void:
 	if creature_press != Vector2.INF and e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
@@ -1821,9 +1935,21 @@ func _build_hud() -> void:
 	mm.on_jump = func(c: Vector2i):
 		cam.position = view.cell_center(c)
 		_clamp_cam()
-	mm.mouse_entered.connect(func(): hover_text = Loc.t("Click or drag the map to move the camera. Use + for the tactical view."))
+	mm.on_zoom = func(c: Vector2i, direction: int):
+		var z := clampf(cam.zoom.x + direction, 1, 4)
+		cam.zoom = Vector2(z, z)
+		cam.position = view.cell_center(c)
+		_clamp_cam()
+		cam.force_update_scroll()
+	mm.on_post = _drop_carried
+	mm.dragging_fighter = func(): return creature_press != Vector2.INF
+	mm.on_cancel = _clear_creature_selection
+	mm.mouse_entered.connect(func():
+		if view.carry_uid < 0:
+			hover_text = Loc.t("Map: click or drag to pan, wheel to zoom. Select fighters to send them to a hall."))
 	mm.mouse_exited.connect(func(): hover_text = "")
 	layer.add_child(mm)
+	_build_order_bar(layer)
 	# --- top strip: readable resource counters, roster access, relics and utility keys
 	var strip := Panel.new()
 	strip.position = Vector2.ZERO
@@ -4733,6 +4859,8 @@ func _refresh_log() -> void:
 
 ## Opens one family's row of machines above the dock ("" closes them all).
 func _open_family(fid: String) -> void:
+	if not fid.is_empty():
+		_clear_creature_selection()
 	open_family = fid
 	for f in flyouts:
 		(flyouts[f] as Control).get_parent().visible = str(f) == fid
@@ -4746,6 +4874,7 @@ func _select(id: String) -> void:
 		_show_banner(_open_hint(id if not id.begins_with("cmd.") else "organ.nerve_node"))
 		return
 	_clear_creature_selection()
+	order_members.clear()
 	tool = "" if tool == id else id
 	for k in buttons:
 		(buttons[k] as Button).set_pressed_no_signal(k == tool)
@@ -4901,8 +5030,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		var before := view.get_global_mouse_position()
 		var z := clampf(cam.zoom.x + (1.0 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0), 1.0, 4.0)
 		cam.zoom = Vector2(z, z)
+		cam.force_update_scroll()
 		cam.position += before - view.get_global_mouse_position()
 		_clamp_cam()
+		cam.force_update_scroll()
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_MIDDLE:
 		panning = e.pressed
 	elif e is InputEventMouseMotion and panning:
@@ -4942,7 +5073,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				if tool == "" and run_mode:
 					var cu := _unit_under(world, true)
 					if cu >= 0:
-						_select_creature_on_map(cu, e.position)
+						_select_creature_on_map(cu, e.position, e.shift_pressed)
 						return
 					if view.carry_uid >= 0:
 						painting = false
@@ -5199,10 +5330,24 @@ func _process(delta: float) -> void:
 	view.show_reach = tool != "" and not tool.begins_with("cmd.") and tool != "cut" and tool != "organ.ore_drill"
 	view.hover_uid = g.organ_at(c) if g.in_bounds(c) else -1
 	var text := ""
-	if view.carry_uid >= 0 and (not sp.state.units.has(view.carry_uid) or modal.visible or sp.story.active() or howto.visible):
+	if view.carry_uid >= 0:
+		for uid in view.squad.duplicate():
+			var fighter: Dictionary = sp.state.units.get(uid, {})
+			if fighter.get("team") != "abyss":
+				view.squad.erase(uid)
+		if view.squad.is_empty():
+			_clear_creature_selection()
+	if view.carry_uid >= 0 and (modal.visible or sp.story.active() or howto.visible or bag_panel.visible or archive_panel.visible):
 		_clear_creature_selection()
 	if view.carry_uid >= 0:
-		text = _creature_order_tooltip(sp.creatures.hall_at(c))
+		var at := c
+		var on_map := _over_tactical_map()
+		if on_map:
+			view.hover_uid = -1
+			at = minimap.point_to_cell(minimap.get_local_mouse_position())
+		text = _creature_order_tooltip(sp.creatures.hall_at(at))
+		if on_map:
+			text = ""   # native map tooltip carries the route brief, order bar carries capacity
 	elif tool == "channel":
 		var ok: Dictionary = sp.organs.can_lay_channel(c) if g.in_bounds(c) else {"ok": false, "reason": "Out of bounds."}
 		view.ghost_ok = ok["ok"]
@@ -5412,6 +5557,7 @@ func _process(delta: float) -> void:
 	roster_keycap.text = Keys.label(Keys.key_of("creatures"))
 	count_label.set_pressed_no_signal(roster_open())
 	_refresh_network_actions()
+	_refresh_order_bar()
 	if not run_mode:
 		info.text = Loc.t("Seed %d · creatures %d · invaders %d · remains %d · %s · [I] runes [Z] Zero [E] invader [W] wave [L] log [R] new map [Space] pause") % [
 			seed_value, sp.creatures.team_units("abyss").size(), sp.creatures.team_units("order").size(), sp.state.bodies.size(),
@@ -5498,7 +5644,9 @@ func _update_map_tip(text: String, mouse: Vector2) -> void:
 		tp.x = mouse.x - tip.size.x - 12.0
 	if tp.y + tip.size.y > screen.y:
 		tp.y = mouse.y - tip.size.y - 12.0
-	if dock != null and mouse.y > dock.position.y - 10.0:
+	if order_bar.visible and mouse.y > order_bar.position.y - 8.0:
+		tp.y = order_bar.position.y - tip.size.y - 8.0
+	elif dock != null and mouse.y > dock.position.y - 10.0:
 		tp.y = dock.position.y - tip.size.y - 8.0
 	if not open_family.is_empty() and flyouts.has(open_family):
 		var shelf: Control = (flyouts[open_family] as Control).get_parent()

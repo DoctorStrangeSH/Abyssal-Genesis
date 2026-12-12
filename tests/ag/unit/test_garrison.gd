@@ -132,3 +132,68 @@ func test_garrison_preview_routes_to_the_real_post_and_rejects_blocked_paths() -
 	check(not bool(blocked["ok"]) and blocked.get("reason") == "There is no open path to this post.", "a sealed route is refused without assigning the creature")
 	eq(int(sp.state.units[uid]["hall"]), -1, "the creature stays in reserve")
 	sp.free()
+
+
+func test_squad_plan_and_atomic_orders() -> void:
+	var sp = _run()
+	var ri := _other_hall(sp)
+	var at: Vector2i = sp.creatures.spawn_cell_near(sp.organs.heart_uid())
+	var ids := []
+	for i in 3:
+		ids.append(sp.creatures.spawn_creature("species.bone_crawler", at))
+	var before: int = sp.state.state_hash()
+	var plan: Dictionary = sp.creatures.squad_preview(ids, ri)
+	check(plan.ok, "can preview three posts")
+	eq(sp.state.state_hash(), before, "preview has no game or RNG effects")
+	if plan.ok:
+		var result: Dictionary = sp.creatures.assign_squad(ids, ri)
+		eq(result.changed, ids, "new manual orders")
+		var cells := {}
+		for uid in ids:
+			var dest: Vector2i = plan.orders[uid].cell
+			check(not cells.has(dest), "unique post")
+			cells[dest] = true
+			eq(sp.creatures.home_of(sp.state.units[uid]), dest, "exact previewed post")
+			eq(plan.orders[uid].route.back(), dest, "preview ends at post")
+		eq(sp.creatures.assign_squad(ids, ri).changed, [], "repeating does not count twice")
+		sp.creatures.unassign(ids[1])
+		var other: int = sp.creatures.spawn_creature("species.blood_tick", at)
+		var mixed: Dictionary = sp.creatures.assign_squad([ids[0], other], ri)
+		eq(mixed.changed, [other], "existing resident does not consume another vacancy")
+		eq(mixed.orders[other].cell, plan.orders[ids[1]].cell, "collision redirected to vacant post")
+	sp.free()
+
+
+func test_squad_rejected_as_a_whole() -> void:
+	var sp = _run()
+	var at: Vector2i = sp.creatures.spawn_cell_near(sp.organs.heart_uid())
+	var core: int = sp.state.grid.heart_room
+	var ri := _other_hall(sp)
+	var ids := []
+	for i in sp.creatures.capacity(core) + 1:
+		ids.append(sp.creatures.spawn_creature("species.bone_crawler", at))
+	var before: int = sp.state.state_hash()
+	check(not sp.creatures.assign_squad(ids, core).ok, "no partial assignments on overflow")
+	check(not sp.creatures.assign_squad([ids[0], ids[0]], ri).ok, "reject duplicate member")
+	check(not sp.creatures.assign_squad([ids[0], -100], ri).ok, "reject stale member")
+	eq(sp.state.state_hash(), before, "failed commands leave all units untouched")
+	sp.free()
+
+
+func test_squad_rally_preserves_new_posts() -> void:
+	var sp = _run()
+	var at: Vector2i = sp.creatures.spawn_cell_near(sp.organs.heart_uid())
+	var id: int = sp.creatures.spawn_creature("species.bone_crawler", at)
+	var ri := _other_hall(sp)
+	sp.state.phase = "wave"
+	sp.state.next_wave = {"boss": "boss.iron_executioner", "number": 1}
+	sp.state.wave = 1
+	sp.creatures._rally()
+	var rally: Vector2i = sp.creatures.home_of(sp.state.units[id])
+	var plan: Dictionary = sp.creatures.assign_squad([id], ri)
+	check(plan.ok, "boss defense accepts an order")
+	eq(sp.creatures.home_of(sp.state.units[id]), rally, "defense continues")
+	sp.state.phase = "prep"
+	sp.creatures._rally()
+	eq(sp.creatures.home_of(sp.state.units[id]), plan.cell, "new post replaces old home after defense")
+	sp.free()

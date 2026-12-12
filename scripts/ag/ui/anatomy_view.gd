@@ -986,7 +986,7 @@ func _advance_golem_stride(u: Dictionary, p: Vector2, before: Vector2) -> void:
 	if to >= next_contact:
 		var side := -1 if int(next_contact / GOLEM_STEP_PX) % 2 == 1 else 1
 		var contact := before.lerp(p, (next_contact - from) / travel)
-		_golem_dust.append({"p": contact + Vector2(side * 4.0 * int(facing.get(uid, 1)), 5), "t0": t})
+		_golem_dust.append({"uid": uid, "p": contact + Vector2(side * 4.0 * int(facing.get(uid, 1)), 5), "t0": t})
 		Sfx.play_at("ag/step", p, -8.0, 0.08)
 	_golem_stride[uid] = fposmod(to, 2.0 * GOLEM_STEP_PX)
 
@@ -2954,7 +2954,7 @@ func _draw_unit(u: Dictionary) -> void:
 		draw_rect(Rect2(pos, Vector2(23, 10)), SeekerArt.INK)
 		SeekerArt.bag(self, pos + Vector2(5, 5), 2.7)
 		draw_string(Kit.pixel_font(), pos + Vector2(10, 8), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SeekerArt.ESSENCE)
-	if not hidden and not is_boss and ratio > 0.0 and (ratio < 1.0 or sp.state.phase == "wave" or uid == carry_uid):
+	if not hidden and not is_boss and ratio > 0.0 and (ratio < 1.0 or sp.state.phase == "wave" or uid in squad):
 		var rise := 22 if def_id in Obsidian.CAST else 18
 		if def_id in [Obsidian.BRANN, Obsidian.REAPER]:
 			rise = 30
@@ -3532,7 +3532,16 @@ const RARITY_COL := {"common": Color("ddd5c5"), "rare": Color("6fb7ff"), "legend
 const SKILL_COL := {"slam": Color("e7b85f"), "acid": Color("9fd46a"), "lunge": Color("ff8a5c"), "double": Color("ff8a5c"),
 	"mend": Color("7fe0c8"), "chain": Color("8fc7ff"), "spin": Color("ff8a5c"), "shock": Color("c9f6fb"), "spore": Color("9fd46a"),
 	"flash": Color("fff4c8"), "breath": Color("ff7a3a"), "ward": Color("a8d8ff"), "fade": Color("c79be8"), "rampart": Color("b0d7b4"), "faultline": Color("ecc082"), "corrosive_bite": Color("a9d788"), "storm_arc": Color("e6ce91"), "jelly_guard": Color("a9b5b4"), "bloom_bite": Color("e6ad99"), "prism_focus": Color("a9d9cf"), "shade_bite": Color("b3a5db"), "grave_rally": Color("dbb685"), "crypt_parry": Color("b7d4da"), "mimic_lure": Color("dbb478"), "mimic_snap": Color("9dd2c6"), "wisp_vigil": Color("ffe2a0"), "wisp_clear": Color("a6e2d9"), "skull_far_toll": Color("e6cd91"), "skull_break_press": Color("95bbc9"), "reaper_gather": Color("d9a782"), "reaper_hook": Color("9cb6b2"), "thrall_anchor": Color("c2a678"), "thrall_flood": Color("8bcac5"), "puff_clear": Color("a9c7a6"), "puff_bloom": Color("d0a6b0"), "lamp_shutter": Color("dbb588"), "lamp_shutter_hit": Color("e6c6a1"), "lamp_crossfire": Color("a9c5d5"), "sal_quench": Color("db9b74"), "sal_dart": Color("e8c092"), "crystal_stitch": Color("a9bfc4"), "crystal_shatter": Color("c1b2dc"), "echo_courier": Color("a9b8ad"), "echo_rank": Color("b9a2c6"), "ren_guard": Color("dbbd88"), "ren_sentence": Color("c0abc2")}
-var carry_uid := -1          # a creature selected for reassignment
+var squad: Array[int] = []
+var extra_pings: Array[Vector2] = []
+# Single-select callers and the group order UI share one selection.
+var carry_uid: int:
+	get:
+		return -1 if squad.is_empty() else squad.front()
+	set(uid):
+		squad.clear()
+		if uid >= 0:
+			squad.append(uid)
 var carry_room := -1
 var carry_preview := {}
 var order_ping := Vector2.ZERO
@@ -4173,28 +4182,35 @@ func _draw_garrisons(g) -> void:
 		draw_rect(badge, Color(col, 0.7), false, 1.0)
 		draw_texture(tex("field.shield"), badge.position + Vector2(1, 0), col)
 		draw_string(font, badge.position + Vector2(14, 9), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, col)
-	if not carried.is_empty():
-		var from := unit_screen_pos(carried)
-		draw_arc(from + Vector2(0, 4), 9.0, 0.0, TAU, 24, Color("a9f3e1"), 1.5)
-		if carry_room >= 0 and bool(carry_preview.get("ok", false)):
-			var dest: Vector2i = carry_preview["cell"]
-			var points := PackedVector2Array([from.round()])
-			for c in carry_preview["route"]:
-				points.append(cell_center(c).round())
-			if points.size() > 1:
-				draw_polyline(points, Color("101d25", 0.9), 3.5)
-				draw_polyline(points, Color("8eeacb", 0.86), 1.3)
-				for i in range(2, points.size(), 3):
-					draw_circle(points[i], 1.65, Color("bbffe1"))
-			_draw_order_pin(cell_center(dest), Color("b0ffe1"), 1.0)
+	for uid in squad:
+		if not sp.state.units.has(uid):
+			continue
+		var start := unit_screen_pos(sp.state.units[uid])
+		var col := Color("ffdb91") if uid == carry_uid else Color("94ffdf")
+		draw_arc(start + Vector2(0, 4), 9.0, 0.0, TAU, 24, col, 1.5)
+		var post: Dictionary = carry_preview.get("orders", {}).get(uid, {})
+		if carry_room < 0 or post.is_empty():
+			continue
+		var points := PackedVector2Array([start.round()])
+		for c in post.route:
+			points.append(cell_center(c).round())
+		if points.size() > 1:
+			draw_polyline(points, Color("101d25", 0.9), 3.5)
+			draw_polyline(points, Color(col, 0.86), 1.3)
+			for i in range(2, points.size(), 3):
+				draw_circle(points[i], 1.65, col)
+		_draw_order_pin(cell_center(post.cell), col, 1.0)
 	var age := t - order_ping_t
 	if age < 1.6:
 		var fade := 1.0 - age / 1.6
 		draw_arc(order_ping, lerpf(6.0, 17.0, 1.0 - pow(fade, 2.0)), 0.0, TAU, 28, Color("a9f3e1", fade * 0.74), 1.2)
 		_draw_order_pin(order_ping, Color("c6ffe9"), fade)
+		for at in extra_pings:
+			_draw_order_pin(at, Color("c6ffe9"), fade)
 
 
 func mark_garrison_order(cell: Vector2i) -> void:
+	extra_pings.clear()
 	order_ping = cell_center(cell)
 	order_ping_t = t
 

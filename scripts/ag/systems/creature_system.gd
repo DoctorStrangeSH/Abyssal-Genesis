@@ -2261,41 +2261,99 @@ func in_my_hall(u: Dictionary, target: Dictionary) -> bool:
 	return tp.x >= r.position.x - out and tp.y >= r.position.y - out and tp.x <= r.end.x - 1 + out and tp.y <= r.end.y - 1 + out
 
 
-## Read-only assignment information, shared by the map and assignment itself.
-func _assignment_slot(uid: int, ri: int) -> Dictionary:
-	if not s.units.has(uid) or str(s.units[uid]["team"]) != ABYSS or str(s.units[uid]["def"]) == "species.zero":
-		return {"ok": false, "reason": "Only your creatures stand in garrisons."}
+## A rally temporarily replaces home. Orders given during the rally must survive it.
+static func post_of(u: Dictionary) -> Vector2i:
+	var cell: Array = u.get("hall_home", u["home"])
+	return Vector2i(cell[0], cell[1])
+
+
+func assignment_preview(uid: int, ri: int) -> Dictionary:
+	return squad_preview([uid], ri)
+
+
+## Reserve different posts in selection order without changing units, paths or RNG.
+func squad_preview(ids: Array, ri: int) -> Dictionary:
+	return _plan_posts(ids, ri, true)
+
+
+func _plan_posts(ids: Array, ri: int, check_route: bool) -> Dictionary:
+	if ids.is_empty():
+		return {"ok": false, "reason": "Select a fighter first."}
 	if ri < 0 or ri >= s.grid.rooms.size():
 		return {"ok": false, "reason": "Creatures stand in halls, not in corridors."}
-	var u: Dictionary = s.units[uid]
-	var here: Array = garrison(ri)
+	var stationed := garrison(ri)
 	var cap := capacity(ri)
-	var same := int(u.get("hall", -1)) == ri
-	if not same and here.size() >= cap:
-		return {"ok": false, "reason": "This hall is full (%s).", "arg": "%d / %d" % [here.size(), cap]}
-	return {"ok": true, "same": same, "cell": home_of(u) if same else _post_cell(ri, here.size()),
-		"occupied": here.size(), "capacity": cap}
+	var occupied := {}
+	var orders := {}
+	var newcomers := 0
+	for other in stationed:
+		occupied[post_of(s.units[other])] = true
+	for uid in ids:
+		if orders.has(uid) or not s.units.has(uid) or s.units[uid].team != ABYSS or s.units[uid].def == "species.zero":
+			return {"ok": false, "reason": "Only your creatures stand in garrisons."}
+		var same := stationed.has(uid)
+		orders[uid] = {"ok": true, "same": same}
+		if not same:
+			newcomers += 1
+	var free := maxi(0, cap - stationed.size())
+	if newcomers > free:
+		if ids.size() == 1:
+			return {"ok": false, "reason": "This hall is full (%s).", "arg": "%d / %d" % [stationed.size(), cap]}
+		return {"ok": false, "reason": "Free posts / needed: %s", "arg": "%d / %d" % [free, newcomers]}
+	var candidates := _post_cells(ri) if newcomers > 0 else []
+	# Keep the original spread (every third cell), filling any vacated posts first.
+	var free_cells := []
+	if newcomers > 0:
+		for stride in 3:
+			for i in range(stride, candidates.size(), 3):
+				if not occupied.has(candidates[i]):
+					free_cells.append(candidates[i])
+		if free_cells.size() < newcomers:
+			return {"ok": false, "reason": "There is no open path to this post."}
+	var next := 0
+	for uid in ids:
+		var u: Dictionary = s.units[uid]
+		var dest := post_of(u)
+		if not orders[uid].same:
+			dest = free_cells[next]
+			next += 1
+		var route: Array = []
+		if check_route:
+			var start := cell_of(u)
+			if not s.grid.in_bounds(dest) or not s.grid.walkable(dest):
+				return {"ok": false, "reason": "There is no open path to this post."}
+			route = paths.path(start, dest)
+			if start != dest and route.is_empty():
+				return {"ok": false, "reason": "There is no open path to this post."}
+		orders[uid].cell = dest
+		orders[uid].route = route
+	var lead: Dictionary = orders[ids[0]]
+	return {"ok": true, "orders": orders, "same": newcomers == 0, "cell": lead.cell, "route": lead.route,
+		"occupied": stationed.size(), "after": stationed.size() + newcomers, "capacity": cap}
 
 
-## Preview the exact route to the post without issuing orders or consuming simulation RNG.
-func assignment_preview(uid: int, ri: int) -> Dictionary:
-	var result := _assignment_slot(uid, ri)
-	if not bool(result["ok"]):
-		return result
-	var start := cell_of(s.units[uid])
-	var target: Vector2i = result["cell"]
-	var route: Array = paths.path(start, target)
-	if (start != target and route.is_empty()) or not s.grid.walkable(target):
-		return {"ok": false, "reason": "There is no open path to this post."}
-	result["route"] = route
-	return result
+func assign_squad(ids: Array, ri: int) -> Dictionary:
+	var plan := squad_preview(ids, ri)
+	if not plan.ok:
+		return plan
+	var changed := []
+	for uid in ids:
+		if not plan.orders[uid].same or not s.units[uid].get("hall_manual", false):
+			changed.append(uid)
+		_apply_post(uid, ri, plan.orders[uid], true)
+	plan.changed = changed
+	return plan
 
 
 ## Station a creature in a hall. Refused when the hall is full or not a hall.
 func assign(uid: int, ri: int, manual := true) -> Dictionary:
-	var slot := _assignment_slot(uid, ri)
+	var slot := _plan_posts([uid], ri, false)
 	if not bool(slot["ok"]):
 		return slot
+	return _apply_post(uid, ri, slot, manual)
+
+
+func _apply_post(uid: int, ri: int, slot: Dictionary, manual: bool) -> Dictionary:
 	var u: Dictionary = s.units[uid]
 	if manual:
 		u["hall_manual"] = true
@@ -2304,7 +2362,10 @@ func assign(uid: int, ri: int, manual := true) -> Dictionary:
 		return slot
 	var hc: Vector2i = slot["cell"]
 	u["hall"] = ri
-	u["home"] = [hc.x, hc.y]
+	if u.has("hall_home"):
+		u.hall_home = [hc.x, hc.y]
+	else:
+		u["home"] = [hc.x, hc.y]
 	u.erase("post")
 	u["path"] = []
 	if str(u["state"]) in ["idle", "recover", "return"]:
@@ -2380,6 +2441,11 @@ func auto_assign(uid: int, prefer: int) -> void:
 
 ## Floor cells of a hall where the garrison waits: spread from the middle, free of structures.
 func _post_cell(ri: int, k: int) -> Vector2i:
+	var cells := _post_cells(ri)
+	return s.grid.room_center(ri) if cells.is_empty() else cells[(k * 3) % cells.size()]
+
+
+func _post_cells(ri: int) -> Array:
 	var g = s.grid
 	var r: Rect2i = g.rooms[ri]
 	var mid: Vector2i = g.room_center(ri)
@@ -2389,10 +2455,8 @@ func _post_cell(ri: int, k: int) -> Vector2i:
 			var c := Vector2i(x, y)
 			if g.walkable(c) and hall_at(c) == ri:
 				cells.append(c)
-	if cells.is_empty():
-		return mid
 	cells.sort_custom(func(a, b): return Vector2(a).distance_to(Vector2(mid)) < Vector2(b).distance_to(Vector2(mid)))
-	return cells[(k * 3) % cells.size()]
+	return cells
 
 
 # ------------------------------------------------------------------ Design 6.4: quirks and abilities
