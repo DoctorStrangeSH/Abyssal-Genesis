@@ -1646,7 +1646,9 @@ func _strike_unit(att_uid: int, def_uid: int) -> void:
 		roll_attacker["first_strike_ready"] = first_strike
 		_strike_gear_feedback(roll_attacker, victim, raw, strike_damage)
 	var victim_pos := pos_of(victim)
-	if reach(a) > ai("attack_range") + 0.1:
+	var ranged := reach(a) > ai("attack_range") + 0.1
+	s.fx.emit("strike_unit", {"uid": att_uid, "target": def_uid, "ranged": ranged}, 0.0)
+	if ranged:
 		s.fx.emit("shot", att_uid, float(def_uid))   # a ranged creature: the view draws the bolt
 	if str(victim["team"]) == ABYSS and evolution != null:
 		evolution.record(str(r["kind"]), strike_damage, str(a["def"]), str(victim["def"]))
@@ -1740,6 +1742,7 @@ func _strike_organ(u: Dictionary, organ_uid: int) -> void:
 	u["cd"] = ai("attack_period") / float(u.get("rune_speed", 1.0))
 	_reveal(u)
 	var thorn_share := float(Reg.get_def(str(s.organs[organ_uid]["def"])).get("thorn_share", 0.0))
+	s.fx.emit("strike_structure", {"uid": u.uid, "target": organ_uid, "ranged": reach(u) > ai("attack_range") + 0.1}, 0.0)
 	organs.damage(organ_uid, float(r["amount"]), str(r["kind"]), str(u["def"]))
 	if thorn_share > 0.0 and s.units.has(int(u["uid"])):   # Design 5.12: the Thorn Wall hurts whoever strikes it
 		_hurt_unit(-1, int(u["uid"]), float(r["amount"]) * thorn_share, "bone thorns", "physical", "organ.thorn_wall")
@@ -1832,6 +1835,8 @@ func _hurt_unit(att_uid: int, def_uid: int, amount: float, reason: String, kind:
 		d["aggro"] = att_uid
 		d["aggro_t"] = 3.0
 	d["hide_t"] = 0.0
+	if amount > 0.0 and s.units.has(att_uid):
+		s.fx.emit("hit_direction", {"source": att_uid, "victim": def_uid}, amount)
 	s.fx.emit("unit_hit", def_uid, amount)
 	var dd := Reg.get_def(str(d["def"]))
 	var give_up := float(dd.get("surrender", 0.0))

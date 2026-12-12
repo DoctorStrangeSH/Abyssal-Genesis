@@ -20,6 +20,7 @@ func _ready() -> void:
 	sp.start(41839)
 	var view := View.new()
 	view.sp = sp
+	sp.state.fx.connect(view.add_fx)
 	add_child(view)
 	for id in SUBJECTS:
 		var info := view.anim_info(id)
@@ -70,6 +71,7 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--cast-shot=") and DisplayServer.get_name() != "headless":
 			await _showcase(sp, view, arg.trim_prefix("--cast-shot="))
+	_test_strikes(sp, view, ctr + Vector2i(-2, 3))
 	print("CATACOMB CAST: %d failed" % failed)
 	get_tree().quit(1 if failed else 0)
 
@@ -102,14 +104,12 @@ func _mimic_frames(sp, view, uid: int, victim: int, folder: String) -> void:
 	camera.zoom = Vector2.ONE
 	camera.make_current()
 	view.set_process(false)
-	sp.state.fx.connect(view.add_fx)
 	view.facing[uid] = 1
 	await _crop_mimic(view, folder.path_join("mimic-closed-1x.png"))
 	_mimic_strike(sp, view, uid, victim)
 	view.t += 2.3 / 18.0
 	view.floaters.clear()
 	await _crop_mimic(view, folder.path_join("mimic-bite-1x.png"))
-	sp.state.fx.disconnect(view.add_fx)
 	camera.queue_free()
 	view.set_process(true)
 
@@ -166,3 +166,35 @@ func _check(ok: bool, label: String) -> void:
 	print(("  ok   " if ok else "  FAIL ") + label)
 	if not ok:
 		failed += 1
+
+
+func _test_strikes(sp, view, ctr: Vector2i) -> void:
+	var golem: int = sp.creatures.spawn_creature("species.bone_crawler", ctr)
+	var guard: int = sp.creatures.spawn_enemy("enemy.knight", ctr + Vector2i.LEFT)
+	var units: Dictionary = sp.state.units
+	view._process(0.0)
+	units[golem].cd = 2.0
+	view._process(0.0)
+	_check(not view.acts.has(golem), "a cooldown change alone is silent")
+	view.facing[golem] = 1
+	units[guard].shield = 100.0
+	sp.creatures._strike_unit(golem, guard)
+	_check(view.facing[golem] == -1 and view.strike_trails[golem].style == "swing_heavy", "turn to strike behind")
+	_check(not view.recoils.has(guard) and not view.flash.has(guard), "absorbed hits do not stagger")
+	_check(view._attack_shift(golem, 0.1, -1).x > 0 and view._attack_shift(golem, 0.4, -1).x < 0, "heavy anticipation then contact")
+	units[guard].shield = 0.0
+	sp.creatures._strike_unit(golem, guard)
+	_check(view.recoils[guard].shift.x < 0, "recoil away from the hit")
+	var numbers: Array = view.floaters.filter(func(f): return f.get("damage_uid") == guard)
+	_check(numbers.size() == 1 and view._damage_rect(Kit.pixel_font(), numbers[0]).end.x < view.unit_screen_pos(units[guard]).x, "damage appears away from the attacker")
+	sp.creatures._strike_organ(units[guard], sp.organs.heart_uid())
+	_check(view.strike_trails.has(guard) and view.facing[guard] == 1, "structure strike faces Core")
+	var skull: int = sp.creatures.spawn_creature("species.skull", ctr + Vector2i(2, 0))
+	units[guard].hp = 1.0
+	sp.creatures._strike_unit(skull, guard)
+	_check(view.strike_trails[skull].style == "shot" and view._attack_shift(skull, 0.1, -1).x > 0, "ranged recoil")
+	_check(not units.has(guard) and view.strike_trails[skull].axis.x < 0, "killing blow keeps aim")
+	var before: int = sp.state.state_hash()
+	view._process(1.5)
+	_check(view.recoils.is_empty() and view.strike_trails.is_empty(), "combat effects expire")
+	_check(before == sp.state.state_hash(), "motion leaves simulation intact")

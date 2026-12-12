@@ -128,7 +128,8 @@ var chime_motion := {}
 const BOSS_SIDE := 36.0
 var _cast_impacts := {}
 var last_def := {}           # uid -> def id (kept after death for the corpse)
-var last_cd := {}
+var recoils := {}
+var strike_trails := {}   # One short-lived contact per attacker, including killing blows.
 var acts := {}               # uid -> {"k": "attack"|"hurt", "t0"}: one-shot animations
 var discarded_helms: Array[Dictionary] = []
 var _brann_bows: Array[Dictionary] = []
@@ -279,6 +280,93 @@ func _anim_len(def_id: String, state: String) -> float:
 	if info.is_empty() or not (info["states"] as Dictionary).has(state):
 		return float(PROC_LEN.get(state, 0.0))   # hand-made sprites animate procedurally
 	return float(info["states"][state]["frames"]) / float(info["states"][state]["fps"])
+
+
+## Snapshot both ends before damage can remove the target or redirect the attacker.
+func _begin_strike(event: Dictionary, structure: bool) -> void:
+	var uid := int(event.uid)
+	var victim := int(event.target)
+	var units: Dictionary = sp.state.units
+	if not units.has(uid) or not (sp.state.organs if structure else units).has(victim):
+		return
+	var u: Dictionary = units[uid]
+	var origin := unit_screen_pos(u)
+	var aim := organ_rect(victim).get_center() if structure else unit_screen_pos(units[victim])
+	var axis := (aim - origin).normalized()
+	var face := int(facing.get(uid, -1 if u.team == "order" else 1))
+	if absf(axis.x) > 0.1:
+		face = 1 if axis.x > 0 else -1
+	facing[uid] = face
+	if axis == Vector2.ZERO:
+		axis = Vector2(face, 0)
+	var style := str(SWING.get(u.def, "swing_light"))
+	if event.ranged:
+		style = "shot"
+	var duration := _anim_len(u.def, "attack")
+	strike_trails[uid] = {"t0": t, "duration": duration, "axis": axis, "style": style,
+		"at": origin + Vector2.UP * (9 if u.get("boss", false) else 5),
+		"reach": clampf(origin.distance_to(aim) * 0.65, 6, 14),
+		"color": CAST_COLORS.get(u.def, Kit.VERDIGRIS if u.team == "abyss" else Color("ffac68"))}
+	acts[uid] = {"k": "attack", "t0": t}
+	_foley("swing", u.def, origin)
+
+
+func _attack_shift(uid: int, k: float, face: int) -> Vector2:
+	var beat: Dictionary = strike_trails.get(uid, {})
+	var axis: Vector2 = beat.get("axis", Vector2(face, 0))
+	var style: String = beat.get("style", "swing_light")
+	var heavy := style == "swing_heavy"
+	var contact := 0.33 if heavy else 0.22
+	if style == "shot":
+		return -axis * maxf(0, 2.0 - k * 4.0)
+	if style == "swing_magic":
+		return Vector2.UP * sin(PI * k) * 2.0
+	if k < contact:
+		return -axis * (2 if heavy else 1)
+	var recovery := clampf((1 - k) / (0.50 if heavy else 0.62), 0, 1)
+	var thrust := 4.0 if heavy or style == "bite" else 3.0
+	return axis * thrust * recovery * recovery
+
+
+## Rasterise short tapered trails on the world pixel grid, beneath warnings and HP.
+func _draw_strikes(bounds: Rect2) -> void:
+	for beat in strike_trails.values():
+		var at: Vector2 = beat.at
+		if not bounds.has_point(at):
+			continue
+		var k := (t - float(beat.t0)) / maxf(0.01, beat.duration)
+		var style: String = beat.style
+		var heavy := style == "swing_heavy"
+		var start := 0.33 if heavy else (0.0 if style == "shot" else 0.22)
+		var phase := (k - start) / (0.42 if heavy else 0.34)
+		if phase < 0 or phase >= 1:
+			continue
+		var axis: Vector2 = beat.axis
+		var side := axis.orthogonal()
+		var tint: Color = beat.color
+		var tip := at + axis * float(beat.reach)
+		if style == "shot" or style == "swing_magic":
+			var center := at + axis * 7
+			for ray in [axis, side, -axis, -side]:
+				var dot: Vector2 = center + ray * (1 + 4 * phase)
+				draw_rect(Rect2(dot.round(), Vector2.ONE * (2 if phase < 0.5 else 1)), tint)
+			continue
+		if style == "bite":
+			for sign_y in [-1, 1]:
+				for i in 3:
+					var tooth: Vector2 = tip + axis * (i * 2 - 2) + side * sign_y * (1 + absf(phase - 0.55) * 7 + absi(i - 1))
+					draw_rect(Rect2(tooth.round(), Vector2(1, 2)), tint.lightened(0.45))
+			continue
+		var radius := 8 if heavy else 6
+		var head := minf(1, phase * 1.7)
+		for i in range(-radius, radius + 1):
+			var along := float(i + radius) / (2 * radius)
+			if along > head or along < phase - 0.36:
+				continue
+			var dot := tip + side * i - axis * (0.065 * i * i)
+			var width := 2 if heavy and head - along < 0.38 else 1
+			var col := tint.lightened(0.65) if head - along < 0.22 else tint
+			draw_rect(Rect2(dot.round(), Vector2.ONE * width), col)
 
 
 func _draw_role_impacts() -> void:
@@ -517,6 +605,10 @@ func organ_rect(uid: int) -> Rect2:
 
 
 func _reset_unit_positions() -> void:
+	acts.clear()
+	facing.clear()
+	strike_trails.clear()
+	recoils.clear()
 	_role_beats.clear()
 	_support_beats.clear()
 	_gear_beats.clear()
@@ -620,6 +712,17 @@ func _advance_visual_separation(delta: float) -> void:
 
 ## Visible feedback for state.fx events.
 func add_fx(kind: String, target, amount: float) -> void:
+	if kind == "hit_direction":
+		var units: Dictionary = sp.state.units
+		if amount > 0.0 and units.has(target.victim) and units.has(target.source):
+			var victim: Dictionary = units[target.victim]
+			var axis := unit_screen_pos(victim).direction_to(unit_screen_pos(units[target.source]))
+			var push := 1.0 if victim.get("boss", false) else 2.0
+			recoils[target.victim] = {"t0": t, "shift": -axis * push}
+		return
+	if kind in ["strike_unit", "strike_structure"]:
+		_begin_strike(target, kind == "strike_structure")
+		return
 	if kind == "chapel_impact":
 		_cast_impacts[target] = int(sp.state.tick)
 		return
@@ -1032,6 +1135,12 @@ func _draw_golem_dust(visible_world: Rect2) -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	for uid in recoils.keys():
+		if t - float(recoils[uid].t0) >= 0.14:
+			recoils.erase(uid)
+	for uid in strike_trails.keys():
+		if t - float(strike_trails[uid].t0) >= float(strike_trails[uid].duration):
+			strike_trails.erase(uid)
 	for uid in _role_beats.keys():
 		if t - float(_role_beats[uid]["t0"]) >= AlliedArt.LENGTH:
 			_role_beats.erase(uid)
@@ -1113,7 +1222,7 @@ func _process(delta: float) -> void:
 			var p := unit_motion_pos(sp.state.units[uid])
 			if last_pos.has(uid):
 				var dx: float = p.x - float(last_pos[uid].x)
-				if absf(dx) > 0.05:
+				if absf(dx) > 0.05 and not strike_trails.has(uid):
 					facing[uid] = -1 if dx < 0.0 else 1
 			var before: Vector2 = last_pos.get(uid, p)
 			last_pos[uid] = p
@@ -1134,10 +1243,6 @@ func _process(delta: float) -> void:
 				chime_motion.erase(uid)
 			if u.has("bell_slot"):
 				guard_stride[uid] = fposmod(float(guard_stride.get(uid, 0.0)) + before.distance_to(p), 16.0)
-			var cdv := float(u["cd"])
-			if cdv > float(last_cd.get(uid, 0.0)) + 0.2:
-				acts[uid] = {"k": "attack", "t0": t}
-				_foley("swing", str(u["def"]), p)
 			if str(u["def"]) == STONE_GOLEM:
 				_advance_golem_stride(u, p, before)
 			elif str(u["def"]) == OOZE:
@@ -1147,7 +1252,6 @@ func _process(delta: float) -> void:
 				if ph != int(_steps.get(uid, ph)):
 					_foley("step", str(u["def"]), p)
 				_steps[uid] = ph
-			last_cd[uid] = cdv
 		for uid in _ooze_stride.keys():
 			if not sp.state.units.has(uid):
 				_ooze_stride.erase(uid)
@@ -1165,7 +1269,6 @@ func _process(delta: float) -> void:
 					last_def.erase(uid)
 					last_art.erase(uid)
 					last_pos.erase(uid)
-					last_cd.erase(uid)
 	discarded_helms = discarded_helms.filter(func(h): return t - float(h["t0"]) < 1.15)
 	queue_redraw()
 
@@ -1260,6 +1363,7 @@ func _draw() -> void:
 			_draw_organ(int(it[2]))
 		else:
 			_draw_unit(sp.state.units[it[2]])
+	_draw_strikes(world_bounds)
 	_draw_marks()
 	_draw_discarded_helms()
 	for uid in sp.bosses.bosses():
@@ -1365,7 +1469,8 @@ func _draw() -> void:
 ## Keep a heavy hit prominent and claim an open lane if a neighbour already has a plaque.
 func _damage_tag(uid: int, point: Vector2, amount: float, color: Color, big: bool) -> void:
 	var font := Kit.pixel_font()
-	var tag := {"damage_uid": uid, "p": point + Vector2(0, -8), "text": str(roundi(amount)),
+	var left: bool = recoils.has(uid) and float(recoils[uid].t0) == t and recoils[uid].shift.x < -0.25
+	var tag := {"damage_uid": uid, "left": left, "p": point + Vector2(0, -8), "text": str(roundi(amount)),
 		"amount": amount, "col": color, "age": 0.0, "big": big, "lane": Vector2.ZERO}
 	var claims: Array[Rect2] = []
 	for i in range(floaters.size() - 1, -1, -1):
@@ -1374,6 +1479,7 @@ func _damage_tag(uid: int, point: Vector2, amount: float, color: Color, big: boo
 			continue
 		if int(other["damage_uid"]) == uid:
 			if not bool(other["big"]) and not big and float(other["age"]) <= DAMAGE_MERGE_TIME:
+				other["left"] = left
 				other["amount"] = float(other["amount"]) + amount
 				other["text"] = str(roundi(float(other["amount"])))
 				if not _place_damage_tag(font, other, i):
@@ -1428,7 +1534,8 @@ func _damage_rect(font: Font, f: Dictionary) -> Rect2:
 	var lane: Vector2 = f["lane"]
 	var sz := 10 if bool(f["big"]) else 8
 	var width := ceilf(font.get_string_size(f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x)
-	var at := (point + lane + Vector2(11.0, 3.0 - float(f["age"]) * 11.0)).floor()
+	var side := -11.0 - width if f.get("left", false) else 11.0
+	var at := (point + lane + Vector2(side, 3.0 - float(f["age"]) * 11.0)).floor()
 	return Rect2(at - Vector2(3.0, sz - 1.0), Vector2(width + 6.0, sz + 2.0))
 
 
@@ -2510,10 +2617,10 @@ func _draw_guard(u: Dictionary, state: String, p: Vector2, face: int, elapsed: f
 	var progress := fposmod(t * 3.0, 1.0) if state == "work" else clampf(elapsed / maxf(0.01, _anim_len(u.def, "attack")), 0.0, 1.0)
 	var frame := guard_frame(state, guard_stride.get(u.uid, 0.0), progress)
 	var offset := 0.0
-	if state == "attack" or state == "work":
+	if state == "attack":
+		p += _attack_shift(u.uid, progress, face)
+	elif state == "work":
 		offset = -1.0 if progress < 0.22 else 3.0 * sin(PI * (progress - 0.22) / 0.78)
-	elif state == "hurt":
-		offset = -1.0
 	var feet := _snap_sprite(p + Vector2(face * offset, 5))
 	draw_set_transform(feet, 0.0, Vector2(face, 1))
 	draw_texture_rect_region(GUARD_ATLAS, Rect2(-12, -24, 24, 24), Rect2(frame * 64, row * 64, 64, 64), tint)
@@ -2558,6 +2665,8 @@ func _draw_chapel_boss(u: Dictionary, state: String, p: Vector2, face: int, elap
 		var start := (p + Vector2(-14, -36)).floor()
 		draw_rect(Rect2(start - Vector2.ONE, Vector2(30, 4)), Kit.OUTLINE)
 		draw_rect(Rect2(start, Vector2(roundf(28 * charge), 2)), hue)
+	elif state == "attack" and since >= 3:
+		shift = _attack_shift(u.uid, fraction, face)
 	elif frame == 3:
 		shift = Vector2(2 * face, 1)
 	elif frame == 1:
@@ -2578,15 +2687,12 @@ func _draw_chime_unit(u: Dictionary, state: String, p: Vector2, face: int, elaps
 		frame = chapel_boss_frame(state, motion.distance, fraction, false)
 	var side := 18.0 if row == 2 else 24.0
 	var lift := 0.0
-	var advance := 0.0
 	if state == "move" and row == 2:
 		var step := fposmod(float(motion.distance) / OOZE_CYCLE_PX, 1.0)
 		frame = [0, 1, 2, 1][floori(step * 4.0)]
 		lift = roundf(10.0 * step * (1.0 - step))
 	elif state == "attack":
-		advance = -1.0 if fraction < 0.22 else 3.0 * sin(PI * (fraction - 0.22) / 0.78)
-	elif state == "hurt":
-		advance = -1.0
+		p += _attack_shift(u.uid, fraction, face)
 	if str(u.def).begins_with("enemy.") and row != 3:
 		var notch := (p + Vector2(0, 6)).floor()
 		draw_rect(Rect2(notch - Vector2(4, 1), Vector2(9, 3)), Kit.OUTLINE)
@@ -2603,7 +2709,7 @@ func _draw_chime_unit(u: Dictionary, state: String, p: Vector2, face: int, elaps
 			draw_rect(Rect2(start, Vector2(rank * 4 + 1, 5)), Kit.OUTLINE)
 			for i in rank:
 				draw_rect(Rect2(start + Vector2(i * 4 + 1, 1), Vector2(3, 3)), Kit.VERDIGRIS if allied else Kit.BRASS)
-	draw_set_transform(_snap_sprite(p + Vector2(face * advance, 5 - lift)), 0.0, Vector2(face, 1))
+	draw_set_transform(_snap_sprite(p + Vector2(0, 5 - lift)), 0.0, Vector2(face, 1))
 	draw_texture_rect(Kit.chime_tile(row, frame), Rect2(-side * 0.5, -side, side, side), false, tint)
 	draw_set_transform(Vector2.ZERO)
 
@@ -2669,27 +2775,17 @@ func _draw_unit(u: Dictionary) -> void:
 	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER, Obsidian.MOTHER, Obsidian.KEEPER, Obsidian.COLLECTOR, Obsidian.COLOSSUS, Obsidian.GUARDIAN, Obsidian.CHORUS, Obsidian.DRILL, Obsidian.ARCHON, Obsidian.VOSS, Obsidian.VOID_KING]
 	var procedural := anim_info(art_id).is_empty() or (bool(u.get("boss", false)) and not custom_boss)
 	var ground := p
+	if recoils.has(uid):
+		var fade := 1.0 - clampf((t - float(recoils[uid].t0)) / 0.14, 0.0, 1.0)
+		p += Vector2(recoils[uid].shift) * fade * fade
 	var face := int(facing.get(uid, -1 if u.team == "order" else 1))
-	if procedural and acts.has(uid):
+	if procedural and not chime_motion.has(uid) and not u.has("bell_slot") and acts.has(uid):
 		var a: Dictionary = acts[uid]
 		var k := (t - float(a["t0"])) / _anim_len(def_id, str(a["k"]))
 		if str(a["k"]) == "attack":
-			var tp := p
-			if str(u["target_kind"]) == "unit" and sp.state.units.has(int(u["target"])):
-				tp = unit_screen_pos(sp.state.units[int(u["target"])])
-			elif str(u["target_kind"]) == "organ" and sp.state.organs.has(int(u["target"])):
-				tp = organ_rect(int(u["target"])).get_center()
-			var dir := (tp - p).normalized() if tp != p else Vector2(float(facing.get(uid, 1)), 0)
-			if k < 0.3:      # wind-up: lean back, crouch
-				p -= dir * 1.0
-				squash = 1.0
-			elif k < 0.6:    # strike: lunge and stretch
-				p += dir * 4.0
-				squash = -1.0
-			else:            # recover
-				p += dir * roundf(4.0 * (1.0 - k) / 0.4)
+			p += _attack_shift(uid, k, face)
+			squash = 1.0 if k < 0.22 else (-1.0 if k < 0.52 else 0.0)
 		else:                # hurt: knocked back a step, squashed
-			p.x -= float(facing.get(uid, 1)) * (2.0 if k < 0.5 else 1.0)
 			squash = 1.0 if k < 0.5 else 0.0
 	var moving := not (u["path"] as Array).is_empty()
 	var stone_gait := def_id == STONE_GOLEM and moving and not acts.has(uid)
