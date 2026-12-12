@@ -379,6 +379,7 @@ func _flood(u: Dictionary, d: Dictionary, dt: float) -> void:
 	if not cur.is_empty():
 		cur["t"] = float(cur["t"]) - dt
 		if float(cur["t"]) <= 0.0:
+			s.fx.emit("chapel_impact", int(u["uid"]), 0.0)
 			water.flood(Vector2i(int(cur["cell"][0]), int(cur["cell"][1])), int(f["radius"]))
 			u["flood"] = {}
 		return
@@ -423,6 +424,7 @@ func _surge(u: Dictionary, d: Dictionary, dt: float) -> void:
 					cu["stun_t"] = maxf(float(cu.get("stun_t", 0.0)), float(sg["stun"]))
 					creatures.hurt(int(u["uid"]), a, float(sg["damage"]), "the Keeper's current", "lightning", str(u["def"]))
 					n += 1
+			s.fx.emit("chapel_impact", int(u["uid"]), 0.0)
 			s.fx.emit("water_pulse", creatures.cell_of(u), float(n))
 		return
 	u["surge_cd"] = float(u["surge_cd"]) - dt
@@ -505,6 +507,7 @@ func _sample(u: Dictionary, d: Dictionary, dt: float) -> void:
 			if s.organs.has(target):
 				organs.damage(target, float(sm["damage"]), "physical", str(u["def"]))
 				creatures.steal_rune(u, target)
+				s.fx.emit("chapel_impact", int(u["uid"]), 0.0)
 				s.fx.emit("sample_hit", target, 0.0)
 		return
 	u["sample_cd"] = float(u["sample_cd"]) - dt
@@ -578,6 +581,7 @@ func _lullaby(u: Dictionary, d: Dictionary, dt: float) -> void:
 						if (od.get("runes", []) as Array).is_empty():
 							od["lull_t"] = float(ly["sleep"])
 						break
+			s.fx.emit("chapel_impact", int(u["uid"]), 0.0)
 			s.fx.emit("song", int(u["uid"]), 0.0)
 		return
 	u["song_cd"] = float(u["song_cd"]) - dt
@@ -633,6 +637,7 @@ func _last_minutes(u: Dictionary, d: Dictionary, dt: float) -> void:
 			for a in creatures.team_units("abyss"):
 				if creatures.pos_of(s.units[a]).distance_to(me) <= float(lm["range"]):
 					s.units[a]["stun_t"] = maxf(float(s.units[a].get("stun_t", 0.0)), float(lm["stun"]))
+			s.fx.emit("chapel_impact", int(u["uid"]), 0.0)
 			s.fx.emit("song", int(u["uid"]), 1.0)
 		return
 	u["last_cd"] = float(u["last_cd"]) - dt
@@ -687,6 +692,7 @@ func _sunburst(u: Dictionary, d: Dictionary, dt: float) -> void:
 			for a in creatures.team_units("abyss"):
 				if s.units.has(a) and creatures.pos_of(s.units[a]).distance_to(at) <= float(sb["radius"]):
 					creatures.hurt(int(u["uid"]), int(a), float(sb["damage"]), "a sunburst", "holy", str(u["def"]))
+			s.fx.emit("chapel_impact", int(u["uid"]), 0.0)
 			s.fx.emit("sunburst", Vector2i(int(b["cell"][0]), int(b["cell"][1])), 0.0)
 			u["burst"] = {}
 		return
@@ -756,6 +762,7 @@ func _rewrite(u: Dictionary, d: Dictionary, dt: float) -> void:
 				au["slow_t"] = maxf(float(au.get("slow_t", 0.0)), float(rw["slow"]))
 				au["infect_t"] = maxf(float(au["infect_t"]), float(rw["infect"]))
 				au["infect_by"] = str(u["def"])
+			s.fx.emit("chapel_impact", int(u["uid"]), 0.0)
 			s.fx.emit("rewrite", int(u["uid"]), float(targets.size()))
 		return
 	u["rewrite_cd"] = float(u["rewrite_cd"]) - dt
@@ -799,6 +806,7 @@ func _bore(u: Dictionary, d: Dictionary, dt: float) -> void:
 			if n > 0:
 				u["path"] = []
 				s.count("drill_bored", n)
+			s.fx.emit("chapel_impact", int(u["uid"]), 0.0)
 			s.fx.emit("drill_bore", int(u["uid"]), float(n))
 		return
 	u["bore_cd"] = float(u["bore_cd"]) - dt
@@ -826,6 +834,7 @@ func _dawnlight(u: Dictionary, d: Dictionary, dt: float) -> void:
 					if Vector2(c).distance_to(me) <= float(dl["radius"]):
 						organs.damage(int(o), float(s.organs[o]["max_hp"]) * float(dl["damage"]), "holy", str(u["def"]))
 						break
+			s.fx.emit("chapel_impact", int(u["uid"]), 0.0)
 			s.fx.emit("dawnlight", int(u["uid"]), 0.0)
 		return
 	u["dawn_cd"] = float(u["dawn_cd"]) - dt
@@ -854,6 +863,7 @@ func _mass_seize(u: Dictionary, d: Dictionary, dt: float) -> void:
 			for o in chorus_targets(u, ms):
 				if chorus.seize(int(o), float(ms["time"])):
 					n += 1
+			s.fx.emit("chapel_impact", int(u["uid"]), 0.0)
 			s.fx.emit("mass_seize", int(u["uid"]), float(n))
 		return
 	u["seize_cd"] = float(u["seize_cd"]) - dt
@@ -895,6 +905,7 @@ func _eruption(u: Dictionary, d: Dictionary, dt: float) -> void:
 		u["erupt_t"] = float(u["erupt_t"]) - dt
 		if float(u["erupt_t"]) <= 0.0 and fire != null:
 			fire.ignite(creatures.cell_of(u), int(d["eruption"]["radius"]))
+			s.fx.emit("chapel_impact", int(u["uid"]), 0.0)
 			s.fx.emit("eruption", int(u["uid"]), 0.0)
 		return
 	u["erupt_cd"] = float(u["erupt_cd"]) - dt

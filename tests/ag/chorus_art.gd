@@ -93,6 +93,18 @@ func exercise() -> void:
 		"cast previews two eligible buildings, not the Core")
 	var before: int = sp.state.state_hash()
 	await _shot(run, "01-grasp")
+	var alerts: Array = run._hud_warnings()
+	_check(alerts.any(func(w): return w.kind == "grasp" and w.at == Vector2(sp.organs.cells_of(first[0])[0])), "warning focuses the real cast location")
+	var old_position: Vector2 = run.cam.position
+	run._refresh_boss_warning()
+	for step in 3:
+		_check(run.boss_warning.text.ends_with("%d/2" % [1 + step % 2]), "next target index")
+		run.boss_warning.pressed.emit()
+		var actual: Vector2 = run.cam.position
+		run.cam.position = view.cell_center(Vector2i(alerts[step % 2].at))
+		run._clamp_cam(220.0)
+		_check(actual == run.cam.position, "focus cycles through both targets and wraps")
+	run.cam.position = old_position
 	_check(before == sp.state.state_hash() and view.chorus_map()[uid] == status
 		and run.boss_label.text.contains("Цели: 2"), "paused world, map, and localized HUD read the same cast")
 	var loaded = State.unpack(sp.state.pack())

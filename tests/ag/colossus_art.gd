@@ -112,6 +112,8 @@ func exercise() -> void:
 	_check(saved != null and AshArt.eruption(sp, saved.units[chief]) == pending, "eruption timer and footprint survive save/load")
 	var hash_before: int = sp.state.state_hash()
 	await _shot(run, "02-eruption")
+	var alerts: Array = run._hud_warnings()
+	_check(alerts.any(func(w): return w.kind == "erupt" and w.at == Vector2(pending.at)), "warning focuses the real cast location")
 	_check(hash_before == sp.state.state_hash() and view.eruptions()[chief] == pending, "arena and minimap use the same read-only warning")
 	for i in 10:
 		sp.bosses.tick(0.1)

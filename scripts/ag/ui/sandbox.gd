@@ -136,6 +136,8 @@ var rule_chip: Button        # biome rule status under the top bar (click: jump 
 var rule_jump := 0
 var boss_bar: Control
 var boss_warning: Button
+var _grasp_targets := []
+var _grasp_index := 0
 var boss_label: Label
 var banner: Label
 const RUN_NOTICE_TIME := 3.5
@@ -3541,28 +3543,64 @@ func _refresh_run() -> void:
 	modal_dim.visible = modal.visible
 
 
+func _warn_structure(warnings: Array, target: int, kind: String, left: float) -> void:
+	if not sp.state.organs.has(target):
+		return
+	var cells: Array = sp.organs.cells_of(target)
+	if not cells.is_empty():
+		warnings.append({"kind": kind, "left": left, "at": Vector2(cells[0])})
+
+
 func _hud_warnings() -> Array:
 	var warnings: Array = sp.bosses.warnings()
+	# Reuse the arena snapshots so that the button points to the highlighted area.
 	for uid in sp.bosses.bosses():
 		var boss: Dictionary = sp.state.units[uid]
-		if boss.def == Kit.ObsidianArt.KASSIAN and view.brand_progress(boss) >= 0.0:
-			var target := int(boss.brand.target)
-			if sp.state.organs.has(target):
-				var cells: Array = sp.organs.cells_of(target)
-				if not cells.is_empty():
-					warnings.append({"kind": "brand", "left": boss.brand.t, "at": Vector2(cells[0])})
-		elif view.hunger_progress(boss) >= 0.0:
-			warnings.append({"kind": "swell", "left": boss.swell_t, "at": sp.creatures.pos_of(boss)})
-		elif boss.def == Kit.ObsidianArt.MOTHER:
-			var cloud := FungalArt.cloud(boss)
-			if not cloud.is_empty():
-				warnings.append({"kind": "cloud", "left": cloud.left, "at": Vector2(cloud.at)})
+		match boss.def:
+			Kit.ObsidianArt.KASSIAN:
+				if view.brand_progress(boss) >= 0.0:
+					_warn_structure(warnings, boss.brand.target, "brand", boss.brand.t)
+			Kit.ObsidianArt.HUNGER:
+				if view.hunger_progress(boss) >= 0.0:
+					warnings.append({"kind": "swell", "left": boss.swell_t, "at": sp.creatures.pos_of(boss)})
+			Kit.ObsidianArt.MOTHER:
+				var cloud := FungalArt.cloud(boss)
+				if not cloud.is_empty():
+					warnings.append({"kind": "cloud", "left": cloud.left, "at": Vector2(cloud.at)})
+			Kit.ObsidianArt.KEEPER:
+				var active: Dictionary = view.keeper_casts().get(uid, {})
+				for kind in active:
+					var cast: Dictionary = active[kind]
+					warnings.append({"kind": kind, "left": cast.left, "at": Vector2(cast.at)})
+			Kit.ObsidianArt.COLLECTOR:
+				var sample := View.CollectorArt.sample(sp, boss)
+				if not sample.is_empty():
+					_warn_structure(warnings, sample.target, "steal" if sample.takes_rune else "sample", sample.left)
+			Kit.ObsidianArt.COLOSSUS:
+				var eruption: Dictionary = view.eruptions().get(uid, {})
+				if not eruption.is_empty():
+					warnings.append({"kind": "erupt", "left": eruption.left, "at": Vector2(eruption.at)})
+			Kit.ObsidianArt.GUARDIAN:
+				var prayer: Dictionary = view.guardian_map().get(uid, {}).get("cast", {})
+				if not prayer.is_empty():
+					warnings.append({"kind": prayer.kind, "left": prayer.left, "at": sp.creatures.pos_of(boss)})
+			Kit.ObsidianArt.CHORUS:
+				var grasp: Dictionary = view.chorus_map().get(uid, {})
+				for target in grasp.get("targets", []):
+					_warn_structure(warnings, target, "grasp", grasp.left)
 	warnings.sort_custom(func(a, b): return a.left < b.left)
 	return warnings
 
 
 func _refresh_boss_warning() -> void:
 	var warnings: Array = _hud_warnings() if str(sp.state.phase) == "wave" else []
+	var targets := []
+	for warning in warnings:
+		if warning.kind == "grasp":
+			targets.append(warning.at)
+	if targets != _grasp_targets:
+		_grasp_targets = targets
+		_grasp_index = 0
 	boss_warning.visible = not warnings.is_empty()
 	if warnings.is_empty():
 		return
@@ -3575,6 +3613,22 @@ func _refresh_boss_warning() -> void:
 			key = "Offshoots in %s s · View roots"
 		"cloud":
 			key = "Spores in %s s · Move the squad"
+		"flood":
+			key = "Flood in %s s · View area"
+		"surge":
+			key = "Surge in %s s · Leave the water"
+		"steal":
+			key = "Rune theft in %s s · View target"
+		"sample":
+			key = "Sample in %s s · View target"
+		"erupt":
+			key = "Eruption in %s s · Leave the zone"
+		"lull":
+			key = "Lullaby in %s s · Socket a rune"
+		"last":
+			key = "Stun in %s s · Move away"
+		"grasp":
+			key = "Seizure in %s s · View target"
 		"sunburst":
 			key = "Sunburst in %s s · Shockwave"
 		"bore":
@@ -3584,7 +3638,9 @@ func _refresh_boss_warning() -> void:
 		"rewrite":
 			key = "Rewrite in %s s · Zone marked"
 	var message := Loc.t(key) % ("%.1f" % (ceilf(float(warn["left"]) * 10.0) / 10.0))
-	if warnings.size() > 1:
+	if warn.kind == "grasp" and _grasp_targets.size() > 1:
+		message += "  %d/%d" % [_grasp_index + 1, _grasp_targets.size()]
+	elif warnings.size() > 1:
 		message += "  +%d" % (warnings.size() - 1)
 	if boss_warning.text != message:
 		boss_warning.text = message
@@ -3596,6 +3652,15 @@ func _focus_boss_warning() -> void:
 	var warnings: Array = _hud_warnings()
 	if not warnings.is_empty():
 		var at: Vector2 = warnings[0]["at"]
+		if warnings[0].kind == "grasp" and _grasp_targets.size() > 1:
+			var live := []
+			for warning in warnings:
+				if warning.kind == "grasp":
+					live.append(warning.at)
+			if live == _grasp_targets:
+				at = live[_grasp_index]
+				_grasp_index = (_grasp_index + 1) % live.size()
+				_refresh_boss_warning()
 		cam.position = view.cell_center(Vector2i(at.round()))
 		_clamp_cam(220.0)
 

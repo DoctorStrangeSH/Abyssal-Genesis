@@ -1114,7 +1114,7 @@ func _process(delta: float) -> void:
 			if last_def[uid] == Obsidian.KASSIAN:
 				last_art[uid] = Obsidian.BARE if bool(u.get("unhelmed", false)) else Obsidian.KASSIAN
 			var chime_row := 3 if u.get("chime_shadow", false) or u.has("wolf_rank") else Kit.CHIME_ROWS.find(last_art[uid])
-			if u.has("bell_slot") or (last_art[uid] in Kit.CHIME_GROUPS[1] and sp.state.biome_id != "biome.catacombs"):
+			if SecretArt.child(u) or u.has("bell_slot") or (last_art[uid] in Kit.CHIME_GROUPS[1] and sp.state.biome_id != "biome.catacombs"):
 				chime_row = -1
 			if chime_row >= 0:
 				if not chime_motion.has(uid):
@@ -2476,7 +2476,7 @@ static func chapel_boss_frame(state: String, travel: float, progress: float, imp
 	if impact:
 		return 3
 	match state:
-		"brand", "swell", "cloud", "bloom":
+		"brand", "swell", "cloud", "bloom", "quarantine", "surge", "sample", "erupt", "lull", "last", "grasp", "boring", "dawn", "flare", "oldflare", "rewrite", "drain", "shard":
 			return 2
 		"attack":
 			return 2 if progress < 0.32 else (3 if progress < 0.82 else 0)
@@ -2485,16 +2485,28 @@ static func chapel_boss_frame(state: String, travel: float, progress: float, imp
 	return 0
 
 
+const CAST_COLORS := {
+	Obsidian.KASSIAN: Color("ffac43"), Obsidian.MOTHER: Color("71edba"),
+	Obsidian.KEEPER: Color("6dcfff"), Obsidian.COLLECTOR: Color("ffc055"),
+	Obsidian.COLOSSUS: Color("ff7535"), Obsidian.GUARDIAN: Color("94e6ff"),
+	Obsidian.CHORUS: Color("dd99ff"), Obsidian.DRILL: Color("ffa549"),
+	Obsidian.ARCHON: Color("ffe99a"), Obsidian.VOSS: Color("5bffe8"),
+	Obsidian.VOID_KING: Color("bf76ff"),
+}
+
+
 func _draw_chapel_boss(u: Dictionary, state: String, p: Vector2, face: int, elapsed: float, tint: Color, charge: float) -> void:
 	var motion: Dictionary = chime_motion[u.uid]
 	var since := int(sp.state.tick) - int(_cast_impacts.get(u.uid, -100))
 	var fraction := elapsed / maxf(0.01, _anim_len(u.def, "attack"))
 	var frame := chapel_boss_frame(state, motion.distance, fraction, since >= 0 and since < 3)
 	var shift := Vector2.ZERO
+	if state in ["weathered", "overheat", "unstable"]:
+		tint *= Color("ffb28e") if state == "overheat" else Color("c2d7ed")
+		shift.x = roundf(sin(t * 18.0))
 	if frame == 2 and charge >= 0.0:
 		shift = Vector2(-face, -roundf(charge * 3.0))
-		var amber := Color("ffac43") if u.def == Obsidian.KASSIAN else Color("beee65")
-		var hue := Color("71edba") if u.def == Obsidian.MOTHER else amber
+		var hue: Color = CAST_COLORS.get(u.def, Color("beee65"))
 		var start := (p + Vector2(-14, -36)).floor()
 		draw_rect(Rect2(start - Vector2.ONE, Vector2(30, 4)), Kit.OUTLINE)
 		draw_rect(Rect2(start, Vector2(roundf(28 * charge), 2)), hue)
@@ -2514,6 +2526,8 @@ func _draw_chime_unit(u: Dictionary, state: String, p: Vector2, face: int, elaps
 	if state == "work":
 		fraction = fposmod(t * 3.0, 1.0)
 	var frame := guard_frame(state, motion.distance, fraction)
+	if u.def in Kit.COURT:
+		frame = chapel_boss_frame(state, motion.distance, fraction, false)
 	var side := 18.0 if row == 2 else 24.0
 	var lift := 0.0
 	var advance := 0.0
@@ -2831,10 +2845,21 @@ func _draw_unit(u: Dictionary) -> void:
 	var anim_p := p + Vector2(0, bob) if def_id == SOUL_WISP else p
 	if chime_motion.has(uid) and art_id in Kit.CHAPEL_BOSSES:
 		var charge := maxf(maxf(progress, swell), float(cloud.get("progress", -1.0)))
-		_draw_chapel_boss(u, st, p, face, t - t0, mod, charge)
+		match st:
+			"quarantine", "surge":
+				var telegraph := float(Defs.BOSSES[def_id].phases[int(u.phase) - 1].telegraph)
+				charge = 1.0 - float(keeper[imminent].left) / maxf(0.01, telegraph)
+			"sample": charge = sample.progress
+			"erupt": charge = eruption.progress
+			"lull", "last": charge = prayer.progress
+			"grasp": charge = chorus.progress
+			"boring", "dawn": charge = drill_pose.progress
+			"flare", "oldflare": charge = archon.progress
+			"rewrite": charge = secret.progress
+		_draw_chapel_boss(u, st, p, face, t - t0, mod, minf(charge, 1.0))
 	elif chime_motion.has(uid) and st == "role_skill" and art_id in Kit.CHIME_GROUPS[2]:
 		_draw_chime_unit(u, "attack", p, face, role_age / AlliedArt.POSE * _anim_len(u.def, "attack"), mod)
-	elif chime_motion.has(uid) and st in ["idle", "move", "attack", "hurt", "work"]:
+	elif chime_motion.has(uid) and st in ["idle", "move", "attack", "hurt", "work", "carry"]:
 		_draw_chime_unit(u, st, p, face, t - t0, mod)
 	elif u.has("bell_slot") and def_id in GUARD_ROWS:
 		_draw_guard(u, st, p, face, t - t0, mod)

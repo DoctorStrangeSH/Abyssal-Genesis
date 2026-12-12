@@ -91,6 +91,8 @@ func exercise() -> void:
 	_check(loaded != null and CollectorArt.sample(sp, loaded.units[chief]) == mark, "sampling warning survives save/load")
 	var hash_before: int = sp.state.state_hash()
 	await _shot(run, "01-sampling")
+	var alerts: Array = run._hud_warnings()
+	_check(alerts.any(func(w): return w.kind == "steal" and w.at == Vector2(sp.organs.cells_of(heart)[0])), "warning focuses the real cast location")
 	_check(hash_before == sp.state.state_hash(), "drawing does not advance the cast")
 	for i in 13:
 		sp.bosses.tick(0.1)

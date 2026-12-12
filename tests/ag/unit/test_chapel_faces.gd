@@ -4,7 +4,7 @@ const Kit = preload("res://scripts/ag/ui/hud_kit.gd")
 
 
 func test_atlas_poses() -> void:
-	for group in [2, 3, 4]:
+	for group in range(2, Kit.CHIME_GROUPS.size()):
 		var atlas: Texture2D = Kit.CHIME_SHEETS[group]
 		var pixels := atlas.get_image()
 		eq(atlas.get_size(), Vector2(256, 256), "four rows and four poses")
@@ -24,7 +24,7 @@ func test_atlas_poses() -> void:
 
 func test_boss_timing() -> void:
 	var view = preload("res://scripts/ag/ui/anatomy_view.gd")
-	for state in ["swell", "cloud", "brand"]:
+	for state in ["swell", "cloud", "brand", "quarantine", "surge", "sample", "erupt", "lull", "last", "grasp", "boring", "dawn", "flare", "oldflare", "rewrite"]:
 		eq(view.chapel_boss_frame(state, 0, 0.98, false), 2, "hold until the real release")
 		eq(view.chapel_boss_frame("idle", 0, 0, true), 3, "impact even between ordinary attacks")
 		eq(view.chapel_boss_frame("idle", 0, 0, false), 0, "no impact after cancellation")

@@ -1,4 +1,12 @@
 {
+  "Flood in %s s · View area": "Затопление через %s с · Показать зону",
+  "Surge in %s s · Leave the water": "Разряд через %s с · Выйди из воды",
+  "Rune theft in %s s · View target": "Кража руны через %s с · Показать цель",
+  "Sample in %s s · View target": "Отбор образца через %s с · Показать цель",
+  "Eruption in %s s · Leave the zone": "Извержение через %s с · Покинь зону",
+  "Lullaby in %s s · Socket a rune": "Колыбельная через %s с · Вставь руну",
+  "Stun in %s s · Move away": "Оглушение через %s с · Отойди от босса",
+  "Seizure in %s s · View target": "Захват через %s с · Показать цель",
   "Brand in %s s · View target": "Клеймо через %s с · Показать цель",
   "Offshoots in %s s · View roots": "Отростки через %s с · Показать корни",
   "Spores in %s s · Move the squad": "Споры через %s с · Уведи отряд",

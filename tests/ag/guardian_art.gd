@@ -115,6 +115,8 @@ func exercise() -> void:
 	_check(cast.get("kind") == "last" and float(cast.get("radius", 0.0)) == 4.0, "final song uses the real four-cell radius")
 	var before: int = sp.state.state_hash()
 	await _shot(run, "03-door")
+	var alerts: Array = run._hud_warnings()
+	_check(alerts.any(func(w): return w.kind == "last" and w.at == Vector2(sp.creatures.pos_of(u))), "warning focuses the real cast location")
 	_check(before == sp.state.state_hash() and view.guardian_map()[uid]["cast"] == cast, "the warning is read-only and identical on map")
 	for i in 9:
 		sp.bosses.tick(0.1)

@@ -40,16 +40,25 @@ const RAIDERS := preload("res://art/ag/obsidian/chapel_raiders.png")
 const FORMS := preload("res://art/ag/obsidian/chapel_forms.png")
 const ORDER := preload("res://art/ag/obsidian/chapel_order.png")
 const BOSS_SHEET := preload("res://art/ag/obsidian/chapel_bosses.png")
-const CHAPEL_BOSSES := [ObsidianArt.KASSIAN, ObsidianArt.BARE, ObsidianArt.HUNGER, ObsidianArt.MOTHER]
-const CHIME_SHEETS := [CHIME_ATLAS, RAIDERS, FORMS, ORDER, BOSS_SHEET]
+const FIRST_BOSSES := [ObsidianArt.KASSIAN, ObsidianArt.BARE, ObsidianArt.HUNGER, ObsidianArt.MOTHER]
+const DEPTHS := [ObsidianArt.KEEPER, ObsidianArt.COLLECTOR, ObsidianArt.COLOSSUS, ObsidianArt.GUARDIAN]
+const HEIGHTS := [ObsidianArt.CHORUS, ObsidianArt.DRILL, ObsidianArt.ARCHON, ObsidianArt.VOSS]
+const COURT := [ObsidianArt.VOID_KING, ObsidianArt.SENTINEL, ObsidianArt.ARCHIVIST, ObsidianArt.BROOD]
+const CHAPEL_BOSSES := FIRST_BOSSES + DEPTHS + HEIGHTS + [ObsidianArt.VOID_KING]
+const CHIME_SHEETS := [
+	CHIME_ATLAS, RAIDERS, FORMS, ORDER, BOSS_SHEET,
+	preload("res://art/ag/obsidian/depths.png"),
+	preload("res://art/ag/obsidian/heights.png"),
+	preload("res://art/ag/obsidian/court.png"),
+]
 const CHIME_GROUPS := [
 	["species.zero", "species.bone_crawler", "species.blood_tick", "chime.shadow"],
 	["enemy.knight", "enemy.sapper"],
 	["form.threshold_keeper", "form.broken_vigil", "form.rampart_golem", "form.faultline_golem"],
 	["enemy.pilgrim", "enemy.raider", "enemy.burner", "enemy.zealot"],
-	CHAPEL_BOSSES,
+	FIRST_BOSSES, DEPTHS, HEIGHTS, COURT,
 ]
-const CHIME_ROWS := CHIME_GROUPS[0] + CHIME_GROUPS[1] + CHIME_GROUPS[2] + CHIME_GROUPS[3] + CHAPEL_BOSSES
+const CHIME_ROWS := CHIME_GROUPS[0] + CHIME_GROUPS[1] + CHIME_GROUPS[2] + CHIME_GROUPS[3] + FIRST_BOSSES + DEPTHS + HEIGHTS + COURT
 
 
 static func chime_tile(row: int, frame := 0) -> Texture2D:

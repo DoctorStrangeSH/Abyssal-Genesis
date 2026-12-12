@@ -92,6 +92,8 @@ func exercise() -> void:
 	_check(saved != null and saved.units[uid]["flood"] == u["flood"], "flood cell and countdown survive a saved encounter")
 	var hash_before: int = sp.state.state_hash()
 	await _shot("01-quarantine")
+	var alerts: Array = run._hud_warnings()
+	_check(alerts.any(func(w): return w.kind == "flood" and w.at == Vector2(pending.flood.at)), "warning focuses the real cast location")
 	_check(view.keeper_casts()[uid] == pending and sp.state.state_hash() == hash_before, "dungeon/map share the saved timer and do not advance it")
 	for i in 15:
 		sp.bosses.tick(0.1)
