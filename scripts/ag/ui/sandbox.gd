@@ -137,6 +137,7 @@ var banner_t := 0.0
 var modal: PanelContainer
 const Chime = preload("res://scripts/ag/systems/second_chime.gd")
 var chime_details := false
+var chapel_intro := false
 var wolf_confirm := false
 var modal_sig := ""
 var modal_dim: ColorRect
@@ -265,7 +266,12 @@ func _ready() -> void:
 	add_child(cam)
 	cam.make_current()
 	if run_mode:
-		if Saves.next_run == "feud":
+		if Saves.next_run == "chapel":
+			save_campaign = false
+			seed_value = 41839
+			campaign = Campaign.new()
+			campaign.flags["prologue"] = true
+		elif Saves.next_run == "feud":
 			save_campaign = false
 			seed_value = 41839
 			campaign = Campaign.new()
@@ -304,6 +310,7 @@ func _ready() -> void:
 				loaded.expedition["run_id"] = Crypto.new().generate_random_bytes(16).hex_encode()
 				_autosave()
 			resumed = true
+	var chapel := Saves.next_run == "chapel"
 	var expedition_start := Saves.next_run == "expedition"
 	Saves.next_run = ""
 	if not resumed:
@@ -320,6 +327,8 @@ func _ready() -> void:
 			_autosave()
 		else:
 			_new_map(seed_value)
+			if chapel:
+				_open_chapel()
 	if shot_path != "" and run_mode:
 		await _autoplay_shot()
 		return
@@ -341,6 +350,33 @@ func _ready() -> void:
 		get_viewport().get_texture().get_image().save_png(shot_path)
 		print("SHOT ", shot_path)
 		get_tree().quit()
+
+
+## Isolated playable encounter. The ordinary campaign keeps its starting army and draft.
+func _open_chapel() -> void:
+	sp.story.skip()
+	sp.invasions.choose(-1)
+	var core: int = sp.organs.heart_uid()
+	for rune in ["rune.fire", "rune.lightning"]:
+		sp.runes.socket(sp.runes.add_rune(rune), core)
+	var gate := int(sp.state.grid.organ_at(Vector2i(19, 14)))
+	if gate >= 0:
+		for rune in ["rune.ice", "rune.ward"]:
+			sp.runes.socket(sp.runes.add_rune(rune), gate)
+	sp.creatures.spawn_creature("species.zero", Vector2i(28, 13))
+	sp.creatures.spawn_creature("species.bone_crawler", Vector2i(29, 15))
+	sp.creatures.spawn_creature("species.blood_tick", Vector2i(28, 17))
+	sp.state.next_wave.queue = [{"enemy": "enemy.knight", "cell": [32, 14]}, {"enemy": "enemy.sapper", "cell": [32, 16]}]
+	sp.invasions.start_wave()
+	sp.invasions.tick(0.01)
+	sp.invasions.tick(float(sp.invasions.w("spawn_gap")) + 0.01)
+	sp.state.paused = true
+	chapel_intro = true
+	cam.zoom = Vector2(4, 4)
+	cam.position = view.cell_center(Vector2i(26, 15))
+	_clamp_cam()
+	cam.force_update_scroll()
+	_show_banner.call_deferred(Loc.t("Chapel · Space to start the duel"))
 
 
 func _new_map(sd: int) -> void:
@@ -3120,7 +3156,10 @@ func _refresh_run() -> void:
 			boss_label.text += "  ·  " + Loc.t("Targets: %d") % chorus["targets"].size()
 		boss_bar.queue_redraw()
 	_refresh_boss_warning()
-	banner_t = maxf(0.0, banner_t - get_process_delta_time())
+	if chapel_intro and not sp.state.paused:
+		chapel_intro = false
+		banner_t = 0.0
+	banner_t = maxf(0.8 if chapel_intro else 0.0, banner_t - get_process_delta_time())
 	# A last combat notification must not sit behind and compete with the final result.
 	banner.visible = banner_t > 0.0 and not sp.invasions.is_over()
 	if banner.visible:
@@ -3499,22 +3538,35 @@ func _build_modal() -> void:
 				var recipe: Dictionary = Defs.RECIPES[str(o["recipe"])]
 				var pair := HBoxContainer.new()
 				pair.add_theme_constant_override("separation", 12)
+				pair.alignment = BoxContainer.ALIGNMENT_CENTER
 				var names: Array[String] = []
 				for rid in recipe["runes"]:
-					pair.add_child(Kit.rune_icon(str(rid), 3))
+					if not names.is_empty():
+						pair.add_child(UI.label("+", 20, Kit.BRASS))
+					pair.add_child(Kit.rune_icon(str(rid), 4))
 					names.append(Loc.t(str(Reg.get_def(str(rid))["name"])))
 				card.add_child(pair)
-				card.add_child(UI.label(Loc.t(str(recipe["name"])), 17, Color(str(recipe["glow"]))))
-				card.add_child(UI.label(" + ".join(names), 13, Kit.PAPER))
-				var effect := UI.label(Loc.t(str(recipe["desc"])), 13, Kit.PAPER)
+				var title_line := UI.label(Loc.t(str(recipe["name"])), 18, Color(str(recipe["glow"])))
+				title_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				card.add_child(title_line)
+				var formula := UI.label(" + ".join(names), 15, Kit.PARCHMENT)
+				formula.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				card.add_child(formula)
+				var effect := UI.label(Loc.t(str(recipe["desc"])), 15, Kit.PAPER)
+				effect.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				effect.custom_minimum_size = Vector2(card_width, 64)
 				effect.size_flags_vertical = Control.SIZE_EXPAND_FILL
 				card.add_child(effect)
 				var take := Kit.refine_hud_button(Kit.small_button(Loc.t("Take both runes"), card_width, 40), true)
 				take.pressed.connect(sp.invasions.choose.bind(i))
+				take.focus_mode = Control.FOCUS_ALL
 				card.add_child(take)
-				row.add_child(card)
+				var plaque := PanelContainer.new()
+				plaque.add_theme_stylebox_override("panel", Kit.box(Color("191928"), Color("7e684e"), 5, 14))
+				card.add_theme_constant_override("separation", 9)
+				plaque.add_child(card)
+				row.add_child(plaque)
 				continue
 			if o.has("blueprint"):   # Design 5.5: a blueprint of a machine left out of the set
 				var bd: Dictionary = Reg.get_def(str(o["blueprint"]))

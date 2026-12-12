@@ -246,7 +246,27 @@ func has_sprout() -> bool:
 	return FileAccess.file_exists(sprout_path())
 
 
-## Ironman rule: loading consumes the file; it is written again on exit or autosave.
+## Reading the menu must never consume the main save or repair a backup.
+func resume_caption() -> String:
+	for path in [sprout_path(), sprout_path() + ".bak"]:
+		var data = _parse(path)
+		if data == null:
+			continue
+		var state = Sprout.unpack(str(data.get("data", ""))) if data.get("format") == "variant64" else Sprout.from_dict(data)
+		if state == null:
+			continue
+		var biomes := preload("res://scripts/ag/data/defs.gd").BIOMES
+		if not biomes.has(state.biome_id):
+			continue
+		var day := maxi(1, int(state.wave) + int(state.phase in ["prep", "reward"]))
+		var place := Loc.t(biomes[state.biome_id].name)
+		if not state.expedition.is_empty():
+			return Loc.t("Act %d · %s · Day %d") % [int(state.expedition.get("act", 0)) + 1, place, day]
+		return Loc.t("%s · Day %d") % [place, day]
+	return Loc.t("A saved run is available to continue.")
+
+
+## Ironman rule: loading consumes the file. The next autosave writes it again.
 func load_sprout():
 	var r := read_json_with_backup(sprout_path())
 	if str(r["source"]) == "none":

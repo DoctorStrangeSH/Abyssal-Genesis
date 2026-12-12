@@ -40,7 +40,13 @@ var shot_path := ""
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
-		if a == "--feud-demo" and not Saves.has_meta("feud_demo"):
+		if a == "--chapel" and not Saves.has_meta("chapel_demo"):
+			Saves.set_meta("chapel_demo", true)
+			Saves.dir = "user://chapel-preview/"
+			Saves.disabled = true
+			Achievements.disabled = true
+			_go.call_deferred("chapel", "biome.catacombs")
+		elif a == "--feud-demo" and not Saves.has_meta("feud_demo"):
 			Saves.set_meta("feud_demo", true)
 			Saves.dir = "user://feud-demo/"
 			Saves.disabled = true
@@ -92,8 +98,7 @@ func _ready() -> void:
 		core_tex = load(p)
 	if ResourceLoader.exists(Obsidian.path("title-logo")):
 		logo_tex = load(Obsidian.path("title-logo"))
-	if ResourceLoader.exists(Obsidian.path("title-hall")):
-		title_hall = preload("res://art/ag/ui/bell_hall.png")
+	title_hall = preload("res://art/ag/ui/bell_hall.png")
 	var hr := RandomNumberGenerator.new()
 	hr.seed = 11
 	for i in 400:
@@ -232,6 +237,18 @@ func _draw_hall() -> void:
 
 func _draw_title_hall() -> void:
 	draw_texture_rect(title_hall, Rect2(0, 0, 1280, 720), false)
+	var halo_texture := preload("res://art/ag/atmosphere/glow.png")
+	var breath := 0.5 + 0.5 * sin(t * 1.8)
+	draw_texture_rect(halo_texture, Rect2(790, 184, 332, 332), false, Color(Kit.VERDIGRIS, breath * 0.16))
+	for i in 3:
+		var ripple := fmod(t * 0.35 + i / 3.0, 1.0)
+		var width := 10.0 + ripple * 53.0
+		draw_set_transform(Vector2(955, 603), 0, Vector2(1.0, 0.12))
+		draw_arc(Vector2.ZERO, width, 0, TAU, 28, Color(Kit.VERDIGRIS, 0.6 * (1 - ripple)), 7.0)
+		draw_set_transform(Vector2.ZERO)
+	for fire in [Vector2(545, 382), Vector2(568, 545), Vector2(610, 593), Vector2(1145, 650)]:
+		var intensity := 0.18 + 0.06 * sin(t * 5.3 + fire.x) + 0.04 * cos(t * 9.0)
+		draw_texture_rect(halo_texture, Rect2(fire - Vector2.ONE * 43, Vector2.ONE * 86), false, Color("ffac53", intensity))
 	# Sparse, slow-moving motes above the altar; nothing competes with the menu.
 	for i in 12:
 		var cycle := fposmod(t * (0.13 + 0.006 * i) + i * 0.39, 1.0)
@@ -305,9 +322,9 @@ func _show_main() -> void:
 	on_main = true
 	var v := VBoxContainer.new()
 	v.name = "CommandColumn"
-	v.position = Vector2(76, 80)
+	v.position = Vector2(64, 74)
 	v.custom_minimum_size.x = 440
-	v.add_theme_constant_override("separation", 7)
+	v.add_theme_constant_override("separation", 9)
 	screen.add_child(v)
 	if logo_tex != null:
 		var lg := TextureRect.new()
@@ -319,14 +336,19 @@ func _show_main() -> void:
 		v.add_child(lg)
 	else:
 		v.add_child(Kit.title("Abyssal Genesis", 46))
-	v.add_child(UI.label(Loc.t("BELL OF THE DEEP"), 16, Kit.BRASS))
+	var theme_line := UI.label(Loc.t("BELL OF THE DEEP"), 16, Kit.BRASS)
+	theme_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(theme_line)
 	if not campaign.last_fallen.is_empty() and not Saves.has_sprout():
 		var memory := Loc.t("Second Chime") + " · " + Loc.t(campaign.last_fallen.name)
 		if int(campaign.last_fallen.get("rank", 0)) > 0:
 			memory = Loc.t("Blood feud") + " · " + Loc.t(campaign.last_fallen.name) + " × " + Loc.t(Chime.wolf(campaign.last_fallen))
 		v.add_child(UI.label(memory, 17, Kit.VERDIGRIS))
 	else:
-		v.add_child(UI.label(Loc.t("Double a rune. Choose who joins the boss."), 16, Kit.PARCHMENT))
+		var hint := UI.label(Loc.t("Double a rune. Choose who joins the boss."), 16, Kit.PARCHMENT)
+		hint.name = "ActionHint"
+		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(hint)
 	v.add_child(_gap(8))
 	if Saves.has_sprout():
 		var cb := _title_button(Loc.t("Continue the sprout"), "continue", true)
@@ -346,7 +368,8 @@ func _show_main() -> void:
 		expedition.pressed.connect(_show_expedition_legacy)
 		v.add_child(expedition)
 	if Saves.has_sprout():
-		v.add_child(UI.label(Loc.t("A saved run is available to continue."), 12, UI.MUTED))
+		var detail := Saves.resume_caption()
+		v.add_child(UI.label(detail, 15, Kit.VERDIGRIS))
 	if campaign.flags.has("ending"):   # Echoes of Genesis opens after any ending
 		var eb := _title_button(Loc.t("Echoes of Genesis"), "echoes", false)
 		eb.pressed.connect(_show_echoes)
@@ -373,8 +396,8 @@ func _show_main() -> void:
 		notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(notice)
 	var credit := " · " + Loc.t("Dungeon art: pixel_poem") if ResourceLoader.exists("res://art/ag/ext/tile.stone.wall_top0.png") else ""
-	var ver := UI.label(Loc.t(str(Story.STAGES[Narrative.menu_stage(campaign)]["title"])) + credit, 12, UI.MUTED)
-	ver.position = Vector2(86, 678)
+	var ver := UI.label(Loc.t("Arrows · select     Enter · confirm     Esc · back") + credit, 14, UI.MUTED)
+	ver.position = Vector2(64, 666)
 	screen.add_child(ver)
 
 
@@ -384,14 +407,21 @@ func _title_button(text: String, key: String, primary: bool, utility := false) -
 	b.custom_minimum_size.x = 214 if utility else 440
 	if utility:
 		b.custom_minimum_size.y = 40
-		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_font_size_override("font_size", 16)
+	var hint := screen.find_child("ActionHint", true, false) as Label
+	if hint != null:
+		b.focus_entered.connect(func():
+			var guides := {"new": "Double a rune. Choose who joins the boss.", "continue": "Resume your last defence.",
+				"archive": "Study enemies, runes and discoveries.", "settings": "Adjust controls, sound and display.",
+				"sleep": "Spend memory on permanent upgrades.", "exit": "Close the game.", "echoes": "Revisit a conquered dungeon."}
+			hint.text = Loc.t("Carry one hall through three acts." if b.name == "Expedition" else guides[key]))
 	return b
 
 
 func _title_shelf(parent: VBoxContainer) -> GridContainer:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
-	var title := UI.label(Loc.t("Between runs").to_upper(), 12, Kit.HUD_TEAL)
+	var title := UI.label(Loc.t("Between runs").to_upper(), 14, Kit.HUD_TEAL)
 	header.add_child(title)
 	var rule := ColorRect.new()
 	rule.color = Color(Kit.STEEL, 0.75)
@@ -556,7 +586,7 @@ func _show_replace_run(biome: String, echo: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if replacement_open and not leaving and event.is_action_pressed("ui_cancel"):
+	if (replacement_open or not on_main) and not leaving and settings_open == null and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_show_main()
 

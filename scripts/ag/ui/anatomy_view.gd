@@ -46,7 +46,7 @@ const CATACOMB_SHRINE := preload("res://art/ag/obsidian/catacombs.shrine-inlay.p
 const BIOME_WALLS := preload("res://art/ag/obsidian/biomes.joined-walls.png")
 const BIOME_WALL_SETS := ["roots", "fungal", "mines", "labs", "ash", "crystal", "nerve", "dawn_drill", "primordial"]
 const BIOME_VOIDS := ["181c1d", "151825", "141c2b", "182633", "1d1922", "1b2034", "1e192c", "231e29", "211a2b"]
-const CATACOMB_VOID := Color("151b26")
+const CATACOMB_VOID := Color("100f1c")
 const CATACOMB_WALL_NEIGHBORS := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT,
 	Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1)]
 const CATACOMB_SIGN_FRAMES := {"vein": 0, "crypt": 1, "shrine": 2, "trap": 3, "vault": 4}
@@ -1098,6 +1098,8 @@ func _process(delta: float) -> void:
 			last_def[uid] = str(u["def"])
 			last_art[uid] = Obsidian.form_art(u)
 			var chime_row := 3 if u.get("chime_shadow", false) or u.has("wolf_rank") else Kit.CHIME_ROWS.find(last_art[uid])
+			if chime_row >= 4 and (u.has("bell_slot") or sp.state.biome_id != "biome.catacombs"):
+				chime_row = -1
 			if chime_row >= 0:
 				if not chime_motion.has(uid):
 					chime_motion[uid] = {"row": chime_row, "distance": 0.0}
@@ -1576,7 +1578,12 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 	if set_name == "obsidian":
 		var mask := catacomb_wall_mask(g, c)
 		if mask != 0:
-			draw_texture_rect_region(CATACOMB_WALLS, r, catacomb_wall_frame(mask))
+			draw_texture_rect_region(CATACOMB_WALLS, r, catacomb_wall_frame(mask), Color(1.12, 1.0, 1.13))
+			if s and not nn:
+				draw_rect(Rect2(r.position, Vector2(16, 2)), Color("777790"))
+				draw_rect(Rect2(r.position + Vector2(0, 2), Vector2(16, 1)), Color("222036"))
+				draw_rect(Rect2(r.position + Vector2(n % 11, 0), Vector2(1, 2)), Color("413a56"))
+				draw_rect(Rect2(r.end - Vector2(16, 2), Vector2(16, 2)), Color("141324"))
 		if s:
 			var relief := catacomb_relief_cell(g, c)
 			if relief >= 0:
@@ -1631,6 +1638,21 @@ static func _slab_of(c: Vector2i) -> Vector2i:
 
 
 func _floor_light(g, c: Vector2i, r: Rect2) -> void:
+	if sp.state.biome_id == "biome.catacombs":
+		draw_rect(r, Color("61487825"))
+		var room: int = g.room[g.idx(c)]
+		if room == g.heart_room and g.tissue_at(c) == Grid.T_FLESH and not g.has_channel(c):
+			var hall: Rect2i = g.rooms[room]
+			var edge := mini(c.x - hall.position.x, hall.end.x - 1 - c.x)
+			var row := mini(c.y - hall.position.y, hall.end.y - 1 - c.y)
+			if mini(edge, row) == 0:
+				var p := r.position + Vector2(8 if edge > 0 else (3 if c.x == hall.position.x else 13), 8 if row > 0 else (3 if c.y == hall.position.y else 13))
+				if edge == 0:
+					draw_rect(Rect2(p.x, r.position.y, 1, 16), Color("cda26268"))
+				if row == 0:
+					draw_rect(Rect2(r.position.x, p.y, 16, 1), Color("cda26268"))
+				if edge == row:
+					draw_rect(Rect2(p - Vector2.ONE, Vector2(3, 3)), Color("bf9662"))
 	var slab := _slab_of(c)
 	var k := absi(hash(slab * 7 + Vector2i(2, 9))) % 5
 	if k == 0:
@@ -1848,6 +1870,10 @@ func _draw_cell(g, c: Vector2i) -> void:
 ## A torch hangs on a plain wall face over a hall: never on a grate or ornament piece (`wall_topdec`), never at a
 ## corner, never right next to another torch.
 func _torch_at(g, c: Vector2i, n: int) -> bool:
+	if sp.state.biome_id == "biome.catacombs" and not g.is_floor(c) and g.is_floor(c + Vector2i.DOWN):
+		var hall: Rect2i = g.rooms[g.heart_room]
+		if c.y == hall.position.y - 1 and c.x in [hall.position.x, hall.end.x - 1]:
+			return catacomb_relief_cell(g, c) < 0
 	if n % 6 != 0 or str(sp.state.biome_id) == "biome.fungal":
 		return false
 	if _solid(g, c + Vector2i(0, 1)) or _decorated_wall(n):
@@ -1928,7 +1954,14 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 					Atmosphere.wall_lamp(self, g, c, r, PrimordialArt.LIGHT, 0.21 + lit * 0.05, quiet)
 					_biome_tile(PRIMORDIAL_ATLAS, 17 + int(lit > 0.45), r)
 				elif not roots and not fungal and not mines and not labs and not ash and not crystal and not nerve and not dawn_drill and not primordial and _torch_at(g, c, n):
-					var prefix := "catacombs.torch" if catacombs else "deco.torch"
+					if catacombs:
+						var flicker := 0.5 + 0.5 * sin(t * 7.3 + n)
+						Atmosphere.wall_lamp(self, g, c, r, Color("ffac53"), 0.38 + 0.09 * flicker, quiet)
+						draw_texture_rect(Kit.tex("chapel.flame"), r.grow(1), false, Color(1.0, 0.88 + 0.12 * flicker, 0.88))
+						var spark := r.position + Vector2(7 + roundf(sin(t * 4 + n)), -floorf(fposmod(t * 8 + n, 6)))
+						draw_rect(Rect2(spark, Vector2.ONE), Color("ffca6b"))
+						continue
+					var prefix := "deco.torch"
 					var tx := tex("%s%d" % [prefix, (torch_frame + n) % 6])
 					if tx != null:
 						Atmosphere.wall_lamp(self, g, c, r, Color("ffc081"), 0.32 + 0.055 * sin(t * 5.2 + n), quiet)
@@ -1939,8 +1972,12 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 			var deco := ""
 			if labs and n % 29 == 0 and _solid(g, c + Vector2i.UP):
 				_biome_tile(LABS_ATLAS, 27 + n % 2, r)
-			elif catacombs and n % 29 == 0:
-				deco = "deco.skull" if n % 2 == 0 else "deco.bones"
+			elif catacombs:
+				if _solid(g, c + Vector2i.UP) and (_solid(g, c + Vector2i.LEFT) or _solid(g, c + Vector2i.RIGHT) or n % 8 == 1):
+					var prop: String = ["chapel.candles", "chapel.column", "chapel.herbs"][n % 3]
+					draw_texture_rect(Kit.tex(prop), Rect2(r.position + Vector2(2, -2), Vector2(12, 12)), false, Color("c4b8cb"))
+					if prop == "chapel.candles":
+						draw_texture_rect(Atmosphere.GLOW, r.grow(10), false, Color("ffae543b"))
 			elif n % 53 == 0 and _solid(g, c + Vector2i(0, -1)):
 				deco = "deco.barrel" if n % 3 else "deco.crate"
 			if deco != "":
@@ -2086,7 +2123,28 @@ func _draw_organ(uid: int) -> void:
 			"organ.sensor": lc = SOULS
 			"organ.regen_tissue": lc = NATURE
 		draw_circle(r.get_center(), r.size.x * 0.9, Color(lc, 0.06 + 0.03 * sin(t * 2.0 + uid)))
-	if def_id == "organ.heart" and tx != null:
+	if sp.state.biome_id == "biome.catacombs" and def_id in ["organ.heart", "organ.incubator", "organ.ore_drill", "organ.guard_post"]:
+		var size := 36.0 if def_id == "organ.heart" else (28.0 if gate != null else 18.0)
+		var base := Vector2(r.get_center().x, r.end.y)
+		var place := Rect2(base - Vector2(size / 2, size), Vector2.ONE * size)
+		var hot := st not in ["disabled", "asleep", "dormant"]
+		var light := Kit.VERDIGRIS if size > 20 else Kit.BRASS
+		if def_id == "organ.heart" and core_fracture_frame(st) >= 0:
+			light = Color("ff6c48")
+			mod *= Color("ffae94")
+		if hot:
+			draw_texture_rect(Atmosphere.GLOW, place.grow(12), false, Color(light, 0.28 + 0.06 * sin(t * 2.8)))
+		if not rift_room_capture or def_id != "organ.heart":
+			draw_texture_rect(Kit.tex(def_id), place, false, mod)
+			if hot and size > 20:
+				var center := base - Vector2(0, size * 0.34)
+				draw_texture_rect(Atmosphere.GLOW, Rect2(center - Vector2.ONE * 9, Vector2.ONE * 18), false, Color(light, 0.26 + 0.16 * sin(t * 3)))
+				if gate != null:
+					var spin := t * (3.0 if machine_in_motion(uid) else 1.0)
+					for i in 3:
+						var point := center + Vector2.from_angle(spin + i * TAU / 3) * 4.0
+						draw_rect(Rect2(point.round(), Vector2.ONE), Color("e2fff9"))
+	elif def_id == "organ.heart" and tx != null:
 		# Keep the crystal and its fractures in the same aligned floating layer.
 		var fracture := core_fracture_frame(st)
 		var pulse := 0.5 + 0.5 * sin(t * 3.4)
@@ -2144,8 +2202,14 @@ func _draw_organ(uid: int) -> void:
 		var rune_x := r.size.x * 0.5 - 2 + (rk - (sockets.size() - 1) * 0.5) * 6.0
 		var rune_y := -14.0 if gate != null else -6.0
 		var pp := (r.position + Vector2(rune_x, rune_y + roundf(sin(t * 2.0 + rk)))).floor()
-		draw_rect(Rect2(pp + Vector2(1, 0), Vector2(2, 4)), rc)
-		draw_rect(Rect2(pp + Vector2(0, 1), Vector2(4, 2)), rc)
+		var seal := "icon." + str(rr.rune)
+		if uid in [hover_uid, selected_uid] and seal in Kit.SEALS:
+			var spot := r.position + Vector2(r.size.x * 0.5 + (rk - (sockets.size() - 1) * 0.5) * 12 - 6, rune_y - 10)
+			draw_texture_rect(Kit.tex(seal), Rect2(spot, Vector2(12, 12)), false, Color.WHITE if rr.active and st != "disabled" else Color("787986"))
+			pp = spot + Vector2(4, 7)
+		else:
+			draw_rect(Rect2(pp + Vector2(1, 0), Vector2(2, 4)), rc)
+			draw_rect(Rect2(pp + Vector2(0, 1), Vector2(4, 2)), rc)
 		for l in int(rr["level"]) - 1:
 			draw_rect(Rect2(pp + Vector2(l * 2, 5), Vector2(1, 1)), TREASURE)
 		rk += 1
@@ -2320,6 +2384,8 @@ func _draw_chime_unit(u: Dictionary, state: String, p: Vector2, face: int, elaps
 	var motion: Dictionary = chime_motion[u.uid]
 	var row := int(motion.row)
 	var fraction := clampf(elapsed / maxf(0.01, _anim_len(u.def, "attack")), 0.0, 1.0)
+	if state == "work":
+		fraction = fposmod(t * 3.0, 1.0)
 	var frame := guard_frame(state, motion.distance, fraction)
 	var side := 18.0 if row == 2 else 24.0
 	var lift := 0.0
@@ -2332,7 +2398,12 @@ func _draw_chime_unit(u: Dictionary, state: String, p: Vector2, face: int, elaps
 		advance = -1.0 if fraction < 0.22 else 3.0 * sin(PI * (fraction - 0.22) / 0.78)
 	elif state == "hurt":
 		advance = -1.0
-	if row == 3:
+	if row >= 4:
+		var notch := (p + Vector2(0, 6)).floor()
+		draw_rect(Rect2(notch - Vector2(4, 1), Vector2(9, 3)), Kit.OUTLINE)
+		for dx in [-3, 0, 3]:
+			draw_rect(Rect2(notch + Vector2(dx, -1 if dx else 0), Vector2(2, 2)), Color("ff8265"))
+	elif row == 3:
 		var allied := u.has("wolf_rank")
 		tint *= Color("86ffdf") if allied else Color("ff9db7")
 		_feet_glow(p, Kit.VERDIGRIS if allied else Color("f34473"), 0.62)
@@ -2357,7 +2428,7 @@ func _draw_unit(u: Dictionary) -> void:
 	var custom_boss := def_id in [Obsidian.KASSIAN, Obsidian.HUNGER, Obsidian.MOTHER, Obsidian.KEEPER, Obsidian.COLLECTOR, Obsidian.COLOSSUS, Obsidian.GUARDIAN, Obsidian.CHORUS, Obsidian.DRILL, Obsidian.ARCHON, Obsidian.VOSS, Obsidian.VOID_KING]
 	var procedural := anim_info(art_id).is_empty() or (bool(u.get("boss", false)) and not custom_boss)
 	var ground := p
-	var face := int(facing.get(uid, 1))
+	var face := int(facing.get(uid, -1 if u.team == "order" else 1))
 	if procedural and acts.has(uid):
 		var a: Dictionary = acts[uid]
 		var k := (t - float(a["t0"])) / _anim_len(def_id, str(a["k"]))

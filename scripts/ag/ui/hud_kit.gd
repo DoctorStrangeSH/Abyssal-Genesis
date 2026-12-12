@@ -36,15 +36,16 @@ const FACES := [
 
 
 const CHIME_ATLAS := preload("res://art/ag/obsidian/chime.png")
-const CHIME_ROWS := ["species.zero", "species.bone_crawler", "species.blood_tick", "chime.shadow"]
+const RAIDERS := preload("res://art/ag/obsidian/chapel_raiders.png")
+const CHIME_ROWS := ["species.zero", "species.bone_crawler", "species.blood_tick", "chime.shadow", "enemy.knight", "enemy.sapper"]
 
 
 static func chime_tile(row: int, frame := 0) -> Texture2D:
 	var key := "chime/%d/%d" % [row, frame]
 	if not _tex.has(key):
 		var tile := AtlasTexture.new()
-		tile.atlas = CHIME_ATLAS
-		tile.region = Rect2(frame * 64, row * 64, 64, 64)
+		tile.atlas = RAIDERS if row >= 4 else CHIME_ATLAS
+		tile.region = Rect2(frame * 64, (row % 4) * 64, 64, 64)
 		tile.filter_clip = true
 		_tex[key] = tile
 	return _tex[key]
@@ -67,7 +68,21 @@ static func face(id: String) -> Texture2D:
 	return _tex[key]
 
 
+const CHAPEL := preload("res://art/ag/ui/chapel.png")
+const SEALS := ["organ.heart", "organ.incubator", "organ.ore_drill", "organ.guard_post",
+	"chapel.flame", "chapel.candles", "chapel.column", "chapel.herbs",
+	"icon.rune.fire", "icon.rune.ice", "icon.rune.ward", "icon.rune.lightning",
+	"icon.rune.mending", "icon.rune.vigil", "icon.rune.haste", "icon.rune.summon"]
+
+
 static func tex(id: String) -> Texture2D:
+	if id in SEALS and not _tex.has(id):
+		var tile := AtlasTexture.new()
+		var i := SEALS.find(id)
+		tile.atlas = CHAPEL
+		tile.region = Rect2((i % 4) * 48, (i / 4) * 48, 48, 48)
+		tile.filter_clip = true
+		_tex[id] = tile
 	if not _tex.has(id):
 		if id in ObsidianArt.FORM_ART:
 			var portrait := AtlasTexture.new()
@@ -382,6 +397,7 @@ static func small_button(text: String, w: int = 0, h: int = 26) -> Button:
 static func rune_icon(rune_id: String, scale: int = 2) -> TextureRect:
 	var r := TextureRect.new()
 	r.texture = tex("icon." + rune_id)
+	r.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	r.custom_minimum_size = Vector2(12 * scale, 12 * scale)
 	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -431,7 +447,7 @@ static func hud_frame(margin: int = 7) -> StyleBoxTexture:
 
 
 static func refine_hud_button(b: Button, primary: bool = false, inset: int = 7) -> Button:
-	var base := Color("16413e") if primary else Color("101e29")
+	var base := Color("19453f") if primary else Color("191b2d")
 	var rim := BRASS if primary else STEEL
 	b.add_theme_stylebox_override("normal", box(base, rim, 6, inset))
 	b.add_theme_stylebox_override("hover", box(Color("235852") if primary else Color("193a42"), BRASS if primary else VERDIGRIS, 6, inset))
@@ -486,7 +502,10 @@ static func menu_button(text: String, action: String, primary: bool) -> Button:
 	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	b.add_theme_font_size_override("font_size", 19 if primary else 17)
 	b.add_theme_constant_override("h_separation", 16)
-	b.add_theme_stylebox_override("normal", box(Color("153f40") if primary else Color("0d1925ed"), BRASS if primary else Color("40505c"), 6, 10, 2 if primary else 1))
+	b.add_theme_stylebox_override("normal", box(Color("18413e") if primary else Color("171826ed"), BRASS if primary else Color("51465a"), 6, 12, 2 if primary else 1))
+	b.add_theme_stylebox_override("hover", box(Color("235854") if primary else Color("292638"), BRASS, 6, 12, 2))
+	b.add_theme_stylebox_override("pressed", box(Color("403024"), BRASS, 6, 12, 2))
+	b.add_theme_stylebox_override("focus", focus_inlay())
 	b.mouse_entered.connect(func(): b.grab_focus())
 	b.add_theme_constant_override("icon_max_width", 16)
 	b.add_theme_constant_override("outline_size", 2)
