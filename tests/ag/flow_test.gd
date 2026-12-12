@@ -144,7 +144,25 @@ func _practice_return() -> void:
 		_check(false, "menu launches training")
 		return
 	_check(duel.practice and Saves.disabled and Achievements.disabled and duel.sp.state.paused, "practice is isolated and waits for Space")
+	duel._toggle_creature_roster()
+	await _frames(5)
+	var first: int = duel.roster_selected
+	var compare := duel.roster_card.find_child("CompareUnit", true, false) as Button
+	await _click_control(compare)
+	await _frames(4)
+	_check(duel.roster_pin == first, "can pin the current fighter")
+	for candidate in duel.roster_box.get_children():
+		if candidate is Button and not candidate.button_pressed:
+			await _click_control(candidate)
+			break
+	await _frames(5)
+	var changes: Array = duel.roster_card.find_children("Difference", "Label", true, false)
+	_check(changes.size() == 4 and duel.roster_selected != first, "comparison shows four differences")
+	for label in changes:
+		_check(duel.roster_card_scroll.get_global_rect().encloses(label.get_global_rect()) and not label.text.is_empty(), "stat delta fits")
+	duel._toggle_creature_roster()
 	var mini = duel.minimap
+	await _frames(3)
 	_check(mini.visible and not mini.threat_button.disabled, "practice exposes a visible threat")
 	for expanded in [false, true]:
 		mini.set_detail(expanded)
@@ -390,6 +408,16 @@ func _starter_guide(run) -> void:
 		return
 	summon.pressed.emit()
 	await _frames(4)
+	var cancel := run.breed_box.find_child("CancelSummon", true, false) as Button
+	_check(cancel != null and cancel.is_visible_in_tree() and run.breed_scroll.get_global_rect().encloses(cancel.get_global_rect()), "summon queue cancellation is reachable")
+	_check(run.get_viewport().get_visible_rect().encloses(run.breed_panel.get_global_rect()), "gate fits with orders")
+	if cancel != null:
+		await _click_control(cancel)
+		await _frames(3)
+		_check(run.sp.state.breeding[gate].queue.is_empty() and not run.summon_row.visible, "cancel removes paid summon and hides empty queue")
+		summon = _find_button(run.breed_box, "summon_species", "species.bone_crawler")
+		summon.pressed.emit()
+		await _frames(3)
 	_check(guide.guide_step == "summon" and guide.rows["summon"].text == Loc.t("Summoning underway. The creature will appear beside the Gate."), "a queued summon does not count as a finished summon")
 	for i in 260:
 		if not run.sp.creatures.team_units("abyss").is_empty():

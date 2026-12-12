@@ -94,6 +94,8 @@ static func _structure(sp, uid: int, relative: Vector2i) -> Dictionary:
 			if not valid.is_empty():
 				var progress: float = sp.creatures.breed_progress(uid) if valid[0] == queue[0] else 0.0
 				out["breeding"] = {"queue": valid, "fraction": progress}
+				if valid == queue and data.get("paid") is Array and data.paid.size() == valid.size():
+					out.breeding.paid = data.paid.duplicate(true)
 	return out
 
 static func _summoning_orders(entries: Array, host: String) -> Array:
@@ -277,6 +279,8 @@ static func restore(sp, draft: Dictionary, annex: Dictionary) -> bool:
 		var fraction := float(paid.get("fraction", 0.0)) if orders[0] == queue[0] else 0.0
 		fraction = clampf(fraction, 0.0, 1.0) if is_finite(fraction) else 0.0
 		s.breeding[uid] = {"queue": orders, "progress": fraction * sp.creatures.breed_time(orders[0])}
+		if orders == queue and paid.get("paid") is Array and paid.paid.size() == orders.size():
+			s.breeding[uid].paid = paid.paid.duplicate(true)
 	for data in draft["runes"]:
 		sp.runes.add_rune(str(data["rune"]), int(data["level"]))
 	var landing: int = int(annex.get("hall", s.grid.heart_room))

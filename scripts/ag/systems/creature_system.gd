@@ -196,10 +196,50 @@ func can_breed(incubator_uid: int, species_id: String) -> Dictionary:
 func queue_breed(incubator_uid: int, species_id: String) -> bool:
 	if not can_breed(incubator_uid, species_id)["ok"]:
 		return false
-	economy.pay(summon_cost(incubator_uid, species_id), "Summoning")
+	var paid := summon_cost(incubator_uid, species_id)
+	if not economy.pay(paid, "Summoning"):
+		return false
 	if not s.breeding.has(incubator_uid):
 		s.breeding[incubator_uid] = {"queue": [], "progress": 0.0}
-	(s.breeding[incubator_uid]["queue"] as Array).append(species_id)
+	var data: Dictionary = s.breeding[incubator_uid]
+	# Old saves lack prices. Do not recalculate those orders using today's mutations.
+	if not data.has("paid"):
+		data.paid = []
+		data.paid.resize(data.queue.size())
+	data.queue.append(species_id)
+	data.paid.append(paid)
+	return true
+
+
+func summon_refund(gate: int, index: int) -> Dictionary:
+	var data: Dictionary = s.breeding.get(gate, {})
+	var payments: Array = data.get("paid", [])
+	if not s.organs.has(gate) or index < 0 or index >= payments.size() or payments.size() != data.queue.size():
+		return {}
+	var cost = payments[index]
+	if cost is not Dictionary:
+		return {}
+	var refund := {}
+	for resource in cost:
+		var amount := float(cost[resource])
+		if amount > 0.0 and is_finite(amount):
+			refund[resource] = minf(amount, maxf(0.0, economy.cap(resource) - economy.amount(resource)))
+	return refund
+
+
+func cancel_summon(gate: int, index: int) -> bool:
+	var data: Dictionary = s.breeding.get(gate, {})
+	if not s.organs.has(gate) or index < 0 or index >= data.get("queue", []).size():
+		return false
+	var refund := summon_refund(gate, index)
+	data.queue.remove_at(index)
+	if data.has("paid"):
+		data.paid.remove_at(index)
+	if index == 0:
+		data.progress = 0.0
+	for resource in refund:
+		if refund[resource] > 0.0:
+			economy.apply(resource, refund[resource], "Summoning")
 	return true
 
 
@@ -308,6 +348,8 @@ func _tick_breeding(dt: float) -> void:
 				if s.phase != "sandbox":
 					auto_assign(born, hall_at(organs.cells_of(int(inc))[0]))
 				q.remove_at(0)
+				if b.has("paid"):
+					b.paid.remove_at(0)
 				b["progress"] = 0.0
 
 

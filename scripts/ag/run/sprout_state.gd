@@ -29,7 +29,7 @@ var bodies: Array = []      # digestion queue: [{"id": body id, "left": mass}]
 var impulses: float = 0.0   # nerve impulses for commands (stage 07)
 var grid_version: int = 0  # bumped whenever walkability changes (organs grow / die); not saved
 var units := {}             # uid -> creature or invader (creature_system.gd)
-var breeding := {}          # incubator uid -> {"queue": [species ids], "progress": seconds}
+var breeding := {}          # gate uid -> queue, seconds of progress, optional aligned payment receipts
 var alerts := {}            # organ uid -> seconds left: organ under attack, defenders respond
 var zero_dead := false      # Zero fell in this sprout
 var starving := false       # energy cannot pay the creatures: they weaken
@@ -189,6 +189,9 @@ static func from_dict(d: Dictionary):
 	if br is Dictionary:
 		for k in br:
 			s.breeding[int(k)] = {"queue": (br[k].get("queue", []) as Array).duplicate(), "progress": float(br[k].get("progress", 0.0))}
+			var receipts = br[k].get("paid")
+			if receipts is Array and receipts.size() == s.breeding[int(k)].queue.size():
+				s.breeding[int(k)].paid = receipts.duplicate(true)
 	s.zero_dead = bool(d.get("zero_dead", false))
 	var al = d.get("alerts", {})
 	if al is Dictionary:

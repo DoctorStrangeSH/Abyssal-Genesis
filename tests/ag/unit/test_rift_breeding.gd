@@ -95,6 +95,7 @@ func test_rift_preserves_paid_order_fifo_and_partial_progress_across_reload() ->
 	var reloaded = State.unpack(carried.pack())
 	arrival.resume(reloaded, run.campaign)
 	var paid: Dictionary = reloaded.breeding.get(new_gate, {})
+	eq(paid.get("paid", []), state.breeding[gate].paid, "receipts survive the rift and reload")
 	eq(paid.get("queue", []), queue, "all and only the selected Gate's orders survive save and Continue")
 	check(arrival.creatures.breed_time(queue[0]) > earlier_time, "the abandoned Furnace no longer speeds summoning")
 	check(is_equal_approx(arrival.creatures.breed_progress(new_gate), 0.4), "40% charge survives a duration change and reload")

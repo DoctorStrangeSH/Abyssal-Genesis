@@ -302,3 +302,46 @@ func test_unreachable_home_becomes_new_post() -> void:
 	eq(sp.creatures.home_of(sp.state.units[u]), stand[0], "stays and makes this its post")
 	eq(str(sp.state.units[u]["state"]), "idle", "idle, not stuck walking")
 	sp.free()
+
+
+func test_cancel_paid_order_after_reload() -> void:
+	var sp = _sprout(3)
+	var gate := _grow(sp, "organ.incubator")
+	_run(sp, 40)
+	var start: float = sp.economy.amount(B)
+	for i in 3:
+		check(sp.creatures.queue_breed(gate, "species.bone_crawler"), "book a paid order")
+	sp.creatures._tick_breeding(2.0)
+	var progress: float = sp.creatures.breed_progress(gate)
+	check(progress > 0.0, "active summon is charging")
+	var loaded = Sprout.unpack(sp.state.pack())
+	var restored := SproutRoot.new()
+	restored.resume(loaded)
+	check(restored.creatures.cancel_summon(gate, 1), "remove a waiting order")
+	check(is_equal_approx(restored.creatures.breed_progress(gate), progress), "front keeps progress")
+	eq(restored.economy.amount(B), start - 36.0, "one paid receipt returned")
+	check(restored.creatures.cancel_summon(gate, 0), "remove active summon")
+	eq(restored.creatures.breed_progress(gate), 0.0, "next summon starts from zero")
+	check(not restored.creatures.cancel_summon(gate, -1), "negative index rejected")
+	restored.economy.apply(B, 999.0, "Test")
+	eq(restored.creatures.summon_refund(gate, 0)[B], 0.0, "full storage previews zero")
+	check(restored.creatures.cancel_summon(gate, 0), "cancel despite full storage")
+	check(not restored.creatures.cancel_summon(gate, 0), "receipt cannot be reused")
+	eq(restored.economy.amount(B), restored.economy.cap(B), "no overflow")
+	restored.free()
+	sp.free()
+
+
+func test_legacy_and_new_orders_keep_receipts_aligned() -> void:
+	var sp = _sprout(3)
+	var gate := _grow(sp, "organ.incubator")
+	_run(sp, 40)
+	sp.state.breeding[gate] = {"queue": ["species.blood_tick"], "progress": 0.0}
+	var stock: float = sp.economy.amount(B)
+	check(sp.creatures.queue_breed(gate, "species.bone_crawler"), "new order behind old save")
+	check(sp.creatures.summon_refund(gate, 0).is_empty(), "old order has no recorded payment")
+	sp.creatures._tick_breeding(1000)
+	eq(sp.creatures.summon_refund(gate, 0)[B], 18.0, "birth shifts payment to new front")
+	check(sp.creatures.cancel_summon(gate, 0), "cancel the new order")
+	eq(sp.economy.amount(B), stock, "original stock restored")
+	sp.free()
