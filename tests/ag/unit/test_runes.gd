@@ -287,3 +287,40 @@ func test_runes_saved_and_replayed() -> void:
 	eq(b.state.state_hash(), a.state.state_hash(), "identical 30 s later")
 	a.free()
 	b.free()
+
+
+func test_third_socket_only_advertises_new_recipes() -> void:
+	var sp = _sprout(9)
+	var core: int = sp.organs.heart_uid()
+	sp.state.mods.core_socket = 1
+	for id in ["rune.fire", "rune.ice"]:
+		check(sp.runes.socket(sp.runes.add_rune(id), core), "prime the two sockets")
+	var bolt: int = sp.runes.add_rune("rune.lightning")
+	var before: int = sp.state.state_hash()
+	var forecast: Dictionary = sp.runes.preview(bolt, core)
+	eq(forecast.recipes, ["recipe.plasma", "recipe.static_frost"], "exclude existing Thermal Rift")
+	eq(sp.state.state_hash(), before, "preview never spends the rune")
+	sp.free()
+
+
+func test_complete_workshop_art() -> void:
+	var kit = preload("res://scripts/ag/ui/hud_kit.gd")
+	var defs = preload("res://scripts/ag/data/defs.gd")
+	var view = preload("res://scripts/ag/ui/anatomy_view.gd")
+	var seen := {}
+	for id in defs.RUNES:
+		check(view.RUNE_COL.has(id), "socket glow for " + id)
+		check(id in kit.RUNE_IDS, "assigned rune " + id)
+	for id in defs.ORGANS:
+		check(id in kit.SEALS or id in kit.HALL_IDS or id in kit.TOWER_IDS, "assigned machine " + id)
+	for id in kit.RUNE_IDS + defs.ORGANS.keys() + ["tier.1", "tier.2", "tier.3"]:
+		var tile := kit.tex("icon." + id if id in defs.RUNES else id) as AtlasTexture
+		check(tile != null and tile.filter_clip, "isolated art for " + id)
+		if tile == null:
+			continue
+		var img := tile.get_image()
+		var bounds := img.get_used_rect()
+		check(bounds.has_area() and bounds.position.x > 0 and bounds.end.x < img.get_width(), "clear edges " + id)
+		var fingerprint := hash(img.get_data())
+		check(not seen.has(fingerprint), "distinct art " + id)
+		seen[fingerprint] = true

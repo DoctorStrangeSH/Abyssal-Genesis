@@ -96,19 +96,46 @@ static func face(id: String) -> Texture2D:
 
 const CHAPEL := preload("res://art/ag/ui/chapel.png")
 const SEALS := ["organ.heart", "organ.incubator", "organ.ore_drill", "organ.guard_post",
-	"chapel.flame", "chapel.candles", "chapel.column", "chapel.herbs",
-	"icon.rune.fire", "icon.rune.ice", "icon.rune.ward", "icon.rune.lightning",
-	"icon.rune.mending", "icon.rune.vigil", "icon.rune.haste", "icon.rune.summon"]
+	"chapel.flame", "chapel.candles", "chapel.column", "chapel.herbs"]
+const SIGILS := preload("res://art/ag/ui/sigils.png")
+const HALLS := preload("res://art/ag/ui/halls.png")
+const TOWERS := preload("res://art/ag/ui/towers.png")
+const RUNE_IDS := [
+	"rune.fire", "rune.ice", "rune.lightning", "rune.might", "rune.haste", "rune.ward",
+	"rune.mending", "rune.summon", "rune.rebirth", "rune.sacrifice", "rune.accumulation", "rune.spread",
+	"rune.resonance", "rune.transmute", "rune.mirror", "rune.abundance", "rune.thrift", "rune.vigil",
+]
+const HALL_IDS := [
+	"organ.stomach", "organ.hunter_nest", "organ.bone_cradle", "organ.sacrifice_altar",
+	"organ.parasite_heart", "organ.fungal_womb", "organ.gene_chamber", "organ.soul_well",
+	"organ.spore_harvester", "organ.alchemy_furnace", "organ.thorn_wall", "organ.symbiont",
+]
+const TOWER_IDS := [
+	"organ.void_engine", "organ.fusion_chamber", "organ.bone_turret", "organ.nerve_node",
+	"organ.sensor", "organ.voss_shard", "organ.mana_crystal", "organ.rune_forge",
+	"organ.regen_tissue", "tier.1", "tier.2", "tier.3",
+]
+
+
+static func _slice(sheet: Texture2D, index: int, columns: int, size: int) -> AtlasTexture:
+	var tile := AtlasTexture.new()
+	tile.atlas = sheet
+	tile.region = Rect2((index % columns) * size, floori(float(index) / columns) * size, size, size)
+	tile.filter_clip = true
+	return tile
 
 
 static func tex(id: String) -> Texture2D:
-	if id in SEALS and not _tex.has(id):
-		var tile := AtlasTexture.new()
-		var i := SEALS.find(id)
-		tile.atlas = CHAPEL
-		tile.region = Rect2((i % 4) * 48, (i / 4) * 48, 48, 48)
-		tile.filter_clip = true
-		_tex[id] = tile
+	if _tex.has(id):
+		return _tex[id]
+	if id.begins_with("icon.rune.") and id.substr(5) in RUNE_IDS:
+		_tex[id] = _slice(SIGILS, RUNE_IDS.find(id.substr(5)), 6, 32)
+	elif id in HALL_IDS:
+		_tex[id] = _slice(HALLS, HALL_IDS.find(id), 4, 48)
+	elif id in TOWER_IDS:
+		_tex[id] = _slice(TOWERS, TOWER_IDS.find(id), 4, 48)
+	elif id in SEALS:
+		_tex[id] = _slice(CHAPEL, SEALS.find(id), 4, 48)
 	if not _tex.has(id):
 		if id in ObsidianArt.FORM_ART:
 			var portrait := AtlasTexture.new()

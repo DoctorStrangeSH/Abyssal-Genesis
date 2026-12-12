@@ -1,4 +1,7 @@
 {
+  "Need %s more": "Не хватает %s",
+  "Max HP  %d → %d": "Прочность  %d → %d",
+  "Max HP  %d · Fully upgraded": "Прочность  %d · Максимум",
   "Flood in %s s · View area": "Затопление через %s с · Показать зону",
   "Surge in %s s · Leave the water": "Разряд через %s с · Выйди из воды",
   "Rune theft in %s s · View target": "Кража руны через %s с · Показать цель",

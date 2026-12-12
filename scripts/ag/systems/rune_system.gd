@@ -376,9 +376,6 @@ func preview(rid: int, organ_uid: int) -> Dictionary:
 				if not TRANSFORM.has(other):
 					have[other] = 1
 		if rune == "rune.mirror":
-			var tmp: Dictionary = {}
-			for r2 in socketed(organ_uid):
-				tmp[r2] = true
 			var src := _mirror_probe(organ_uid)
 			if src != "":
 				have[src] = 1
@@ -387,13 +384,15 @@ func preview(rid: int, organ_uid: int) -> Dictionary:
 				found[r] = true
 	# recipes inside the structure itself, for creatures that will come
 	var own := structure_runes(organ_uid)
+	var established := recipes_for(own)
 	own[rune] = 1
 	if rune == "rune.mirror":
 		var src2 := _mirror_probe(organ_uid)
 		if src2 != "":
 			own[src2] = 1
 	for r in recipes_for(own):
-		found[r] = true
+		if not established.has(r):
+			found[r] = true
 	var keys: Array = found.keys()
 	keys.sort()
 	return {"recipes": keys, "creatures": n}

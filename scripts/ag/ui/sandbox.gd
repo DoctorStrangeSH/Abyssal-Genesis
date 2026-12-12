@@ -124,6 +124,8 @@ var bag_panel: PanelContainer
 var bag_box: VBoxContainer
 var bag_sig := ""
 var struct_sig := ""
+var upgrade_shortfall: Label
+var upgrade_cost := {}
 var phase_label: Label
 var phase_metric: Label
 var phase_btn: Button
@@ -1940,6 +1942,8 @@ func _build_hud() -> void:
 		var tid: String = id
 		b.mouse_entered.connect(func(): hover_text = (Loc.t(str(Reg.get_def(tid).get("name", tid))) + "\n" + _open_hint(tid)) if _benched(tid) else tip_t)
 		b.mouse_exited.connect(func(): hover_text = "")
+		b.focus_entered.connect(func(): hover_text = tip_t)
+		b.focus_exited.connect(func(): hover_text = "")
 		if fam_of.has(id):
 			(flyouts[fam_of[id]] as GridContainer).add_child(b)
 		else:
@@ -2432,7 +2436,15 @@ func _strengthen_rows(uid: int) -> void:
 				info += "\n" + Loc.t("Level II+: ore for garrison kills.")
 	if bool(d.get("rune_forge", false)):
 		info += "\n" + Loc.t("Next rune: %d%% · costs %s") % [int(100.0 * float(o.get("forge_t", 0.0)) / float(Defs.ORE["forge_period"])), _cost_text(Defs.ORE["forge_cost"])]
-	breed_box.add_child(UI.label(info, 12, UI.MUTED))
+	var cap := roundi(float(o.max_hp))
+	if lv < 3:
+		var next_cap := roundi(float(o.max_hp) * float(Defs.ORE.level_hp[lv]) / float(Defs.ORE.level_hp[lv - 1]))
+		info += "\n" + Loc.t("Max HP  %d → %d") % [cap, next_cap]
+	else:
+		info += "\n" + Loc.t("Max HP  %d · Fully upgraded") % cap
+	var summary := UI.label(info, 12, UI.MUTED)
+	summary.name = "UpgradePreview"
+	breed_box.add_child(summary)
 	if drill:
 		drill_details = UI.label("", 12, Kit.CYAN)
 		breed_box.add_child(drill_details)
@@ -2453,7 +2465,32 @@ func _strengthen_rows(uid: int) -> void:
 		tip = Loc.t("Health ×%s. Ore comes from Deep Drills in the far halls.") % str(Defs.ORE["level_hp"][lv])
 	ub.mouse_entered.connect(func(): hover_text = tip)
 	ub.mouse_exited.connect(func(): hover_text = "")
+	ub.name = "Strengthen"
+	ub.focus_entered.connect(func(): hover_text = tip)
+	ub.focus_exited.connect(func(): hover_text = "")
 	breed_box.add_child(ub)
+	upgrade_cost = cost
+	upgrade_shortfall = UI.label("", 12, Color("ffa58a"))
+	upgrade_shortfall.name = "UpgradeShortfall"
+	breed_box.add_child(upgrade_shortfall)
+	_update_shortfall()
+
+
+func _shortfall(cost: Dictionary) -> String:
+	var deficit := {}
+	for key in cost:
+		var missing := float(cost[key]) - float(sp.economy.amount(key))
+		if missing > 0.0001:
+			deficit[key] = ceilf(missing * 10.0) / 10.0
+	return "" if deficit.is_empty() else Loc.t("Need %s more") % _cost_text(deficit)
+
+
+func _update_shortfall() -> void:
+	if not is_instance_valid(upgrade_shortfall):
+		return
+	var shortfall := _shortfall(upgrade_cost)
+	upgrade_shortfall.visible = not shortfall.is_empty()
+	upgrade_shortfall.text = shortfall
 
 
 func _open_structure(uid: int) -> void:
@@ -2462,15 +2499,28 @@ func _open_structure(uid: int) -> void:
 		shown_queue = []
 		breed_scroll.scroll_vertical = 0
 	view.selected_uid = uid
+	upgrade_shortfall = null
 	summon_eta = null
 	drill_details = null
 	breed_panel.visible = uid >= 0
 	for ch in breed_box.get_children():
+		breed_box.remove_child(ch)
 		ch.queue_free()
 	if uid < 0:
 		return
 	var o: Dictionary = sp.state.organs[uid]
-	breed_box.add_child(Kit.header(Loc.t(str(Reg.get_def(str(o["def"]))["name"]))))
+	var heading := HBoxContainer.new()
+	var portrait := TextureRect.new()
+	portrait.texture = Kit.tex(o.def)
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	portrait.custom_minimum_size = Vector2(36, 36)
+	heading.add_child(portrait)
+	var caption := Kit.header(Loc.t(str(Reg.get_def(str(o["def"]))["name"])))
+	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	heading.add_child(caption)
+	breed_box.add_child(heading)
 	if not bool(o["connected"]):
 		breed_box.add_child(UI.label(Loc.t("Not joined to the Core's network: it sleeps."), 13, Color(1.0, 0.62, 0.5)))
 		var jb := Kit.small_button(Loc.t("Carve a channel to the Core"), 260, 30)
@@ -2531,19 +2581,34 @@ func _open_structure(uid: int) -> void:
 					_open_structure(uid))
 				var rr2: Dictionary = sp.state.runes[rid]
 				var tip := socket_rune_preview(uid, str(rr2["rune"]), int(rr2["level"]))
-				var pv: Dictionary = sp.runes.preview(rid, uid)
+				var pv: Dictionary = sp.runes.preview(rid, uid) if ok.ok else {"recipes": []}
+				var cell := VBoxContainer.new()
+				cell.custom_minimum_size.x = 158
+				b.focus_mode = Control.FOCUS_ALL
+				b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+				cell.add_child(b)
 				if not (pv["recipes"] as Array).is_empty():
 					var names: Array = []
 					for rc in pv["recipes"]:
 						names.append(Loc.t(str(Defs.RECIPES[rc]["name"])))
 					tip += "\n" + Loc.t("Fusion here: %s") % ", ".join(names)
+					for rc in pv.recipes:
+						tip += "\n" + Loc.t(str(Defs.RECIPES[rc].desc))
+					var pair := UI.label("+ " + ", ".join(names), 12, Kit.VERDIGRIS)
+					pair.name = "RuneFusion"
+					pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+					pair.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					pair.custom_minimum_size.x = 154
+					cell.add_child(pair)
 				if ok.has("warn"):
 					tip += "\n" + Loc.t(str(ok["warn"]))
 				if not ok["ok"]:
 					tip += "\n" + (Loc.t(str(ok["reason"])) % str(ok["arg"]) if ok.has("arg") else Loc.t(str(ok["reason"])))
 				b.mouse_entered.connect(func(): hover_text = tip)
 				b.mouse_exited.connect(func(): hover_text = "")
-				grid.add_child(b)
+				b.focus_entered.connect(func(): hover_text = tip)
+				b.focus_exited.connect(func(): hover_text = "")
+				grid.add_child(cell)
 			breed_box.add_child(grid)
 			if elsewhere > 0:
 				breed_box.add_child(UI.label(Loc.t("Runes in the bag that work elsewhere: %d.") % elsewhere, 11, UI.MUTED))
@@ -2728,8 +2793,18 @@ func _refresh_bench() -> void:
 			continue
 		var b: Button = buttons[id]
 		var off := _benched(str(id))
+		var missing := ""
+		if not off and open_family != "" and family_of.get(id, "") == open_family:
+			missing = _shortfall(Reg.get_def(id).get("cost", {}))
+		if b.has_meta("shortfall") and b.get_meta("shortfall") == missing and b.disabled == off:
+			continue
 		b.disabled = off
+		b.set_meta("shortfall", missing)
 		Kit.build_card_lock(b, off)
+		if not missing.is_empty():
+			var price := b.get_node("MachinePrice") as Label
+			price.text = missing
+			price.add_theme_color_override("font_color", Color("ffa58a"))
 
 
 func _closed(id: String) -> bool:
@@ -5384,6 +5459,7 @@ func _process(delta: float) -> void:
 		minimap.visible = not (breed_panel.visible or roster_open() or bag_panel.visible or archive_panel.visible
 			or modal.visible or pause_panel.visible or howto.visible or sp.story.active() or settings_open != null)
 	if view.selected_uid >= 0 and sp.state.organs.has(view.selected_uid):
+		_update_shortfall()
 		var so: Dictionary = sp.state.organs[view.selected_uid]
 		var ssig := str(so.get("runes", [])) + str(sp.runes.free_runes().size()) + str(so.get("level", 1)) + str(so["connected"]) \
 			+ str(sp.organs.can_upgrade(view.selected_uid)["ok"]) + str(int(float(so.get("forge_t", 0.0)) / 4.0)) \

@@ -26,7 +26,9 @@ func _ready() -> void:
 		for c in Defs.ORGANS[id]["footprint"]:
 			width = maxi(width, c.x + 1)
 		_check(id in Art.MACHINES and tex != null and int(tex.get_width()) == width * 16, id + " fits the world footprint")
-		_check(Kit.tex(id) == tex, id + " shares the card portrait")
+		_check(Kit.tex(id) == view.structure_art(id), id + " shares the card portrait")
+		var rect := View.building_rect(id, Rect2(0, 0, width * 16, 16))
+		_check(rect.end.y == 16 and rect.get_center().x == width * 8, id + " stays centered on the footprint")
 		if id in Art.MOTION_MACHINES:
 			var strip := view.tex("machine." + id.trim_prefix("organ."))
 			_check(strip != null and strip.get_size() == tex.get_size() * Vector2(5, 1), id + " has five complete machine frames")

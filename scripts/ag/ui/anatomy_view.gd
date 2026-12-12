@@ -172,7 +172,8 @@ var lightning_links: Array = []
 const RUNE_COL := {
 	"rune.fire": Color("e47b51"), "rune.ice": Color("9fe8ff"), "rune.lightning": Color("f2e46b"), "rune.might": Color("ff9a6a"),
 	"rune.haste": Color("c9f6fb"), "rune.ward": Color("8fa2d8"), "rune.mending": Color("73b98a"), "rune.summon": Color("ddd5c5"),
-	"rune.rebirth": Color("51c8d6"), "rune.sacrifice": Color("ff7a8a"), "rune.accumulation": Color("e7b85f"), "rune.spread": Color("d79bff"),
+	"rune.abundance": Color("ffd262"), "rune.thrift": Color("a3ed67"), "rune.vigil": Color("ff9f4e"),
+	"rune.rebirth": Color("ffcc46"), "rune.sacrifice": Color("ff7a8a"), "rune.accumulation": Color("539aff"), "rune.spread": Color("9aec49"),
 	"rune.resonance": Color("8969d1"), "rune.transmute": Color("ffd2f2"), "rune.mirror": Color("e4d8ff"),
 }
 
@@ -763,7 +764,15 @@ func add_fx(kind: String, target, amount: float) -> void:
 			_burst(p, TREASURE, 16)
 			floaters.append({"p": p + Vector2(0, -16), "text": "*", "col": TREASURE, "age": 0.0})
 		"rune_socketed":
-			_burst(p, MAGIC, 10)
+			var sockets: Array = sp.state.organs.get(target, {}).get("runes", [])
+			if not sockets.is_empty():
+				var rune: String = sp.state.runes[sockets.back()].rune
+				var hue: Color = RUNE_COL.get(rune, MAGIC)
+				_burst(p, hue, 10)
+				rings.append({"p": p, "col": hue, "age": 0.0, "r": 16.0, "icon": "icon." + rune})
+		"organ_upgraded":
+			_burst(p, TREASURE, 12)
+			rings.append({"p": p, "col": TREASURE, "age": 0.0, "r": 20.0, "icon": "tier." + str(int(amount))})
 		"brand_hit":
 			_burst(p, FIRE, 20)
 			rings.append({"p": p, "col": Kit.BRASS, "age": 0.0, "r": 17.0})
@@ -1318,6 +1327,9 @@ func _draw() -> void:
 	for rg in rings:
 		var k := float(rg["age"]) / 0.4
 		var rc: Color = rg["col"]
+		if rg.has("icon"):
+			var at := (Vector2(rg.p) - Vector2(8, 24 + 14 * k)).round()
+			draw_texture_rect(Kit.tex(rg.icon), Rect2(at, Vector2(16, 16)), false, Color(1, 1, 1, minf(1, 3 * (1 - k))))
 		draw_arc(rg["p"], float(rg["r"]) * (0.3 + k), 0.0, TAU, 24, Color(rc, 0.8 * (1.0 - k)), 1.5 if float(rg["r"]) < 30.0 else 3.0)
 	for pl in pillars:
 		var k := float(pl["age"]) / float(pl["len"])
@@ -2173,14 +2185,6 @@ func machine_in_motion(uid: int) -> bool:
 	return id in Obsidian.MOTION_MACHINES
 
 
-func _machine_frame(uid: int, id: String) -> int:
-	if not machine_in_motion(uid):
-		return 0
-	if id == "organ.bone_turret":
-		return clampi(1 + int((t - float(machine_recoil[uid])) * 16.0), 1, 4)
-	return 1 + posmod(int(t * 7.0) + uid, 4)
-
-
 ## Use the same state as the rest of the HUD; a repaired crystal clears right away.
 static func core_fracture_frame(state: String) -> int:
 	match state:
@@ -2190,9 +2194,53 @@ static func core_fracture_frame(state: String) -> int:
 
 
 func structure_art(id: String) -> Texture2D:
-	if sp.state.biome_id == "biome.catacombs" and id in Kit.SEALS:
+	if id in Kit.HALL_IDS or id in Kit.TOWER_IDS or (sp.state.biome_id == "biome.catacombs" and id in Kit.SEALS):
 		return Kit.tex(id)
 	return tex(id)
+
+
+static func building_rect(id: String, footprint: Rect2) -> Rect2:
+	var side := 18.0 if footprint.size.x <= 16 else 30.0
+	if id == "organ.heart":
+		side = 36.0
+	elif id == "organ.incubator":
+		side = 28.0
+	return Rect2(Vector2(footprint.get_center().x - side / 2, footprint.end.y - side), Vector2.ONE * side)
+
+
+const MACHINE_LIGHT := {
+	"organ.alchemy_furnace": Color("ff9c43"), "organ.rune_forge": Color("ffd461"),
+	"organ.stomach": Color("3bffd9"), "organ.mana_crystal": Color("69cfff"),
+	"organ.nerve_node": Color("d893ff"), "organ.sensor": Color("74ebff"),
+	"organ.soul_well": Color("76ffeb"), "organ.spore_harvester": Color("abed52"),
+	"organ.void_engine": Color("c475ff"), "organ.regen_tissue": Color("78ff83"),
+}
+
+
+func _draw_working_machine(uid: int, id: String, place: Rect2, light: Color) -> void:
+	var phase := fposmod(t * 1.6 + uid * 0.37, 1.0)
+	var center := place.get_center()
+	var side := place.size.x
+	draw_texture_rect(Atmosphere.GLOW, place, false, Color(light, 0.23 + 0.12 * sin(TAU * phase)))
+	match id:
+		"organ.nerve_node", "organ.sensor":
+			var origin := center - Vector2(0, side * 0.22)
+			draw_arc(origin, side * (0.18 + phase * 0.42), 0, TAU, 20, Color(light, 0.72 * (1 - phase)), 1.0)
+		"organ.void_engine", "organ.parasite_heart", "organ.gene_chamber", "organ.fusion_chamber":
+			for i in 4:
+				var k := fposmod(phase + 0.25 * i, 1.0)
+				var offset := Vector2.from_angle(k * TAU + t) * (1 - k) * side * 0.48
+				draw_rect(Rect2((center + offset).round(), Vector2.ONE), Color(light, sin(PI * k)))
+		"organ.alchemy_furnace", "organ.rune_forge", "organ.bone_turret":
+			for i in 4:
+				var step := fposmod(phase + 0.25 * i, 1.0)
+				var offset := Vector2((i - 1.5) * 0.2 * step, step * (step - 1.25)) * side
+				draw_rect(Rect2((center + offset).round(), Vector2.ONE), Color(light, 1 - step))
+		_:
+			for i in 3:
+				var step := fposmod(phase + float(i) / 3, 1.0)
+				var offset := Vector2(sin(TAU * step + i) * 0.24, 0.14 - step * 0.68) * side
+				draw_rect(Rect2((center + offset).round(), Vector2.ONE), Color(light, sin(step * PI)))
 
 
 func _draw_organ(uid: int) -> void:
@@ -2207,7 +2255,7 @@ func _draw_organ(uid: int) -> void:
 		mod = Color(2.2, 2.2, 2.2)
 	var tx := structure_art(def_id)
 	var gate := tex("field.gate") if def_id == "organ.incubator" else null
-	var animated := tex("machine." + def_id.trim_prefix("organ.")) if def_id in Obsidian.MOTION_MACHINES else null
+	var workshop := def_id in Kit.HALL_IDS or def_id in Kit.TOWER_IDS
 	# soft magic light under working structures
 	if st != "disabled" and st != "asleep" and st != "dormant" and def_id not in ["organ.heart", "organ.incubator", "organ.ore_drill"]:
 		var lc := MAGIC
@@ -2215,12 +2263,15 @@ func _draw_organ(uid: int) -> void:
 			"organ.sensor": lc = SOULS
 			"organ.regen_tissue": lc = NATURE
 		draw_circle(r.get_center(), r.size.x * 0.9, Color(lc, 0.06 + 0.03 * sin(t * 2.0 + uid)))
-	if sp.state.biome_id == "biome.catacombs" and def_id in Kit.SEALS:
-		var size := 36.0 if def_id == "organ.heart" else (28.0 if gate != null else 18.0)
+	if workshop or (sp.state.biome_id == "biome.catacombs" and def_id in Kit.SEALS):
+		var place := building_rect(def_id, r)
+		var size := place.size.x
 		var base := Vector2(r.get_center().x, r.end.y)
-		var place := Rect2(base - Vector2(size / 2, size), Vector2.ONE * size)
+		var working := workshop and machine_in_motion(uid)
+		if working and def_id == "organ.bone_turret":
+			place.position.y += roundf(2.0 * (1.0 - clampf((t - float(machine_recoil[uid])) / 0.25, 0.0, 1.0)))
 		var hot := st not in ["disabled", "asleep", "dormant"]
-		var light := Kit.VERDIGRIS if size > 20 else Kit.BRASS
+		var light: Color = MACHINE_LIGHT.get(def_id, Kit.VERDIGRIS if size > 20 else Kit.BRASS)
 		if def_id == "organ.heart" and core_fracture_frame(st) >= 0:
 			light = Color("ff6c48")
 			mod *= Color("ffae94")
@@ -2228,7 +2279,9 @@ func _draw_organ(uid: int) -> void:
 			draw_texture_rect(Atmosphere.GLOW, place.grow(12), false, Color(light, 0.28 + 0.06 * sin(t * 2.8)))
 		if not rift_room_capture or def_id != "organ.heart":
 			draw_texture_rect(tx, place, false, mod)
-			if hot and size > 20:
+			if working:
+				_draw_working_machine(uid, def_id, place, light)
+			if hot and size > 20 and not workshop:
 				var center := base - Vector2(0, size * 0.34)
 				draw_texture_rect(Atmosphere.GLOW, Rect2(center - Vector2.ONE * 9, Vector2.ONE * 18), false, Color(light, 0.26 + 0.16 * sin(t * 3)))
 				if gate != null:
@@ -2267,10 +2320,6 @@ func _draw_organ(uid: int) -> void:
 	elif def_id == "organ.ore_drill" and tex("field.drill") != null:
 		var frame := 1 + posmod(int(t * 9.0) + uid, 3) if machine_in_motion(uid) else 0
 		draw_texture_rect_region(tex("field.drill"), Rect2(r.position + Vector2(0, r.size.y - 24), Vector2(16, 24)), Rect2(frame * 16, 0, 16, 24), mod)
-	elif animated != null and tx != null:
-		var frame := _machine_frame(uid, def_id)
-		var size := tx.get_size()
-		draw_texture_rect_region(animated, Rect2(r.position + Vector2(0, r.size.y - size.y), size), Rect2(Vector2(frame * size.x, 0), size), mod)
 	elif tx != null:
 		draw_texture_rect(tx, Rect2(r.position + Vector2(0, r.size.y - tx.get_height()), Vector2(tx.get_width(), tx.get_height())), false, mod)
 	else:
@@ -2295,7 +2344,7 @@ func _draw_organ(uid: int) -> void:
 		var rune_y := -14.0 if gate != null else -6.0
 		var pp := (r.position + Vector2(rune_x, rune_y + roundf(sin(t * 2.0 + rk)))).floor()
 		var seal := "icon." + str(rr.rune)
-		if uid in [hover_uid, selected_uid] and seal in Kit.SEALS:
+		if uid in [hover_uid, selected_uid] and rr.rune in Kit.RUNE_IDS:
 			var spot := r.position + Vector2(r.size.x * 0.5 + (rk - (sockets.size() - 1) * 0.5) * 12 - 6, rune_y - 10)
 			draw_texture_rect(Kit.tex(seal), Rect2(spot, Vector2(12, 12)), false, Color.WHITE if rr.active and st != "disabled" else Color("787986"))
 			pp = spot + Vector2(4, 7)
@@ -2306,10 +2355,9 @@ func _draw_organ(uid: int) -> void:
 			draw_rect(Rect2(pp + Vector2(l * 2, 5), Vector2(1, 1)), TREASURE)
 		rk += 1
 	var lv: int = int(o.get("level", 1))
-	for k in lv - 1:   # Design 5.2: gold chevrons on a strengthened structure
-		var cp := (r.position + Vector2(2 + k * 5, r.size.y - 6)).floor()
-		draw_rect(Rect2(cp, Vector2(4, 2)), TREASURE)
-		draw_rect(Rect2(cp + Vector2(1, 2), Vector2(2, 1)), Color(TREASURE, 0.7))
+	if lv > 1 or uid in [hover_uid, selected_uid]:
+		var origin := Vector2(r.get_center().x - 8, r.end.y - 10)
+		draw_texture_rect(Kit.tex("tier." + str(lv)), Rect2(origin, Vector2(16, 16)), false, mod)
 	if not bool(o["connected"]) and def_id != "organ.heart":   # standing apart: a pulsing broken-link mark
 		var bp := r.get_center() + Vector2(0, -r.size.y * 0.5 - 6)
 		var a := 0.55 + 0.45 * sin(t * 4.0)
@@ -4000,9 +4048,10 @@ func _draw_ghost(g) -> void:
 	for c in cells:
 		draw_rect(Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS)).grow(-1), col)
 		r = r.merge(Rect2(ORIGIN + Vector2(c) * CS, Vector2(CS, CS)))
-	var tx := tex(ghost_def)
+	var tx := structure_art(ghost_def)
 	if tx != null:
-		draw_texture_rect(tx, Rect2(r.position + Vector2(0, r.size.y - tx.get_height()), tx.get_size()), false, Color(1, 1, 1, 0.5))
+		var bounds := building_rect(ghost_def, r) if tx is AtlasTexture else Rect2(r.position + Vector2(0, r.size.y - tx.get_height()), tx.get_size())
+		draw_texture_rect(tx, bounds, false, Color(1, 1, 1, 0.6))
 
 
 ## Design 5.13: small marks over creatures: role synergies in effect, hybrids, the evolved, the void-born,
