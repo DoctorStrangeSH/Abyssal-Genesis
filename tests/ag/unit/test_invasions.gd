@@ -361,3 +361,45 @@ func test_bell_doubles_only_the_selected_rune_and_persists_the_escort() -> void:
 			actual.append(item.enemy)
 	eq(actual, expected, "actual queue contains each guard exactly once")
 	sp.free()
+
+
+func test_bell_twins_track_separate_slots_after_mid_wave_save() -> void:
+	var sp = _run_sprout(31)
+	sp.state.mods["bell_guards"] = ["enemy.knight", "enemy.knight", "enemy.sapper"]
+	sp.state.wave = sp.invasions.total_waves() - 1
+	sp.invasions.choose(0)
+	var gates: Dictionary = sp.invasions.bell_targets()
+	eq(gates.size(), 3, "three distinct planned slots")
+	sp.invasions.start_wave()
+	for i in 30:
+		if sp.state.spawn_queue.is_empty():
+			break
+		sp.invasions.tick(10.0)
+	var saved = Sprout.from_dict(JSON.parse_string(JSON.stringify(sp.state.to_dict())))
+	sp.free()
+	sp = SproutRoot.new()
+	sp.resume(saved)
+	var live: Dictionary = sp.invasions.bell_targets()
+	eq(live.size(), 3, "slots survive a JSON round trip")
+	if live.size() == 3:
+		check(live[0].uid != live[1].uid, "same species has different identifiers")
+		for slot in 3:
+			eq(live[slot].cell, gates[slot].cell, "guard spawns at advertised gate")
+		sp.state.units.erase(live[1].uid)
+		var left: Dictionary = sp.invasions.bell_targets()
+		check(left.has(0) and left.has(2) and not left.has(1), "only defeated slot disappears")
+	sp.free()
+
+
+func test_guard_sprite_frames() -> void:
+	var view = preload("res://scripts/ag/ui/anatomy_view.gd")
+	eq(view.GUARD_ATLAS.get_size(), Vector2(256, 256), "four rows by four poses")
+	for i in 4:
+		eq(view.guard_frame("move", i * 4.0, 0), [0, 1, 0, 2][i], "feet alternate")
+		for frame in 4:
+			var tile: Image = view.GUARD_ATLAS.get_image().get_region(Rect2i(frame * 64, i * 64, 64, 64))
+			var bounds := tile.get_used_rect()
+			check(bounds.size.y >= 40 and bounds.end.y == 64, "full height with aligned feet")
+	eq(view.guard_frame("attack", 0, 0.5), 3, "strike")
+	eq(view.guard_frame("work", 0, 0.5), 3, "cut channel")
+	eq(view.guard_frame("attack", 0, 0.95), 0, "recover")

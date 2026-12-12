@@ -118,6 +118,9 @@ var _visual_separation := {}
 var previous_unit_tick := -1
 var draw_zoom := 1.0
 var last_art := {}           # last visual variant, including Kassian without his helmet
+const GUARD_ATLAS := preload("res://art/ag/obsidian/bell.guard.png")
+const GUARD_ROWS := preload("res://scripts/ag/systems/invasion_system.gd").BELL_GUARDS
+var guard_stride := {}
 var last_def := {}           # uid -> def id (kept after death for the corpse)
 var last_cd := {}
 var acts := {}               # uid -> {"k": "attack"|"hurt", "t0"}: one-shot animations
@@ -312,7 +315,10 @@ func _gear_clearance(world: Rect2) -> Array[Rect2]:
 	for unit in sp.state.units.values():
 		var p := unit_screen_pos(unit).round()
 		if world.grow(20.0).has_point(p):
-			claims.append(Rect2(p - Vector2(7, 15), Vector2(14, 19)))
+			if unit.has("bell_slot"):
+				claims.append(Rect2(p - Vector2(12, 25), Vector2(24, 30)))
+			else:
+				claims.append(Rect2(p - Vector2(7, 15), Vector2(14, 19)))
 	var font := Kit.pixel_font()
 	for floater in floaters:
 		if floater.has("damage_uid"):
@@ -426,7 +432,7 @@ func _draw_corpses() -> void:
 	for c in corpses:
 		var age := t - float(c["t0"])
 		var d := str(c["def"])
-		if anim_info(d).is_empty():
+		if c.get("guard", false) or anim_info(d).is_empty():
 			_draw_fall(c, age)
 			continue
 		var n := int(anim_info(d)["states"]["death"]["frames"])
@@ -450,6 +456,12 @@ func _draw_fall(c: Dictionary, age: float) -> void:
 	if tx == null:
 		return
 	var sz := 24.0 if str(c["def"]).begins_with("boss.") else 16.0
+	if c.get("guard", false):
+		var portrait := AtlasTexture.new()
+		portrait.atlas = GUARD_ATLAS
+		portrait.region = Rect2(0, GUARD_ROWS.find(str(c["def"])) * 64, 64, 64)
+		tx = portrait
+		sz = 24.0
 	var face := float(c["face"])
 	var k := clampf(age / 0.3, 0.0, 1.0)
 	var ang := face * (PI * 0.5) * (k * k)          # accelerating fall, then rest
@@ -502,6 +514,7 @@ func _reset_unit_positions() -> void:
 	_chorus_bosses.clear()
 	_echo_links.clear()
 	last_art.clear()
+	guard_stride.clear()
 	discarded_helms.clear()
 	machine_recoil.clear()
 	previous_unit_positions.clear()
@@ -707,7 +720,8 @@ func add_fx(kind: String, target, amount: float) -> void:
 			if kind == "unit_died" and target is int and last_def.has(target):
 				_foley("death", str(last_def[target]), p)
 			if kind == "unit_died" and target is int and last_def.has(target) and _anim_len(str(last_def[target]), "death") > 0.0:
-				corpses.append({"def": last_art.get(target, last_def[target]), "p": p, "face": int(facing.get(target, 1)), "t0": t})
+				corpses.append({"guard": guard_stride.has(target), "def": last_art.get(target, last_def[target]), "p": p, "face": int(facing.get(target, 1)), "t0": t})
+				guard_stride.erase(target)
 		"cmd_seal", "unsealed":
 			_burst(p, STONE_L, 10)
 		"cmd_regen":
@@ -1071,6 +1085,8 @@ func _process(delta: float) -> void:
 			var u: Dictionary = sp.state.units[uid]
 			last_def[uid] = str(u["def"])
 			last_art[uid] = Obsidian.form_art(u)
+			if u.has("bell_slot"):
+				guard_stride[uid] = fposmod(float(guard_stride.get(uid, 0.0)) + before.distance_to(p), 16.0)
 			if last_def[uid] == Obsidian.KASSIAN:
 				last_art[uid] = Obsidian.BARE if bool(u.get("unhelmed", false)) else Obsidian.KASSIAN
 			var cdv := float(u["cd"])
@@ -2255,6 +2271,31 @@ static func catacomb_pose(u: Dictionary) -> String:
 	return ""
 
 
+## Guard walk contacts follow distance travelled, even when combat speed changes.
+static func guard_frame(state: String, travel: float, progress: float) -> int:
+	match state:
+		"move":
+			return [0, 1, 0, 2][posmod(floori(travel / 4.0), 4)]
+		"attack", "work":
+			return 3 if progress >= 0.22 and progress < 0.82 else 0
+	return 0
+
+
+func _draw_guard(u: Dictionary, state: String, p: Vector2, face: int, elapsed: float, tint: Color) -> void:
+	var row := GUARD_ROWS.find(u.def)
+	var progress := fposmod(t * 3.0, 1.0) if state == "work" else clampf(elapsed / maxf(0.01, _anim_len(u.def, "attack")), 0.0, 1.0)
+	var frame := guard_frame(state, guard_stride.get(u.uid, 0.0), progress)
+	var offset := 0.0
+	if state == "attack" or state == "work":
+		offset = -1.0 if progress < 0.22 else 3.0 * sin(PI * (progress - 0.22) / 0.78)
+	elif state == "hurt":
+		offset = -1.0
+	var feet := _snap_sprite(p + Vector2(face * offset, 5))
+	draw_set_transform(feet, 0.0, Vector2(face, 1))
+	draw_texture_rect_region(GUARD_ATLAS, Rect2(-12, -24, 24, 24), Rect2(frame * 64, row * 64, 64, 64), tint)
+	draw_set_transform(Vector2.ZERO)
+
+
 func _draw_unit(u: Dictionary) -> void:
 	var uid := int(u["uid"])
 	var p := unit_screen_pos(u)
@@ -2486,7 +2527,9 @@ func _draw_unit(u: Dictionary) -> void:
 	elif st == "move" and def_id == OOZE:
 		fr = int(float(_ooze_stride.get(uid, 0.0)) / OOZE_CYCLE_PX * 8.0)
 	var anim_p := p + Vector2(0, bob) if def_id == SOUL_WISP else p
-	if not info.is_empty() and _draw_anim(art_id, st, fr, anim_p, face, mod):
+	if u.has("bell_slot") and def_id in GUARD_ROWS:
+		_draw_guard(u, st, p, face, t - t0, mod)
+	elif not info.is_empty() and _draw_anim(art_id, st, fr, anim_p, face, mod):
 		pass
 	elif tx != null:
 		if squash == 0.0 and not moving and def_id != SOUL_WISP and tex(def_id + ".1") == null and fmod(t * 1.6 + float(uid) * 0.53, 2.0) < 1.0:
@@ -3673,6 +3716,14 @@ func _draw_marks() -> void:
 				var a := t * 1.6 + TAU * float(i) / 3.0 + float(int(u["uid"]))
 				draw_rect(Rect2((ap + Vector2(cos(a) * 7.0, sin(a) * 3.0 - 4.0 - 3.0 * k)).floor(), Vector2(1, 1)), Color("fff3c4"))
 		var marks: Array = sp.creatures.marks(u)
+		if u.has("bell_slot"):
+			# One to three brass studs link a guard to its button, even for twins.
+			var count := clampi(int(u.bell_slot) + 1, 1, 3)
+			var left := (unit_screen_pos(u) + Vector2(-2 * count, -25)).floor()
+			draw_rect(Rect2(left, Vector2(4 * count + 1, 5)), Kit.OUTLINE)
+			for i in count:
+				draw_rect(Rect2(left + Vector2(1 + i * 4, 1), Vector2(3, 3)), Kit.BRASS)
+			marks.erase("elite")
 		if marks.is_empty():
 			continue
 		var p := unit_screen_pos(u) + Vector2(-float(marks.size() - 1) * 2.5, -15.0)

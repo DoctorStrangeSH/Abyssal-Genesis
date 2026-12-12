@@ -122,6 +122,8 @@ var phase_metric: Label
 var phase_btn: Button
 var dawn_trial_btn: Button
 var dawn_trial_focus_btn: Button
+var bell_strip: HBoxContainer
+var bell_buttons: Array[Button] = []
 var forecast_label: Label
 var rule_chip: Button        # biome rule status under the top bar (click: jump to the next pump / patch)
 var rule_jump := 0
@@ -1840,6 +1842,20 @@ func _build_hud() -> void:
 	phase_btn.mouse_entered.connect(func(): hover_text = Loc.t("Start the day now. The rest of the night still brings its income and summoning."))
 	phase_btn.mouse_exited.connect(func(): hover_text = "")
 	pill_row.add_child(phase_btn)
+	bell_strip = HBoxContainer.new()
+	bell_strip.name = "BellEscort"
+	bell_strip.hide()
+	pill_row.add_child(bell_strip)
+	for slot in sp.invasions.BELL_LIMIT:
+		var guard := Kit.refine_hud_button(Kit.small_button("", 36, 36), false, 4)
+		guard.add_theme_constant_override("icon_max_width", 28)
+		guard.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		guard.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		guard.focus_mode = Control.FOCUS_ALL
+		guard.pressed.connect(_focus_guard.bind(slot))
+		guard.draw.connect(_draw_guard_studs.bind(guard, slot))
+		bell_strip.add_child(guard)
+		bell_buttons.append(guard)
 	dawn_trial_btn = Kit.refine_hud_button(Kit.small_button("", 0, 30))
 	dawn_trial_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	dawn_trial_btn.toggle_mode = true
@@ -2965,6 +2981,62 @@ func _inspect_first_post(hall: int) -> void:
 	_clamp_cam()
 
 
+const GUARD_HINTS := {
+	"enemy.knight": "Holy damage. Block the way to the Core.",
+	"enemy.raider": "Protect buildings outside the Core hall.",
+	"enemy.sapper": "Cuts rune channels. Watch distant links.",
+	"enemy.zealot": "Fast and immune to lullabies. Guard the entrance.",
+}
+
+
+func _draw_guard_studs(button: Button, slot: int) -> void:
+	var left := floorf(button.size.x / 2.0) - slot * 5
+	for i in slot + 1:
+		var at := Vector2(left + i * 10, button.size.y - 5)
+		button.draw_rect(Rect2(at - Vector2(4, 4), Vector2(8, 8)), Kit.OUTLINE)
+		button.draw_rect(Rect2(at - Vector2(2, 2), Vector2(4, 4)), Kit.BRASS)
+
+
+func _focus_guard(slot: int) -> void:
+	var target: Dictionary = sp.invasions.bell_targets().get(slot, {})
+	if target.has("cell"):
+		cam.position = view.cell_center(target.cell)
+		_clamp_cam(220.0)
+
+
+func _refresh_guards() -> void:
+	var final_wave: bool = (sp.state.phase == "prep" and not str(sp.state.next_wave.get("boss", "")).is_empty()) or (sp.state.phase == "wave" and sp.invasions.is_boss_wave(sp.state.wave))
+	bell_strip.visible = final_wave and not roster_open() and not sp.story.active() and sp.state.mods.has("bell_guards")
+	if not bell_strip.visible:
+		return
+	# A previous preview could already have a final wave saved without slot IDs.
+	# In that case do not report the entire escort as defeated.
+	if not sp.state.next_wave.get("queue", []).any(func(item): return item.has("bell_slot")):
+		bell_strip.hide()
+		return
+	var guards: Array = sp.invasions.bell_guards()
+	var targets: Dictionary = sp.invasions.bell_targets()
+	for slot in bell_buttons.size():
+		var button := bell_buttons[slot]
+		button.visible = slot < guards.size()
+		if not button.visible:
+			continue
+		var guard := str(guards[slot])
+		var target: Dictionary = targets.get(slot, {})
+		var status := "Defeated"
+		if target.has("uid"):
+			status = "Locate fighter"
+		elif target.has("cell"):
+			status = "Show entrance"
+		button.disabled = target.is_empty()
+		if button.get_meta("guard_status", "") == status + guard + Loc.lang:
+			continue
+		button.set_meta("guard_status", status + guard + Loc.lang)
+		button.icon = Kit.face(guard)
+		button.modulate = Color("707580") if button.disabled else (Color.WHITE if target.has("uid") else Color("f6ce95"))
+		button.tooltip_text = Loc.t(Defs.ENEMIES[guard].name) + " · " + Loc.t(status) + "\n" + Loc.t(GUARD_HINTS[guard])
+
+
 func _focus_threat_route() -> void:
 	var boss: Vector2i = sp.invasions.boss_approach()
 	if sp.state.grid.in_bounds(boss):
@@ -3039,6 +3111,7 @@ func _refresh_run() -> void:
 	var on: bool = sp.state.phase != "sandbox"
 	phase_label.visible = on
 	phase_pill.visible = on
+	_refresh_guards()
 	forecast_label.visible = on and not roster_open()
 	phase_btn.visible = on and sp.state.phase == "prep"
 	phase_btn.disabled = sp.dawn_requested
@@ -3408,7 +3481,8 @@ func _build_modal() -> void:
 				ring.add_theme_constant_override("icon_max_width", 28)
 				ring.add_theme_font_size_override("font_size", 14)
 				var enemy: Dictionary = Defs.ENEMIES[price]
-				ring.tooltip_text = Loc.t("%s joins the boss with +75%% HP.") % Loc.t(str(enemy["name"])) + "\n" + Loc.t(str(enemy["desc"]))
+				ring.tooltip_text = Loc.t("%s joins the boss with +75%% HP.") % Loc.t(str(enemy["name"])) + "\n" + Loc.t(GUARD_HINTS[price])
+				ring.focus_mode = Control.FOCUS_ALL
 				ring.pressed.connect(_ring_bell.bind(i))
 				actions.add_child(ring)
 			row.add_child(card)

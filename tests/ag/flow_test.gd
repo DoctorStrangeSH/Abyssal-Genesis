@@ -111,6 +111,7 @@ func _ready() -> void:
 	await _ren_evolution_card(run)
 	await _core_meter_readout(run)
 	await _gear_feedback_frame(run)
+	await _bell_controls(run)
 	run.sp.state.phase = "lost"
 	run.sp.state.lost = true
 	await _frames(3)
@@ -1540,3 +1541,50 @@ func _catacombs_art_benchmark(run, dir: String, baseline: String) -> void:
 		for id in after:
 			run.view._tex[id] = after[id]
 		run.view.set_process(true)
+
+
+func _bell_controls(run) -> void:
+	var sp = run.sp
+	sp.set_process(false)
+	sp.story.skip()
+	sp.state.units.clear()
+	sp.state.phase = "reward"
+	sp.state.wave = sp.invasions.total_waves() - 1
+	sp.state.mods["bell_guards"] = ["enemy.knight", "enemy.knight"]
+	sp.state.reward = {"essence": 20, "options": [{"rune": "rune.ice", "level": 1}]}
+	run._refresh_run()
+	await _frames(4)
+	var ring := run.modal.find_child("RingBell0", true, false) as Button
+	_check(ring != null and ring.icon != null and not ring.tooltip_text.is_empty(), "a rune shows its price before confirming")
+	if ring == null:
+		return
+	var before: int = sp.state.next_rune
+	await _click_control(ring)
+	await _frames(5)
+	_check(sp.state.next_rune == before + 2 and sp.state.phase == "prep", "one click grants two runes and starts preparation")
+	_check(run.bell_strip.is_visible_in_tree() and run.bell_buttons[2].is_visible_in_tree(), "all three guards fit the final preparation")
+	_check(get_viewport().get_visible_rect().encloses(run.phase_pill.get_global_rect()), "guard portraits remain inside the HUD")
+	if sp.state.phase != "prep":
+		return
+	var plan: Dictionary = sp.invasions.bell_targets()
+	_check(plan.size() == 3, "each token predicts one entrance")
+	if plan.size() < 3:
+		return
+	var expected: Vector2 = run.view.cell_center(plan[0].cell)
+	run.cam.position = expected
+	run._clamp_cam(220.0)
+	expected = run.cam.position
+	run.cam.position = Vector2.ZERO
+	await _click_control(run.bell_buttons[0])
+	_check(run.cam.position.distance_to(expected) < 1.0, "portrait click centers the actual gate")
+	sp.invasions.start_wave()
+	for i in 30:
+		if sp.state.spawn_queue.is_empty():
+			break
+		sp.invasions.tick(10.0)
+	var live: Dictionary = sp.invasions.bell_targets()
+	_check(live.size() == 3 and live[0].uid != live[1].uid, "identical knights have distinct targets")
+	if live.size() == 3:
+		sp.state.units.erase(live[0].uid)
+		run._refresh_guards()
+		_check(run.bell_buttons[0].disabled and not run.bell_buttons[1].disabled, "only the defeated twin is greyed out")

@@ -93,8 +93,9 @@ func _plan_next() -> void:
 				who = "enemy.burner"   # Ivara's people do not march with the bloom; the Order comes to burn it all
 			q2.append({"enemy": who, "cell": [e0.x, e0.y]})
 		# Each rung bell calls its own specialist before the boss. Never reroll on load.
-		for guard in bell_guards():
-			q2.append({"enemy": guard, "cell": [e0.x, e0.y], "elite": 1.75, "bell": true})
+		var guards := bell_guards()
+		for slot in guards.size():
+			q2.append({"enemy": guards[slot], "cell": [e0.x, e0.y], "elite": BELL_HP, "bell": true, "bell_slot": slot})
 		q2.append({"enemy": boss, "cell": [e0.x, e0.y]})
 		if int(s.mods.get("voss_reborn", 0)) > 0:   # the abandoned Voss comes back in a grown body (Bible 14.2)
 			q2.append({"enemy": "boss.voss_reborn", "cell": [e0.x, e0.y]})
@@ -230,6 +231,8 @@ func tick(dt: float) -> void:
 						e["max_hp"] = float(e["max_hp"]) * float(item["elite"])
 						e["hp"] = float(e["max_hp"])
 						e["elite"] = true
+						if item.has("bell_slot"):
+							e["bell_slot"] = int(item["bell_slot"])
 				s.phase_t = float(w("spawn_gap"))
 			if s.spawn_queue.is_empty() and creatures.team_units("order").is_empty():
 				_wave_cleared()
@@ -591,6 +594,7 @@ func learn_blueprint(id: String) -> void:
 
 
 const BELL_LIMIT := 3
+const BELL_HP := 1.75
 const BELL_GUARDS := ["enemy.knight", "enemy.raider", "enemy.sapper", "enemy.zealot"]
 
 
@@ -600,6 +604,24 @@ func bell_guards() -> Array:
 		if id in BELL_GUARDS and guards.size() < BELL_LIMIT:
 			guards.append(id)
 	return guards
+
+
+## One slot per deal, including repeated enemies. Derive positions from the actual
+## wave instead of matching species or assuming that all guards use the boss gate.
+func bell_targets() -> Dictionary:
+	var targets := {}
+	if s.phase == "prep" and not str(s.next_wave.get("boss", "")).is_empty():
+		for item in planned_queue():
+			if item.has("bell_slot"):
+				targets[int(item.bell_slot)] = {"cell": _entry(item)}
+	elif s.phase == "wave" and is_boss_wave(s.wave):
+		for item in s.spawn_queue:
+			if item.has("bell_slot"):
+				targets[int(item.bell_slot)] = {"cell": _entry(item)}
+		for unit in s.units.values():
+			if unit.has("bell_slot"):
+				targets[int(unit.bell_slot)] = {"cell": creatures.cell_of(unit), "uid": unit.uid}
+	return targets
 
 
 func bell_price(index: int) -> String:

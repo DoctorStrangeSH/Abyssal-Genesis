@@ -1,0 +1,181 @@
+seed,style,rings,outcome,core_hp,losses,ticks,escort
+41839,core,0,lost,0,9,3480,
+41839,core,1,lost,0,6,3392,enemy.knight
+41839,core,3,lost,0,7,3450,enemy.knight enemy.raider enemy.sapper
+41839,field,0,won,560.0,4,2996,
+41839,field,1,won,560.0,3,2924,enemy.knight
+41839,field,3,won,560.0,2,2895,enemy.knight enemy.raider enemy.sapper
+41840,core,0,won,400.0,9,4090,
+41840,core,1,won,400.0,8,4028,enemy.knight
+41840,core,3,lost,0,7,3681,enemy.knight enemy.raider enemy.sapper
+41840,field,0,won,560.0,1,2368,
+41840,field,1,won,560.0,2,2374,enemy.knight
+41840,field,3,won,560.0,1,2392,enemy.knight enemy.raider enemy.sapper
+41841,core,0,lost,0,6,3602,
+41841,core,1,lost,0,6,3403,enemy.knight
+41841,core,3,lost,0,6,3335,enemy.knight enemy.raider enemy.sapper
+41841,field,0,won,560.0,4,3090,
+41841,field,1,won,560.0,2,2994,enemy.knight
+41841,field,3,won,560.0,2,3006,enemy.knight enemy.raider enemy.sapper
+41842,core,0,lost,0,8,3898,
+41842,core,1,lost,0,9,3427,enemy.knight
+41842,core,3,lost,0,9,3443,enemy.knight enemy.raider enemy.sapper
+41842,field,0,won,400.0,2,2829,
+41842,field,1,won,400.0,2,2821,enemy.knight
+41842,field,3,won,400.0,0,2893,enemy.knight enemy.raider enemy.sapper
+41843,core,0,lost,0,5,3277,
+41843,core,1,lost,0,6,3358,enemy.knight
+41843,core,3,lost,0,6,3339,enemy.knight enemy.raider enemy.sapper
+41843,field,0,won,400.0,3,2922,
+41843,field,1,won,400.0,3,2906,enemy.knight
+41843,field,3,won,400.0,3,2931,enemy.knight enemy.raider enemy.sapper
+41844,core,0,lost,0,3,3278,
+41844,core,1,lost,0,4,3326,enemy.knight
+41844,core,3,lost,0,4,3294,enemy.knight enemy.raider enemy.sapper
+41844,field,0,won,400.0,1,2972,
+41844,field,1,won,400.0,2,2999,enemy.knight
+41844,field,3,won,400.0,3,3038,enemy.knight enemy.raider enemy.sapper
+41845,core,0,won,394.0,3,4052,
+41845,core,1,won,394.0,2,3986,enemy.knight
+41845,core,3,won,332.012,10,4208,enemy.knight enemy.raider enemy.sapper
+41845,field,0,won,560.0,2,2761,
+41845,field,1,won,560.0,5,2787,enemy.knight
+41845,field,3,won,560.0,7,2829,enemy.knight enemy.raider enemy.sapper
+41846,core,0,lost,0,6,3661,
+41846,core,1,lost,0,6,3648,enemy.knight
+41846,core,3,lost,0,6,3621,enemy.knight enemy.raider enemy.sapper
+41846,field,0,won,400.0,1,2929,
+41846,field,1,won,560.0,1,3016,enemy.knight
+41846,field,3,won,400.0,1,3034,enemy.knight enemy.raider enemy.sapper
+41847,core,0,lost,0,5,4100,
+41847,core,1,lost,0,6,3545,enemy.knight
+41847,core,3,lost,0,5,3456,enemy.knight enemy.raider enemy.sapper
+41847,field,0,won,560.0,2,3014,
+41847,field,1,won,560.0,3,2986,enemy.knight
+41847,field,3,won,560.0,3,3004,enemy.knight enemy.raider enemy.sapper
+41848,core,0,won,379.0,7,3840,
+41848,core,1,won,379.0,6,4008,enemy.knight
+41848,core,3,won,379.0,6,3895,enemy.knight enemy.raider enemy.sapper
+41848,field,0,won,400.0,0,2430,
+41848,field,1,won,560.0,2,2462,enemy.knight
+41848,field,3,won,560.0,0,2445,enemy.knight enemy.raider enemy.sapper
+41849,core,0,won,400.0,6,4178,
+41849,core,1,won,400.0,7,4119,enemy.knight
+41849,core,3,lost,0,8,3534,enemy.knight enemy.raider enemy.sapper
+41849,field,0,won,400.0,1,2695,
+41849,field,1,won,400.0,1,2699,enemy.knight
+41849,field,3,won,400.0,2,2740,enemy.knight enemy.raider enemy.sapper
+41850,core,0,lost,0,6,4029,
+41850,core,1,lost,0,7,3418,enemy.knight
+41850,core,3,lost,0,7,3711,enemy.knight enemy.raider enemy.sapper
+41850,field,0,won,560.0,3,2978,
+41850,field,1,won,400.0,5,3016,enemy.knight
+41850,field,3,won,400.0,4,2998,enemy.knight enemy.raider enemy.sapper
+41851,core,0,lost,0,4,3736,
+41851,core,1,lost,0,4,3673,enemy.knight
+41851,core,3,lost,0,5,3301,enemy.knight enemy.raider enemy.sapper
+41851,field,0,won,560.0,0,2399,
+41851,field,1,won,560.0,1,2417,enemy.knight
+41851,field,3,won,560.0,0,2432,enemy.knight enemy.raider enemy.sapper
+41852,core,0,lost,0,6,9640,
+41852,core,1,lost,0,6,9134,enemy.knight
+41852,core,3,lost,0,5,9060,enemy.knight enemy.raider enemy.sapper
+41852,field,0,won,400.0,0,2941,
+41852,field,1,won,560.0,1,2958,enemy.knight
+41852,field,3,won,560.0,1,2960,enemy.knight enemy.raider enemy.sapper
+41853,core,0,won,338.012,13,4430,
+41853,core,1,lost,0,8,3583,enemy.knight
+41853,core,3,lost,0,8,3609,enemy.knight enemy.raider enemy.sapper
+41853,field,0,won,560.0,3,2718,
+41853,field,1,won,560.0,3,2717,enemy.knight
+41853,field,3,won,560.0,4,2811,enemy.knight enemy.raider enemy.sapper
+41854,core,0,lost,0,6,3533,
+41854,core,1,lost,0,6,3448,enemy.knight
+41854,core,3,lost,0,6,3418,enemy.knight enemy.raider enemy.sapper
+41854,field,0,won,560.0,3,2703,
+41854,field,1,won,560.0,1,2772,enemy.knight
+41854,field,3,won,560.0,0,2779,enemy.knight enemy.raider enemy.sapper
+41855,core,0,lost,0,6,3579,
+41855,core,1,lost,0,7,3624,enemy.knight
+41855,core,3,lost,0,7,3576,enemy.knight enemy.raider enemy.sapper
+41855,field,0,won,560.0,1,3188,
+41855,field,1,won,560.0,1,3181,enemy.knight
+41855,field,3,won,560.0,0,3200,enemy.knight enemy.raider enemy.sapper
+41856,core,0,lost,0,6,3642,
+41856,core,1,lost,0,6,3268,enemy.knight
+41856,core,3,lost,0,5,3212,enemy.knight enemy.raider enemy.sapper
+41856,field,0,won,400.0,3,2624,
+41856,field,1,won,560.0,3,2600,enemy.knight
+41856,field,3,won,560.0,2,2616,enemy.knight enemy.raider enemy.sapper
+41857,core,0,lost,0,9,3502,
+41857,core,1,lost,0,9,3311,enemy.knight
+41857,core,3,lost,0,10,3210,enemy.knight enemy.raider enemy.sapper
+41857,field,0,won,560.0,6,2932,
+41857,field,1,won,400.0,6,2939,enemy.knight
+41857,field,3,won,400.0,7,2949,enemy.knight enemy.raider enemy.sapper
+41858,core,0,won,400.0,6,3854,
+41858,core,1,lost,0,7,3641,enemy.knight
+41858,core,3,lost,0,5,3348,enemy.knight enemy.raider enemy.sapper
+41858,field,0,won,560.0,4,2877,
+41858,field,1,won,400.0,4,2889,enemy.knight
+41858,field,3,won,560.0,3,2958,enemy.knight enemy.raider enemy.sapper
+41859,core,0,lost,0,5,3082,
+41859,core,1,lost,0,6,3084,enemy.knight
+41859,core,3,lost,0,6,3025,enemy.knight enemy.raider enemy.sapper
+41859,field,0,won,400.0,4,2576,
+41859,field,1,won,400.0,4,2595,enemy.knight
+41859,field,3,won,400.0,2,2621,enemy.knight enemy.raider enemy.sapper
+41860,core,0,won,455.0,8,3841,
+41860,core,1,won,289.7,10,4234,enemy.knight
+41860,core,3,lost,0,6,3560,enemy.knight enemy.raider enemy.sapper
+41860,field,0,won,500.0,4,2931,
+41860,field,1,won,500.0,5,2999,enemy.knight
+41860,field,3,won,500.0,6,3021,enemy.knight enemy.raider enemy.sapper
+41861,core,0,lost,0,6,3373,
+41861,core,1,lost,0,6,3349,enemy.knight
+41861,core,3,lost,0,6,3338,enemy.knight enemy.raider enemy.sapper
+41861,field,0,won,560.0,3,2622,
+41861,field,1,won,560.0,3,2639,enemy.knight
+41861,field,3,won,560.0,3,2648,enemy.knight enemy.raider enemy.sapper
+41862,core,0,lost,0,7,3275,
+41862,core,1,lost,0,7,3144,enemy.knight
+41862,core,3,lost,0,7,3106,enemy.knight enemy.raider enemy.sapper
+41862,field,0,won,400.0,1,2728,
+41862,field,1,won,560.0,1,2748,enemy.knight
+41862,field,3,won,400.0,0,2740,enemy.knight enemy.raider enemy.sapper
+41863,core,0,lost,0,4,3510,
+41863,core,1,lost,0,5,3457,enemy.knight
+41863,core,3,lost,0,6,3514,enemy.knight enemy.raider enemy.sapper
+41863,field,0,won,400.0,0,2675,
+41863,field,1,won,400.0,0,2685,enemy.knight
+41863,field,3,won,400.0,2,2713,enemy.knight enemy.raider enemy.sapper
+41864,core,0,lost,0,4,3385,
+41864,core,1,lost,0,3,3358,enemy.knight
+41864,core,3,lost,0,3,3361,enemy.knight enemy.raider enemy.sapper
+41864,field,0,won,560.0,1,2516,
+41864,field,1,won,560.0,0,2496,enemy.knight
+41864,field,3,won,560.0,1,2541,enemy.knight enemy.raider enemy.sapper
+41865,core,0,lost,0,4,3379,
+41865,core,1,lost,0,5,3522,enemy.knight
+41865,core,3,lost,0,5,3354,enemy.knight enemy.raider enemy.sapper
+41865,field,0,won,400.0,1,2897,
+41865,field,1,won,400.0,1,2908,enemy.knight
+41865,field,3,won,400.0,1,2933,enemy.knight enemy.raider enemy.sapper
+41866,core,0,won,400.0,6,4646,
+41866,core,1,lost,0,8,4024,enemy.knight
+41866,core,3,lost,0,7,3827,enemy.knight enemy.raider enemy.sapper
+41866,field,0,won,560.0,2,2848,
+41866,field,1,won,560.0,2,2865,enemy.knight
+41866,field,3,won,560.0,3,2934,enemy.knight enemy.raider enemy.sapper
+41867,core,0,won,306.012,7,3876,
+41867,core,1,won,264.688,9,4020,enemy.knight
+41867,core,3,won,48.0,4,3725,enemy.knight enemy.raider enemy.sapper
+41867,field,0,won,560.0,2,2874,
+41867,field,1,won,560.0,2,2898,enemy.knight
+41867,field,3,won,560.0,2,2941,enemy.knight enemy.raider enemy.sapper
+41868,core,0,won,214.037,10,4270,
+41868,core,1,lost,0,5,3680,enemy.knight
+41868,core,3,lost,0,6,3511,enemy.knight enemy.raider enemy.sapper
+41868,field,0,won,560.0,1,2538,
+41868,field,1,won,560.0,1,2546,enemy.knight
+41868,field,3,won,560.0,1,2565,enemy.knight enemy.raider enemy.sapper
