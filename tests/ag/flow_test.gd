@@ -1551,9 +1551,36 @@ func _bell_controls(run) -> void:
 	sp.state.phase = "reward"
 	sp.state.wave = sp.invasions.total_waves() - 1
 	sp.state.mods["bell_guards"] = ["enemy.knight", "enemy.knight"]
+	sp.state.story["fallen"] = {"species": "species.bone_crawler", "name": "Flint", "hunter": "enemy.knight", "kills": 4, "xp": 12}
 	sp.state.reward = {"essence": 20, "options": [{"rune": "rune.ice", "level": 1}]}
 	run._refresh_run()
 	await _frames(4)
+	var second := run.modal.find_child("SecondChime", true, false) as Button
+	_check(second != null, "fallen ally available alongside the rune draft")
+	if second == null:
+		return
+	await _click_control(second)
+	await _frames(4)
+	var accept := run.modal.find_child("RecallAlly", true, false) as Button
+	_check(accept != null and get_viewport().get_visible_rect().encloses(run.modal.get_rect()), "challenge preview fits and shows the decision")
+	if accept == null:
+		return
+	run._press_key(KEY_ESCAPE)
+	await _frames(4)
+	_check(not sp.state.story.has("chime") and not run.chime_details, "preview can close without spending the oath")
+	second = run.modal.find_child("SecondChime", true, false) as Button
+	if second == null:
+		_check(false, "second chime reopens")
+		return
+	await _click_control(second)
+	await _frames(4)
+	accept = run.modal.find_child("RecallAlly", true, false) as Button
+	if accept == null:
+		_check(false, "confirm remains available")
+		return
+	await _click_control(accept)
+	await _frames(5)
+	_check(sp.state.story.has("chime") and sp.state.phase == "reward", "recall leaves the rune choice intact")
 	var ring := run.modal.find_child("RingBell0", true, false) as Button
 	_check(ring != null and ring.icon != null and not ring.tooltip_text.is_empty(), "a rune shows its price before confirming")
 	if ring == null:

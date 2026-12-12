@@ -313,7 +313,10 @@ func _show_main() -> void:
 	else:
 		v.add_child(Kit.title("Abyssal Genesis", 46))
 	v.add_child(UI.label(Loc.t("BELL OF THE DEEP"), 16, Kit.BRASS))
-	v.add_child(UI.label(Loc.t("Double a rune. Choose who joins the boss."), 16, Kit.PARCHMENT))
+	if not campaign.last_fallen.is_empty() and not Saves.has_sprout():
+		v.add_child(UI.label(Loc.t("Second Chime") + " · " + Loc.t(campaign.last_fallen.name), 17, Kit.VERDIGRIS))
+	else:
+		v.add_child(UI.label(Loc.t("Double a rune. Choose who joins the boss."), 16, Kit.PARCHMENT))
 	v.add_child(_gap(8))
 	if Saves.has_sprout():
 		var cb := _title_button(Loc.t("Continue the sprout"), "continue", true)

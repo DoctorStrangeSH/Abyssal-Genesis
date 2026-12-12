@@ -35,7 +35,24 @@ const FACES := [
 ]
 
 
+const CHIME_ATLAS := preload("res://art/ag/obsidian/chime.png")
+const CHIME_ROWS := ["species.zero", "species.bone_crawler", "species.blood_tick", "chime.shadow"]
+
+
+static func chime_tile(row: int, frame := 0) -> Texture2D:
+	var key := "chime/%d/%d" % [row, frame]
+	if not _tex.has(key):
+		var tile := AtlasTexture.new()
+		tile.atlas = CHIME_ATLAS
+		tile.region = Rect2(frame * 64, row * 64, 64, 64)
+		tile.filter_clip = true
+		_tex[key] = tile
+	return _tex[key]
+
+
 static func face(id: String) -> Texture2D:
+	if id in CHIME_ROWS:
+		return chime_tile(CHIME_ROWS.find(id))
 	var i := FACES.find(id)
 	if i < 0:
 		return tex(id)

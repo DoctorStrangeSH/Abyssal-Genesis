@@ -6,6 +6,7 @@ extends Node
 ##   won / lost - the sprout is rooted after the last wave, or its Core shattered.
 ## Everything random uses the "events" stream, so a seed and the same choices replay the same run.
 
+const Chime = preload("res://scripts/ag/systems/second_chime.gd")
 const Reg = preload("res://scripts/ag/core/registry.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
 const DAWN_TRIAL_ELITE_HP := 1.75
@@ -231,6 +232,8 @@ func tick(dt: float) -> void:
 						e["max_hp"] = float(e["max_hp"]) * float(item["elite"])
 						e["hp"] = float(e["max_hp"])
 						e["elite"] = true
+						if item.get("chime_shadow", false):
+							e["chime_shadow"] = true
 						if item.has("bell_slot"):
 							e["bell_slot"] = int(item["bell_slot"])
 				s.phase_t = float(w("spawn_gap"))
@@ -514,6 +517,7 @@ func start_wave() -> void:
 			s.spawn_queue.append({"enemy": "enemy.knight", "cell": [int(ec[0]), int(ec[1])], "elite": 1.5})
 	organs.symbiont_bite()
 	s.phase = "wave"
+	Chime.dawn(s)
 	s.wave_report = {"wave": s.wave, "entries": _entry_pairs(s.spawn_queue)}
 	if escort_flank.x >= 0:
 		s.wave_report["escort_flank"] = true
@@ -527,6 +531,7 @@ func start_wave() -> void:
 
 
 func _wave_cleared() -> void:
+	Chime.resolve(s)
 	s.count("waves_cleared")
 	s.fx.emit("wave_cleared", -1, float(s.wave))
 	if s.wave >= total_waves():
@@ -681,6 +686,7 @@ func _prepare_next_day() -> void:
 	else:
 		s.phase_t = float(w("prep"))
 		_plan_next()
+	Chime.plan(s)
 	if roots != null:
 		roots.plan()
 	if spores != null:

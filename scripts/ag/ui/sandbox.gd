@@ -135,6 +135,8 @@ const RUN_NOTICE_TIME := 3.5
 const RUN_NOTICE_Y := 170.0
 var banner_t := 0.0
 var modal: PanelContainer
+const Chime = preload("res://scripts/ag/systems/second_chime.gd")
+var chime_details := false
 var modal_sig := ""
 var modal_dim: ColorRect
 var campaign = null
@@ -379,6 +381,8 @@ func _on_fx(kind: String, target, amount: float) -> void:
 	if kind in ["wave_cleared", "sprout_rooted", "fusion", "branch_taken", "creature_born", "organ_upgraded"]:
 		_check_achievements()
 	match kind:
+		"chime_return", "chime_won":
+			Sfx.play("deep_bell", 0.0)
 		"boss_slain":
 			boss_beat()
 		"boss_arrives":
@@ -502,7 +506,10 @@ func _roster_row(uid: int) -> Control:
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(words)
-	var name_label := UI.label(Loc.t(str(Reg.get_def(str(u["def"]))["name"])), 14, Kit.PAPER)
+	var display_name := Loc.t(str(Reg.get_def(str(u["def"]))["name"]))
+	if u.has("chime_name"):
+		display_name = Loc.t(u.chime_name) + " · " + display_name
+	var name_label := UI.label(display_name, 14, Kit.PAPER)
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	words.add_child(name_label)
@@ -624,7 +631,10 @@ func _refresh_creature_card() -> void:
 	headline.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(headline)
 	var active_form: Dictionary = sp.creatures.evolution_of(u)
-	headline.add_child(Kit.header(Loc.t(str(defn["name"])), 22))
+	headline.add_child(Kit.header(Loc.t(u.chime_name) if u.has("chime_name") else Loc.t(str(defn["name"])), 22))
+	if u.has("chime_name"):
+		var talent := Loc.t(Chime.POWERS[u.chime_power]) if u.has("chime_power") else Loc.t("Survive the shadow wave.")
+		headline.add_child(_roster_label(Loc.t(str(defn.name)) + " · " + talent, 13, Kit.BRASS))
 	if not active_form.is_empty():
 		headline.add_child(_roster_label(Loc.t(str(active_form["name"])), 13, Color(str(active_form["color"]))))
 	var hall := int(u.get("hall", -1))
@@ -3195,6 +3205,9 @@ func _refresh_run() -> void:
 			forecast_label.text = trial_status + ("  ·  " + forecast_label.text if not forecast_label.text.is_empty() else "")
 		if not (sp.state.spores_plan as Array).is_empty() and sp.state.phase == "prep":
 			forecast_label.text += "  ·  " + Loc.t("Spores will spread to %d cells (marked)") % (sp.state.spores_plan as Array).size()
+	var pact: Dictionary = sp.state.story.get("chime", {})
+	if sp.state.phase == "prep" and pact.get("status") == "planned":
+		forecast_label.text = Loc.t("Protect %s · Shadow ×2 HP") % Loc.t(pact.name) + "  ·  " + forecast_label.text
 	var sig := str(sp.state.phase) + str(sp.state.reward) + str(sp.state.wave) + str(sp.story.active())
 	if sig != modal_sig:
 		modal_sig = sig
@@ -3305,6 +3318,77 @@ func _ring_bell(index: int) -> void:
 		_show_banner(Loc.t("%s joins the boss with +75%% HP.") % Loc.t(str(Defs.ENEMIES[guard]["name"])))
 
 
+func _show_chime(open: bool) -> void:
+	chime_details = open
+	modal_sig = ""
+
+
+func _recall() -> void:
+	if Chime.recall(sp.invasions):
+		_show_chime(false)
+
+
+func _chime_card(box: VBoxContainer, record: Dictionary) -> void:
+	box.custom_minimum_size.x = 630
+	box.add_theme_constant_override("separation", 14)
+	box.add_child(Kit.command_title(Loc.t("Second Chime"), true))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 20)
+	box.add_child(row)
+	for ally in [true, false]:
+		var panel := Kit.ornate_panel(12)
+		panel.custom_minimum_size.x = 292
+		row.add_child(panel)
+		var col := VBoxContainer.new()
+		panel.add_child(col)
+		var pic := _roster_portrait(record.species if ally else "chime.shadow", 96)
+		pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		col.add_child(pic)
+		var title := Loc.t(record.name) if ally else Loc.t("Shadow of the hunt")
+		var title_label := UI.label(title, 20, Kit.VERDIGRIS if ally else Color("ffac85"))
+		title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(title_label)
+		var detail := Loc.t(Defs.SPECIES[record.species].name) if ally else Loc.t(Defs.ENEMIES[record.hunter].name)
+		var stats := Loc.t("%d kills · %d XP") % [record.kills, record.xp] if ally else Loc.t("Next wave · double HP")
+		for line in [detail, stats]:
+			var label := UI.label(line, 15, Kit.PAPER)
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			col.add_child(label)
+	var rule := UI.label(Loc.t("The shadow hunts %s. Kill it and keep your ally alive until the wave ends.") % Loc.t(record.name), 16, Kit.PAPER)
+	rule.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(rule)
+	var power := UI.label(Loc.t(Chime.POWERS[Chime.HUNTERS[record.hunter]]), 16, Kit.BRASS)
+	power.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(power)
+	var note := UI.label(Loc.t("Once per act. You still choose a reward. Gear stays in the bag."), 14, Kit.HUD_TEAL)
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(note)
+	var actions := HBoxContainer.new()
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.add_theme_constant_override("separation", 12)
+	box.add_child(actions)
+	var back := Kit.button(Loc.t("Back"), Vector2(220, 42))
+	back.pressed.connect(_show_chime.bind(false))
+	actions.add_child(back)
+	var accept := Kit.button(Loc.t("Call %s back") % Loc.t(record.name), Vector2(280, 42), true)
+	accept.name = "RecallAlly"
+	accept.pressed.connect(_recall)
+	actions.add_child(accept)
+
+
+func _chime_result(box: VBoxContainer) -> void:
+	var pact: Dictionary = sp.state.story.get("chime", {})
+	if int(pact.get("wave", -1)) != sp.state.wave:
+		return
+	var message := Loc.t("The oath was broken. %s did not return.") % Loc.t(pact.name)
+	if pact.status == "won":
+		message = Loc.t(pact.name) + " · " + Loc.t(Chime.POWERS[Chime.HUNTERS[pact.hunter]])
+	elif pact.status != "failed":
+		return
+	_add_debrief_label(box, message, Kit.VERDIGRIS if pact.status == "won" else Kit.BRASS, 440)
+
+
 func _build_modal() -> void:
 	for ch in modal.get_children():
 		ch.queue_free()
@@ -3316,6 +3400,11 @@ func _build_modal() -> void:
 	box.add_theme_constant_override("separation", 8)
 	modal.add_child(box)
 	if ph == "reward":
+		var record := Chime.offer(sp.state)
+		if chime_details and not record.is_empty():
+			_chime_card(box, record)
+			return
+		chime_details = false
 		var title := Loc.t("Choose your first rune") if sp.state.wave == 0 else Loc.t("Day %d is won. Choose a reward") % sp.state.wave
 		var opts: Array = sp.state.reward["options"]
 		var starter_fusions: bool = not opts.is_empty() and opts[0].has("recipe")
@@ -3326,11 +3415,21 @@ func _build_modal() -> void:
 		var caption := UI.label(title, 21, Kit.BRASS)
 		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		heading.add_child(caption)
+		if not record.is_empty():
+			var call := Kit.refine_hud_button(Kit.small_button(Loc.t("Second Chime"), 156, 30), true, 3)
+			call.name = "SecondChime"
+			call.icon = Kit.face(record.species)
+			call.add_theme_constant_override("icon_max_width", 24)
+			call.focus_mode = Control.FOCUS_ALL
+			call.pressed.connect(_show_chime.bind(true))
+			heading.add_child(call)
 		var guards: Array = sp.invasions.bell_guards()
 		for guard in guards:
 			heading.add_child(_roster_portrait(str(guard), 28))
 		if sp.state.wave > 0 and not str(sp.invasions.w("boss")).is_empty():
 			heading.add_child(UI.label(Loc.t("Bell %d/3") % guards.size(), 15, Kit.HUD_TEAL))
+		if opts.size() <= 5:
+			_chime_result(box)
 		_add_wave_debrief(box)
 		if bool(sp.state.reward.get("dawn_trial", false)):
 			box.add_child(UI.label(Loc.t("Risk paid off: offered runes are one level higher (up to III)."), 14, Kit.PAPER))
@@ -3499,6 +3598,9 @@ func _build_modal() -> void:
 			_build_rift_choice(box)
 			return
 		var won := ph == "won"
+		_chime_result(box)
+		if not won and sp.state.expedition.is_empty() and not Chime.clean(sp.state.story.get("fallen", {})).is_empty():
+			box.add_child(UI.label(Loc.t("%s can return in your next run.") % Loc.t(sp.state.story.fallen.name), 15, Kit.BRASS))
 		box.add_child(UI.label(Loc.t("Expedition complete") if won and not sp.state.expedition.is_empty() else (Loc.t("The sprout has taken root") if won else Loc.t("The Core has shattered")), 22, UI.GOLD if won else Color(1.0, 0.6, 0.5)))
 		if not won:
 			var loss := WaveDebrief.defeat_line(sp.state.wave_report)
@@ -4094,6 +4196,10 @@ func _drill_ore_left(cell: Vector2i) -> float:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if chime_details and modal.visible and e is InputEventKey and e.pressed:
+		if e.keycode == KEY_ESCAPE:
+			_show_chime(false)
+		return
 	if rift_playing:
 		return
 	if e is InputEventKey and e.pressed and not e.echo:

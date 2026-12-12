@@ -14,6 +14,7 @@ signal campaign_changed
 const PRIORITY := {"intro": 0, "mandatory": 1, "find": 1, "decision": 2, "major": 3}
 const CALM_PHASES := ["prep", "reward", "won", "lost", "sandbox"]
 
+const Chime = preload("res://scripts/ag/systems/second_chime.gd")
 var s
 var c
 var organs
@@ -37,6 +38,8 @@ func setup(state, campaign, organ_system, creature_system, economy_system, boss_
 
 ## Called when a run starts.
 func begin() -> void:
+	if s.expedition.is_empty() and not c.last_fallen.is_empty():
+		s.story["fallen"] = c.last_fallen.duplicate(true)
 	if c.act <= 0 and not c.flags.has("prologue"):
 		queue("scene.prologue")
 	var mem: Dictionary = Defs.ECHO["memories"]
@@ -391,6 +394,8 @@ func _end_sprout(won: bool) -> void:
 	s.story["ended"] = "won" if won else "lost"
 	var closed_before: Array = c.closed_ids()
 	c.sprouts += 1
+	if s.expedition.is_empty():
+		c.last_fallen = {} if won else Chime.clean(s.story.get("fallen", {}))
 	var stats: Dictionary = s.stats if s.expedition.is_empty() else rift.progress_stats(s)
 	var wave_mem := int(stats.get("waves_cleared", 0)) * int(Defs.SLEEP["memory_per_wave"])
 	if not won:

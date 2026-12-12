@@ -30,6 +30,8 @@ var minds_archived: int = 0
 var minds_to_zero: int = 0
 
 # --- the Sleep (stage 11)
+const Chime = preload("res://scripts/ag/systems/second_chime.gd")
+var last_fallen := {}
 var memory: int = 0         # earned by sprouts, spent on gifts
 var gifts := {}             # gift id -> level
 var line_kills := {}        # Design 6.9: species id -> kills by that line across the campaign
@@ -174,7 +176,7 @@ func to_dict() -> Dictionary:
 		"canon_ending": canon_ending, "echo_depth_max": echo_depth_max,
 		"minds": {"digested": minds_digested, "archived": minds_archived, "zero": minds_to_zero},
 		"sprouts": sprouts, "sprouts_rooted": sprouts_rooted, "veteran": veteran,
-		"memory": memory, "expedition_receipts": expedition_receipts, "gifts": gifts, "loadout": loadout, "line_kills": line_kills, "bestiary": bestiary,
+		"last_fallen": last_fallen.duplicate(true), "memory": memory, "expedition_receipts": expedition_receipts, "gifts": gifts, "loadout": loadout, "line_kills": line_kills, "bestiary": bestiary,
 	}
 
 
@@ -204,6 +206,7 @@ static func from_dict(d: Dictionary):
 	c.sprouts = int(d.get("sprouts", 0))
 	c.sprouts_rooted = int(d.get("sprouts_rooted", 0))
 	c.veteran = bool(d.get("veteran", false))
+	c.last_fallen = Chime.clean(d.get("last_fallen", {}))
 	c.memory = maxi(0, int(d.get("memory", 0)))
 	c.expedition_receipts = _dict(d.get("expedition_receipts", {}))
 	c.loadout = _strings(d.get("loadout", []))

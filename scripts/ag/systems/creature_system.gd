@@ -5,6 +5,7 @@ extends Node
 ##   protect (go to an organ under attack), return (go back home), heal (support).
 ## Every decision is deterministic (sorted ids, no randomness), so a seed replays the same fight.
 
+const Chime = preload("res://scripts/ag/systems/second_chime.gd")
 const Reg = preload("res://scripts/ag/core/registry.gd")
 const Defs = preload("res://scripts/ag/data/defs.gd")
 const Rules = preload("res://scripts/ag/systems/combat_rules.gd")
@@ -1069,6 +1070,14 @@ func _think_invader(u: Dictionary) -> void:
 			and pos_of(s.units[attacker]).distance_to(me) <= 2.0:
 		_set_target(u, attacker, "unit", "engage")
 		return
+	if u.get("chime_shadow", false):
+		var prey := int(s.story.get("chime", {}).get("hero", -1))
+		var marked: Dictionary = s.units.get(prey, {})
+		if not marked.is_empty() and marked.team == ABYSS and not marked.get("hidden", false) \
+				and pos_of(marked).distance_to(me) <= float(u.sight):
+			if cell_of(u) == cell_of(marked) or not paths.path(cell_of(u), cell_of(marked)).is_empty():
+				_set_target(u, prey, "unit", "engage")
+				return
 	if str(Reg.get_def(str(u["def"])).get("goal", "")) == "channel" and not bool(u.get("no_sabotage", false)):
 		var tc := _sapper_target(u)   # Design 5.7: a sapper goes for the channels, not for fights
 		if tc.x >= 0:
@@ -1577,6 +1586,11 @@ func _strike_unit(att_uid: int, def_uid: int) -> void:
 		r["reason"] = "Rallied strike"
 		a.erase("grave_rally_t")
 		a.erase("grave_rally_bonus")
+	if a.get("chime_power") == "fire" and a.team == ABYSS:
+		a["chime_hits"] = (int(a.get("chime_hits", 0)) + 1) % 3
+		if a.chime_hits == 0:
+			r.amount = float(r.amount) * 2.0
+			s.fx.emit("chime_strike", att_uid, 0.0)
 	var strike_damage := float(r["amount"]) * _outpost_strike_mult(a, victim)
 	if s.phase == "wave" and ((a.get("items", []) as Array).has("item.executioner_axe") \
 			or (victim.get("items", []) as Array).has("item.bone_buckler")):
@@ -1850,6 +1864,10 @@ func _die(uid: int, killer: int) -> void:
 	if runes != null:
 		runes.on_death(u, killer)
 	var lh: Dictionary = u.get("last_hit", {})
+	if team == ABYSS:
+		Chime.remember(s, u, killer)
+	elif u.get("chime_shadow", false) and s.story.has("chime"):
+		s.story.chime["slain"] = true
 	s.log_death({"victim": def_id, "team": team, "by": str(lh.get("by", "")), "reason": str(lh.get("reason", "")),
 		"kind": str(lh.get("kind", ""))})
 	s.units.erase(uid)
@@ -1877,6 +1895,8 @@ func _die(uid: int, killer: int) -> void:
 				economy.halls.collect_salvage(k, u)
 			_count_line_kill(str(k["def"]))
 			k["kills"] = int(k["kills"]) + 1
+			if k.get("chime_power") == "mercy":
+				Chime.mercy(self)
 			if Rules.has_trait(k, "trait.grow_on_kill"):
 				_trophy_on_kill(k, int(k["kills"]) - 1)
 			_gain_xp(k, int(Defs.ZERO["species.zero"]["xp_per_kill"]) if str(k["def"]) == "species.zero" \

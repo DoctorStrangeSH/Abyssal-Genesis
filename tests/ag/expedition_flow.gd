@@ -71,6 +71,9 @@ func exercise() -> void:
 		return
 	var u: Dictionary = s.units[uid]
 	var form: String = Defs.EVOLUTIONS["species.blood_tick"]["forms"].keys()[0]
+	u["chime_name"] = "Flint"
+	u["chime_power"] = "fire"
+	u["chime_hits"] = 2
 	u["xp"] = 11
 	u["level"] = 2
 	u["kills"] = 3
@@ -192,6 +195,7 @@ func exercise() -> void:
 	_check(result.units.has(uid) and not result.units.has(enemy) and result.units.size() == 1, "same ally identity, no enemy or duplicate")
 	if result.units.has(uid):
 		var a: Dictionary = result.units[uid]
+		_check(a.get("chime_name") == "Flint" and a.get("chime_power") == "fire" and a.get("chime_hits") == 2, "earned power and next double hit survive")
 		_check(a["level"] == 2 and a["xp"] == 11 and a["evolution"] == form and a["items"] == u["items"] and a["quirks"] == u["quirks"], "XP, form, gear and birth quirks survive")
 		_check(float(a["burn_t"]) == 0 and a["order"] == "" and result.grid.walkable(sp.creatures.cell_of(a)), "combat effects and past orders cleared")
 	var drill_found := false
@@ -517,7 +521,7 @@ func _runes_by_host(state, selected: Array) -> Array[String]:
 
 func _check_arrival_loadout(state, uid: int, from: Dictionary, expected: Array[String]) -> void:
 	var present: Dictionary = state.units.get(uid, {})
-	for field in ["xp", "level", "evolution", "items", "quirks"]:
+	for field in ["xp", "level", "evolution", "items", "quirks", "chime_name", "chime_power", "chime_hits"]:
 		_check(present.get(field) == from.get(field), "traveller preserves " + field)
 	_check(_runes_by_host(state, state.organs.keys()) == expected,
 		"exactly the Core, bag and selected hall runes arrive; no duplication")

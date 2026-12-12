@@ -121,6 +121,7 @@ var last_art := {}           # last visual variant, including Kassian without hi
 const GUARD_ATLAS := preload("res://art/ag/obsidian/bell.guard.png")
 const GUARD_ROWS := preload("res://scripts/ag/systems/invasion_system.gd").BELL_GUARDS
 var guard_stride := {}
+var chime_motion := {}
 var last_def := {}           # uid -> def id (kept after death for the corpse)
 var last_cd := {}
 var acts := {}               # uid -> {"k": "attack"|"hurt", "t0"}: one-shot animations
@@ -432,7 +433,7 @@ func _draw_corpses() -> void:
 	for c in corpses:
 		var age := t - float(c["t0"])
 		var d := str(c["def"])
-		if c.get("guard", false) or anim_info(d).is_empty():
+		if c.has("chime_row") or c.get("guard", false) or anim_info(d).is_empty():
 			_draw_fall(c, age)
 			continue
 		var n := int(anim_info(d)["states"]["death"]["frames"])
@@ -456,7 +457,10 @@ func _draw_fall(c: Dictionary, age: float) -> void:
 	if tx == null:
 		return
 	var sz := 24.0 if str(c["def"]).begins_with("boss.") else 16.0
-	if c.get("guard", false):
+	if c.has("chime_row"):
+		tx = Kit.chime_tile(int(c.chime_row))
+		sz = 18.0 if int(c.chime_row) == 2 else 24.0
+	elif c.get("guard", false):
 		var portrait := AtlasTexture.new()
 		portrait.atlas = GUARD_ATLAS
 		portrait.region = Rect2(0, GUARD_ROWS.find(str(c["def"])) * 64, 64, 64)
@@ -515,6 +519,7 @@ func _reset_unit_positions() -> void:
 	_echo_links.clear()
 	last_art.clear()
 	guard_stride.clear()
+	chime_motion.clear()
 	discarded_helms.clear()
 	machine_recoil.clear()
 	previous_unit_positions.clear()
@@ -665,6 +670,10 @@ func add_fx(kind: String, target, amount: float) -> void:
 	if p.x < 0.0:
 		return
 	match kind:
+		"chime_return", "chime_won", "chime_strike":
+			var col := FIRE if kind == "chime_strike" else Kit.VERDIGRIS
+			_burst(p, col, 14)
+			rings.append({"p": p, "col": col, "age": 0.0, "r": 19.0})
 		"unit_hit", "organ_hit":
 			if amount <= 0.0:
 				return  # A fully absorbed hit must not look like a wound.
@@ -722,6 +731,9 @@ func add_fx(kind: String, target, amount: float) -> void:
 			if kind == "unit_died" and target is int and last_def.has(target) and _anim_len(str(last_def[target]), "death") > 0.0:
 				corpses.append({"guard": guard_stride.has(target), "def": last_art.get(target, last_def[target]), "p": p, "face": int(facing.get(target, 1)), "t0": t})
 				guard_stride.erase(target)
+				if chime_motion.has(target):
+					corpses.back()["chime_row"] = chime_motion[target].row
+					chime_motion.erase(target)
 		"cmd_seal", "unsealed":
 			_burst(p, STONE_L, 10)
 		"cmd_regen":
@@ -1085,6 +1097,13 @@ func _process(delta: float) -> void:
 			var u: Dictionary = sp.state.units[uid]
 			last_def[uid] = str(u["def"])
 			last_art[uid] = Obsidian.form_art(u)
+			var chime_row := 3 if u.get("chime_shadow", false) else Kit.CHIME_ROWS.find(last_art[uid])
+			if chime_row >= 0:
+				if not chime_motion.has(uid):
+					chime_motion[uid] = {"row": chime_row, "distance": 0.0}
+				chime_motion[uid].distance = fposmod(float(chime_motion[uid].distance) + before.distance_to(p), 16.0)
+			else:
+				chime_motion.erase(uid)
 			if u.has("bell_slot"):
 				guard_stride[uid] = fposmod(float(guard_stride.get(uid, 0.0)) + before.distance_to(p), 16.0)
 			if last_def[uid] == Obsidian.KASSIAN:
@@ -1116,6 +1135,7 @@ func _process(delta: float) -> void:
 		if last_def.size() > 400:   # forget long-dead units
 			for uid in last_def.keys():
 				if not sp.state.units.has(uid):
+					chime_motion.erase(uid)
 					last_def.erase(uid)
 					last_art.erase(uid)
 					last_pos.erase(uid)
@@ -2296,6 +2316,30 @@ func _draw_guard(u: Dictionary, state: String, p: Vector2, face: int, elapsed: f
 	draw_set_transform(Vector2.ZERO)
 
 
+func _draw_chime_unit(u: Dictionary, state: String, p: Vector2, face: int, elapsed: float, tint: Color) -> void:
+	var motion: Dictionary = chime_motion[u.uid]
+	var row := int(motion.row)
+	var fraction := clampf(elapsed / maxf(0.01, _anim_len(u.def, "attack")), 0.0, 1.0)
+	var frame := guard_frame(state, motion.distance, fraction)
+	var side := 18.0 if row == 2 else 24.0
+	var lift := 0.0
+	var advance := 0.0
+	if state == "move" and row == 2:
+		var step := fposmod(float(motion.distance) / OOZE_CYCLE_PX, 1.0)
+		frame = [0, 1, 2, 1][floori(step * 4.0)]
+		lift = roundf(10.0 * step * (1.0 - step))
+	elif state == "attack":
+		advance = -1.0 if fraction < 0.22 else 3.0 * sin(PI * (fraction - 0.22) / 0.78)
+	elif state == "hurt":
+		advance = -1.0
+	if row == 3:
+		tint *= Color("ff9db7")
+		_feet_glow(p, Color("f34473"), 0.62)
+	draw_set_transform(_snap_sprite(p + Vector2(face * advance, 5 - lift)), 0.0, Vector2(face, 1))
+	draw_texture_rect(Kit.chime_tile(row, frame), Rect2(-side * 0.5, -side, side, side), false, tint)
+	draw_set_transform(Vector2.ZERO)
+
+
 func _draw_unit(u: Dictionary) -> void:
 	var uid := int(u["uid"])
 	var p := unit_screen_pos(u)
@@ -2527,7 +2571,9 @@ func _draw_unit(u: Dictionary) -> void:
 	elif st == "move" and def_id == OOZE:
 		fr = int(float(_ooze_stride.get(uid, 0.0)) / OOZE_CYCLE_PX * 8.0)
 	var anim_p := p + Vector2(0, bob) if def_id == SOUL_WISP else p
-	if u.has("bell_slot") and def_id in GUARD_ROWS:
+	if chime_motion.has(uid) and st in ["idle", "move", "attack", "hurt", "work"]:
+		_draw_chime_unit(u, st, p, face, t - t0, mod)
+	elif u.has("bell_slot") and def_id in GUARD_ROWS:
 		_draw_guard(u, st, p, face, t - t0, mod)
 	elif not info.is_empty() and _draw_anim(art_id, st, fr, anim_p, face, mod):
 		pass
@@ -3715,6 +3761,13 @@ func _draw_marks() -> void:
 			for i in 3:
 				var a := t * 1.6 + TAU * float(i) / 3.0 + float(int(u["uid"]))
 				draw_rect(Rect2((ap + Vector2(cos(a) * 7.0, sin(a) * 3.0 - 4.0 - 3.0 * k)).floor(), Vector2(1, 1)), Color("fff3c4"))
+		if u.has("chime_name"):
+			var at := (unit_screen_pos(u) + Vector2(0, -25)).round()
+			var hue := Kit.BRASS if u.has("chime_power") else Kit.VERDIGRIS
+			draw_rect(Rect2(at - Vector2(4, 3), Vector2(9, 6)), Kit.OUTLINE)
+			draw_rect(Rect2(at + Vector2(-3, 0), Vector2(7, 2)), hue)
+			for dx in [-3, 0, 3]:
+				draw_rect(Rect2(at + Vector2(dx, -2), Vector2(1, 2)), hue)
 		var marks: Array = sp.creatures.marks(u)
 		if u.has("bell_slot"):
 			# One to three brass studs link a guard to its button, even for twins.
