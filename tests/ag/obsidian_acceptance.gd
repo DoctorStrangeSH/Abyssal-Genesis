@@ -60,7 +60,7 @@ func exercise() -> void:
 
 func _check_catacomb_reliefs() -> void:
 	_check(View.CATACOMB_WALLS.get_size() == Vector2(256, 256), "masonry atlas covers all eight-neighbor combinations")
-	_check(View.CATACOMB_RELIEFS.get_size() == Vector2(128, 16), "four complete two-tile room reliefs")
+	_check(View.CATACOMB_RELIEFS.get_size() == Vector2(256, 128), "four complete two-tile room reliefs")
 	var g := Grid.new(12, 10)
 	var r := Rect2i(2, 3, 8, 5)
 	g.rooms.append(r)
@@ -211,7 +211,7 @@ func _biome(id: String, seed_value: int) -> void:
 	sp.invasions.choose(-1)
 	_check(str(sp.state.biome_id) == id and run.view._pack_set() == PALETTE[id], "original palette selected: " + id)
 	if id == "biome.catacombs":
-		_check(run.view.tex(View.DECOR_CORE) != null and run.view.tex(View.DECOR_CORE).get_size() == View.CORE_INLAY_SIZE, "the Core inlay uses one centered, native-size sprite")
+		_check(View.DAIS.get_size() == View.CORE_INLAY_SIZE * 2, "the Core dais matches its 2x source size")
 		var placed := 0
 		for ri in sp.state.grid.rooms.size():
 			var room: Rect2i = sp.state.grid.rooms[ri]
@@ -231,7 +231,7 @@ func _biome(id: String, seed_value: int) -> void:
 			and run.dock.get_theme_stylebox("panel").texture == Kit.COMMAND_FRAME
 			and run.hud_actions.get_theme_stylebox("panel").texture == Kit.COMMAND_FRAME,
 			"map, dock and actions share the same pixel frame")
-		_check(run.view.tex("wall.0") != null and run.view.tex("slab.0_00") != null, "original Catacomb wall and floor textures")
+		_check(View.GALLERY.get_size() == Vector2(128, 128) and View.FLAGSTONES.get_size() == Vector2(256, 256), "original Catacomb wall and floor textures")
 		for boss in Defs.BOSSES:
 			var clip := Art.clip(boss)
 			var atlas: Texture2D = run.view.tex(str(clip.get("atlas", boss + ".atlas")))
@@ -239,7 +239,7 @@ func _biome(id: String, seed_value: int) -> void:
 			_check(not clip.is_empty() and Kit.tex(boss) == run.view.tex(boss)
 				and Kit.tex(boss) != null and (atlas != null or boss == Art.KASSIAN), "mapped original portrait and animation for " + boss)
 		for organ in Defs.ORGANS:
-			_check(organ in Art.MACHINES and Kit.tex(organ) == run.view.tex(organ)
+			_check(organ in Art.MACHINES and Kit.tex(organ) == run.view.structure_art(organ)
 				and Kit.tex(organ) != null, "original portrait and world PNG for " + organ)
 		var fallback: Array[String] = []
 		for unit_id in Defs.SPECIES.keys() + ["species.zero"] + Defs.ENEMIES.keys():

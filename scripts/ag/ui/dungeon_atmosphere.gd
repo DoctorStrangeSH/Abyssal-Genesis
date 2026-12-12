@@ -38,8 +38,10 @@ static func paint(canvas: Node2D, grid: GRID, biome: String, world_bounds: Rect2
 			continue
 		var core: bool = ri == int(grid.heart_room)
 		var kind := str(grid.room_kind[ri]) if ri < grid.room_kind.size() else "plain"
-		var lamp: Color = GOLD.lerp(diffuse, 0.54) if core else HALL_LIGHTS.get(kind, diffuse)
 		var inlaid_core := core and biome == "biome.catacombs"
+		var lamp: Color = GOLD.lerp(diffuse, 0.54) if core else HALL_LIGHTS.get(kind, diffuse)
+		if inlaid_core:
+			lamp = Color("57d6c9")
 		var light_breath := 0.91 + 0.09 * sin(time * 0.91 + ri * 2.41)
 		if quiet:
 			light_breath = 0.85

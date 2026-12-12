@@ -373,7 +373,7 @@ func _open_chapel() -> void:
 	sp.state.paused = true
 	chapel_intro = true
 	cam.zoom = Vector2(4, 4)
-	cam.position = view.cell_center(Vector2i(26, 15))
+	cam.position = view.cell_center(Vector2i(26, 14))
 	_clamp_cam()
 	cam.force_update_scroll()
 	_show_banner.call_deferred(Loc.t("Chapel · Space to start the duel"))

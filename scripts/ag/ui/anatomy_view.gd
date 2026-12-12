@@ -46,7 +46,10 @@ const CATACOMB_SHRINE := preload("res://art/ag/obsidian/catacombs.shrine-inlay.p
 const BIOME_WALLS := preload("res://art/ag/obsidian/biomes.joined-walls.png")
 const BIOME_WALL_SETS := ["roots", "fungal", "mines", "labs", "ash", "crystal", "nerve", "dawn_drill", "primordial"]
 const BIOME_VOIDS := ["181c1d", "151825", "141c2b", "182633", "1d1922", "1b2034", "1e192c", "231e29", "211a2b"]
-const CATACOMB_VOID := Color("100f1c")
+const CATACOMB_VOID := Color("151b26")
+const GALLERY := preload("res://art/ag/obsidian/catacombs.gallery.png")
+const FLAGSTONES := preload("res://art/ag/obsidian/catacombs.flagstones.png")
+enum Facade { PLAIN, PIER, WINDOW, BANNER }
 const CATACOMB_WALL_NEIGHBORS := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT,
 	Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1)]
 const CATACOMB_SIGN_FRAMES := {"vein": 0, "crypt": 1, "shrine": 2, "trap": 3, "vault": 4}
@@ -59,7 +62,7 @@ const RitualMotion = preload("res://scripts/ag/ui/ritual_motion.gd")
 const CS := 16.0
 const ORIGIN := Vector2(0, 0)
 const ART := "res://art/ag/%s.png"
-const DECOR_CORE := "hall.core-inlay"
+const DAIS := preload("res://art/ag/obsidian/catacombs.dais.png")
 const CORE_INLAY_SIZE := Vector2(64, 48)
 const OOZE := "species.blood_tick"
 const SOUL_WISP := "species.lymphatic"
@@ -1175,7 +1178,11 @@ func _draw_rift_annex(g) -> void:
 			draw_rect(Rect2(mid - Vector2.ONE, Vector2(2, 2)), Color("d2ac70"))
 
 
+var _lit_windows: Array[Vector2i] = []
+
+
 func _draw() -> void:
+	_lit_windows.clear()
 	if sp == null or sp.state == null or sp.state.grid == null:
 		return
 	var g = sp.state.grid
@@ -1194,6 +1201,9 @@ func _draw() -> void:
 			for x in range(first.x, last.x):
 				_draw_wall_face(g, Vector2i(x, y))
 	Atmosphere.paint(self, g, str(sp.state.biome_id), world_bounds, CS, t, draw_zoom, show_network or show_reach)
+	for window in _lit_windows:
+		var face := Rect2(ORIGIN + Vector2(window) * CS, Vector2(CS, CS))
+		Atmosphere.wall_lamp(self, g, window, face, Color("57e3d6"), 0.28, show_network or show_reach)
 	_draw_decor(g, first, last)
 	_draw_halls(g)
 	_draw_rift_annex(g)
@@ -1564,6 +1574,49 @@ static func themed_wall_frame(set_name: String, mask: int) -> Rect2:
 	return frame
 
 
+## Anchor the entire eight-cell mosaic in world space, including corridors and seams.
+static func stone_region(c: Vector2i) -> Rect2:
+	return Rect2(posmod(c.x, 8) * 32, posmod(c.y, 8) * 32, 32, 32)
+
+
+static func gallery_height(g: Grid, c: Vector2i) -> int:
+	if not g.in_bounds(c) or g.is_floor(c) or not g.is_floor(c + Vector2i.DOWN):
+		return 0
+	# A thin partition has to leave the adjacent passage and its south rim clear.
+	if c.y < 1 or g.is_floor(c + Vector2i.UP) or g.is_floor(c + Vector2i.UP * 2):
+		return 16
+	return 24
+
+
+func _gallery(g: Grid, c: Vector2i, r: Rect2, n: int) -> void:
+	var height := gallery_height(g, c)
+	var below := c + Vector2i.DOWN
+	var ri: int = g.room[g.idx(below)]
+	var face := Facade.PLAIN
+	var relief := catacomb_relief_cell(g, c)
+	var torch := _torch_at(g, c, n)
+	if ri >= 0 and not torch and relief < 0:
+		var hall: Rect2i = g.rooms[ri]
+		var edge := mini(c.x - hall.position.x, hall.end.x - 1 - c.x)
+		if ri == g.heart_room and edge == 2:
+			face = Facade.BANNER
+		elif edge <= 0 or g.is_floor(c + Vector2i.LEFT) or g.is_floor(c + Vector2i.RIGHT):
+			face = Facade.PIER
+		elif edge == 1 or n % 5 == 0:
+			face = Facade.WINDOW
+		elif edge == 2 or n % 7 == 0:
+			face = Facade.BANNER
+	var frame := Rect2((face % 2) * 64, (face / 2) * 64, 64, 64)
+	var panel := Rect2(r.position - Vector2(0, height - 16), Vector2(16, height))
+	draw_texture_rect_region(GALLERY, panel, frame, Color("dddcef") if ri >= 0 else Color("afa9c7"))
+	if relief >= 0:
+		# Both halves stay level even when only one half has space above it.
+		draw_texture_rect_region(CATACOMB_RELIEFS, r, Rect2((relief % 4) * 64, (relief / 4) * 64, 64, 64))
+	draw_rect(Rect2(r.position + Vector2(0, 15), Vector2(16, 1)), Color("110f1dbb"))
+	if face == Facade.WINDOW:
+		_lit_windows.append(c)
+
+
 ## Preserve the themed faces while sharing the same eight-way topology.
 func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void:
 	var s: bool = g.is_floor(c + Vector2i.DOWN)
@@ -1576,18 +1629,21 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 			draw_texture_rect_region(BIOME_WALLS, r, themed_wall_frame(set_name, mask))
 		return
 	if set_name == "obsidian":
+		if s:
+			_gallery(g, c, r, n)
+			return
 		var mask := catacomb_wall_mask(g, c)
 		if mask != 0:
-			draw_texture_rect_region(CATACOMB_WALLS, r, catacomb_wall_frame(mask), Color(1.12, 1.0, 1.13))
-			if s and not nn:
-				draw_rect(Rect2(r.position, Vector2(16, 2)), Color("777790"))
-				draw_rect(Rect2(r.position + Vector2(0, 2), Vector2(16, 1)), Color("222036"))
-				draw_rect(Rect2(r.position + Vector2(n % 11, 0), Vector2(1, 2)), Color("413a56"))
-				draw_rect(Rect2(r.end - Vector2(16, 2), Vector2(16, 2)), Color("141324"))
-		if s:
-			var relief := catacomb_relief_cell(g, c)
-			if relief >= 0:
-				draw_texture_rect_region(CATACOMB_RELIEFS, r, Rect2((relief % 4) * 64, (relief / 4) * 64, 64, 64))
+			draw_texture_rect_region(CATACOMB_WALLS, r, catacomb_wall_frame(mask))
+			# Narrow coping only on the occupied side of a wall. Keep the corner masks.
+			if e or w:
+				for side in [1, -1]:
+					if (side == 1 and not e) or (side == -1 and not w):
+						continue
+					var strip := Rect2(r.position + Vector2(10 if side == 1 else 0, 0), Vector2(6, 16))
+					draw_texture_rect_region(GALLERY, strip, Rect2(85, 0, 22, 64), Color("aea4c6"))
+			if nn:
+				draw_texture_rect_region(GALLERY, Rect2(r.position, Vector2(16, 5)), Rect2(0, 0, 64, 18), Color("a99ebe"))
 		return
 	var id := ""
 	if s:
@@ -1614,11 +1670,10 @@ func _draw_pack_rock(g, c: Vector2i, r: Rect2, set_name: String, n: int) -> void
 func _pack_floor(g, c: Vector2i, set_name: String, n: int) -> String:
 	if set_name in ["roots", "fungal", "mines", "labs", "ash", "crystal", "nerve", "dawn_drill", "primordial"]:
 		return set_name + ".floor"
+	if set_name == "obsidian":
+		return "catacombs.flagstones"
 	var slab := _slab_of(c)
 	var q := Vector2i(c.x - (slab.y % 2) - slab.x * 2, c.y - slab.y * 2)
-	if set_name == "obsidian":
-		var shade := absi(hash(slab * 7)) % 4
-		return "slab.%d_%d%d" % [shade, q.x, q.y]
 	var v := 1 if absi(hash(slab * 13 + Vector2i(5, 1))) % 7 == 0 else 0
 	var id := "tile.%s.floorslab%d_%d%d" % [set_name, v, q.x, q.y]
 	if tex(id) != null:
@@ -1639,7 +1694,11 @@ static func _slab_of(c: Vector2i) -> Vector2i:
 
 func _floor_light(g, c: Vector2i, r: Rect2) -> void:
 	if sp.state.biome_id == "biome.catacombs":
-		draw_rect(r, Color("61487825"))
+		draw_rect(r, Color("241b3720"))
+		if _solid(g, c + Vector2i.RIGHT):
+			draw_rect(Rect2(r.end - Vector2(2, 16), Vector2(2, 16)), Color("0d0a1d4d"))
+		if _solid(g, c + Vector2i.DOWN):
+			draw_rect(Rect2(r.end - Vector2(16, 2), Vector2(16, 2)), Color("100c2144"))
 		var room: int = g.room[g.idx(c)]
 		if room == g.heart_room and g.tissue_at(c) == Grid.T_FLESH and not g.has_channel(c):
 			var hall: Rect2i = g.rooms[room]
@@ -1683,7 +1742,10 @@ func _draw_cell(g, c: Vector2i) -> void:
 		if pk in ["roots", "fungal", "mines", "labs", "ash", "crystal", "nerve", "dawn_drill", "primordial"]:
 			_biome_tile(_biome_atlas(pk), 4, r)
 		else:
-			_tile(_pack_floor(g, c, pk, n), r)
+			if pk == "obsidian":
+				draw_texture_rect_region(FLAGSTONES, r, stone_region(c), Color("aaa7c6ba"))
+			else:
+				_tile(_pack_floor(g, c, pk, n), r)
 		draw_rect(r, Color(MAGIC, 0.55))
 		return
 	if not g.is_floor(c) or g.is_sealed(c):
@@ -1714,7 +1776,9 @@ func _draw_cell(g, c: Vector2i) -> void:
 		# Unify the value of empty stone without flattening deposit art, walls or decorations.
 		# Imported slabs already have softer seams; retain more of their original texture.
 		draw_rect(r, FLOOR_ROOM if room >= 0 else FLOOR_PASSAGE)
-		if id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor", "ash.floor", "crystal.floor", "nerve.floor", "dawn_drill.floor", "primordial.floor"]:
+		if pk == "obsidian":
+			draw_texture_rect_region(FLAGSTONES, r, stone_region(c), Color("e2d9edc9") if room >= 0 else Color("aaa7c6ba"))
+		elif id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor", "ash.floor", "crystal.floor", "nerve.floor", "dawn_drill.floor", "primordial.floor"]:
 			_biome_tile(_biome_atlas(pk), 4 if room < 0 else n % 4, r, Color(1, 1, 1, 0.92))
 		else:
 			_tile(id, r, Color(1, 1, 1, 0.77 if pk != "" else 0.54))
@@ -1722,7 +1786,7 @@ func _draw_cell(g, c: Vector2i) -> void:
 		_biome_tile(MINES_ATLAS, 16 + (int(t * 3.0) + n / 23) % 4, r)
 	else:
 		_tile(id, r)
-	if pk != "" and (id.contains(".floorslab") or id.begins_with("slab.") or id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor", "ash.floor", "crystal.floor", "nerve.floor", "dawn_drill.floor", "primordial.floor"]):
+	if pk != "" and (id.contains(".floorslab") or id == "catacombs.flagstones" or id in ["roots.floor", "fungal.floor", "mines.floor", "labs.floor", "ash.floor", "crystal.floor", "nerve.floor", "dawn_drill.floor", "primordial.floor"]):
 		_floor_light(g, c, r)
 	if ov != "":
 		_tile(ov, r)
@@ -1955,10 +2019,13 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 					_biome_tile(PRIMORDIAL_ATLAS, 17 + int(lit > 0.45), r)
 				elif not roots and not fungal and not mines and not labs and not ash and not crystal and not nerve and not dawn_drill and not primordial and _torch_at(g, c, n):
 					if catacombs:
-						var flicker := 0.5 + 0.5 * sin(t * 7.3 + n)
+						var flicker := 0.5 if quiet else 0.5 + 0.35 * sin(t * 7.3 + n) + 0.15 * sin(t * 13.7 + n)
 						Atmosphere.wall_lamp(self, g, c, r, Color("ffac53"), 0.38 + 0.09 * flicker, quiet)
-						draw_texture_rect(Kit.tex("chapel.flame"), r.grow(1), false, Color(1.0, 0.88 + 0.12 * flicker, 0.88))
-						var spark := r.position + Vector2(7 + roundf(sin(t * 4 + n)), -floorf(fposmod(t * 8 + n, 6)))
+						var fire := Rect2(r.position + Vector2(1, -3 if gallery_height(g, c) > 16 else 0), Vector2(14, 15))
+						draw_texture_rect(Kit.tex("chapel.flame"), fire, false, Color(1.0, 0.88 + 0.12 * flicker, 0.88))
+						if quiet or gallery_height(g, c) == 16:
+							continue
+						var spark := fire.position + Vector2(7 + roundf(sin(t * 4 + n)), -floorf(fposmod(t * 8 + n, 5)))
 						draw_rect(Rect2(spark, Vector2.ONE), Color("ffca6b"))
 						continue
 					var prefix := "deco.torch"
@@ -1975,7 +2042,7 @@ func _draw_decor(g, first: Vector2i, last: Vector2i) -> void:
 			elif catacombs:
 				if _solid(g, c + Vector2i.UP) and (_solid(g, c + Vector2i.LEFT) or _solid(g, c + Vector2i.RIGHT) or n % 8 == 1):
 					var prop: String = ["chapel.candles", "chapel.column", "chapel.herbs"][n % 3]
-					draw_texture_rect(Kit.tex(prop), Rect2(r.position + Vector2(2, -2), Vector2(12, 12)), false, Color("c4b8cb"))
+					draw_texture_rect(Kit.tex(prop), Rect2(r.position + Vector2(2, 0), Vector2(12, 12)), false, Color("c4b8cb"))
 					if prop == "chapel.candles":
 						draw_texture_rect(Atmosphere.GLOW, r.grow(10), false, Color("ffae543b"))
 			elif n % 53 == 0 and _solid(g, c + Vector2i(0, -1)):
@@ -2035,8 +2102,13 @@ func _draw_channels(g) -> void:
 			var nb: Vector2i = c + d
 			if g.has_channel(nb) or g.organ_at(nb) >= 0:
 				var q := p + Vector2(d) * CS * 0.5
-				draw_line(p, q, Color(col, 0.25), 4.0)
-				draw_line(p, q, col, 1.0)
+				if sp.state.biome_id == "biome.catacombs" and not show_network:
+					var trench := Rect2(p.min(q), (p - q).abs()).grow(1.5)
+					draw_rect(trench, Color("191628"))
+					draw_rect(trench.grow(-1), col if live else Color("857384"))
+				else:
+					draw_line(p, q, Color(col, 0.25), 4.0)
+					draw_line(p, q, col, 1.0)
 		# a rune mark on every other cell
 		if (c.x + c.y) % 2 == 0:
 			var rc := MAGIC if live else Color("4b5578")
@@ -2103,6 +2175,12 @@ static func core_fracture_frame(state: String) -> int:
 	return -1
 
 
+func structure_art(id: String) -> Texture2D:
+	if sp.state.biome_id == "biome.catacombs" and id in Kit.SEALS:
+		return Kit.tex(id)
+	return tex(id)
+
+
 func _draw_organ(uid: int) -> void:
 	var o: Dictionary = sp.state.organs[uid]
 	var def_id := str(o["def"])
@@ -2113,7 +2191,7 @@ func _draw_organ(uid: int) -> void:
 		mod = _impact_color(uid, mod)
 	elif flash.has(uid):
 		mod = Color(2.2, 2.2, 2.2)
-	var tx := tex(def_id)
+	var tx := structure_art(def_id)
 	var gate := tex("field.gate") if def_id == "organ.incubator" else null
 	var animated := tex("machine." + def_id.trim_prefix("organ.")) if def_id in Obsidian.MOTION_MACHINES else null
 	# soft magic light under working structures
@@ -2123,7 +2201,7 @@ func _draw_organ(uid: int) -> void:
 			"organ.sensor": lc = SOULS
 			"organ.regen_tissue": lc = NATURE
 		draw_circle(r.get_center(), r.size.x * 0.9, Color(lc, 0.06 + 0.03 * sin(t * 2.0 + uid)))
-	if sp.state.biome_id == "biome.catacombs" and def_id in ["organ.heart", "organ.incubator", "organ.ore_drill", "organ.guard_post"]:
+	if sp.state.biome_id == "biome.catacombs" and def_id in Kit.SEALS:
 		var size := 36.0 if def_id == "organ.heart" else (28.0 if gate != null else 18.0)
 		var base := Vector2(r.get_center().x, r.end.y)
 		var place := Rect2(base - Vector2(size / 2, size), Vector2.ONE * size)
@@ -2135,7 +2213,7 @@ func _draw_organ(uid: int) -> void:
 		if hot:
 			draw_texture_rect(Atmosphere.GLOW, place.grow(12), false, Color(light, 0.28 + 0.06 * sin(t * 2.8)))
 		if not rift_room_capture or def_id != "organ.heart":
-			draw_texture_rect(Kit.tex(def_id), place, false, mod)
+			draw_texture_rect(tx, place, false, mod)
 			if hot and size > 20:
 				var center := base - Vector2(0, size * 0.34)
 				draw_texture_rect(Atmosphere.GLOW, Rect2(center - Vector2.ONE * 9, Vector2.ONE * 18), false, Color(light, 0.26 + 0.16 * sin(t * 3)))
@@ -3355,9 +3433,10 @@ func _draw_executioner_hall(room: Rect2) -> void:
 		return
 	var ctr := organ_rect(core).get_center().floor()
 	var floor_mark := Rect2(ctr - CORE_INLAY_SIZE * 0.5, CORE_INLAY_SIZE)
+	floor_mark.position.y += 7
 	if not room.encloses(floor_mark):
 		return
-	_tile(DECOR_CORE, floor_mark)
+	draw_texture_rect(DAIS, floor_mark, false)
 	var arriving := str(sp.state.next_wave.get("boss", "")) == Obsidian.KASSIAN
 	for uid in sp.bosses.bosses():
 		if str(sp.state.units[uid]["def"]) == Obsidian.KASSIAN:
@@ -3367,7 +3446,7 @@ func _draw_executioner_hall(room: Rect2) -> void:
 		var off: Vector2 = [Vector2(-21, -12), Vector2(21, -12), Vector2(-21, 12), Vector2(21, 12)][i]
 		var pulse := 0.58 + 0.22 * sin(t * 2.4 + float(i) * 0.6)
 		var col := FIRE if arriving else SOULS
-		var point := ctr + off
+		var point := floor_mark.get_center() + off
 		draw_rect(Rect2(point - Vector2.ONE, Vector2(3, 3)), Color(col, pulse))
 		draw_rect(Rect2(point, Vector2.ONE), Color("fff3cf" if arriving else "d5fff2", 0.8))
 
