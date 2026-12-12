@@ -1,4 +1,6 @@
 {
+  "Supply %d/%d · next summon ×%s time": "Снабжение %d/%d · время призыва ×%s",
+  "+2 per tier above I and per guarded hall with an active Drill. Each excess creature adds 50% to summon time.": "+2 за каждый уровень выше I и за каждый зал с гарнизоном и работающим буром. Каждое существо сверх нормы увеличивает время призыва на 50%.",
   "Hall to carry": "Зал",
   "Pick a hall on the map": "Выбери зал на карте",
   "Survivors travel even without a hall.": "Выжившие идут дальше даже без зала.",
